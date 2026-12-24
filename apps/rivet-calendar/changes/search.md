@@ -1,1 +1,0 @@
-- **Search.** Ctrl+F, or the magnifier in the toolbar, searches every calendar shown by title, place, notes and who's invited. Upcoming events come first, then earlier ones, each once at its next (or last) time. The arrow keys and Enter, or a click, open one on its day. Esc empties the box, then closes it.

@@ -1,6 +1,6 @@
 [package]
 name = "rivet-calendar"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Your events by day, week or month, from plain folders or online accounts"
@@ -63,3 +63,7 @@ dist = "rivet-calendar"
 [[package.metadata.rivet.scene]]
 out = "docs/screenshots/rivet-calendar-wide.png"
 env = { RIVET_CALENDAR_VIEW = "month" }
+
+[[package.metadata.rivet.scene]]
+out = "docs/screenshots/rivet-calendar-invite-wide.png"
+env = { RIVET_CALENDAR_VIEW = "month", RIVET_CALENDAR_DETAILS = "meet", RIVET_CALENDAR_ME = "riley@example.org" }

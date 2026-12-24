@@ -8,6 +8,8 @@ Your events show on Rivet Shell's panel calendar too.
 
 ![Rivet Calendar's month view, with four calendars](../../docs/screenshots/rivet-calendar-wide.png)
 
+![An invitation in Rivet Calendar, with a Join button, Yes, Maybe and No, and who's coming](../../docs/screenshots/rivet-calendar-invite-wide.png)
+
 - **Plain files.** Each calendar is a folder in `~/.local/share/rivet-calendar` with one `.ics`
   file per event, and its name and color in the files `displayname` and `color`. It's the
   layout vdirsyncer and khal use, so they share the same calendars.

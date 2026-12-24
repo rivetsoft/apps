@@ -1,1 +1,0 @@
-- **Deleted stays deleted.** An event you delete on your phone, the web or another computer no longer comes back after Calendar syncs.

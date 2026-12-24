@@ -2622,6 +2622,16 @@ impl CalendarApp {
         let mut open: Option<Occurrence> = None;
         egui::ScrollArea::vertical().id_salt("calendar-results").auto_shrink([false, false]).show(ui, |ui| {
             ui.set_max_width(ui.available_width().min(760.0));
+            let whens: Vec<String> = found
+                .iter()
+                .map(|o| {
+                    let day = day_words(o.start.date(), DayWords::Long);
+                    if o.all_day { day } else { format!("{day}, {}", clock(o.start.time(), self.s.clock_24)) }
+                })
+                .collect();
+            // The titles start past the longest date, so no date is cut short, nor half the row.
+            let widest = whens.iter().map(|w| ui.painter().layout_no_wrap(w.clone(), ui_font(12.0), v.weak_text_color()).size().x).fold(0.0, f32::max);
+            let title_at = (widest.ceil() + 34.0).clamp(220.0, (ui.available_width() / 2.0).max(220.0));
             let mut last: Option<bool> = None;
             for (i, o) in found.iter().enumerate() {
                 let upcoming = o.end > today || o.start >= today;
@@ -2636,9 +2646,7 @@ impl CalendarApp {
                     }
                     ui.add_space(2.0);
                 }
-                let day = day_words(o.start.date(), DayWords::Long);
-                let when = if o.all_day { day.clone() } else { format!("{day}, {}", clock(o.start.time(), self.s.clock_24)) };
-                let resp = self.event_row(ui, o, &when, 220.0, i == chosen, "");
+                let resp = self.event_row(ui, o, &whens[i], title_at, i == chosen, "");
                 if i == chosen {
                     resp.scroll_to_me(None);
                 }
