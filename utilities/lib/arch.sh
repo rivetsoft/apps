@@ -55,10 +55,34 @@ check_desktop() {
 
 # Every app arch-pkgbuild and arch-repo take for "all": released (a release tag, under its name
 # now or the one before) and not held. An app that has just stopped being held has no tag until
-# its first release, so it waits until then.
+# its first release, so it waits until then. Rivet Icons and Rivet Cursors have releases of their
+# own, but their Arch packages are the second package of Rivet Shell's and Softcore's, so they
+# come with those and aren't apps here.
 released_apps() {
     for a in $ALL_APPS; do
-        if (app_select "$a" && [ -z "$HOLD" ] && has_release); then echo "$a"; fi
+        if (app_select "$a" && [ -z "$HOLD" ] && [ -z "$(package_home)" ] && has_release); then echo "$a"; fi
+    done
+}
+
+# The app whose PKGBUILD makes the selected app's package, when it isn't its own.
+package_home() {
+    case "$APP_ID" in
+        icons) echo shell ;;
+        cursors) echo softcore ;;
+    esac
+}
+
+# The apps named, with Rivet Icons and Rivet Cursors as the apps whose packages make theirs, each once.
+package_apps() {
+    seen=
+    for a in "$@"; do
+        if ! is_extra "$a"; then
+            home=$(app_select "$a" && package_home)
+            [ -z "$home" ] || a=$home
+        fi
+        case " $seen " in *" $a "*) continue ;; esac
+        seen="$seen $a"
+        echo "$a"
     done
 }
 
@@ -479,6 +503,8 @@ cmd=${1:-}
 if [ $# -eq 0 ] || [ "$1" = all ]; then
     PRUNE=1
     set -- $(released_apps) $EXTRAS
+else
+    set -- $(package_apps "$@")
 fi
 case "$cmd" in
     pkgbuild)

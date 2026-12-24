@@ -91,6 +91,13 @@
       "short": "Copy files to and from servers over SFTP, FTP and FTPS, side by side",
       "promo": "Move them files across the web"
     },
+    "gauge": {
+      "name": "Rivet Gauge",
+      "headline": "See what's eating your computer.",
+      "line": "Every process with its share of the processor, memory and disk, a minute of graphs for the rest, and End Process for the one that won't quit.",
+      "short": "Watch the processor, memory, disks and network, and end processes that hog them",
+      "pending": true
+    },
     "greeter": {
       "name": "Rivet Greeter",
       "headline": "Look good before you log in.",
