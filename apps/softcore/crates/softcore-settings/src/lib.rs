@@ -59,7 +59,8 @@ pub struct Options {
     pub layout: WindowLayout,
     /// Which windows have Softcore's title bar over them.
     pub title_bars: TitleBars,
-    /// How tall a title bar is.
+    /// How tall a title bar is; 0 in the settings: as tall as the Rivet look's (Softcore fills
+    /// it in before the layout sees it).
     pub title_bar: i32,
 }
 
@@ -270,7 +271,7 @@ impl Scroll {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { gaps: 12, gaps_out: 12, border: 3, presets: vec![1.0 / 3.0, 0.5, 2.0 / 3.0], default_width: 0.5, animation_speed: 1.0, spring: true, spring_strength: SpringStrength::Medium, center_short_columns: true, scratchpad_size: 0.7, scroll: Scroll::Horizontal, tab_bar: 8, layout: WindowLayout::Scrolling, title_bars: TitleBars::Off, title_bar: 30 }
+        Options { gaps: 12, gaps_out: 12, border: 3, presets: vec![1.0 / 3.0, 0.5, 2.0 / 3.0], default_width: 0.5, animation_speed: 1.0, spring: true, spring_strength: SpringStrength::Medium, center_short_columns: true, scratchpad_size: 0.7, scroll: Scroll::Horizontal, tab_bar: 8, layout: WindowLayout::Scrolling, title_bars: TitleBars::Off, title_bar: 0 }
     }
 }
 

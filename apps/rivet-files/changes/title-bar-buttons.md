@@ -1,0 +1,1 @@
+- With its own title bar (decorations off), Files draws its window buttons like every Rivet title bar: in your style, on the side and with the buttons chosen in Rivet Shell's Appearance.

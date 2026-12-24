@@ -35,8 +35,10 @@ pub struct View {
     pub hover: Option<Part>,
     pub floating: bool,
     pub maximized: bool,
-    /// The buttons go on the bar's left.
-    pub left: bool,
+    /// Its side, buttons and look, from the Rivet look and the settings.
+    pub bar: rivet_look::decor::Bar,
+    /// The pointer is over the buttons, for those that show only then.
+    pub over_buttons: bool,
     /// Which look it was painted in, so a new wallpaper paints it again.
     pub look: u64,
 }
@@ -55,11 +57,35 @@ pub struct Bars {
 /// How soon a second click counts as a double click.
 const DOUBLE: Duration = Duration::from_millis(400);
 
-/// The buttons on a bar this wide and tall, each a square as tall as the bar, from the outer
-/// edge in: close, maximize, float.
-pub fn buttons(w: i32, h: i32, left: bool) -> [(Part, Rect); 3] {
-    let at = |i: i32| if left { i * h } else { w - (i + 1) * h };
-    [(Part::Close, Rect::new(at(0), 0, h, h)), (Part::Maximize, Rect::new(at(1), 0, h, h)), (Part::Float, Rect::new(at(2), 0, h, h))]
+/// The bar Softcore draws: the Rivet look's (its style's, as the person changed it in Rivet
+/// Shell), with the side the buttons sit on from the settings when they name one.
+pub fn bar(c: &crate::config::Config) -> rivet_look::decor::Bar {
+    use rivet_look::decor::Side;
+    let mut b = rivet_look::decor::current();
+    if let Some(left) = c.title_bar_buttons_left {
+        b.side = if left { Side::Left } else { Side::Right };
+    }
+    b
+}
+
+/// The buttons on a bar this wide and tall, from the outer edge in, where the look puts them:
+/// close, maximize and float (in the place an app's minimize has).
+pub fn buttons(w: i32, h: i32, bar: &rivet_look::decor::Bar) -> Vec<(Part, Rect)> {
+    use rivet_look::decor::{Button, layout};
+    let whole = eframe::egui::Rect::from_min_size(eframe::egui::Pos2::ZERO, eframe::egui::Vec2::new(w as f32, h as f32));
+    layout(whole, bar, Button::Float)
+        .into_iter()
+        .map(|(b, r)| {
+            let part = match b {
+                Button::Close => Part::Close,
+                Button::Maximize => Part::Maximize,
+                Button::Minimize | Button::Float => Part::Float,
+            };
+            // The whole height of the bar answers the pointer, a little wider than the button.
+            let r = r.expand2(eframe::egui::Vec2::new(2.0, 0.0));
+            (part, Rect::new(r.left().floor() as i32, 0, r.width().ceil() as i32, h))
+        })
+        .collect()
 }
 
 fn inside(r: &Rect, x: f64, y: f64) -> bool {
@@ -84,7 +110,7 @@ pub fn under(state: &State, pos: Point<f64, Logical>) -> Option<(WinId, Part)> {
         let bar = Rect::new(t.rect.x, t.rect.y - t.bar, t.rect.w, t.bar);
         if t.bar > 0 && inside(&bar, at.x, at.y) {
             let (x, y) = (at.x - bar.x as f64, at.y - bar.y as f64);
-            let part = buttons(bar.w, bar.h, state.config.title_bar_buttons_left).into_iter().find(|(_, r)| inside(r, x, y)).map_or(Part::Bar, |(p, _)| p);
+            let part = buttons(bar.w, bar.h, &self::bar(&state.config)).into_iter().find(|(_, r)| inside(r, x, y)).map_or(Part::Bar, |(p, _)| p);
             return Some((t.id, part));
         }
     }

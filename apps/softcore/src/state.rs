@@ -997,6 +997,8 @@ impl State {
         }
         if self.ui.check_look(self.config.animations) {
             self.update_cursors();
+            // A title bar as tall as the look's follows it.
+            self.layout.set_options(Self::layout_options(&self.config, self.still));
             self.queue_redraw();
         }
     }
@@ -1015,6 +1017,9 @@ impl State {
         let mut o = config.layout.clone();
         if still {
             o.animation_speed = 0.0;
+        }
+        if o.title_bar == 0 {
+            o.title_bar = crate::titlebar::bar(config).points().round() as i32;
         }
         o
     }
