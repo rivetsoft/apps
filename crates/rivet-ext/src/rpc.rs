@@ -31,6 +31,17 @@ pub struct Ticket {
     rx: Receiver<Answer>,
     deadline: Instant,
     limit: Duration,
+    /// For a question whose answer can stop being wanted (API 3): how to tell the plugin.
+    cancel: Option<Cancel>,
+    /// Its answer (or why there's none) was taken.
+    done: bool,
+}
+
+/// What it takes to call a request off: its id, the program's input and the calls waiting.
+struct Cancel {
+    id: u64,
+    input: Sender<String>,
+    waiting: Waiting,
 }
 
 impl Ticket {
@@ -38,20 +49,46 @@ impl Ticket {
     pub fn ready(a: Answer) -> Ticket {
         let (tx, rx) = channel();
         let _ = tx.send(a);
-        Ticket { rx, deadline: Instant::now() + Duration::from_secs(1), limit: Duration::from_secs(1) }
+        Ticket { rx, deadline: Instant::now() + Duration::from_secs(1), limit: Duration::from_secs(1), cancel: None, done: false }
     }
 
     pub(crate) fn new(rx: Receiver<Answer>, limit: Duration) -> Ticket {
-        Ticket { rx, deadline: Instant::now() + limit, limit }
+        Ticket { rx, deadline: Instant::now() + limit, limit, cancel: None, done: false }
     }
 
     /// The answer, once there is one; an error once it took longer than its limit.
     pub fn take(&mut self) -> Option<Answer> {
-        match self.rx.try_recv() {
+        let a = match self.rx.try_recv() {
             Ok(a) => Some(a),
             Err(TryRecvError::Empty) if Instant::now() < self.deadline => None,
-            Err(TryRecvError::Empty) => Some(Err(t!("plugin-too-long", seconds = self.limit.as_secs().max(1)))),
+            Err(TryRecvError::Empty) => {
+                // A question that took too long is called off, so a late answer goes nowhere.
+                self.call_off();
+                Some(Err(t!("plugin-too-long", seconds = self.limit.as_secs().max(1))))
+            }
             Err(TryRecvError::Disconnected) => Some(Err(t!("plugin-stopped").into())),
+        };
+        self.done |= a.is_some();
+        a
+    }
+
+    /// True once its limit has passed without an answer.
+    pub fn late(&self) -> bool {
+        Instant::now() >= self.deadline
+    }
+
+    /// Tells the plugin the answer is no longer wanted (`$/cancel`), for a question asked with a
+    /// budget (API 3). Dropping such a ticket unanswered does the same.
+    pub fn cancel(mut self) {
+        self.call_off();
+    }
+
+    fn call_off(&mut self) {
+        if let Some(c) = self.cancel.take() {
+            if let Some(w) = c.waiting.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                w.remove(&c.id);
+            }
+            let _ = c.input.send(json!({"jsonrpc": "2.0", "method": rivet_ext_protocol::methods::CANCEL, "params": {"id": c.id}}).to_string());
         }
     }
 
@@ -75,6 +112,14 @@ pub struct Message {
     pub id: Option<Value>,
 }
 
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        if !self.done {
+            self.call_off();
+        }
+    }
+}
+
 /// Called from the reading thread whenever the plugin sends something, so a window can draw
 /// again (egui's `request_repaint`) rather than look every frame.
 pub type Waker = std::sync::Arc<dyn Fn() + Send + Sync>;
@@ -85,7 +130,9 @@ type Waiting = Arc<Mutex<Option<HashMap<u64, Sender<Answer>>>>>;
 /// A running plugin program.
 pub struct Process {
     child: Child,
-    stdin: ChildStdin,
+    /// Lines for its standard input, written by a thread of its own so the window never waits
+    /// on a program that isn't reading.
+    input: Sender<String>,
     waiting: Waiting,
     next: u64,
     notes: Receiver<Message>,
@@ -112,7 +159,9 @@ impl Process {
         let (note_tx, notes) = channel();
         let w = waiting.clone();
         std::thread::Builder::new().name("rivet-ext plugin".into()).spawn(move || read(stdout, &w, &note_tx, wake)).map_err(|e| e.to_string())?;
-        let mut p = Process { child, stdin, waiting, next: 0, notes, init: None };
+        let (input, lines) = channel::<String>();
+        std::thread::Builder::new().name("rivet-ext plugin input".into()).spawn(move || write(stdin, &lines)).map_err(|e| e.to_string())?;
+        let mut p = Process { child, input, waiting, next: 0, notes, init: None };
         p.init = Some(p.call("initialize", init, Duration::from_secs(10)));
         Ok(p)
     }
@@ -137,7 +186,7 @@ impl Process {
             None => return Ticket::ready(Err(t!("plugin-stopped").into())),
         };
         let msg = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
-        if writeln!(self.stdin, "{msg}").and_then(|_| self.stdin.flush()).is_err()
+        if self.input.send(msg.to_string()).is_err()
             && let Some(w) = self.waiting.lock().unwrap_or_else(|e| e.into_inner()).as_mut()
         {
             w.remove(&id);
@@ -145,9 +194,18 @@ impl Process {
         Ticket::new(rx, limit)
     }
 
+    /// Sends a question whose answer can stop being wanted (API 3): dropping or cancelling its
+    /// ticket before the answer tells the plugin with `$/cancel`.
+    pub fn ask(&mut self, method: &str, params: Value, limit: Duration) -> Ticket {
+        let id = self.next;
+        let mut t = self.call(method, params, limit);
+        t.cancel = Some(Cancel { id, input: self.input.clone(), waiting: self.waiting.clone() });
+        t
+    }
+
     /// Sends a notification, which has no answer.
     pub fn notify(&mut self, method: &str, params: Value) {
-        let _ = writeln!(self.stdin, "{}", json!({"jsonrpc": "2.0", "method": method, "params": params})).and_then(|_| self.stdin.flush());
+        let _ = self.input.send(json!({"jsonrpc": "2.0", "method": method, "params": params}).to_string());
     }
 
     /// What the plugin sent on its own since the last look: notifications and requests.
@@ -161,7 +219,7 @@ impl Process {
             Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
             Err(message) => json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32000, "message": message}}),
         };
-        let _ = writeln!(self.stdin, "{msg}").and_then(|_| self.stdin.flush());
+        let _ = self.input.send(msg.to_string());
     }
 }
 
@@ -179,6 +237,15 @@ pub fn resolve(argv: &[String], dir: &Path) -> Result<std::path::PathBuf, String
     let prog = argv.first().ok_or(t!("plugin-no-program"))?;
     let local = dir.join(prog);
     if prog.contains('/') || local.is_file() { Ok(local) } else { crate::manifest::which(prog).ok_or_else(|| t!("not-installed", program = prog.as_str())) }
+}
+
+/// Writes each line to the program, until it stops reading or the app is done with it.
+fn write(mut stdin: ChildStdin, lines: &Receiver<String>) {
+    while let Ok(line) = lines.recv() {
+        if writeln!(stdin, "{line}").and_then(|_| stdin.flush()).is_err() {
+            break;
+        }
+    }
 }
 
 /// Reads what the plugin prints: answers go to the calls waiting for them, notifications to

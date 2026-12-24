@@ -1,6 +1,6 @@
-//! Suggestions as you type (from the language's server, else the words of the file), and the
-//! server's errors and warnings: wavy lines under them, the message under the pointer, a count in
-//! the status bar.
+//! Suggestions as you type (from the language's server and the plugins that suggest, else the
+//! words of the file), and the server's errors and warnings: wavy lines under them, the message
+//! under the pointer, a count in the status bar.
 
 use std::time::Instant;
 
@@ -22,6 +22,13 @@ pub(crate) struct Complete {
     items: Vec<Item>,
     /// How many of `items` are the server's.
     server_n: usize,
+    /// How many after those are the plugins' (API 3), before the file's words.
+    plugin_n: usize,
+    /// The plugins' answers still to come, and what was typed when they were asked.
+    plugin_ask: Option<rivet_ext::host::Answers>,
+    plugin_for: Option<String>,
+    /// The next answer to come takes the place of the plugins' items there are.
+    plugin_fresh: bool,
     /// What was typed (lowercase) when the file's words were gathered.
     words_for: Option<String>,
     /// Indices into `items` that match what's typed, best first.
@@ -44,11 +51,15 @@ pub(crate) struct Complete {
 impl Complete {
     /// A made-up suggestion list for screenshots (`RIVET_EDIT_COMPLETE`).
     pub(crate) fn sample(at: Rect) -> Complete {
-        let item = |label: &str, detail: &str, kind: u32| lsp::Item { label: label.into(), detail: detail.into(), kind, insert: label.into(), filter: label.into(), sort: label.into(), range: None, snippet: false, extra: Vec::new(), doc: String::new(), raw: serde_json::Value::Null };
+        let item = |label: &str, detail: &str, kind: u32| lsp::Item { label: label.into(), detail: detail.into(), kind, insert: label.into(), filter: label.into(), sort: label.into(), range: None, snippet: false, extra: Vec::new(), chars: None, doc: String::new(), raw: serde_json::Value::Null };
         Complete {
             anchor: 0,
             items: vec![item("read_to_string", "fn(&Path) -> Result<String>", 3), item("read_dir", "fn(&Path) -> Result<ReadDir>", 3), item("rename", "fn(&Path, &Path) -> Result<()>", 3)],
             server_n: 3,
+            plugin_n: 0,
+            plugin_ask: None,
+            plugin_for: None,
+            plugin_fresh: false,
             words_for: None,
             shown: vec![0, 1, 2],
             sel: 0,
@@ -131,16 +142,47 @@ impl Complete {
     /// Put the server's new suggestions in place of its old ones, keeping the file's words that
     /// aren't among them.
     fn set_server(&mut self, items: Vec<Item>) {
-        let words = self.items.split_off(self.server_n);
+        let rest = self.items.split_off(self.server_n);
         self.server_n = items.len();
         self.items = items;
-        self.add_words(words);
+        self.items.extend(rest);
         self.resolving = None;
         self.prefix = "\u{0}".into();
     }
 
+    /// The plugins' suggestions in, after the server's: in place of the ones from the last
+    /// question, or beside the ones from this one.
+    pub(crate) fn add_plugin(&mut self, items: Vec<Item>) {
+        let at = self.server_n;
+        if self.plugin_fresh {
+            self.items.drain(at..at + self.plugin_n);
+            self.plugin_n = 0;
+            self.plugin_fresh = false;
+        }
+        let n = items.len();
+        let end = at + self.plugin_n;
+        self.items.splice(end..end, items);
+        self.plugin_n += n;
+        self.resolving = None;
+        self.prefix = "\u{0}".into();
+    }
+
+    /// The plugins' question still out, to take its answers.
+    pub(crate) fn plugin_answers(&mut self) -> Option<&mut rivet_ext::host::Answers> {
+        self.plugin_ask.as_mut()
+    }
+
+    pub(crate) fn plugin_done(&mut self) {
+        self.plugin_ask = None;
+    }
+
+    /// The server's and the plugins' suggestions: the ones the file's words don't repeat.
+    fn known(&self) -> usize {
+        self.server_n + self.plugin_n
+    }
+
     fn add_words(&mut self, words: Vec<Item>) {
-        let known: HashSet<String> = self.items[..self.server_n].iter().flat_map(|i| [i.label.clone(), i.filter.clone()]).collect();
+        let known: HashSet<String> = self.items[..self.known()].iter().flat_map(|i| [i.label.clone(), i.filter.clone()]).collect();
         self.items.extend(words.into_iter().filter(|w| !known.contains(&w.label)));
     }
 
@@ -159,7 +201,7 @@ impl Complete {
         let ws = t.text[..b].char_indices().rev().take_while(|(_, c)| is_word(*c)).last().map_or(b, |(i, _)| i);
         let we = t.text[b..].char_indices().find(|(_, c)| !is_word(*c)).map_or(t.text.len(), |(i, _)| b + i);
         let Some(words) = t.words.starting(&t.text, prefix, &t.text[ws..we], 200) else { return };
-        self.items.truncate(self.server_n);
+        self.items.truncate(self.known());
         self.add_words(words.into_iter().map(lsp::word_item).collect());
         self.words_for = Some(lower);
         self.prefix = "\u{0}".into();
@@ -167,7 +209,7 @@ impl Complete {
 
     /// Nothing to show yet, but the server may still send something.
     fn pending(&self) -> bool {
-        self.ask.as_ref().is_some_and(|a| a.pending(Instant::now()))
+        self.ask.as_ref().is_some_and(|a| a.pending(Instant::now())) || self.plugin_ask.as_ref().is_some_and(|a| a.pending())
     }
 }
 
@@ -319,7 +361,7 @@ impl EditApp {
         let mut st = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
         let Some(r) = st.cursor.char_range() else { return };
         let cur = r.primary.index.0;
-        let start = item.range.map(|(s, _)| lsp::from_pos(&t.text, s.0, s.1, c.utf8)).filter(|s| *s <= cur && cur - *s <= 256).unwrap_or(c.anchor).min(cur);
+        let start = item.chars.map(|(s, _)| s).or_else(|| item.range.map(|(s, _)| lsp::from_pos(&t.text, s.0, s.1, c.utf8))).filter(|s| *s <= cur && cur - *s <= 256).unwrap_or(c.anchor).min(cur);
         let (insert, stops) = if item.snippet { lsp::snippet(&item.insert) } else { (item.insert.clone(), Vec::new()) };
         // Every change as a character range, put in from the last back so the earlier ranges
         // still hold; the others mustn't overlap the suggestion's own.
@@ -431,7 +473,8 @@ impl EditApp {
             (Some(l), Some(r)) => self.lsp.triggers(l, r),
             _ => Vec::new(),
         };
-        let trigger = typed.filter(|c| !is_word(*c) && triggers.contains(c));
+        let plugin_triggers = self.plugins.host.triggers();
+        let trigger = typed.filter(|c| !is_word(*c) && (triggers.contains(c) || plugin_triggers.contains(c)));
         let wordy = typed.is_some_and(is_word);
         let open_now = ctrl_space || ((wordy || trigger.is_some()) && self.s.autocomplete);
         if self.complete.is_none() && !open_now {
@@ -452,15 +495,32 @@ impl EditApp {
                     return;
                 }
                 let first = match trigger {
-                    Some(c) => lsp::Trigger::Char(c),
-                    None => lsp::Trigger::Invoked,
+                    Some(c) if triggers.contains(&c) => lsp::Trigger::Char(c),
+                    _ => lsp::Trigger::Invoked,
                 };
                 let has_server = matches!((lang, &path, &root), (Some(_), Some(_), Some(_)));
                 let utf8 = match (lang, &root) {
                     (Some(l), Some(r)) => self.lsp.utf8(l, r),
                     _ => false,
                 };
-                let mut c = Complete { anchor: ws, items: Vec::new(), server_n: 0, words_for: None, shown: Vec::new(), sel: 0, ask: has_server.then(|| lsp::Asking::new(Instant::now())), first, prefix: "\u{0}".into(), at: pos, utf8, resolving: None };
+                let mut c = Complete {
+                    anchor: ws,
+                    items: Vec::new(),
+                    server_n: 0,
+                    plugin_n: 0,
+                    plugin_ask: None,
+                    plugin_for: None,
+                    plugin_fresh: false,
+                    words_for: None,
+                    shown: Vec::new(),
+                    sel: 0,
+                    ask: has_server.then(|| lsp::Asking::new(Instant::now())),
+                    first,
+                    prefix: "\u{0}".into(),
+                    at: pos,
+                    utf8,
+                    resolving: None,
+                };
                 if let Some(t) = self.tabs.get_mut(self.active) {
                     c.refresh_words(t, &prefix, cur);
                 }
@@ -504,13 +564,32 @@ impl EditApp {
                 }
             }
         }
+        // Ask the plugins that suggest, again as what's typed changes; the question before is
+        // called off.
+        if let Some(c) = self.complete.as_ref()
+            && c.plugin_for.as_deref() != Some(prefix.as_str())
+            && !self.plugins.host.completers().is_empty()
+        {
+            let ctx = self.plugin_context_at(cur);
+            let plugin_trigger = trigger.filter(|ch| plugin_triggers.contains(ch) && prefix.is_empty());
+            let a = self.plugins.host.complete(&ctx, cur, plugin_trigger);
+            if let Some(c) = self.complete.as_mut() {
+                c.plugin_ask = a.pending().then_some(a);
+                c.plugin_for = Some(prefix.clone());
+                c.plugin_fresh = true;
+            }
+            if let Some(ctx) = &self.lsp.ctx {
+                ctx.request_repaint_after(rivet_ext::protocol::budget::COMPLETE);
+            }
+        }
         let Some(t) = self.tabs.get_mut(self.active) else { return };
         let Some(c) = self.complete.as_mut() else { return };
         c.at = pos;
         c.refresh_words(t, &prefix, cur);
         if c.prefix != prefix {
-            // Names that start with what's typed first, the server's before the file's words.
-            let server_n = c.server_n;
+            // Names that start with what's typed first, the server's and the plugins' before the
+            // file's words.
+            let server_n = c.known();
             let mut ranked: Vec<(bool, bool, i32, usize)> = c.items.iter().enumerate().filter_map(|(i, it)| lsp::score(&it.filter, &prefix).map(|s| (s >= 700, i < server_n, s, i))).collect();
             let items = &c.items;
             ranked.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(b.2.cmp(&a.2)).then_with(|| items[a.3].sort.cmp(&items[b.3].sort)));

@@ -171,6 +171,8 @@ pub struct Item {
     pub snippet: bool,
     /// Other changes that come with it, such as an import at the top of the file.
     pub extra: Vec<TextEdit>,
+    /// The characters it takes the place of, when a plugin gave them (in place of `range`).
+    pub chars: Option<(usize, usize)>,
     /// The documentation, as markdown (filled in by a resolve when the server sends it later).
     pub doc: String,
     /// The item as the server sent it, to ask for the rest (`completionItem/resolve`); Null once
@@ -492,6 +494,7 @@ fn items_from(v: &Value, resolvable: bool) -> (Vec<Item>, bool) {
                 range,
                 snippet,
                 extra: it.get("additionalTextEdits").and_then(Value::as_array).map(|a| a.iter().filter_map(edit_of).collect()).unwrap_or_default(),
+                chars: None,
                 raw: if resolvable && doc.is_empty() { it.clone() } else { Value::Null },
                 doc,
             })
@@ -1260,7 +1263,7 @@ impl Lsp {
 
 /// A suggestion of a word already in the file (when there's no server, or it has none).
 pub fn word_item(word: String) -> Item {
-    Item { label: word.clone(), detail: String::new(), kind: 0, insert: word.clone(), filter: word.clone(), sort: word, range: None, snippet: false, extra: Vec::new(), doc: String::new(), raw: Value::Null }
+    Item { label: word.clone(), detail: String::new(), kind: 0, insert: word.clone(), filter: word.clone(), sort: word, range: None, snippet: false, extra: Vec::new(), chars: None, doc: String::new(), raw: Value::Null }
 }
 
 /// How well `filter` matches what's typed: None when it doesn't (letters in order, any case).
