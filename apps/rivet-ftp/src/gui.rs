@@ -147,8 +147,10 @@ struct Job {
     took: Option<std::time::Duration>,
     /// Recent (time, bytes so far) readings, for the speed.
     samples: std::collections::VecDeque<(std::time::Instant, u64)>,
-    /// Part of it got there, so sending it again carries on (FTP and FTPS).
+    /// Part of it got there, so sending it again carries on.
     resumable: bool,
+    /// The server it goes to or comes from: it's only sent again there.
+    server: Option<Connection>,
 }
 
 /// Items waiting for "replace?" before they're sent.
@@ -596,6 +598,27 @@ mod tests {
         app.transfer = Some(session(&ctx));
         send_one(&mut app, "second");
         assert_ne!(app.queue[0].id, app.queue[1].id);
+    }
+
+    #[test]
+    fn a_failed_transfer_is_only_sent_again_to_its_own_server() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        let first = Connection::from_url("first", "ftp://me@127.0.0.1:1").unwrap();
+        app.conn = Some(first.clone());
+        app.transfer = Some(session(&ctx));
+        send_one(&mut app, "file");
+        app.disconnect();
+        app.conn = Some(Connection { host: "localhost".into(), ..first.clone() });
+        app.transfer = Some(session(&ctx));
+        assert_eq!(app.retry_here(&app.queue[0]), Some(false));
+        let id = app.queue[0].id;
+        app.retry_job(0);
+        assert!(matches!(app.queue[0].state, JobState::Failed(_)) && app.queue[0].id == id, "not sent to another server");
+        // The same server under another name is the same server.
+        app.conn = Some(Connection { name: "renamed".into(), ..first });
+        app.retry_job(0);
+        assert!(app.queue[0].state == JobState::Waiting && app.queue[0].id != id);
     }
 
     #[test]

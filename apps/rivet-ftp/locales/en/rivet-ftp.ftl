@@ -299,6 +299,8 @@ job-from-to =
 job-upload-name = Upload { $name }, { $status }
 job-download-name = Download { $name }, { $status }
 job-retry = Retry
+# On a failed transfer's Retry, turned off while connected to another server. $server is like me@example.com.
+job-retry-elsewhere = Connect to { $server } to retry this
 job-remove = Remove from List
 # Why a transfer failed.
 job-disconnected = Disconnected

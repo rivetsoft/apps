@@ -118,6 +118,19 @@ impl FtpApp {
         }
     }
 
+    /// The connection is gone: server previews still downloading never will, so they show as
+    /// "no preview" rather than spinning forever.
+    pub(super) fn previews_lost(&mut self) {
+        if self.in_background {
+            return;
+        }
+        let Some(p) = self.preview.as_mut() else { return };
+        for (_, path) in p.gets.drain() {
+            let _ = std::fs::write(&path, b"");
+            p.lb.set_ready(&path);
+        }
+    }
+
     /// Transfer answers for preview downloads. Returns the rest.
     pub(super) fn preview_replies(&mut self, done: Vec<(u64, Option<String>)>) -> Vec<(u64, Option<String>)> {
         // The light box belongs to the open tab.

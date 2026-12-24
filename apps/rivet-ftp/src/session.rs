@@ -130,7 +130,7 @@ impl Session {
                 ctx.request_repaint();
             };
             let opened = match conn.protocol {
-                Protocol::Sftp => crate::sftp::open(&conn, secret.as_ref(), speed_limit_kbit),
+                Protocol::Sftp => crate::sftp::open(&conn, secret.as_ref(), speed_limit_kbit, stopping),
                 Protocol::Ftp | Protocol::Ftps => crate::ftp::open(&conn, secret.as_ref(), speed_limit_kbit, stopping),
             };
             match opened {

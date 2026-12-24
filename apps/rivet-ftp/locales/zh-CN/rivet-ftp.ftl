@@ -196,6 +196,7 @@ job-from-to =
 job-upload-name = 上传 { $name }，{ $status }
 job-download-name = 下载 { $name }，{ $status }
 job-retry = 重试
+job-retry-elsewhere = 连接到 { $server } 后即可重试
 job-remove = 从列表中移除
 job-disconnected = 已断开连接
 time-under-second = 不到一秒

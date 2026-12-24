@@ -220,6 +220,7 @@ impl FtpApp {
                 j.state = JobState::Failed(t!("job-disconnected").into());
             }
         }
+        self.previews_lost();
     }
 
     pub(super) fn poll(&mut self, ctx: &egui::Context) {
@@ -632,6 +633,7 @@ impl FtpApp {
     }
 
     pub(super) fn enqueue(&mut self, p: Pending, replace: bool) {
+        let server = self.conn.clone();
         let Some(t) = self.transfer.as_mut() else { return };
         for e in p.items {
             if !replace && p.clashes.contains(&e.name) {
@@ -654,7 +656,7 @@ impl FtpApp {
                 Dir::Up => Path::new(&p.from_dir).join(&e.name).to_string_lossy().into_owned(),
                 Dir::Down => session::join(&p.from_dir, &e.name),
             };
-            self.queue.push(Job { id, dir: p.dir, name: e.name.clone(), to, to_dir: p.to_dir.clone(), from, is_dir: e.is_dir, size: e.size, local_target, state: JobState::Waiting, started: None, took: None, samples: Default::default(), resumable: false });
+            self.queue.push(Job { id, dir: p.dir, name: e.name.clone(), to, to_dir: p.to_dir.clone(), from, is_dir: e.is_dir, size: e.size, local_target, state: JobState::Waiting, started: None, took: None, samples: Default::default(), resumable: false, server: server.clone() });
         }
     }
 
@@ -780,6 +782,7 @@ impl FtpApp {
     pub(super) fn sample_queue(&mut self) {
         let remote = self.remote.path.clone();
         let local = self.local.path.clone();
+        let server = self.conn.clone();
         let mut id = u64::MAX;
         let mut add = |dir: Dir, name: &str, is_dir: bool, size: u64, state: JobState, took: Option<f64>| {
             id -= 1;
@@ -799,6 +802,7 @@ impl FtpApp {
                 took: took.map(std::time::Duration::from_secs_f64),
                 samples: Default::default(),
                 resumable: false,
+                server: server.clone(),
             };
             self.queue.push(job);
         };
@@ -810,7 +814,17 @@ impl FtpApp {
         add(Dir::Up, "blog", true, 0, JobState::Waiting, None);
     }
 
+    /// Can a failed transfer be sent again now: None when not connected, false when connected
+    /// to another server than the one it was for.
+    pub(super) fn retry_here(&self, j: &Job) -> Option<bool> {
+        let now = self.conn.as_ref().filter(|_| self.transfer.is_some())?;
+        Some(j.server.as_ref().is_some_and(|s| same_server(s, now)))
+    }
+
     pub(super) fn retry_job(&mut self, i: usize) {
+        if self.retry_here(&self.queue[i]) != Some(true) {
+            return;
+        }
         let Some(t) = self.transfer.as_mut() else { return };
         let j = &mut self.queue[i];
         let req = match j.dir {
@@ -972,6 +986,11 @@ pub(super) fn expand(p: &str) -> std::path::PathBuf {
     rivet_xdg::text::expand_home(p)
 }
 
+
+/// The same server, logged into as the same person, whatever the connection is called.
+fn same_server(a: &Connection, b: &Connection) -> bool {
+    (a.protocol, a.host.as_str(), a.port(), &a.user) == (b.protocol, b.host.as_str(), b.port(), &b.user)
+}
 
 fn screenshot_mode(app: &FtpApp) -> bool {
     app.shot.is_some()
