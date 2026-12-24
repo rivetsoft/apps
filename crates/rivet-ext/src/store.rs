@@ -698,12 +698,13 @@ mod tests {
             r#"{{"plugins":[{{"id":"case","name":"Change Case","publisher":"rivetsoft","repository":"https://github.com/rivetsoft/plugins","icon":"http://x.org/i.svg",
             "screenshots":[{{"url":"https://x.org/a.png","caption":"In Notes"}},{{"url":"file:///a.png"}}],"categories":["writing","Games"],"tags":["Text"],"permissions":["read","write","teleport"],
             "releases":[
-            {{"version":"3.0.0","download":"https://x.org/c-3.tar.gz","sha256":"{a}","api":2,"signature":"https://x.org/c-3.tar.gz.sig"}},
+            {{"version":"3.0.0","download":"https://x.org/c-3.tar.gz","sha256":"{a}","api":{next},"signature":"https://x.org/c-3.tar.gz.sig"}},
             {{"version":"2.0.0","download":"https://x.org/c-2.tar.gz","sha256":"{a}","min_versions":{{"notes":"0.9.0"}}}},
             {{"version":"1.0.0","download":"https://x.org/c-1.tar.gz","sha256":"{a}","below_versions":{{"notes":"0.9.0"}}}},
             {{"version":"0.9.0","download":"https://x.org/c-0.tar.gz","sha256":"{a}","below_versions":{{"notes":"later"}}}}
             ]}}]}}"#,
-            a = sum('a')
+            a = sum('a'),
+            next = crate::API + 1
         );
         let list = parse(&text, false, "").unwrap();
         let l = &list[0];
@@ -711,7 +712,7 @@ mod tests {
         assert_eq!(l.screenshots, [("https://x.org/a.png".to_string(), "In Notes".to_string())]);
         assert_eq!((l.categories.clone(), l.tags.clone(), l.permissions.clone()), (vec!["writing".to_string()], vec!["text".to_string()], vec![Permission::Read, Permission::Write]));
         assert_eq!(l.releases.len(), 3);
-        assert_eq!((l.releases[0].api, l.releases[0].signature.as_str(), l.releases[1].api), (2, "https://x.org/c-3.tar.gz.sig", 1));
+        assert_eq!((l.releases[0].api, l.releases[0].signature.as_str(), l.releases[1].api), (crate::API + 1, "https://x.org/c-3.tar.gz.sig", 1));
         // A release for a newer plugin API is passed over, as one for a newer app is, and one
         // that stops below a version isn't chosen from it on.
         let v = |notes: &str| choose(l, &[("notes", notes)], &[]).map(|r| r.version.clone());

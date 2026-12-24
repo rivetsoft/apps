@@ -806,6 +806,7 @@ impl EditApp {
                     cloud_pressed = burrow_bubble_client::ui::sync_status::show(ui, s);
                 }
                 let diags = self.diag_ranges();
+                self.plugin_status(ui);
                 // Vim: the mode, and keys typed so far.
                 self.vim_mode_tag(ui);
                 if let Some(t) = self.tabs.get(self.active) {

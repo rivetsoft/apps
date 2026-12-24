@@ -4279,9 +4279,17 @@ version = "0.1.0"
 dependencies = [
  "egui",
  "libc",
+ "rivet-ext-protocol",
  "rivet-i18n",
  "rivet-look",
  "rivet-xdg",
+ "serde_json",
+]
+
+[[package]]
+name = "rivet-ext-protocol"
+version = "0.1.0"
+dependencies = [
  "serde_json",
 ]
 
@@ -4615,6 +4623,15 @@ dependencies = [
  "rivet-team",
  "rivet-tools",
  "rivet-xdg",
+ "serde_json",
+]
+
+[[package]]
+name = "rivet-plugin"
+version = "0.1.0"
+dependencies = [
+ "rivet-ext",
+ "rivet-ext-protocol",
  "serde_json",
 ]
 

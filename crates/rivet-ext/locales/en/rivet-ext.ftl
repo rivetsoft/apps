@@ -31,6 +31,7 @@ newer-app = a newer version of this app
 plugin-off = That plugin is off
 # $name is the plugin's name, such as Readability.
 keeps-stopping = { $name } keeps stopping, so it's paused for a minute
+plugin-api-mismatch = { $name } doesn't work with this version of the app
 plugin-stopped = The plugin stopped
 # $seconds is a whole number.
 plugin-too-long = { $seconds ->

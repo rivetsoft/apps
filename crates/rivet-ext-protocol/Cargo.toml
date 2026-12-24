@@ -1,0 +1,11 @@
+[package]
+name = "rivet-ext-protocol"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "The Rivet apps' plugin API as data: its versions and capabilities, and the messages an app and a plugin's program send each other (docs/extensions-api.md)"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+serde_json = "1"

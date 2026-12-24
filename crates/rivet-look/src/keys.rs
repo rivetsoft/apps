@@ -31,7 +31,7 @@ use std::fmt;
 
 use eframe::egui::{self, Event, Key, Modifiers};
 
-pub use page::{Fixed, page};
+pub use page::{Fixed, listening, page};
 
 /// Where an action's keys work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

@@ -19,6 +19,7 @@ newer-app = une version plus récente de cette application
 
 plugin-off = Cette extension est désactivée
 keeps-stopping = { $name } s’arrête sans cesse, elle est donc en pause pendant une minute
+plugin-api-mismatch = { $name } ne fonctionne pas avec cette version de l’app
 plugin-stopped = L’extension s’est arrêtée
 plugin-too-long = { $seconds ->
     [one] L’extension a mis plus de { $seconds } seconde

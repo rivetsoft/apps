@@ -113,8 +113,8 @@ impl NotesApp {
                 out.push(Action { group: t!("qa-group-vault"), label: t!("qa-switch-to", name = name), keys: String::new(), state: None, cmd: Cmd::SwitchVault(p.clone()) });
             }
         }
-        for (id, command, title) in self.plugin_commands() {
-            out.push(Action { group: t!("qa-group-plugin"), label: title, keys: String::new(), state: None, cmd: Cmd::Plugin(id, command) });
+        for (id, command, title, keys) in self.plugin_commands() {
+            out.push(Action { group: t!("qa-group-plugin"), label: title, keys, state: None, cmd: Cmd::Plugin(id, command) });
         }
         out
     }
