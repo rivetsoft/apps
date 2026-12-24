@@ -9,7 +9,7 @@ Emoji in your file names now show up in color. Name your folders accordingly.
 - In Aged Beige, the chosen part of a segmented switch is held in and filled in the accent, so it stands out from the others.
 - In Glass, the location bar shows a focus ring while you type a path.
 - In a narrow window, search no longer runs under the toolbar buttons: Search Subfolders becomes an icon.
-- Emoji in file names show in color, drawn from the system's emoji font.
+- Emoji in file names show in color when a color emoji font, such as Noto Color Emoji, is installed.
 - In the Retro style, a long page description in Preferences wraps onto a second line instead of running off the page's title.
 
 ## 0.15.0

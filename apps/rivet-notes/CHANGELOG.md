@@ -9,7 +9,7 @@ Plugins can turn a code block into a chart now. Your emoji also showed up in col
 - A plugin's settings can be a drop-down or a number in a range, and plugins written for this version take a changed setting without restarting. Each plugin gets a folder of its own for its files.
 - In Aged Beige, whatever is chosen, held in or lit in the accent (tabs, sidebar items, list choices, menu items, toggle buttons) now draws its text and symbols in the selection's own color, so it stays readable on the accent.
 - In Aged Beige, the chosen part of a segmented switch is held in and filled in the accent, so it stands out from the others.
-- Emoji show in color, in note names and in notes, drawn from the system's emoji font.
+- Emoji show in color, in note names and in notes, when a color emoji font, such as Noto Color Emoji, is installed.
 
 ## 0.9.0
 
