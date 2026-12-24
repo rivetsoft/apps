@@ -392,10 +392,7 @@ impl Project {
         {
             say(format!("no desktop file data/{desktop}"));
         }
-        // freebsd = true without "freebsd" in runs-on is a download installed by hand, which
-        // Manager and rivetctl don't list (Softcore's, until they can put it on FreeBSD's login
-        // screen).
-        if r.freebsd == Some(true) && !m.runs_on.iter().any(|o| o == "freebsd") && m.kind != AppKind::Compositor {
+        if r.freebsd == Some(true) && !m.runs_on.iter().any(|o| o == "freebsd") {
             say("freebsd = true needs \"freebsd\" in runs-on".into());
         }
         if m.launcher && m.desktop.is_none() {

@@ -52,11 +52,11 @@ fn files(system: bool) -> Vec<(PathBuf, String)> {
         files
     } else {
         let (config, data) = (rivet_xdg::places::config_home(), rivet_xdg::places::data_home());
-        vec![
-            (config.join("systemd/user/softcore-session.target"), TARGET.into()),
-            (data.join("xdg-desktop-portal/portals/softcore.portal"), PORTAL.into()),
-            (config.join("xdg-desktop-portal/softcore-portals.conf"), PORTALS_CONF.into()),
-        ]
+        let mut files = vec![(data.join("xdg-desktop-portal/portals/softcore.portal"), PORTAL.into()), (config.join("xdg-desktop-portal/softcore-portals.conf"), PORTALS_CONF.into())];
+        if cfg!(target_os = "linux") {
+            files.insert(0, (config.join("systemd/user/softcore-session.target"), TARGET.into()));
+        }
+        files
     }
 }
 
@@ -178,7 +178,7 @@ pub fn run(args: &[String], remove: bool) -> i32 {
         }
         cursor_themes(system, false, &mut say);
     }
-    if !system {
+    if !system && cfg!(target_os = "linux") {
         // systemd reads unit files when told to.
         let _ = std::process::Command::new("systemctl").args(["--user", "daemon-reload"]).status();
     }

@@ -101,7 +101,8 @@ leaves and greetd starts their session.
 
 Softcore builds and runs on FreeBSD 15 (x86_64), as an alpha. Each release has a FreeBSD
 download, `softcore-VERSION-x86_64-freebsd.tar.gz`, whose `install.sh` installs it for everyone
-as on Linux. Rivet Manager and rivetctl don't offer it there yet.
+as on Linux. Rivet Manager and rivetctl install it there too, for you alone, but don't put it on
+the login screen: that takes `install.sh` or `sudo softcore install --system`.
 
 The libraries, the GPU drivers and seatd come from FreeBSD's packages:
 

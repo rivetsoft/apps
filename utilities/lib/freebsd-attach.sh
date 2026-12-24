@@ -43,8 +43,8 @@ compositor_section() {
     cat <<EOF
 ### FreeBSD (alpha)
 
-The FreeBSD download is early: some things are missing or rough, and screen sharing is Linux-only
-for now. For FreeBSD 15 on x86_64, download \`$NAME.tar.gz\`, then:
+The FreeBSD download is early: some things are missing or rough, and screen sharing and freezing
+apps in the background are Linux-only for now. For FreeBSD 15 on x86_64, download \`$NAME.tar.gz\`, then:
 
 \`\`\`sh
 sudo pkg install wayland libinput libudev-devd seatd mesa-libs libdrm libxkbcommon libdisplay-info drm-kmod

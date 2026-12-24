@@ -1,0 +1,1 @@
+- **Softcore on FreeBSD.** It's in the list there too, and installs for you alone. Its own `install.sh` puts it on the login screen.

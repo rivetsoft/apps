@@ -1074,7 +1074,9 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
             }
         }
     }
-    if let Some((e, inst)) = apps.iter().find(|(e, _)| e.kind == Kind::Compositor) {
+    if let Some((e, inst)) = apps.iter().find(|(e, _)| e.kind == Kind::Compositor)
+        && session::supported()
+    {
         // A check run shows Softcore listed unless RIVET_WELCOME_SESSION says otherwise, and
         // never looks at what the login screen or this session really run.
         let pretending = probe.pretend.is_some();

@@ -83,9 +83,8 @@ icon = "softcore"
 desktop = "softcore-session.desktop"
 launcher = false
 kind = "compositor"
-# Rivet Manager and rivetctl list it on Linux only: they can't put it on FreeBSD's login screen
-# yet. Its releases still carry a FreeBSD download (freebsd = true below), installed by hand.
-runs-on = ["linux"]
+# On FreeBSD, Rivet Manager and rivetctl install it but leave the login screen to its install.sh.
+runs-on = ["linux", "freebsd"]
 system-deps = ["libseat", "libinput", "libudev", "gbm", "libdrm", "xkbcommon-dev", "egl", "wayland", "pipewire-dev", "libdisplay-info", "libclang"]
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run
@@ -100,4 +99,3 @@ promo = "A scrolling Wayland compositor"
 channel = "alpha"
 tag = "softcore-v"
 dist = "softcore"
-freebsd = true
