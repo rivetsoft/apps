@@ -4335,7 +4335,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-ftp"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "chrono",
  "eframe",
