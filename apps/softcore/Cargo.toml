@@ -55,7 +55,6 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 libc = "0.2"
 image = { version = "0.25", default-features = false, features = ["png"] }
 xcursor = "0.3"
-pipewire = { version = "0.10", features = ["v0_3_34"] }
 zbus = "5"
 # To ask the desktop a window of Softcore is on for its key bindings (see src/host.rs).
 wayland-client = "0.31"
@@ -63,6 +62,11 @@ wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
 raw-window-handle = "0.6"
 blocking = "1"
+
+# Screen sharing (src/cast.rs). Linux only for now: on FreeBSD, PipeWire's header renames
+# pw_init, and the crate's bindings miss it.
+[target.'cfg(target_os = "linux")'.dependencies]
+pipewire = { version = "0.10", features = ["v0_3_34"] }
 
 [dev-dependencies]
 # The color-management check's Wayland client (tests/color_management.rs).
@@ -79,7 +83,8 @@ icon = "softcore"
 desktop = "softcore-session.desktop"
 launcher = false
 kind = "compositor"
-# Its session, DRM and input code are Linux's: Rivet Manager and rivetctl list it there only.
+# Rivet Manager and rivetctl list it on Linux only: they can't put it on FreeBSD's login screen
+# yet. Its releases still carry a FreeBSD download (freebsd = true below), installed by hand.
 runs-on = ["linux"]
 system-deps = ["libseat", "libinput", "libudev", "gbm", "libdrm", "xkbcommon-dev", "egl", "wayland", "pipewire-dev", "libdisplay-info", "libclang"]
 
@@ -95,3 +100,4 @@ promo = "A scrolling Wayland compositor"
 channel = "alpha"
 tag = "softcore-v"
 dist = "softcore"
+freebsd = true

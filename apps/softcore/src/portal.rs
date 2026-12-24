@@ -273,8 +273,14 @@ pub const PATH: &str = "/org/freedesktop/portal/desktop";
 pub fn run() -> i32 {
     // Started by Softcore for its session: go when it goes.
     if std::env::var_os("SOFTCORE_SOCKET").is_some() {
+        #[cfg(target_os = "linux")]
         unsafe {
             libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+        }
+        #[cfg(target_os = "freebsd")]
+        unsafe {
+            let mut sig = libc::SIGTERM;
+            libc::procctl(libc::P_PID, 0, libc::PROC_PDEATHSIG_CTL, (&raw mut sig).cast());
         }
     }
     let made = zbus::blocking::connection::Builder::session()

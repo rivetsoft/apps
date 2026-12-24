@@ -1,0 +1,1 @@
+- **FreeBSD.** Softcore builds and runs on FreeBSD 15, as an alpha, and each release has a FreeBSD download. Screen sharing and freezing apps in the background are Linux-only for now. The manual's FreeBSD section has the packages and setup.

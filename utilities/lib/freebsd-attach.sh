@@ -13,6 +13,10 @@ TAG=$TAG_PREFIX$VERSION
 NAME="$DIST_NAME-$VERSION-x86_64-freebsd"
 
 section() {
+    if [ -n "$COMPOSITOR" ]; then
+        compositor_section
+        return
+    fi
     cat <<EOF
 ### FreeBSD (alpha)
 
@@ -30,6 +34,28 @@ EOF
         reader) printf '%s\n\n' "It opens PDFs with FreeBSD's PDFium: \`sudo pkg install pdfium\`." ;;
         cinema) printf '%s\n\n' "It plays with FreeBSD's libmpv: \`sudo pkg install mpv\`." ;;
     esac
+}
+
+# Softcore's: installed for everyone by its own install.sh, with the libraries and the seat it
+# needs from FreeBSD (its manual's FreeBSD section).
+compositor_section() {
+    cat <<EOF
+### FreeBSD (alpha)
+
+The FreeBSD download is early: some things are missing or rough, and screen sharing is Linux-only
+for now. For FreeBSD 15 on x86_64, download \`$NAME.tar.gz\`, then:
+
+\`\`\`sh
+sudo pkg install wayland libinput libudev-devd seatd mesa-libs libdrm libxkbcommon libdisplay-info drm-kmod
+tar xzf $NAME.tar.gz
+cd $NAME
+./install.sh               # asks for your password, then installs Softcore for everyone
+\`\`\`
+
+Then turn on seatd and the GPU's driver, and join the video group: the manual's FreeBSD section
+has the steps.
+
+EOF
 }
 
 if [ "${2:-}" = --notes ]; then

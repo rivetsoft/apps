@@ -1,6 +1,6 @@
 name: FreeBSD
 
-# Every app but Softcore and Recap builds on FreeBSD. This keeps it so: clippy (which checks everything cargo check does) in a FreeBSD VM, every night and by hand. Not on every
+# Every app but Recap builds on FreeBSD. This keeps it so: clippy (which checks everything cargo check does) in a FreeBSD VM, every night and by hand. Not on every
 # pull request (it takes a while); only on one that changes this file, so a change to it is seen
 # working before it lands.
 on:
@@ -34,16 +34,15 @@ jobs:
           mem: 12288
           cpu: 4
           copyback: false
-          # The build scripts that ask pkg-config want wayland and xkbcommon; cc builds with the
-          # base clang.
+          # The build scripts that ask pkg-config want wayland and xkbcommon, and Softcore's the
+          # compositor's libraries; cc builds with the base clang.
           prepare: |
-            pkg install -y curl pkgconf wayland libxkbcommon
+            pkg install -y curl pkgconf wayland libxkbcommon libinput libudev-devd seatd mesa-libs libdrm libdisplay-info
             curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --component clippy
           run: |
             . "$HOME/.cargo/env"
             rustc --version
             freebsd-version
-            # Softcore needs the compositor's libraries (and patched crates on FreeBSD); Recap's
-            # speech engine has no FreeBSD build.
-            EXCLUDE="--exclude softcore --exclude softcore-settings --exclude rivet-recap"
+            # Recap's speech engine has no FreeBSD build.
+            EXCLUDE="--exclude rivet-recap"
             cargo clippy --workspace $EXCLUDE --all-targets --locked -- -D warnings

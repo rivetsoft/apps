@@ -18,7 +18,7 @@ What hasn't been checked yet is under *What isn't built yet*.
 
 Needs clang (libclang, for the PipeWire bindings) and the usual compositor libraries with
 their headers: libseat, libinput, libudev, libgbm, libdrm, libxkbcommon, EGL, Wayland, PipeWire
-and libdisplay-info.
+and libdisplay-info. On FreeBSD, see [On FreeBSD](#on-freebsd).
 
 ```sh
 cargo build --release -p softcore
@@ -96,6 +96,46 @@ no screen-sharing service, no systemd session target, no X11 programs, and nothi
 `spawn=` in the settings (the greeter's user has none anyway). The greeter can use the layer
 shell or a window; either covers the screen. When it ends, after someone signs in, Softcore
 leaves and greetd starts their session.
+
+### On FreeBSD
+
+Softcore builds and runs on FreeBSD 15 (x86_64), as an alpha. Each release has a FreeBSD
+download, `softcore-VERSION-x86_64-freebsd.tar.gz`, whose `install.sh` installs it for everyone
+as on Linux. Rivet Manager and rivetctl don't offer it there yet.
+
+The libraries, the GPU drivers and seatd come from FreeBSD's packages:
+
+```sh
+sudo pkg install wayland libinput libudev-devd seatd mesa-libs mesa-dri libdrm libxkbcommon libdisplay-info drm-kmod
+sudo pkg install xwayland-satellite    # for X11 programs
+```
+
+Then, once:
+
+- **The GPU's driver:** `sudo sysrc kld_list+=i915kms` for Intel, `amdgpu` or `radeonkms` for AMD,
+  then restart. `/dev/dri` appears once it's loaded.
+- **The seat:** `sudo sysrc seatd_enable=YES && sudo service seatd start`. seatd hands out the
+  displays and input devices to the `video` group, so join it: `sudo pw groupmod video -m $USER`,
+  then log in again.
+- **Keyboards and mice:** libinput reads them through evdev, which needs
+  `kern.evdev.rcpt_mask` to be 12 (FreeBSD 15's default). Check with `sysctl kern.evdev.rcpt_mask`;
+  if it isn't, put `kern.evdev.rcpt_mask=12` in `/etc/sysctl.conf`.
+- **A runtime folder:** Softcore needs `XDG_RUNTIME_DIR`. A login manager usually sets it; from
+  a console, make one that only you can read and export it before starting Softcore.
+
+Start it from a console with `softcore`, or let a login manager list it: `install.sh` puts its
+entry in `/usr/local/share/wayland-sessions`, where FreeBSD's login managers look. Built from
+the source code it needs no clang, since FreeBSD leaves PipeWire out.
+
+What's different from Linux:
+
+- **Screen sharing** is Linux-only for now: the PipeWire library Softcore shares through
+  doesn't build on FreeBSD, so `softcore msg cast` and the portal's screen sharing say so.
+  Screenshots work.
+- **Freezing apps in the background** is off: FreeBSD has neither the cgroup freezer nor the
+  pidfds it pauses apps with.
+- **No systemd:** there's no session target, so programs started with the session come from
+  `spawn=` in the settings.
 
 ## What it shares with Rivet
 

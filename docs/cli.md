@@ -100,7 +100,7 @@ old-name = "rivet-welcome"        # the name it was released under before (Rivet
 old-program = "rivet"             # its program's name before only the program was renamed (Rivet Files)
 min-client = { manager = "0.13.0", rivetctl = "0.6.0" }  # the oldest Manager and rivetctl that can install it (docs/catalog.md)
 glibc = "2.33"                    # when the release program needs a newer glibc than 2.31
-freebsd = false                   # no FreeBSD download in its releases (yes by default when runs-on has freebsd)
+freebsd = false                   # no FreeBSD download in its releases (yes by default when runs-on has freebsd; a compositor may say true without it, for a download installed by hand)
 
 [[package.metadata.rivet.scene]]
 out = "docs/screenshots/rivet-calendar-{style}.png"

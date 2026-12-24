@@ -44,8 +44,9 @@ app_select() {
     OLD_NAME=
     # NO_FREEBSD=1: its release gets no FreeBSD download (utilities/lib/freebsd-release.sh makes
     # one for every other app; `freebsd = false` in its Cargo.toml's release table, or no FreeBSD
-    # in its runs-on). Shell's lock screen doesn't check passwords there yet, Softcore and Recap
-    # don't build there, and Greeter's setup doesn't find FreeBSD's greetd.
+    # in its runs-on). Shell's lock screen doesn't check passwords there yet, Recap doesn't build
+    # there, and Greeter's setup doesn't find FreeBSD's greetd. Softcore's is installed for
+    # everyone by its own install.sh, like its Linux download.
     NO_FREEBSD=
     case "${1:-files}" in
         files | rivet-files)
@@ -67,7 +68,7 @@ app_select() {
         shell | rivet-shell)
             APP_ID=shell TITLE="Rivet Shell" NO_FREEBSD=1 ;;
         softcore)
-            APP_ID=softcore TITLE=Softcore COMPOSITOR=1 NO_FREEBSD=1 ;;
+            APP_ID=softcore TITLE=Softcore COMPOSITOR=1 ;;
         vice | rivet-vice)
             APP_ID=vice TITLE="Rivet Vice" ;;
         calendar | rivet-calendar)
