@@ -22,6 +22,7 @@ and names the crate behind each part of an app's window.
 - [Keyboard shortcuts](keyboard.md): the standard keymap, each app's exceptions, and how an app declares its keys
 - [Icons](icons.md): every icon by name, with the call that draws it
 - [Glass](glass.md): the third style, its look-file keys, and how text stays readable on it
+- [Aged Beige](aged-beige.md): the fourth style, an homage to late-1990s desktops, and the hooks for drawing in it
 - [Accessibility](accessibility.md): the rule every hand-drawn control follows so screen readers and the keyboard alone can use it
 - [App tools](app-tools.md): how every app offers tools to AI assistants, and the Preferences page where a person decides what they may use
 - [Plugins for the apps](extensions.md): what a plugin can add to Notes, Edit, Files and the shell, how its program runs, its permissions, and how plugins are listed and installed

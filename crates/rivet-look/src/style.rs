@@ -1,12 +1,13 @@
-//! Modern, Retro or Glass: the desktop-wide style every Rivet app and Rivet Shell follow. Modern
-//! is the apps' usual look; Retro is the website's: ink outlines, hard offset shadows, headings
-//! on small tilted tags and the theme's colors used boldly; Glass is Modern with see-through
-//! surfaces (`glass`, docs/glass.md).
+//! Modern, Retro, Glass or Aged Beige: the desktop-wide style every Rivet app and Rivet Shell
+//! follow. Modern is the apps' usual look; Retro is the website's: ink outlines, hard offset
+//! shadows, headings on small tilted tags and the theme's colors used boldly; Glass is Modern
+//! with see-through surfaces (`glass`, docs/glass.md); Aged Beige is an homage to late-1990s
+//! desktops, with bevels and title-bar gradients (`beige`, docs/aged-beige.md).
 //!
-//! The desktop's choice is the line `style=modern|retro|glass` in `~/.config/rivet/look`, a
+//! The desktop's choice is the line `style=modern|retro|glass|beige` in `~/.config/rivet/look`, a
 //! key=value file that skips keys it doesn't know (Rivet Shell's Settings writes it; it can be
 //! edited by hand, and no file means Modern). An app's own settings may hold
-//! `style=follow|modern|retro|glass`, which [`current`] resolves against the desktop's. The file is
+//! `style=follow|modern|retro|glass|beige`, which [`current`] resolves against the desktop's. The file is
 //! watched with the desktop's colors (`palette::load` lists it), so a change restyles running
 //! apps.
 
@@ -29,10 +30,13 @@ pub enum Style {
     /// Modern in every shape, size and word, with see-through surfaces over a blur of what is
     /// behind (`glass`).
     Glass,
+    /// An homage to late-1990s desktops: warm beige (or charcoal) faces, two-tone bevels, square
+    /// buttons that press in and gradient title bars (`beige`).
+    Beige,
 }
 
 impl Style {
-    pub const ALL: [Style; 3] = [Style::Modern, Style::Retro, Style::Glass];
+    pub const ALL: [Style; 4] = [Style::Modern, Style::Retro, Style::Glass, Style::Beige];
 
     /// Its word in a settings file.
     pub fn name(self) -> &'static str {
@@ -40,6 +44,7 @@ impl Style {
             Style::Modern => "modern",
             Style::Retro => "retro",
             Style::Glass => "glass",
+            Style::Beige => "beige",
         }
     }
 
@@ -48,6 +53,7 @@ impl Style {
             Style::Modern => rivet_i18n::t!("style-modern"),
             Style::Retro => rivet_i18n::t!("style-retro"),
             Style::Glass => rivet_i18n::t!("style-glass"),
+            Style::Beige => rivet_i18n::t!("style-beige"),
         }
     }
 
@@ -164,7 +170,7 @@ pub(crate) fn with_line(text: &str, key: &str, value: &str) -> String {
     out.join("\n") + "\n"
 }
 
-/// The style forced for checks and screenshots (`RIVET_STYLE=modern|retro|glass`), if any.
+/// The style forced for checks and screenshots (`RIVET_STYLE=modern|retro|glass|beige`), if any.
 fn forced() -> Option<Style> {
     std::env::var("RIVET_STYLE").ok().and_then(|v| Style::parse(&v))
 }
@@ -258,7 +264,7 @@ pub(crate) fn save(change: impl Fn(&str) -> String) -> std::io::Result<()> {
 }
 
 /// The style choice in an app's Preferences, the same in every app: Follow the Desktop, Modern,
-/// Retro or Glass, with a line saying where the desktop's choice is made. When the window is
+/// Retro, Glass or Aged Beige, with a line saying where the desktop's choice is made. When the window is
 /// drawn in Glass, Glass's adjustments follow (the desktop's, shared by every window in Glass),
 /// with a line where nothing behind windows is blurred. True when the style changed (a change to
 /// Glass's adjustments is saved right away).
@@ -378,6 +384,10 @@ pub fn glass(ctx: &egui::Context) -> bool {
     of(ctx) == Style::Glass
 }
 
+pub fn beige(ctx: &egui::Context) -> bool {
+    of(ctx) == Style::Beige
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -395,6 +405,7 @@ mod tests {
         assert_eq!(parse_file("style=retro\n"), Style::Retro);
         assert_eq!(parse_file("future=1\n style = Retro \n"), Style::Retro);
         assert_eq!(parse_file("style=fancy\n"), Style::Modern);
+        assert_eq!(parse_file("style=Beige\n"), Style::Beige);
         assert_eq!(parse_file("# a note\nstyle=modern\n"), Style::Modern);
     }
 

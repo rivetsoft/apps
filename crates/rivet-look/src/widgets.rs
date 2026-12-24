@@ -73,6 +73,19 @@ pub fn switch(ui: &mut egui::Ui, on: &mut bool, enabled: bool, label: &str) -> e
         track = track.gamma_multiply(0.5);
         knob = knob.gamma_multiply(0.5);
     }
+    if crate::theme::beige_drawn() {
+        // Aged Beige: a sunken slot with a raised square knob that slides along it.
+        let c = crate::beige::of(&v);
+        let slot = if enabled { crate::palette::mix(c.well, v.selection.bg_fill, t) } else { c.face };
+        crate::beige::paint_filled(ui.painter(), rect, slot, crate::beige::Bevel::Sunken, &c);
+        let side = rect.height() - 4.0;
+        let x = egui::lerp((rect.left() + 2.0)..=(rect.right() - 2.0 - side), t);
+        crate::beige::paint_filled(ui.painter(), Rect::from_min_size(Pos2::new(x, rect.top() + 2.0), Vec2::splat(side)), c.face, crate::beige::Bevel::Raised, &c);
+        if resp.has_focus() {
+            crate::beige::paint_focus(ui.painter(), rect.shrink(3.0), c.text);
+        }
+        return resp;
+    }
     let round = if crate::theme::retro() { 4.0 } else { rect.height() / 2.0 };
     ui.painter().rect_filled(rect, round, track);
     if crate::theme::retro() {
@@ -168,6 +181,20 @@ pub fn progress_bar(ui: &mut egui::Ui, frac: f32, h: f32, label: &str) -> egui::
         n.set_numeric_value((frac * 100.0).round() as f64);
     });
     let v = ui.visuals();
+    if crate::theme::beige_drawn() {
+        // Aged Beige: a sunken well filled with blocks of the accent.
+        let c = crate::beige::of(v);
+        crate::beige::paint_filled(ui.painter(), r, c.well, crate::beige::Bevel::ThinSunken, &c);
+        let inner = r.shrink(2.0);
+        let block = (inner.height() * 0.66).max(4.0);
+        let mut x = inner.left();
+        while x < inner.left() + inner.width() * frac {
+            let w = block.min(inner.right() - x);
+            ui.painter().rect_filled(Rect::from_min_size(Pos2::new(x, inner.top()), Vec2::new(w, inner.height())), 0.0, v.selection.bg_fill);
+            x += block + 2.0;
+        }
+        return resp;
+    }
     let round = bar_round(h);
     ui.painter().rect_filled(r, round, track(v));
     if frac > 0.0 {
@@ -263,15 +290,30 @@ fn segments<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T
     let widths: Vec<f32> = choices.iter().map(|(_, t)| ui.painter().layout_no_wrap(t.to_string(), ui_font(13.0), v.text_color()).size().x + pad).collect();
     let (r, mut whole) = ui.allocate_exact_size(Vec2::new(widths.iter().sum::<f32>() + 4.0, h), egui::Sense::hover());
     let radius = crate::theme::r_md();
-    ui.painter().rect_filled(r, radius, v.widgets.inactive.weak_bg_fill);
-    ui.painter().rect_stroke(r, radius, v.widgets.inactive.bg_stroke, egui::StrokeKind::Inside);
+    let beige = crate::theme::beige_drawn();
+    if !beige {
+        ui.painter().rect_filled(r, radius, v.widgets.inactive.weak_bg_fill);
+        ui.painter().rect_stroke(r, radius, v.widgets.inactive.bg_stroke, egui::StrokeKind::Inside);
+    }
     let mut x = r.left() + 2.0;
     for ((val, text), w) in choices.iter().zip(widths) {
         let cell = Rect::from_min_size(Pos2::new(x, r.top() + 2.0), Vec2::new(w, h - 4.0));
         x += w;
         let on = *value == *val;
         let resp = ui.interact(cell, whole.id.with(("choice", *text)), egui::Sense::click()).role(Role::RadioButton, *text).selected(on).toggled(on);
-        let col = if on {
+        let col = if beige {
+            // Aged Beige: a row of buttons, the chosen one held in.
+            let c = crate::beige::of(&v);
+            let down = on || resp.is_pointer_button_down_on();
+            let fill = if on { crate::palette::mix(c.face, c.highlight, 0.5) } else { c.face };
+            crate::beige::paint_filled(ui.painter(), cell, fill, if down { crate::beige::Bevel::Pressed } else { crate::beige::Bevel::Raised }, &c);
+            if down {
+                ui.painter().text(cell.center() + Vec2::splat(1.0), egui::Align2::CENTER_CENTER, *text, ui_font(13.0), c.text);
+                Color32::TRANSPARENT
+            } else {
+                c.text
+            }
+        } else if on {
             crate::theme::paint_selected(ui.painter(), cell, crate::theme::r_sm(), &v, v.widgets.inactive.weak_bg_fill, true)
         } else {
             if resp.hovered() {
@@ -330,6 +372,10 @@ pub fn avatar(ui: &mut egui::Ui, size: f32, name: &str, color: Color32) -> egui:
 /// Paint a check box in `r`: filled in `color` (None: the accent) with a tick when `on`, an
 /// outline in it when off. For rows that draw their own check boxes, as Calendar's list does.
 pub fn paint_check(p: &egui::Painter, v: &egui::Visuals, r: Rect, on: bool, color: Option<Color32>) {
+    if crate::theme::beige_drawn() && color.is_none() {
+        crate::beige::paint_check(p, r, on, &crate::beige::of(v));
+        return;
+    }
     let c = color.unwrap_or(v.selection.bg_fill);
     let radius = crate::theme::r_xs();
     if on {
@@ -356,7 +402,7 @@ pub fn checkbox(ui: &mut egui::Ui, on: &mut bool, color: Option<Color32>, label:
         resp.mark_changed();
     }
     let bx = Rect::from_min_size(Pos2::new(r.left(), r.center().y - 8.0), Vec2::splat(16.0));
-    if resp.hovered() && !*on {
+    if resp.hovered() && !*on && !crate::theme::beige_drawn() {
         ui.painter().rect_filled(bx, crate::theme::r_xs(), crate::list::hover_fill(&v, v.panel_fill));
     }
     paint_check(ui.painter(), &v, bx, *on, color);
@@ -375,7 +421,7 @@ pub fn primary_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
 pub fn primary<'a>(ui: &egui::Ui, button: egui::Button<'a>) -> egui::Button<'a> {
     use egui::class::HasClasses as _;
     let b = button.with_class(crate::theme::PRIMARY);
-    if crate::theme::retro() || crate::theme::glass_drawn() { b } else { b.fill(ui.visuals().selection.bg_fill) }
+    if crate::theme::retro() || crate::theme::glass_drawn() || crate::theme::beige_drawn() { b } else { b.fill(ui.visuals().selection.bg_fill) }
 }
 
 /// Buttons drawn in `add` stay flat until they are pointed at, in Retro too: a "…" menu, a row

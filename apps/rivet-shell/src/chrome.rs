@@ -21,7 +21,8 @@ pub enum Kind {
 /// The style a surface is drawn in.
 pub fn of(ctx: &egui::Context) -> Kind {
     match rivet_look::style::of(ctx) {
-        rivet_look::style::Style::Modern => Kind::Modern,
+        // Aged Beige's own panel is still to come (APPS-443): Modern's until then, never Retro's.
+        rivet_look::style::Style::Modern | rivet_look::style::Style::Beige => Kind::Modern,
         rivet_look::style::Style::Retro => Kind::Retro,
         rivet_look::style::Style::Glass => Kind::Glass,
     }

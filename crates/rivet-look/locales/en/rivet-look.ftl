@@ -66,6 +66,8 @@ style-modern = Modern
 style-retro = Retro
 # The name of a look: see-through, blurred surfaces. Rivet's site and docs use this name too: pick one translation and keep it everywhere, or keep the English name.
 style-glass = Glass
+# The name of a look: warm beige, bevelled buttons and gradient title bars, an homage to late-1990s desktops (in its dark version, charcoal with a gloss). Rivet's site and docs use this name too: pick one translation and keep it everywhere, or keep the English name.
+style-beige = Aged Beige
 # How strongly Retro uses color: gently. A playful pair with strength-loud: keep the contrast between quiet and loud, not a technical word.
 strength-calm = Calm
 # How strongly Retro uses color: boldly. A playful pair with strength-calm: keep the contrast between quiet and loud, not a technical word.
@@ -392,6 +394,7 @@ decor-look-circles = Circles
 decor-look-pill = Pill
 decor-look-lights = Traffic lights
 decor-look-glyphs = Symbols only
+decor-look-bevels = Bevels
 decor-compact = Compact
 decor-normal = Normal
 decor-tall = Tall

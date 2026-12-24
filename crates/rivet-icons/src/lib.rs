@@ -61,6 +61,8 @@ choice!(
         Rounded = "rounded",
         /// A square with small corners: Retro's sticker.
         Square = "square",
+        /// A square with sharp corners: Aged Beige's.
+        Block = "block",
     }
 );
 
@@ -76,6 +78,9 @@ choice!(
         Raised = "raised",
         /// An ink outline and a hard shadow, as Retro draws everything.
         Ink = "ink",
+        /// Two-tone beveled edges, light on the top and left and dark on the bottom and right,
+        /// as Aged Beige draws its buttons.
+        Bevel = "bevel",
     }
 );
 
@@ -153,12 +158,14 @@ pub struct Resolved {
 
 impl Resolved {
     /// What each style draws when nothing is chosen: Modern's soft squircles, Retro's inked
-    /// stickers, Glass's lit bubbles (see-through, [Resolved::see_through]).
+    /// stickers, Glass's lit bubbles (see-through, [Resolved::see_through]), Aged Beige's beveled
+    /// blocks.
     pub fn of_style(style: Style) -> Resolved {
         match style {
             Style::Modern => Resolved { style, shape: Shape::Squircle, finish: Finish::Shaded, strength: 0.5, tiles: Tiles::Theme, apps: AppStyle::Color, folders: Folders::Color },
             Style::Retro => Resolved { style, shape: Shape::Square, finish: Finish::Ink, strength: 0.5, tiles: Tiles::Theme, apps: AppStyle::Color, folders: Folders::Color },
             Style::Glass => Resolved { style, shape: Shape::Circle, finish: Finish::Rim, strength: 0.6, tiles: Tiles::Theme, apps: AppStyle::Color, folders: Folders::Standard },
+            Style::Beige => Resolved { style, shape: Shape::Block, finish: Finish::Bevel, strength: 0.5, tiles: Tiles::Theme, apps: AppStyle::Color, folders: Folders::Color },
         }
     }
 
@@ -241,10 +248,14 @@ mod tests {
 
     #[test]
     fn each_style_has_its_own_tile() {
-        let [m, r, g] = Style::ALL.map(Resolved::of_style);
-        assert!(m.shape != r.shape && r.shape != g.shape && m.shape != g.shape);
-        assert!(m.finish != r.finish && r.finish != g.finish && m.finish != g.finish);
-        assert_eq!(Options::default().resolve(Style::Retro), r);
+        let all = Style::ALL.map(Resolved::of_style);
+        for (i, a) in all.iter().enumerate() {
+            for b in &all[i + 1..] {
+                assert!(a.shape != b.shape && a.finish != b.finish, "{:?} and {:?}", a.style, b.style);
+            }
+        }
+        assert_eq!(Options::default().resolve(Style::Retro), all[1]);
+        assert_eq!(Options::default().resolve(Style::Beige), all[3]);
     }
 
     #[test]

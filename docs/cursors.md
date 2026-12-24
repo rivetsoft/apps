@@ -16,6 +16,7 @@ Pictures are kept per shape and scale, and drawn again only when the theme, size
 | Rivet Modern | `rivet-modern` | Near-black with a white edge and a soft shadow. |
 | Rivet Retro | `rivet-retro` | Paper with an ink line and a hard shadow in the desktop's accent. It's drawn without smoothing, in whole pixels: past 24 pixels it's drawn at 24 (or a whole fraction of the size) and each pixel becomes a block, as pixel art is scaled. |
 | Rivet Glass | `rivet-glass` | See-through white over a pale blue, with a light edge, a dark hairline and a wide soft shadow. |
+| Rivet Beige | `rivet-beige` | Aged Beige's: a warm white with a plain black line and no shadow, crisp at every size. Waiting is an hourglass, its sand in the desktop's accent, in place of the busy ring. |
 
 The shapes are shared. Each cursor is made of layers, such as an arrow and the badge over it. A layer's
 outline is drawn around all of its shapes at once, and only outside them, so overlapping shapes read
