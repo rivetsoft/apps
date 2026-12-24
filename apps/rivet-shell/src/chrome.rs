@@ -1,14 +1,19 @@
 //! How the shell's style (Modern, Retro or Glass) shapes the panel, the dock and pop-ups, beyond
 //! their colors: the person's look (corners, opacity, fill, border) is kept, and each style draws
 //! the parts on it its own way. Modern: flat capsules with a quiet hover and the accent for what is
-//! open. Retro: edges lit from the top left, items raised under the pointer and pressed in when
-//! open, sunken wells for the tray and the clock, etched separators. Glass: frosted chips with a
+//! open. Retro: the website's stickers, an ink line and a hard shadow, that items stand on under
+//! the pointer and sink into when open, with the tray and the clock on stickers of their own and
+//! the workspace in view pressed down in the accent. Glass: frosted chips with a
 //! lit edge, and a soft glow in the accent for what is active (with the desktop's glow on).
+//! Aged Beige: a late-90s taskbar from rivet-look's `beige` bevels, square two-tone buttons that
+//! press in, the tray and clock in thin sunken wells, grips beside the launcher and workspaces,
+//! and on dark a gloss with a line of the accent.
 //!
 //! Everything here is a few flat shapes, lines and at most one soft shadow per lit item, so it
 //! stays cheap on a laptop's integrated graphics.
 
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Stroke, Vec2};
+use rivet_look::beige::{self, Bevel};
 use rivet_look::palette::{luminance, mix};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,15 +21,16 @@ pub enum Kind {
     Modern,
     Retro,
     Glass,
+    Beige,
 }
 
 /// The style a surface is drawn in.
 pub fn of(ctx: &egui::Context) -> Kind {
     match rivet_look::style::of(ctx) {
-        // Aged Beige's own panel is still to come (APPS-443): Modern's until then, never Retro's.
-        rivet_look::style::Style::Modern | rivet_look::style::Style::Beige => Kind::Modern,
+        rivet_look::style::Style::Modern => Kind::Modern,
         rivet_look::style::Style::Retro => Kind::Retro,
         rivet_look::style::Style::Glass => Kind::Glass,
+        rivet_look::style::Style::Beige => Kind::Beige,
     }
 }
 
@@ -49,12 +55,13 @@ impl State {
 }
 
 /// The corner radius of an item's fill `h` points thick: a capsule in Modern and Glass, Retro's
-/// button corner, square in terminal mode.
+/// button corner, square in Aged Beige and in terminal mode.
 pub fn item_radius(kind: Kind, h: f32) -> f32 {
     if rivet_look::theme::square() {
         return 0.0;
     }
     match kind {
+        Kind::Beige => 0.0,
         Kind::Retro => 3.0,
         Kind::Modern | Kind::Glass => (h / 2.0).floor(),
     }
@@ -64,41 +71,14 @@ fn dark(v: &egui::Visuals) -> bool {
     luminance(v.panel_fill) < 0.5
 }
 
-/// Retro's lit and shaded edge colors on `fill`.
-fn edges(fill: Color32, dark: bool) -> (Color32, Color32) {
-    if dark { (mix(fill, Color32::WHITE, 0.24), mix(fill, Color32::BLACK, 0.55)) } else { (mix(fill, Color32::WHITE, 0.85), mix(fill, Color32::BLACK, 0.3)) }
-}
-
-/// A bevel along the inside of `r`: lit from the top left, shaded at the bottom right when
-/// `raised`, the other way round when sunken. Follows the corners, so it suits any radius.
-pub fn bevel(p: &egui::Painter, r: Rect, radius: impl Into<CornerRadius>, fill: Color32, dark: bool, raised: bool, width: f32) {
-    let (hi, lo) = edges(fill, dark);
-    let (lit, shade) = if raised { (hi, lo) } else { (lo, hi) };
-    let radius: CornerRadius = radius.into();
-    let inner = r.shrink(width / 2.0);
-    let c = egui::epaint::CornerRadiusF32::from(radius);
-    let k = |x: f32| (x - width / 2.0).max(0.0);
-    let rr = egui::epaint::CornerRadiusF32 { nw: k(c.nw), ne: k(c.ne), sw: k(c.sw), se: k(c.se) };
-    let mut ring = Vec::new();
-    egui::epaint::tessellator::path::rounded_rectangle(&mut ring, egui::epaint::RoundedRect::new(inner, rr));
-    ring.dedup();
-    let n = ring.len();
-    if n < 2 {
-        return;
+/// Retro's sticker, as the website's: a fill inside an ink line, standing off a hard shadow down
+/// and to the right by `lift` points (0: pressed down into it).
+fn sticker(p: &egui::Painter, r: Rect, radius: f32, v: &egui::Visuals, fill: Color32, line: Color32, lift: f32) {
+    if lift > 0.0 {
+        p.rect_filled(r.translate(Vec2::splat(lift)), radius, rivet_look::theme::retro_ink(v));
     }
-    let toward = Vec2::new(-1.0, -1.0).normalized();
-    for i in 0..n {
-        let (a, b) = (ring[i], ring[(i + 1) % n]);
-        let mid = a + (b - a) / 2.0;
-        let d = (b - a).normalized();
-        let mut out = Vec2::new(d.y, -d.x);
-        if out.dot(mid - inner.center()) < 0.0 {
-            out = -out;
-        }
-        // Lit where it faces the top left, shaded where it faces away, blended round the corners.
-        let t = ((out.dot(toward) * 1.6 + 1.0) / 2.0).clamp(0.0, 1.0);
-        p.line_segment([a, b], Stroke::new(width, mix(shade, lit, t)));
-    }
+    p.rect_filled(r, radius, fill);
+    p.rect_stroke(r, radius, Stroke::new(1.5, line), egui::StrokeKind::Inside);
 }
 
 /// A soft glow in `color` round `r`, as the desktop's glowing buttons have (none with the glow off).
@@ -123,8 +103,8 @@ fn frost(p: &egui::Painter, r: Rect, radius: f32, v: &egui::Visuals, strong: f32
 }
 
 /// An item's fill under its symbol or text, for its state: nothing at rest, a quiet capsule
-/// under the pointer and the accent when open (Modern), raised then pressed in (Retro), frosted
-/// then lit (Glass).
+/// under the pointer and the accent when open (Modern), a sticker on its shadow then sunk into it
+/// (Retro), raised then pressed in (Aged Beige), frosted then lit (Glass).
 pub fn item(p: &egui::Painter, r: Rect, v: &egui::Visuals, accent: Color32, kind: Kind, state: State) {
     item_in(p, r, item_radius(kind, r.height().min(r.width())), v, accent, kind, state);
 }
@@ -143,15 +123,15 @@ pub fn item_in(p: &egui::Painter, r: Rect, radius: f32, v: &egui::Visuals, accen
         (Kind::Modern, State::Open) => {
             p.rect_filled(r, radius, mix(bg, accent, 0.22));
         }
-        (Kind::Retro, State::Hover) => {
-            let fill = mix(bg, fg, 0.05);
-            p.rect_filled(r, radius, fill);
-            bevel(p, r, radius as u8, fill, dark(v), true, 1.0);
+        (Kind::Retro, State::Hover) => sticker(p, r, radius, v, mix(bg, fg, 0.06), rivet_look::theme::retro_line(v), 2.0),
+        (Kind::Retro, State::Open) => sticker(p, r, radius, v, mix(bg, accent, 0.35), rivet_look::theme::retro_strong(v), 0.0),
+        (Kind::Beige, State::Hover) => {
+            let c = beige::of(v);
+            beige::paint_filled(p, r, c.face, Bevel::Thin, &c);
         }
-        (Kind::Retro, State::Open) => {
-            let fill = mix(bg, Color32::BLACK, if dark(v) { 0.22 } else { 0.08 });
-            p.rect_filled(r, radius, fill);
-            bevel(p, r, radius as u8, bg, dark(v), false, 1.0);
+        (Kind::Beige, State::Open) => {
+            let c = beige::of(v);
+            beige::paint_filled(p, r, c.light, Bevel::Pressed, &c);
         }
         (Kind::Glass, State::Hover) => frost(p, r, radius, v, 1.0),
         (Kind::Glass, State::Open) => {
@@ -162,8 +142,8 @@ pub fn item_in(p: &egui::Painter, r: Rect, radius: f32, v: &egui::Visuals, accen
     }
 }
 
-/// An item that's always a button, as the launcher is: Retro's raised button (pressed in when
-/// open), Glass's frosted chip, Modern's soft tile in the accent. Gives the color its symbol takes.
+/// An item that's always a button, as the launcher is: Retro's sticker in the accent (sunk in when
+/// open), Aged Beige's raised button, Glass's frosted chip, Modern's soft tile in the accent. Gives the color its symbol takes.
 pub fn plate(p: &egui::Painter, r: Rect, v: &egui::Visuals, accent: Color32, kind: Kind, state: State) -> Color32 {
     let radius = item_radius(kind, r.height().min(r.width()));
     let bg = v.panel_fill;
@@ -179,14 +159,22 @@ pub fn plate(p: &egui::Painter, r: Rect, v: &egui::Visuals, accent: Color32, kin
             if rivet_look::theme::contrast(accent, fill) >= 3.0 { accent } else { v.text_color() }
         }
         Kind::Retro => {
-            if state == State::Open {
-                item(p, r, v, accent, kind, State::Open);
-            } else {
-                let fill = mix(bg, v.text_color(), if state == State::Hover { 0.1 } else { 0.05 });
-                p.rect_filled(r, radius, fill);
-                bevel(p, r, radius as u8, fill, dark(v), true, 1.0);
-            }
-            v.text_color()
+            // A sticker in the accent, on its shadow; sunk into it while open.
+            let line = rivet_look::theme::retro_strong(v);
+            let fill = if state == State::Hover { mix(accent, Color32::WHITE, 0.15) } else { accent };
+            sticker(p, r, radius, v, fill, line, if state == State::Open { 0.0 } else { 2.0 });
+            rivet_look::theme::on(fill)
+        }
+        Kind::Beige => {
+            // The raised button at the panel's end that presses in, its symbol in the accent.
+            let c = beige::of(v);
+            let (fill, bevel) = match state {
+                State::Open => (c.light, Bevel::Pressed),
+                State::Hover => (mix(c.face, c.highlight, 0.25), Bevel::Raised),
+                State::Rest => (c.face, Bevel::Raised),
+            };
+            beige::paint_filled(p, r, fill, bevel, &c);
+            if rivet_look::theme::contrast(c.accent, fill) >= 3.0 { c.accent } else { c.text }
         }
         Kind::Glass => {
             if state == State::Open {
@@ -207,29 +195,31 @@ pub fn chip(p: &egui::Painter, r: Rect, v: &egui::Visuals) {
     frost(p, r, item_radius(Kind::Glass, r.height()), v, 0.9);
 }
 
-/// Retro's sunken well, holding the tray's icons or the clock, as on a classic panel.
-pub fn well(p: &egui::Painter, r: Rect, v: &egui::Visuals) {
-    let bg = v.panel_fill;
-    let fill = mix(bg, Color32::BLACK, if dark(v) { 0.16 } else { 0.05 });
-    let radius = rivet_look::theme::r_xs();
-    p.rect_filled(r, radius, fill);
-    bevel(p, r, radius, bg, dark(v), false, 1.0);
+/// Aged Beige's thin sunken well, holding the tray's icons or the clock.
+pub fn tray_well(p: &egui::Painter, r: Rect, v: &egui::Visuals) {
+    let c = beige::of(v);
+    beige::paint_filled(p, r, c.face, Bevel::ThinSunken, &c);
 }
 
-/// Retro's etched separator across the panel at `at` (upright on a top or bottom panel).
-pub fn etch(p: &egui::Painter, at: f32, from: f32, to: f32, vert: bool, v: &egui::Visuals) {
-    let (hi, lo) = edges(v.panel_fill, dark(v));
-    let line = |off: f32, c: Color32| {
-        let pts = if vert { [Pos2::new(from, at + off), Pos2::new(to, at + off)] } else { [Pos2::new(at + off, from), Pos2::new(at + off, to)] };
-        p.line_segment(pts, Stroke::new(1.0, c));
-    };
-    line(-0.5, lo);
-    line(0.5, hi);
+/// Aged Beige's grip across the panel at `at`: a thin raised bar, as beside a taskbar's buttons.
+pub fn grip(p: &egui::Painter, at: f32, from: f32, to: f32, vert: bool, v: &egui::Visuals) {
+    let c = beige::of(v);
+    let r = if vert { Rect::from_min_max(Pos2::new(from, at - 1.5), Pos2::new(to, at + 1.5)) } else { Rect::from_min_max(Pos2::new(at - 1.5, from), Pos2::new(at + 1.5, to)) };
+    beige::paint(p, r, Bevel::Thin, &c);
+}
+
+/// Retro's tag holding the tray's icons or the clock: a quiet sticker on a small shadow. Gives
+/// the room it took for its shadow, so what's on it can sit on its face.
+pub fn tag(p: &egui::Painter, r: Rect, v: &egui::Visuals) -> Rect {
+    let r = Rect::from_min_max(r.min, r.max - Vec2::splat(2.0));
+    sticker(p, r, rivet_look::theme::r_xs() as f32, v, mix(v.panel_fill, v.text_color(), 0.04), rivet_look::theme::retro_line(v), 2.0);
+    r
 }
 
 /// A workspace's pill (the Pills and Squares styles): its fill, and the color its label takes
 /// with how far it's pressed in. Modern: empty ones bare, busy ones a quiet capsule, the one in
-/// view the accent. Retro: raised buttons, the one in view pressed in and filled with the accent.
+/// view the accent. Retro: stickers on their shadows, the one in view pressed down into its shadow
+/// in the accent. Aged Beige: taskbar buttons, the one in view pressed in.
 /// Glass: on a frosted track (`chip`), the one in view the accent with a glow. `square` keeps the Squares
 /// style's corners.
 #[allow(clippy::too_many_arguments)]
@@ -257,20 +247,37 @@ pub fn workspace(p: &egui::Painter, r: Rect, v: &egui::Visuals, accent: Color32,
             (if busy || hot { fg } else { weak }, Vec2::ZERO)
         }
         Kind::Retro => {
+            // Each a sticker standing off its shadow; the one in view pressed down onto it.
+            let up = Rect::from_min_max(r.min, r.max - Vec2::splat(2.0));
             if active {
-                p.rect_filled(r, radius, accent);
-                bevel(p, r, radius as u8, accent, luminance(accent) < 0.5, false, 1.0);
-                p.rect_stroke(r, radius, Stroke::new(1.0, rivet_look::theme::retro_strong(v)), egui::StrokeKind::Outside);
+                sticker(p, up.translate(Vec2::splat(2.0)), radius, v, accent, rivet_look::theme::retro_strong(v), 0.0);
                 return (rivet_look::theme::on(accent), Vec2::splat(1.0));
             }
             if busy || hot {
-                let fill = mix(bg, fg, if hot { 0.12 } else { 0.06 });
-                p.rect_filled(r, radius, fill);
-                bevel(p, r, radius as u8, fill, dark(v), true, 1.0);
-                (fg, Vec2::ZERO)
+                sticker(p, up, radius, v, mix(bg, fg, if hot { 0.12 } else { 0.05 }), rivet_look::theme::retro_line(v), 2.0);
+                (fg, Vec2::new(-1.0, -1.0))
             } else {
-                p.rect_stroke(r, radius, Stroke::new(1.0, mix(bg, fg, 0.18)), egui::StrokeKind::Inside);
-                (weak, Vec2::ZERO)
+                p.rect_stroke(up, radius, Stroke::new(1.0, mix(bg, fg, 0.25)), egui::StrokeKind::Inside);
+                (weak, Vec2::new(-1.0, -1.0))
+            }
+        }
+        Kind::Beige => {
+            // Taskbar buttons: raised, the one in view pressed in on a lighter face with its
+            // name in the accent; empty ones flat until pointed at.
+            let c = beige::of(v);
+            if active {
+                beige::paint_filled(p, r, c.light, Bevel::Pressed, &c);
+                let col = if rivet_look::theme::contrast(c.accent, c.light) >= 4.5 { c.accent } else { c.text };
+                return (col, Vec2::splat(1.0));
+            }
+            if busy {
+                beige::paint_filled(p, r, if hot { mix(c.face, c.highlight, 0.25) } else { c.face }, Bevel::Raised, &c);
+                (c.text, Vec2::ZERO)
+            } else {
+                if hot {
+                    beige::paint_filled(p, r, c.face, Bevel::Thin, &c);
+                }
+                (c.weak, Vec2::ZERO)
             }
         }
         Kind::Glass => {
@@ -302,6 +309,11 @@ pub fn running(p: &egui::Painter, at: Pos2, color: Color32, kind: Kind, v: &egui
             p.rect_filled(r, CornerRadius::ZERO, color);
             p.rect_stroke(r, CornerRadius::ZERO, Stroke::new(1.0, rivet_look::theme::retro_strong(v)), egui::StrokeKind::Outside);
         }
+        Kind::Beige => {
+            let c = beige::of(v);
+            let r = Rect::from_center_size(at, Vec2::new(8.0, 4.0));
+            beige::paint_filled(p, r, color, Bevel::Thin, &c);
+        }
         Kind::Glass => {
             if rivet_look::style::glow() {
                 p.add(egui::Shadow { offset: [0, 0], blur: 8, spread: 0, color: color.gamma_multiply(0.7) }.as_shape(Rect::from_center_size(at, Vec2::splat(4.0)), 2));
@@ -311,24 +323,25 @@ pub fn running(p: &egui::Painter, at: Pos2, color: Color32, kind: Kind, v: &egui
     }
 }
 
-/// The finish on a surface's face after its fill: Retro's raised edge inside its ink outline, Glass's
-/// light along its bottom edge (the top's is the theme's own, `rivet_look::glass::paint_light`);
-/// Modern has none.
-pub fn finish(p: &egui::Painter, r: Rect, radius: CornerRadius, v: &egui::Visuals, alpha: f32, border: bool) {
+/// The finish on a surface's face after its fill: Glass's light along its bottom edge (the top's is
+/// the theme's own, `rivet_look::glass::paint_light`), Aged Beige's window bevel; Modern and Retro
+/// (whose ink line and hard shadow are the surface's own) have none. True when it drew the
+/// surface's edge itself.
+pub fn finish(p: &egui::Painter, r: Rect, radius: CornerRadius, v: &egui::Visuals, alpha: f32) -> bool {
+    if rivet_look::style::beige(p.ctx()) && alpha >= 0.9 {
+        // Aged Beige: a window's two-tone bevel stands for the outline, and the dark look's gloss.
+        let c = beige::of(v);
+        beige::paint_filled(p, r, v.panel_fill.gamma_multiply(alpha), Bevel::Window, &c);
+        return true;
+    }
     if rivet_look::style::glass(p.ctx()) && alpha > 0.0 {
         // Light caught along the bottom inside edge too, as the edge of a pane of glass.
         let dark = dark(v);
         let k = radius.sw.max(radius.se) as f32;
         let y = r.bottom() - 1.5;
         p.line_segment([Pos2::new(r.left() + k, y), Pos2::new(r.right() - k, y)], Stroke::new(1.0, Color32::from_white_alpha(if dark { 14 } else { 110 })));
-        return;
     }
-    // Only with its outline: the Borders switch takes the edge off with it.
-    if rivet_look::style::retro(p.ctx()) && alpha >= 0.9 && border {
-        let inset: u8 = 2;
-        let rr = CornerRadius { nw: radius.nw.saturating_sub(inset), ne: radius.ne.saturating_sub(inset), sw: radius.sw.saturating_sub(inset), se: radius.se.saturating_sub(inset) };
-        bevel(p, r.shrink(inset as f32), rr, v.panel_fill, dark(v), true, 1.0);
-    }
+    false
 }
 
 #[cfg(test)]
@@ -347,13 +360,6 @@ mod tests {
         assert_eq!(item_radius(Kind::Retro, 22.0), 3.0);
         assert_eq!(item_radius(Kind::Modern, 22.0), 11.0);
         assert_eq!(item_radius(Kind::Glass, 23.0), 11.0);
-    }
-
-    #[test]
-    fn a_bevel_is_lit_and_shaded_the_way_it_stands() {
-        let (hi, lo) = edges(Color32::from_gray(60), true);
-        assert!(luminance(hi) > luminance(lo));
-        let (hi, lo) = edges(Color32::from_gray(230), false);
-        assert!(luminance(hi) > luminance(lo));
+        assert_eq!(item_radius(Kind::Beige, 22.0), 0.0);
     }
 }

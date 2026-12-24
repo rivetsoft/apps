@@ -356,14 +356,14 @@ pub fn visuals(v: &egui::Visuals, look: &Resolved, roles: &Roles) -> (egui::Visu
     (out, highlight)
 }
 
-/// The corner radius to draw with (square in terminal mode).
+/// The corner radius to draw with (square in terminal mode and in Aged Beige).
 pub fn radius(look: &Resolved) -> egui::CornerRadius {
-    if rivet_look::theme::square() { egui::CornerRadius::ZERO } else { egui::CornerRadius::from(look.radius.round().clamp(0.0, 255.0) as u8) }
+    if rivet_look::theme::square() || rivet_look::theme::beige_drawn() { egui::CornerRadius::ZERO } else { egui::CornerRadius::from(look.radius.round().clamp(0.0, 255.0) as u8) }
 }
 
 /// The radius of things inside a surface (hover fills…), kept concentric with it.
 pub fn inner_radius(look: &Resolved, pad: f32) -> f32 {
-    if rivet_look::theme::square() { 0.0 } else { (look.radius - pad).clamp(0.0, rivet_look::theme::r_md() as f32) }
+    if rivet_look::theme::square() || rivet_look::theme::beige_drawn() { 0.0 } else { (look.radius - pad).clamp(0.0, rivet_look::theme::r_md() as f32) }
 }
 
 #[cfg(test)]
