@@ -226,20 +226,12 @@ pub fn floating(p: &egui::Painter, c: Pos2, col: Color32, on: bool) {
 
 /// Windows in columns side by side, the middle one in front.
 pub fn columns(p: &egui::Painter, c: Pos2, col: Color32) {
-    let s = Stroke::new(1.5, col);
-    for x in [-7.0, 3.0] {
-        p.rect_stroke(egui::Rect::from_min_size(c + Vec2::new(x, -6.5), Vec2::new(4.0, 13.0)), 1.0, s, egui::StrokeKind::Middle); // check-app: allow (part of a symbol, at its own scale)
-    }
-    p.rect_filled(egui::Rect::from_min_size(c + Vec2::new(-1.75, -7.25), Vec2::new(3.5, 14.5)), 1.0, col); // check-app: allow (part of a symbol, at its own scale)
+    family(p, c, Icon::WindowColumns, col, false);
 }
 
 /// Windows in rows one under the other.
 pub fn rows(p: &egui::Painter, c: Pos2, col: Color32) {
-    let s = Stroke::new(1.5, col);
-    for y in [-7.0, 3.0] {
-        p.rect_stroke(egui::Rect::from_min_size(c + Vec2::new(-6.5, y), Vec2::new(13.0, 4.0)), 1.0, s, egui::StrokeKind::Middle); // check-app: allow (part of a symbol, at its own scale)
-    }
-    p.rect_filled(egui::Rect::from_min_size(c + Vec2::new(-7.25, -1.75), Vec2::new(14.5, 3.5)), 1.0, col); // check-app: allow (part of a symbol, at its own scale)
+    family(p, c, Icon::WindowRows, col, false);
 }
 
 /// A small arrow head, pointing right or left.

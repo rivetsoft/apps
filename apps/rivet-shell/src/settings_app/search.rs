@@ -263,6 +263,8 @@ struct Reveal {
     section: String,
     at: f64,
     scrolled: bool,
+    /// Outlined a moment once it's there (a search's pick; not a jump from the sidebar).
+    outline: bool,
 }
 
 fn reveal_id() -> egui::Id {
@@ -272,7 +274,13 @@ fn reveal_id() -> egui::Id {
 /// Show the card titled `section` on the next page drawn.
 pub fn reveal(ctx: &egui::Context, section: &str) {
     let at = ctx.input(|i| i.time);
-    ctx.data_mut(|d| d.insert_temp(reveal_id(), Reveal { section: section.to_string(), at, scrolled: false }));
+    ctx.data_mut(|d| d.insert_temp(reveal_id(), Reveal { section: section.to_string(), at, scrolled: false, outline: true }));
+}
+
+/// Scroll to the card titled `section` on the next page drawn, without outlining it.
+pub fn jump(ctx: &egui::Context, section: &str) {
+    let at = ctx.input(|i| i.time);
+    ctx.data_mut(|d| d.insert_temp(reveal_id(), Reveal { section: section.to_string(), at, scrolled: false, outline: false }));
 }
 
 const GLOW: f64 = 1.8;
@@ -291,7 +299,7 @@ pub fn mark(ui: &mut egui::Ui, title: &str, r: Rect) {
         ctx.data_mut(|d| d.insert_temp(reveal_id(), rv.clone()));
     }
     let t = ctx.input(|i| i.time) - rv.at;
-    if t > GLOW {
+    if t > GLOW || !rv.outline {
         ctx.data_mut(|d| d.remove::<Reveal>(reveal_id()));
         return;
     }

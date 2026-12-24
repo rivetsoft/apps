@@ -220,8 +220,15 @@ fn fold(ui: &mut egui::Ui, title: &str, holds: &str, open: bool, body: &mut dyn 
         ui.add_space(14.0);
     }
     search::mark(ui, title, whole);
+    super::nav::seen(ui, title, title, whole);
     ui.add_space(6.0);
     resp.clicked()
+}
+
+/// Open the card titled `title`, picked in the sidebar.
+pub(super) fn open_card(title: &str) {
+    let key = if title == t!("set-softcore-page-key-bindings") { BINDINGS } else { title };
+    PAGE.lock().unwrap_or_else(|e| e.into_inner()).open.insert(key.to_string());
 }
 
 fn rgb(text: &str) -> Option<[u8; 3]> {

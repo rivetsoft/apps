@@ -75,6 +75,8 @@ maximize	controls	Maximize	s:max,window-maximize
 restore	controls	Restore	s:restore,window-restore
 on-top	controls	Keep on Top
 floating	controls	Float		fine
+window-columns	controls	Windows in Columns		fine
+window-rows	controls	Windows in Rows		fine
 zoom-out	controls	Zoom Out	zoom-out	fine
 zoom-fit	controls	Fit	zoom-fit-best	fine
 zoom-actual	controls	Actual Size	zoom-original
