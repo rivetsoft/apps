@@ -1,3 +1,3 @@
-- Plugins can draw code blocks: a fenced block in a language a plugin knows, like `chart`, shows the plugin's drawing (rows, bars, a tree) in live preview and reading view, and goes back to code while the cursor is in it.
-- Plugins can add suggestions where `[[` and `#` suggestions show, words in a card when the pointer rests on a link or tag, and links and tags of their own that show in backlinks, the graph and the tags list.
-- A plugin's settings can be a drop-down or a number in a range, and newer plugins take a changed setting without restarting. Each plugin gets a folder of its own for its files.
+- **Plugins can draw code blocks.** A fenced block in a language a plugin knows, like `chart`, shows the plugin's drawing (rows, bars, a tree) in live preview and reading view, and goes back to code while the cursor is in it.
+- Plugins can add suggestions where `[[` and `#` suggestions show, a card of their own when you point at a link or tag, and links and tags of their own that show in backlinks, the graph and the tags list.
+- A plugin's settings can be a drop-down or a number in a range, and plugins written for this version take a changed setting without restarting. Each plugin gets a folder of its own for its files.

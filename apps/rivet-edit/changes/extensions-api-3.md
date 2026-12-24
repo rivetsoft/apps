@@ -1,2 +1,2 @@
 - Plugins can add completions, listed after the language server's, and words to the hover card under the server's.
-- A plugin's settings can be a drop-down or a number in a range, and newer plugins take a changed setting without restarting. Each plugin gets a folder of its own for its files.
+- A plugin's settings can be a drop-down or a number in a range, and plugins written for this version take a changed setting without restarting. Each plugin gets a folder of its own for its files.
