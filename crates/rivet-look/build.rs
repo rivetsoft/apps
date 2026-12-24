@@ -18,7 +18,8 @@ fn camel(name: &str) -> String {
 
 fn main() {
     let dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("icons");
-    // The folder catches an icon added; each file, one gone, whatever the timestamps say.
+    // The folder catches an icon added or changed. Each listed icon is named as well, so one this
+    // checkout lacks reruns the script even when the folder is older than its last run.
     println!("cargo:rerun-if-changed=icons");
     println!("cargo:rerun-if-changed=icons/index.tsv");
     let index = std::fs::read_to_string(dir.join("index.tsv")).expect("icons/index.tsv");
