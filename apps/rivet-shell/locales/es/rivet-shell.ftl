@@ -2760,3 +2760,7 @@ settings-title-bars-sample-other = Otra ventana
 settings-title-bars-toolkits = Las apps GTK y KDE usan el lado y los botones que elijas aquí.
 find-title-bars = Barras de título
 find-title-bars-words = decoraciones ventana botones cerrar minimizar maximizar semáforo izquierda derecha lado altura icono app sin foco gtk kde marco
+
+section-windows = Ventanas
+section-keyboard-and-touchpad = Teclado y touchpad
+set-softcore-page-a-softcore-setting = Un ajuste de Softcore. Haz clic para verlo en la página de Softcore.

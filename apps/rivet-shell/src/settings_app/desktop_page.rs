@@ -75,5 +75,16 @@ impl SettingsApp {
             ui.add_space(6.0);
             controls::command(ui, t!("settings-open-the-hud"), "rivet-shell msg hud");
         });
+        // Under Softcore, how it places windows and reads the keyboard and touchpad, here
+        // with the rest of the desktop; every one of them is on the Softcore page too.
+        if super::softcore_page::available() {
+            let accent = ui.visuals().selection.bg_fill;
+            section(ui, "Windows", &mut |ui| {
+                super::softcore_page::rows(ui, "softcore-windows", &super::softcore_page::WINDOWS, accent);
+            });
+            section(ui, "Keyboard and touchpad", &mut |ui| {
+                super::softcore_page::rows(ui, "softcore-input", &super::softcore_page::INPUT, accent);
+            });
+        }
     }
 }

@@ -75,6 +75,12 @@ impl SettingsApp {
             });
             ui.add_space(6.0);
             hint(ui, t!("settings-title-bars-toolkits"));
+            // Under Softcore, which windows get its bars and how tall they are.
+            if super::softcore_page::available() {
+                super::controls::rule(ui);
+                let accent = ui.visuals().selection.bg_fill;
+                super::softcore_page::rows(ui, "softcore-title-bars", &super::softcore_page::TITLE_BARS, accent);
+            }
         });
         if c != was {
             if live {

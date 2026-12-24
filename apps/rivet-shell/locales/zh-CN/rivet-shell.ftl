@@ -2690,3 +2690,7 @@ settings-title-bars-sample-other = 另一个窗口
 settings-title-bars-toolkits = GTK 和 KDE 应用也会使用你在这里选择的按钮位置和按钮。
 find-title-bars = 标题栏
 find-title-bars-words = 装饰 窗口 按钮 关闭 最小化 最大化 红绿灯 左 右 高度 图标 未聚焦 gtk kde 边框 decorations
+
+section-windows = 窗口
+section-keyboard-and-touchpad = 键盘和触控板
+set-softcore-page-a-softcore-setting = 这是 Softcore 的设置。点击可在 Softcore 页面中查看。
