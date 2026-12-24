@@ -109,32 +109,36 @@ fn matches(e: &Entry, n: &str) -> bool {
 }
 
 /// The group an app is listed under.
-pub fn category(id: &str) -> &'static str {
-    match id {
+pub fn category(e: &Entry) -> &'static str {
+    if e.utility {
+        return "Utilities";
+    }
+    match e.id.as_str() {
         "shell" | "softcore" | "greeter" => "Desktop",
         "files" | "vice" | "longshot" | "reader" => "Files and documents",
         "edit" | "terminal" | "notes" => "Writing and code",
         "cinema" | "snip" | "color" => "Pictures and media",
         "ftp" | "calendar" => "Internet and time",
-        "fetch" | "manager" | "rivetctl" => "System",
+        "manager" | "rivetctl" => "System",
         _ => "New",
     }
 }
 
-pub const CATEGORIES: [&str; 7] = [
+pub const CATEGORIES: [&str; 8] = [
     "Desktop",
     "Files and documents",
     "Writing and code",
     "Pictures and media",
     "Internet and time",
     "System",
+    "Utilities",
     "New",
 ];
 
 /// The rows in list order: by category, then as the catalog has them.
 pub fn ordered(rows: &[Row]) -> Vec<&Row> {
     let mut out: Vec<&Row> = rows.iter().collect();
-    out.sort_by_key(|r| CATEGORIES.iter().position(|c| *c == category(&r.entry.id)));
+    out.sort_by_key(|r| CATEGORIES.iter().position(|c| *c == category(&r.entry)));
     out
 }
 
@@ -347,7 +351,7 @@ pub fn row_json(w: &World, r: &Row) -> Value {
         "title": r.entry.title,
         "program": r.entry.bin,
         "kind": kind(r.entry.kind),
-        "category": category(&r.entry.id),
+        "category": category(&r.entry),
         "description": blurb(&r.entry),
         "held": r.entry.held,
         "installed": installed,

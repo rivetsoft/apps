@@ -168,6 +168,19 @@ fn this_year() -> i64 {
     yoe + era * 400 + i64::from(m <= 2)
 }
 
+/// What a card says an app is. The catalog's words are English; the utilities also have theirs
+/// in the person's language.
+fn blurb(e: &crate::catalog::Entry) -> String {
+    let id = match e.id.as_str() {
+        "fetch" => "utility-fetch",
+        "icons" => "utility-icons",
+        "cursors" => "utility-cursors",
+        _ => return e.blurb.clone(),
+    };
+    let words = crate::I18N.text(id);
+    if crate::I18N.english(id) == Some(words) { e.blurb.clone() } else { words.to_string() }
+}
+
 /// The first letter in capitals.
 fn capital(s: &str) -> String {
     let mut c = s.chars();
@@ -1028,7 +1041,7 @@ impl ManagerApp {
         }
         ui.add_space(10.0);
         let words: Vec<String> = self.search.split_whitespace().map(str::to_lowercase).collect();
-        let mut groups: [(&str, Vec<usize>); 4] = [(t!("group-desktop"), vec![]), (t!("group-installed"), vec![]), (t!("group-get-more"), vec![]), (if crate::catalog::builds_here() { t!("group-coming-soon") } else { t!("group-build") }, vec![])];
+        let mut groups: [(&str, Vec<usize>); 5] = [(t!("group-desktop"), vec![]), (t!("group-installed"), vec![]), (t!("group-get-more"), vec![]), (if crate::catalog::builds_here() { t!("group-coming-soon") } else { t!("group-build") }, vec![]), (t!("group-utilities"), vec![])];
         for (i, r) in self.rows.iter().enumerate() {
             let busy = self.jobs.contains_key(&r.entry.id);
             let keep = match filter {
@@ -1036,13 +1049,15 @@ impl ManagerApp {
                 Filter::Installed => r.installed.is_some(),
                 Filter::Updates => r.update().is_some() || (busy && r.installed.is_some()),
             };
-            let text = format!("{} {}", r.entry.title, r.entry.blurb).to_lowercase();
+            let text = format!("{} {}", r.entry.title, blurb(&r.entry)).to_lowercase();
             if !keep || !words.iter().all(|w| text.contains(w.as_str())) {
                 continue;
             }
             // Rivet Shell and the compositor it runs on are a pair, kept together above the
-            // apps whatever their state.
-            let g = if matches!(r.entry.kind, Kind::Shell | Kind::Compositor) {
+            // apps whatever their state. The utilities keep to their own group below them.
+            let g = if r.entry.utility {
+                4
+            } else if matches!(r.entry.kind, Kind::Shell | Kind::Compositor) {
                 0
             } else if r.installed.is_some() {
                 1
@@ -1073,7 +1088,7 @@ impl ManagerApp {
             }
             let gap = CARD_SPACE;
             let (cols, card_w) = grid(width);
-            let lines = blurb_lines(ui, self.rows.iter().map(|r| r.entry.blurb.clone()), card_w);
+            let lines = blurb_lines(ui, self.rows.iter().map(|r| blurb(&r.entry)), card_w);
             let mut shown = 0;
             for (title, ids) in &groups {
                 if ids.is_empty() {
@@ -1308,7 +1323,7 @@ impl ManagerApp {
                 acts.push(None);
             }
         }
-        let view = CardView { title: row.entry.title.clone(), icon, faded: soon, tag, blurb: row.entry.blurb.clone(), left, news, announce: note.is_some(), version, more: !soon && job.is_none() && !busy && (row.latest.is_some() || ours || row.is_manager()), slots };
+        let view = CardView { title: row.entry.title.clone(), icon, faded: soon, tag, blurb: blurb(&row.entry), left, news, announce: note.is_some(), version, more: !soon && job.is_none() && !busy && (row.latest.is_some() || ours || row.is_manager()), slots };
         (view, acts)
     }
 

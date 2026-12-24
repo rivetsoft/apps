@@ -27,6 +27,8 @@ pub struct Meta {
     pub launcher: bool,
     /// What sort of program it is, which decides what each command does with it.
     pub kind: AppKind,
+    /// A group Rivet Manager and rivetctl list it under, apart from the apps.
+    pub category: Option<Category>,
     /// It serves tools to AI assistants as `PROGRAM mcp`, through `rivet-tools` (docs/app-tools.md).
     #[serde(default)]
     pub tools: bool,
@@ -157,6 +159,22 @@ impl AppKind {
     /// Does it run in a terminal?
     pub fn terminal(self) -> bool {
         matches!(self, AppKind::Tui | AppKind::Cli)
+    }
+}
+
+/// A group of its own in Rivet Manager and rivetctl.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Category {
+    Utility,
+}
+
+impl Category {
+    /// Its word in the catalog.
+    pub fn word(self) -> &'static str {
+        match self {
+            Category::Utility => "utility",
+        }
     }
 }
 

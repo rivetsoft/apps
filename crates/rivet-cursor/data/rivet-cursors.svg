@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Rivet Cursors: a big pointer, mid-click -->
+  <defs>
+    <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <circle cx="3" cy="3" r="1.3" fill="#24121b" fill-opacity="0.3"/>
+    </pattern>
+    <clipPath id="arrow"><path d="M34 14v84l22-20 14 34 20-9-14-32h30z"/></clipPath>
+  </defs>
+  <path d="M34 14v84l22-20 14 34 20-9-14-32h30z" transform="translate(5 5)" fill="#24121b" stroke="#24121b" stroke-width="5" stroke-linejoin="round"/>
+  <g stroke="#24121b" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M34 14v84l22-20 14 34 20-9-14-32h30z" fill="#fffbd0"/>
+    <path d="M62 14v110h60V14z" fill="url(#dots)" stroke="none" clip-path="url(#arrow)"/>
+    <path d="M34 14v84l22-20 14 34 20-9-14-32h30z" fill="none"/>
+    <path d="M17 24l-9-7M16 45H6M51 14l5-10" fill="none" stroke-width="12"/>
+    <path d="M17 24l-9-7M16 45H6M51 14l5-10" fill="none" stroke="#d53f8c" stroke-width="5"/>
+  </g>
+</svg>

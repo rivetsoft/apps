@@ -10,6 +10,10 @@ on:
     paths:
       - "apps/*/Cargo.toml"
       - "apps/*/data/*.svg"
+      - "crates/rivet-icons/Cargo.toml"
+      - "crates/rivet-icons/data/*.svg"
+      - "crates/rivet-cursor/Cargo.toml"
+      - "crates/rivet-cursor/data/*.svg"
       - "rivet.toml"
       - "crates/rivet-install/catalog.json"
       - "crates/rivet-install/src/feed.rs"

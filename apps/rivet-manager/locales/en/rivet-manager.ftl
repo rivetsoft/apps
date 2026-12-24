@@ -85,6 +85,11 @@ group-installed = Installed
 group-get-more = Get more apps
 group-coming-soon = Coming soon
 group-build = Build from source
+group-utilities = Utilities
+# What each utility is, under its name on its card.
+utility-fetch = This computer at a glance in the terminal, beside Rivet the mascot
+utility-icons = Your apps on matching icon tiles, in your desktop's colors
+utility-cursors = Modern, Retro and Glass cursor themes for any desktop
 # $query is what was typed in the search box.
 apps-no-match = No apps match “{ $query }”
 apps-none-installed = Nothing installed yet. Pick an app under All.

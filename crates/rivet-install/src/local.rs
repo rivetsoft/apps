@@ -244,8 +244,6 @@ pub fn detect(e: &Entry) -> Option<Installed> {
         .or_else(|| e.bin_was.as_deref().and_then(find).filter(|p| says_it_is(p, e)))
         .and_then(|path| {
         let version = version_of(&path);
-        // A program by that name that isn't a Rivet app isn't this app.
-        version.as_ref()?;
         let ours = path.parent() == Some(bin_home().as_path());
         Some(Installed {
             path,
@@ -253,6 +251,7 @@ pub fn detect(e: &Entry) -> Option<Installed> {
             ours,
             running: Running::No,
         })
+        .filter(|i| is_this_app(e, i))
     });
     // A Flatpak can take longer than the few seconds given to say its version: it's installed
     // either way.
@@ -267,6 +266,14 @@ pub fn detect(e: &Entry) -> Option<Installed> {
     // The program using this (Rivet Manager, rivetctl) is here even when it isn't installed:
     // someone is using it.
     found.or_else(|| (e.id == crate::host().app).then(this_program).flatten())
+}
+
+/// Whether a program found under the app's name is the app. One that doesn't say a Rivet app's
+/// version isn't, except a utility from the system's packages built before it said one (Arch's
+/// rivet-cursors from Softcore 0.6.0): it's still this app, left to the packages, so a second
+/// copy isn't installed in front of it.
+fn is_this_app(e: &Entry, i: &Installed) -> bool {
+    i.version.is_some() || (e.utility && i.source() == Source::Package)
 }
 
 /// This program as it is running now: the AppImage it came in, or the file itself.
@@ -603,6 +610,18 @@ pub fn remove(e: &Entry) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_utility_from_the_packages_that_says_no_version_is_still_the_app() {
+        let known = crate::catalog::known();
+        let cursors = known.iter().find(|e| e.id == "cursors").unwrap();
+        let notes = known.iter().find(|e| e.id == "notes").unwrap();
+        let at = |p: &str, v: Option<&str>| Installed { path: p.into(), version: v.and_then(Version::parse), ours: false, running: Running::No };
+        assert!(is_this_app(cursors, &at("/usr/bin/rivet-cursors", None)));
+        assert!(!is_this_app(cursors, &at("/opt/x/rivet-cursors", None)), "only the system's packages");
+        assert!(!is_this_app(notes, &at("/usr/bin/rivet-notes", None)), "only a utility");
+        assert!(is_this_app(notes, &at("/usr/bin/rivet-notes", Some("0.7.0"))));
+    }
 
     /// The folders are named by the environment, so this runs as a program of its own.
     #[test]

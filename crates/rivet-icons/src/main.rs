@@ -17,6 +17,7 @@ Usage:
   rivet-icons install [OPTIONS]   Draw the theme once, in ~/.local/share/icons/Rivet-Dynamic
   rivet-icons follow [OPTIONS]    Draw it again whenever the colors, style or apps change
   rivet-icons remove              Take the theme away
+  rivet-icons --version           Print the version
 
 Options (each one follows the desktop's style unless it's given):
   --shape NAME     squircle, circle, rounded or square
@@ -61,6 +62,9 @@ struct Args {
 fn parse(args: Vec<String>) -> Result<Args, String> {
     let mut it = args.into_iter();
     let mut a = Args { command: it.next().unwrap_or_default(), ..Args::default() };
+    if matches!(a.command.as_str(), "--version" | "-V") {
+        a.command = "version".into();
+    }
     let value = |it: &mut std::vec::IntoIter<String>, flag: &str| it.next().ok_or(format!("{flag} needs a value. See rivet-icons --help."));
     while let Some(arg) = it.next() {
         let one_of = |v: &str, ok: bool, list: &str| if ok { Ok(v.to_string()) } else { Err(format!("{v} isn't one of {list}.")) };
@@ -166,7 +170,11 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 Ok(())
             }
         },
-        "help" | "" => {
+        "version" => {
+            println!("rivet-icons {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+        "help" | "" | "-h" | "--help" => {
             println!("{USAGE}");
             Ok(())
         }

@@ -28,7 +28,12 @@ fn every_app_has_a_manifest() {
     for d in &dirs {
         assert!(ws.projects.iter().any(|p| &p.rel == d), "{d}/Cargo.toml has no [package.metadata.rivet] (docs/cli.md)");
     }
-    assert_eq!(ws.projects.len(), dirs.len());
+    // Rivet Icons and Rivet Cursors are released from their crates' folders.
+    let crates = ["crates/rivet-icons", "crates/rivet-cursor"];
+    for d in crates {
+        assert!(ws.projects.iter().any(|p| p.rel == d), "{d} has no [package.metadata.rivet]");
+    }
+    assert_eq!(ws.projects.len(), dirs.len() + crates.len());
     let problems = ws.problems();
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
@@ -256,6 +261,10 @@ fn the_built_in_catalog_matches_the_workspace() {
     assert_eq!(icons.len(), apps.len() * 2);
     let get = |id: &str| apps.iter().find(|a| a["id"] == id).unwrap().clone();
     assert_eq!((get("shell")["kind"].as_str(), get("manager")["kind"].as_str(), get("softcore")["kind"].as_str(), get("fetch")["kind"].as_str(), get("greeter")["kind"].as_str()), (Some("shell"), Some("manager"), Some("compositor"), Some("command"), Some("command")));
+    for id in ["fetch", "icons", "cursors"] {
+        assert_eq!((get(id)["category"].as_str(), get(id)["kind"].as_str()), (Some("utility"), Some("command")), "{id}");
+    }
+    assert!(get("notes").get("category").is_none());
     assert_eq!(get("softcore")["os"], serde_json::json!(["linux"]));
     assert_eq!(get("notes")["os"], serde_json::json!(["linux", "freebsd"]));
     assert_eq!(get("files")["bin_was"], "rivet");

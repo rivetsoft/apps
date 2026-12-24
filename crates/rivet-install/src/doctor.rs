@@ -1465,7 +1465,7 @@ const APP_LIBS: &[(&str, &[&str])] = &[
 ];
 
 /// Apps that need no system library to build and load none to run.
-const NO_LIBS: &[&str] = &["fetch", "rivetctl", "cli"];
+const NO_LIBS: &[&str] = &["fetch", "icons", "cursors", "rivetctl", "cli"];
 
 /// Something a build from source needs from this computer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1625,7 +1625,7 @@ mod tests {
             other => Some(BUILD_LIBS.iter().find(|(p, ..)| *p == other).unwrap_or_else(|| panic!("{other} isn't in BUILD_LIBS")).0),
         };
         for e in crate::catalog::known() {
-            let toml = std::fs::read_to_string(format!("{}/../../apps/{}/Cargo.toml", env!("CARGO_MANIFEST_DIR"), e.dist)).unwrap();
+            let toml = std::fs::read_to_string(format!("{}/../../{}/Cargo.toml", env!("CARGO_MANIFEST_DIR"), crate::catalog::source_folder(&e))).unwrap();
             let line = toml.lines().find_map(|l| l.strip_prefix("system-deps = ")).unwrap_or("[]");
             let mut want: Vec<&str> = line.trim_matches(['[', ']']).split(',').map(|d| d.trim().trim_matches('"')).filter(|d| !d.is_empty()).filter_map(pc).collect();
             let mut have = app_libs(&e.id).to_vec();

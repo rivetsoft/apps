@@ -208,11 +208,16 @@ LABEL_RE = re.compile(UI_LABEL + STR)
 BUTTON_RE = re.compile(UI_BUTTON + STR)
 
 
+# Programs released from their crate's folder (rivet.toml's projects), by app id.
+CRATES = {"icons": "../crates/rivet-icons", "cursors": "../crates/rivet-cursor"}
+
+
 class App:
     def __init__(self, dirname):
         self.dir = os.path.join(ROOT, "apps", dirname)
         self.dirname = dirname
         self.id = {"rivet-files": "files", "rivetctl": "rivetctl", "riveting": "riveting", "softcore": "softcore", "rivet-fetch": "fetch", "rivet-cli": "cli"}.get(dirname, dirname.removeprefix("rivet-"))
+        self.id = next((i for i, d in CRATES.items() if d == dirname), self.id)
         cargo = read(os.path.join(self.dir, "Cargo.toml"))
         bins = re.findall(r'\[\[bin\]\]\s*name\s*=\s*"([^"]+)"', cargo)
         pkg = re.search(r'^name\s*=\s*"([^"]+)"', cargo, re.M)
@@ -464,10 +469,13 @@ def check(dirname):
 
 
 def app_dirs():
-    return sorted(d for d in os.listdir(os.path.join(ROOT, "apps")) if os.path.isfile(os.path.join(ROOT, "apps", d, "Cargo.toml")))
+    return sorted(d for d in os.listdir(os.path.join(ROOT, "apps")) if os.path.isfile(os.path.join(ROOT, "apps", d, "Cargo.toml"))) + list(CRATES.values())
 
 
 def resolve(name):
+    for i, d in CRATES.items():
+        if name in (i, os.path.basename(d), f"rivet-{i}"):
+            return d
     for d in (name, f"rivet-{name}"):
         if os.path.isfile(os.path.join(ROOT, "apps", d, "Cargo.toml")):
             return d

@@ -32,6 +32,7 @@ The one source is each app's `[package.metadata.rivet]` in its Cargo.toml ([cli.
 | `id`, `title`, `bin` | `id`, `name`, `program` |
 | `blurb` | `copy.short` (the package's `description` for an app with no copy) |
 | `kind` | `role` (`shell`, `manager`), else `compositor`, else `command` for a `tui`, `cli` or `system` app, else `app` |
+| `category` | `category` (`utility`: Rivet Manager and rivetctl list it under Utilities, apart from the apps); left out otherwise. Programs from before it pass over it |
 | `dist`, `tag_prefix` | `release.dist`, `release.tag` |
 | `held`, `edge_while_held`, `system` | the same in `release` |
 | `was`, `bin_was` | `release.old-name`, `release.old-program` |
@@ -103,7 +104,7 @@ A fetched catalog is held to the built-in copy (`catalog::vet`):
   match their sha256 (`~/.cache/rivet-manager/catalog/icons/SHA256.svg`). Until one is here, the
   built-in icon is shown.
 - What it may change: the title, the blurb, the kind, the icons, held and edge-while-held, which
-  systems it runs on, and min_client; and it may add apps. A known app it leaves out stays listed.
+  systems it runs on, and min_client; and it may add apps. A known app it leaves out stays listed, and one that was a utility stays one.
 
 ## Fetching and caching
 

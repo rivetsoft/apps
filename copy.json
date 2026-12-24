@@ -57,6 +57,12 @@
       "line": "Everyone you write to and meet, in plain vCard files. Finds duplicates and merges them, and Rivet Mail and Rivet Calendar suggest addresses from the same book.",
       "short": "People you write to and meet, in address books on this computer"
     },
+    "cursors": {
+      "name": "Rivet Cursors",
+      "headline": "Get the point. In three styles.",
+      "line": "Installs Rivet's Modern, Retro and Glass pointers, and any a plugin adds, as cursor themes your desktop and its apps can use.",
+      "short": "Modern, Retro and Glass cursor themes for any desktop"
+    },
     "edit": {
       "name": "Rivet Edit",
       "headline": "A dope code editor.",
@@ -90,6 +96,12 @@
       "headline": "Look good before you log in.",
       "line": "The login screen in the wallpaper and colors you chose last, with Rivet Shell's lock screen as its face. It remembers which desktop you start.",
       "short": "A login screen in the wallpaper and colors you chose last"
+    },
+    "icons": {
+      "name": "Rivet Icons",
+      "headline": "Your icons, but they match.",
+      "line": "Draws an icon theme from your installed apps on matching tiles, with folders and file types, in your desktop's colors. Works on any freedesktop desktop.",
+      "short": "Your apps on matching icon tiles, in your desktop's colors"
     },
     "longshot": {
       "name": "Rivet Long Shot",

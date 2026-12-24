@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Rivet Cursors, Modern: a big pointer, mid-click -->
+  <defs>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation="2.6"/></filter>
+    <linearGradient id="face" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b4a66"/><stop offset="1" stop-color="#2d1f35"/></linearGradient>
+  </defs>
+  <path d="M34 14v84l22-20 14 34 20-9-14-32h30z" transform="translate(0 4)" filter="url(#soft)" fill="#24121b" opacity="0.28"/>
+  <path d="M34 14v84l22-20 14 34 20-9-14-32h30z" fill="url(#face)" stroke="#fffbf4" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M17 25l-9-7M17 45H7M50 14l5-9" fill="none" stroke="#d53f8c" stroke-width="8" stroke-linecap="round"/>
+</svg>

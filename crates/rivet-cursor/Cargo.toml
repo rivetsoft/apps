@@ -3,7 +3,7 @@ name = "rivet-cursor"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "The pointer's pictures, with no interface: Rivet's own cursor themes for Modern, Retro and Glass, drawn as SVG at any size, themes from plugins, and the system's Xcursor themes"
+description = "Modern, Retro and Glass cursor themes for any desktop"
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -17,3 +17,32 @@ rivet-ext = { path = "../rivet-ext" }
 rivet-xdg = { path = "../rivet-xdg" }
 resvg = { version = "0.50.0", default-features = false }
 xcursor = "0.3"
+
+# What the rivet command knows about this program (docs/cli.md). It has its own releases; the
+# crate beside it is also linked into the desktop.
+[package.metadata.rivet]
+id = "cursors"
+name = "Rivet Cursors"
+program = "rivet-cursors"
+icon = "rivet-cursors"
+desktop = "rivet-cursors.desktop"
+launcher = false
+kind = "cli"
+category = "utility"
+aliases = ["rivet-cursors"]
+
+# Its public words. Every summary, lead and listing is made from these: edit here, then run
+# rivet copy sync (docs/copy.md).
+[package.metadata.rivet.copy]
+headline = "Get the point. In three styles."
+line = "Installs Rivet's Modern, Retro and Glass pointers, and any a plugin adds, as cursor themes your desktop and its apps can use."
+short = "Modern, Retro and Glass cursor themes for any desktop"
+
+[[package.metadata.rivet.scene]]
+out = "docs/screenshots/rivet-cursors-wide.png"
+args = ["list"]
+
+[package.metadata.rivet.release]
+channel = "alpha"
+tag = "rivet-cursors-v"
+dist = "rivet-cursors"

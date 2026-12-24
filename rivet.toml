@@ -3,7 +3,8 @@
 # only this repository has: where the apps are, and what runs after an app's GitHub release.
 
 [workspace]
-projects = ["apps/*"]
+# The two crates have a program with releases of its own (Rivet Icons and Rivet Cursors).
+projects = ["apps/*", "crates/rivet-icons", "crates/rivet-cursor"]
 repo = "rivetsoft/apps"
 # Commands not written in Rust yet run through these scripts, unchanged.
 utilities = "utilities/rivet-dev"
@@ -72,7 +73,7 @@ builtin = "crates/rivet-install/catalog.json"
 order = [
   "files", "notes", "edit", "terminal", "ftp", "snip", "color", "vice", "cinema", "calendar",
   "longshot", "reader", "greeter", "mail", "contacts", "bookmarks", "riveting", "recap", "calc",
-  "fetch", "rivetctl", "cli", "shell", "softcore", "manager",
+  "fetch", "icons", "cursors", "rivetctl", "cli", "shell", "softcore", "manager",
 ]
 # The oldest Rivet Manager and rivetctl that can read it at all. Raise it for a change older
 # ones would get wrong; they keep the catalog they have and ask to be updated.

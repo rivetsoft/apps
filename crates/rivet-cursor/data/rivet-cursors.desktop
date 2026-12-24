@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Rivet Cursors
+GenericName=Cursor Themes
+Comment=Modern, Retro and Glass cursor themes for any desktop
+Exec=rivet-cursors
+Icon=rivet-cursors
+Terminal=true
+NoDisplay=true
+Categories=Utility;ConsoleOnly;
+Keywords=rivet;cursors;pointer;theme;

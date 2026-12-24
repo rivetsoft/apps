@@ -9,6 +9,9 @@ use rivet_xdg::places;
 
 rivet_i18n::catalog!("rivet-look");
 
+/// The palette's color type, for a program that paints in the desktop's colors with no window.
+pub use eframe::egui::Color32;
+
 pub mod a11y;
 pub mod access_surface;
 pub mod app_icon;

@@ -987,7 +987,7 @@ fn draw(f: &mut Frame, ui: &Ui) {
     let mut select = None;
     let mut group = "";
     for r in apps::ordered(&w.rows) {
-        let cat = apps::category(&r.entry.id);
+        let cat = apps::category(&r.entry);
         if cat != group {
             group = cat;
             lines.push(
