@@ -1,9 +1,10 @@
 #!/bin/sh
 # Regenerate Softcore's picture of its title bars with app icons (docs/screenshots/softcore-title-bars.png):
-# a headless Softcore drawing in software, with Rivet Files and Rivet Terminal in a throwaway home.
+# a headless Softcore drawing in software, in Aged Beige and the Rivet scheme, with Rivet Files and
+# Rivet Terminal in a throwaway home.
 # No window opens on your screen and nothing of yours is read.
 #
-#   sh utilities/lib/softcore-screenshots.sh
+#   utilities/rivet-dev softcore-screenshots
 set -e
 cd "$(dirname "$0")/../.."
 cargo build -q -p softcore -p rivet-files -p rivet-terminal
@@ -25,6 +26,7 @@ CONF
 . utilities/lib/shot-palette.sh
 shot_palette "$T/config"
 cat > "$T/run.sh" <<'CONF'
+cd "$HOME"
 "$BIN/softcore" --headless --size 1280x800 > "$T/softcore.log" 2>&1 &
 pid=$!
 for i in $(seq 100); do grep -q '^SOFTCORE_SOCKET=' "$T/softcore.log" && break; sleep 0.2; done
@@ -37,7 +39,6 @@ printf 'PS1="rivet@demo ~ > "\n' > "$T/bashrc"
 "$BIN/rivet-terminal" -e bash --rcfile "$T/bashrc" -i > "$T/terminal.log" 2>&1 &
 term=$!
 sleep 6
-"$BIN/softcore" msg windows
 "$BIN/softcore" msg screenshot "$T/shot.png"
 sleep 3
 kill $term $files $pid
