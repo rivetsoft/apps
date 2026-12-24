@@ -11,7 +11,8 @@ name: Release
 # from the branch chosen and keeps them as the run's artifacts, with no tag and no release: a
 # rehearsal. Softcore has a job of its own (softcore, below), which a pull request that changes
 # how its release is made rehearses too. So does the FreeBSD download (freebsd, below), which
-# builds after the draft is made and is added to it; a pull request rehearses it with Notes.
+# builds after the draft is made and is added to it; a pull request rehearses it with Notes and
+# each app whose folder it changes.
 #
 # Run by hand with "backfill" instead of an app, it builds only FreeBSD downloads, each from a
 # release's own tag, and adds them to those releases, already published: "latest" for each app's
@@ -195,6 +196,7 @@ jobs:
         env:
           APP: ${{ inputs.app || 'notes' }}
           BACKFILL: ${{ inputs.backfill }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -eu
           . utilities/lib/apps.sh
@@ -204,6 +206,15 @@ jobs:
             if [ "$GITHUB_EVENT_NAME" = push ]; then APP=$(app_of_tag "$GITHUB_REF_NAME"); fi
             app_select "$APP"
             [ -n "$NO_FREEBSD" ] || echo "$APP_ID -" > plan.txt
+            # A pull request also rehearses each app whose own folder it changes.
+            if [ "$GITHUB_EVENT_NAME" = pull_request ] && git fetch -q --depth=1 origin "$BASE"; then
+              for a in $ALL_APPS; do
+                app_select "$a"
+                if [ -z "$NO_FREEBSD$HOLD" ] && [ "$APP_ID" != notes ] && ! git diff --quiet "$BASE" HEAD -- "$APP"; then
+                  echo "$APP_ID -" >> plan.txt
+                fi
+              done
+            fi
             # A pull request also shows what a backfill of each app's newest release would build.
             if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
               echo "A backfill of the newest releases would build:"
