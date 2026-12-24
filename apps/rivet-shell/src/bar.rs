@@ -606,6 +606,19 @@ pub fn system_text(st: &crate::sys::Status, vert: bool) -> String {
     t!("bar-cpu-memory", cpu = format!("{:.0}", st.cpu), memory = rivet_i18n::fmt::decimal(st.mem.0 as f64 / (1u64 << 30) as f64, 1))
 }
 
+/// The system item's tip, and a click on it opening Rivet Gauge when it's installed.
+fn system_clicks(b: &mut Bar, resp: egui::Response, gauge: Option<String>) {
+    let tip = match &gauge {
+        Some(_) => format!("{}\n{}", t!("bar-processor-use-memory-in-use"), t!("bar-click-to-open", app = "Rivet Gauge")),
+        None => t!("bar-processor-use-memory-in-use").to_string(),
+    };
+    if resp.on_hover_text(tip).clicked()
+        && let Some(app) = gauge
+    {
+        b.acts.push(Act::Launch(app));
+    }
+}
+
 /// This screen's workspaces, less the empty ones when they're hidden (the active one stays).
 fn workspaces_here<'a>(b: &Bar<'a, '_>) -> Vec<&'a crate::sys::Workspace> {
     let out = b.m.output;
@@ -1737,11 +1750,12 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
         }
         "media" => media_item(ui, b, r, id),
         "system" => {
-            let resp = ui.interact(r, egui::Id::unique(("panel", b.idx, id)), Sense::hover());
+            let gauge = crate::ui::gauge(b.m.apps);
+            let resp = if gauge.is_some() { b.button(ui, r, id) } else { ui.interact(r, egui::Id::unique(("panel", b.idx, id)), Sense::hover()) };
             glyph::chip(&p, Pos2::new(r.left() + PAD + ICON / 2.0, cy), fg);
             let g = p.layout_no_wrap(system_text(b.m.status, false), ui_font(12.5), fg);
             p.galley(Pos2::new(r.left() + PAD + ICON + ICON_GAP, cy - g.size().y / 2.0), g, fg);
-            resp.on_hover_text(t!("bar-processor-use-memory-in-use"));
+            system_clicks(b, resp, gauge);
         }
         "weather" => {
             use crate::weather::Sky;
@@ -2065,8 +2079,11 @@ fn draw_down(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) -> bool {
             media_clicks(ui, b, r, &resp, &md);
         }
         "system" => {
+            let gauge = crate::ui::gauge(b.m.apps);
+            let resp = if gauge.is_some() { b.button(ui, r, id) } else { ui.interact(r, egui::Id::unique(("panel", b.idx, id)), Sense::hover()) };
             glyph::chip(&p, Pos2::new(c.x, r.top() + 13.0), fg);
             small(&p, Pos2::new(c.x, r.bottom() - 9.0), &system_text(st, true), SMALL, fg);
+            system_clicks(b, resp, gauge);
         }
         "ai" => {
             let parts = ai_parts(b);

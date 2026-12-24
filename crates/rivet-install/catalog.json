@@ -497,6 +497,32 @@
       }
     },
     {
+      "id": "gauge",
+      "title": "Rivet Gauge",
+      "blurb": "Watch the processor, memory, disks and network, and end processes that hog them",
+      "kind": "app",
+      "bin": "rivet-gauge",
+      "dist": "rivet-gauge",
+      "tag_prefix": "rivet-gauge-v",
+      "held": true,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-gauge.svg",
+          "sha256": "908dd18a9d3e9e0d065e67c24bbae04887355ae2c2ddb5f64a75aeba021f18a1"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-gauge-modern.svg",
+          "sha256": "bfad0528f8c46aeb290861fe64d19c50e0382f410b2827a58336c435feeadd9c"
+        }
+      }
+    },
+    {
       "id": "fetch",
       "title": "Rivet Fetch",
       "blurb": "This computer at a glance in the terminal, beside Rivet the mascot",

@@ -190,6 +190,7 @@ bar-right-click-to-keep-it-open = Rechtsklick, um es offen zu halten.
 bar-more-menus = Weitere Menüs
 bar-apps = Apps
 bar-processor-use-memory-in-use = Prozessorlast · belegter Arbeitsspeicher
+bar-click-to-open = Klicken, um { $app } zu öffnen
 bar-weather = Wetter
 bar-wi-fi = WLAN
 bar-wi-fi-network = WLAN: { $name }
@@ -273,6 +274,7 @@ battery-pop-idle-lock-settings = Einstellungen für Leerlauf und Sperre
 ## Widgets on the desktop and the HUD
 
 board-system = System
+board-open-app = { $app } öffnen
 board-processor = Prozessor
 board-memory = Arbeitsspeicher
 board-battery = Akku

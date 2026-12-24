@@ -528,6 +528,16 @@ fn draw(ui: &mut egui::Ui, kind: WidgetKind, r: Rect, m: &mut Model, kit: &mut K
         WidgetKind::System => {
             bg(&p);
             system(&p, r, m, kit, &v, hud);
+            if let Some(app) = crate::ui::gauge(m.apps) {
+                let open = t!("board-open-app", app = "Rivet Gauge");
+                let resp = ui.interact(r, ui.unique_id().with(("board-system-open", idx)), Sense::click()).role(Role::Button, open.clone());
+                if resp.on_hover_text(open).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    if hud {
+                        m.acts.push(Act::Close);
+                    }
+                    m.acts.push(Act::Launch(app));
+                }
+            }
         }
         WidgetKind::Weather => {
             bg(&p);

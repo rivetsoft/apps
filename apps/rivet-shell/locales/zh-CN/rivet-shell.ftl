@@ -169,6 +169,7 @@ bar-right-click-to-keep-it-open = 右键点击可让它保持展开。
 bar-more-menus = 更多菜单
 bar-apps = 应用
 bar-processor-use-memory-in-use = 处理器占用 · 内存占用
+bar-click-to-open = 点击打开 { $app }
 bar-weather = 天气
 bar-wi-fi = Wi-Fi
 bar-wi-fi-network = Wi-Fi：{ $name }
@@ -243,6 +244,7 @@ battery-pop-idle-lock-settings = 空闲和锁定设置
 ## Widgets on the desktop and the HUD
 
 board-system = 系统
+board-open-app = 打开 { $app }
 board-processor = 处理器
 board-memory = 内存
 board-battery = 电池
