@@ -149,6 +149,9 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 follow::set_desktop(FOLDER);
                 println!("It's now the desktop's icon theme.");
             }
+            if before == FOLDER {
+                follow::reload(&icons);
+            }
             Ok(())
         }
         "follow" => {

@@ -1,0 +1,1 @@
+- GTK windows that are already open pick up icons redrawn in new colors.
