@@ -14,6 +14,7 @@
 pub mod draw;
 pub mod export;
 pub mod folder;
+pub mod preview;
 pub mod system;
 
 use std::path::PathBuf;
