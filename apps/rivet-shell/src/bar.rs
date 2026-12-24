@@ -1806,8 +1806,13 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
                 b.acts.push(Act::Mute);
             }
             if resp.on_hover_text(tip).clicked() {
-                let a = b.popup(PopupKind::Sound { drag: None }, b.at(r));
-                b.acts.push(a);
+                // The popup's devices come from pactl; FreeBSD's own mixer has only the one volume.
+                if cfg!(target_os = "freebsd") && !crate::sys::has("pactl") {
+                    b.acts.push(Act::Mute);
+                } else {
+                    let a = b.popup(PopupKind::Sound { drag: None }, b.at(r));
+                    b.acts.push(a);
+                }
             }
         }
         "brightness" => {

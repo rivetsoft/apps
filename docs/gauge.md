@@ -43,7 +43,8 @@ the person's AI Tools switches ask first by default).
 Linux reads /proc and /sys. A process's name, command, owner and app are read once while it runs;
 temperatures are read every 10 seconds at most, since an NVMe disk takes about 20 ms to answer;
 nvidia-smi runs only when it's installed and graphics are asked for. On FreeBSD the processor,
-memory, uptime and the process list come from `rivet_xdg::system` and the rest is empty, so
+memory, uptime and the process list come from `rivet_xdg::system`, the battery from ACPI's
+sysctls (`hw.acpi.battery`), and the rest is empty, so
 readouts hide themselves; CI lints that half (`freebsd-check` in ci.yml).
 
 ### What it costs

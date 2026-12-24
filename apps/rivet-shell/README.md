@@ -162,6 +162,24 @@ simply doesn't show. Night Light needs nothing extra installed, just a composito
 wlr-gamma-control (Softcore, niri, Hyprland, Sway). Stop another shell or bar
 (Noctalia, Waybar…) first, or both will be on screen.
 
+### On FreeBSD
+
+Rivet Shell runs on FreeBSD 15 too (alpha). It needs a Wayland compositor with layer-shell (Sway
+and niri both have FreeBSD packages) and a few packages of its own:
+
+```sh
+sudo pkg install wayland libxkbcommon unix-selfauth-helper
+```
+
+The lock screen checks your password through unix-selfauth-helper, as swaylock does on FreeBSD;
+without it, there's no Lock. FreeBSD's own parts stand in for Linux's: the battery from ACPI, the
+network from the system's interfaces (and the Wi-Fi network's name from `ifconfig`), the volume
+from the base system's `mixer` when PipeWire's `wpctl` isn't installed (the sound popover's
+device list needs `pactl`), and brightness from backlight(4). Suspend, Restart and Shut Down show
+for members of the `operator` group, who may run `zzz` and `shutdown`. The Wi-Fi and Bluetooth
+controls work through NetworkManager and BlueZ, which FreeBSD doesn't have, so they don't show,
+and neither does Lock before the computer sleeps, which needs logind.
+
 ## How it's made
 
 It sits still when you do: while nothing on screen changes, it uses no CPU and no GPU. Each part

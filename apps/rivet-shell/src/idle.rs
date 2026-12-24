@@ -46,19 +46,7 @@ pub fn key(s: &Settings) -> (bool, u32, u32, u32, u32) {
 /// Another program already watching for idle, which would do the same things twice.
 pub fn other_daemon() -> Option<String> {
     const NAMES: [&str; 4] = ["hypridle", "swayidle", "xidlehook", "stasis"];
-    let dir = std::fs::read_dir("/proc").ok()?;
-    for e in dir.flatten() {
-        if !e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit()) {
-            continue;
-        }
-        if let Ok(c) = std::fs::read_to_string(e.path().join("comm")) {
-            let c = c.trim();
-            if NAMES.contains(&c) {
-                return Some(c.to_string());
-            }
-        }
-    }
-    None
+    rivet_xdg::system::processes().into_iter().find(|p| NAMES.contains(&p.name.as_str())).map(|p| p.name)
 }
 
 /// Turn the screens off or on again, the compositor's way. `outputs` are the screens' names
@@ -150,7 +138,8 @@ impl Locker {
 pub fn clear_stale_marker() {
     let m = crate::lock::marker();
     if let Some(pid) = std::fs::read_to_string(&m).ok().and_then(|t| t.trim().parse::<i32>().ok())
-        && !std::path::Path::new(&format!("/proc/{pid}")).exists()
+        && pid > 0
+        && rivet_xdg::system::process(pid as u32).is_none()
     {
         let _ = std::fs::remove_file(m);
     }
