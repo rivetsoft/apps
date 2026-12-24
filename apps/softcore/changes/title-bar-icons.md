@@ -1,0 +1,1 @@
+- Softcore's title bars show the app's icon where the title bar style or Rivet Shell's App icon setting asks for it.

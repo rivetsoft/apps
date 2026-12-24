@@ -847,6 +847,10 @@ Programs are asked to leave their own title bars off, as before, so a window has
 not two. Programs that draw theirs anyway (many GTK ones do) can be given `title-bar=off` by a
 rule.
 
+A bar shows the window's icon where the style asks for one (Retro and Aged Beige do), or where
+App icon is set in Rivet Shell. It is the icon the window sends (xdg-toplevel-icon), else the
+one in its app id's desktop entry.
+
 ## Motion, shadows and blur
 
 Windows fade in a little small and grow into place, and fade out the same way; a window

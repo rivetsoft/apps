@@ -146,6 +146,8 @@ pub struct Ui {
     strength: rivet_look::style::Strength,
     /// Glass's adjustments when the desktop's style is Glass.
     pub glass: Option<rivet_look::glass::Glass>,
+    /// The title bar parts the desktop chose, so a new height makes room again.
+    bars: rivet_look::decor::Choice,
     /// The list of a chord's next keys, as last painted.
     chord: Option<(crate::chord::View, MemoryRenderBuffer, (i32, i32), u64)>,
     /// The note shown while a screenshot is chosen, as last painted.
@@ -173,7 +175,7 @@ fn rgb(c: Color32) -> [u8; 3] {
 
 impl Ui {
     pub fn new() -> Ui {
-        Ui { ctx: egui::Context::default(), tex: soft::Textures::default(), live: LiveLook::new(), panel: Panel::None, buffer: None, dirty: true, look: None, drawn: None, fade_look: None, dress: Dress::default(), fade: None, dark: rivet_look::palette::prefers_dark(), style: rivet_look::style::desktop(), strength: rivet_look::style::strength(), glass: crate::glass::desktop(), chord: None, shot: None, switcher: None, look_count: 0 }
+        Ui { ctx: egui::Context::default(), tex: soft::Textures::default(), live: LiveLook::new(), panel: Panel::None, buffer: None, dirty: true, look: None, drawn: None, fade_look: None, dress: Dress::default(), fade: None, dark: rivet_look::palette::prefers_dark(), style: rivet_look::style::desktop(), strength: rivet_look::style::strength(), glass: crate::glass::desktop(), bars: rivet_look::decor::desktop(), chord: None, shot: None, switcher: None, look_count: 0 }
     }
 
     pub fn show(&mut self, panel: Panel) {
@@ -221,11 +223,13 @@ impl Ui {
         let dark = rivet_look::palette::prefers_dark();
         let (style, strength) = (rivet_look::style::desktop(), rivet_look::style::strength());
         let glass = crate::glass::desktop();
-        if new.palette() == self.live.palette() && dark == self.dark && style == self.style && strength == self.strength && glass == self.glass {
+        let bars = rivet_look::decor::desktop();
+        if new.palette() == self.live.palette() && dark == self.dark && style == self.style && strength == self.strength && glass == self.glass && bars == self.bars {
             return false;
         }
         self.fade_from(fade);
         self.glass = glass;
+        self.bars = bars;
         self.strength = strength;
         self.live = new;
         self.dark = dark;
@@ -607,6 +611,7 @@ pub fn screenshot(out: &std::path::Path) -> Result<(), String> {
 fn title_bar(ui: &mut egui::Ui, c: &Config, view: &crate::titlebar::View) {
     use crate::titlebar::Part;
     use rivet_look::decor::{Button, State, paint};
+    let icon = view.icon.as_ref().map(|i| ui.ctx().load_texture("window-icon", i.0.clone(), egui::TextureOptions::LINEAR));
     let own = |o: Option<[u8; 3]>| o.map(|c| Color32::from_rgb(c[0], c[1], c[2]));
     let hover = view.hover.and_then(|p| match p {
         Part::Close => Some(Button::Close),
@@ -615,7 +620,7 @@ fn title_bar(ui: &mut egui::Ui, c: &Config, view: &crate::titlebar::View) {
         Part::Bar => None,
     });
     let r = Rect::from_min_size(Pos2::ZERO, Vec2::new(view.size.0 as f32, view.size.1 as f32));
-    let state = State { title: &view.title, active: view.active, hover, over_buttons: view.over_buttons, pressed: false, maximized: view.maximized, floating: view.floating, icon: None, minimize_is: Button::Float, fill: own(if view.active { c.title_bar_active } else { c.title_bar_inactive }), ink: own(c.title_bar_text) };
+    let state = State { title: &view.title, active: view.active, hover, over_buttons: view.over_buttons, pressed: false, maximized: view.maximized, floating: view.floating, icon: icon.as_ref().map(|t| t.id()), minimize_is: Button::Float, fill: own(if view.active { c.title_bar_active } else { c.title_bar_inactive }), ink: own(c.title_bar_text) };
     paint(ui.painter(), r, &view.bar, &state);
 }
 

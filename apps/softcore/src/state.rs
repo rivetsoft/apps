@@ -188,6 +188,7 @@ pub struct State {
     /// A floating window being moved or resized with the pointer.
     pub drag: Option<crate::float::Drag>,
     pub bars: crate::titlebar::Bars,
+    pub icons: crate::winicon::Icons,
     pub overview: crate::overview::Overview,
     /// Displays that are plugged in and turned off in the settings: still listed, so they
     /// can be turned on again.
@@ -415,6 +416,7 @@ impl State {
             blur: Default::default(),
             drag: None,
             bars: Default::default(),
+            icons: Default::default(),
             overview: Default::default(),
             off_outputs: Vec::new(),
             lid_closed: false,
@@ -997,6 +999,7 @@ impl State {
         }
         if self.ui.check_look(self.config.animations) {
             self.update_cursors();
+            self.icons.forget();
             // A title bar as tall as the look's follows it.
             self.layout.set_options(Self::layout_options(&self.config, self.still));
             self.queue_redraw();
