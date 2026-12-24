@@ -12,21 +12,27 @@ use rivet_ext::protocol::view::{Node, Tone};
 use rivet_ext::protocol::{self, Applied, EventKind, Severity, caps};
 use rivet_ext::{Context, Host, Outcome, Ticket};
 
-/// The example's program, built by `cargo test` beside the tests (or built now when it isn't).
+/// The example's program, built now (`cargo test` builds the examples as tests, so the program
+/// beside them may be missing or left from an older build), once per example and one at a time.
 fn example(name: &str) -> PathBuf {
+    static BUILT: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| manifest.join("../../target"));
     let bin = target.join("debug/examples").join(name);
-    if !bin.is_file() {
+    let mut built = BUILT.lock().unwrap_or_else(|e| e.into_inner());
+    if !built.iter().any(|b| b == name) {
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
         assert!(std::process::Command::new(cargo).args(["build", "-p", "rivet-plugin", "--example", name]).status().unwrap().success());
+        built.push(name.to_string());
     }
     bin
 }
 
 /// A plugins folder holding the example, as it would be installed, with `conf` for its plugin.conf.
 fn install(name: &str, conf: Option<&str>) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("rivet-plugin-e2e-{name}-{}-{}", std::process::id(), conf.map_or(0, str::len)));
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let root = std::env::temp_dir().join(format!("rivet-plugin-e2e-{name}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let dir = root.join(name);
     std::fs::create_dir_all(&dir).unwrap();
