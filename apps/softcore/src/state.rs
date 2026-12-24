@@ -225,6 +225,8 @@ pub struct State {
     pub last_input: Instant,
     /// The floating window bending as it's dragged, or settling after.
     pub jelly: Option<crate::wobbly::Jelly>,
+    /// Sticky, slow and bounce keys.
+    pub access: crate::access::Access,
     /// When the last frame was drawn, and the wait for the next when one is due.
     pub last_draw: Instant,
     pub frame_timer: Option<RegistrationToken>,
@@ -361,6 +363,8 @@ impl State {
         let (style, accent) = ui.cursor_look(&config);
         let cursors = Cursors::new(&config.cursor_theme, config.cursor_size, style, accent);
         let ipc = Ipc::start(&handle, &socket);
+        let mut access = crate::access::Access::default();
+        access.configure(&config);
 
         let dh2 = dh.clone();
         State {
@@ -436,6 +440,7 @@ impl State {
             on_battery: false,
             last_input: Instant::now(),
             jelly: None,
+            access,
             last_draw: Instant::now(),
             frame_timer: None,
             config,
@@ -1081,6 +1086,9 @@ impl State {
             }
             k.change_repeat_info(self.config.repeat_rate, self.config.repeat_delay);
         }
+        let config = self.config.clone();
+        let out = self.access.configure(&config);
+        self.keys_out(out, None);
         self.update_cursors();
         self.apply_output_rules();
         self.ui.settings_changed(&self.config);
