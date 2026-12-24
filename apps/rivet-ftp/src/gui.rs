@@ -147,8 +147,10 @@ struct Job {
     took: Option<std::time::Duration>,
     /// Recent (time, bytes so far) readings, for the speed.
     samples: std::collections::VecDeque<(std::time::Instant, u64)>,
-    /// Part of it got there, so sending it again carries on (FTP and FTPS).
+    /// Part of it got there, so sending it again carries on.
     resumable: bool,
+    /// The server it goes to or comes from: it's only sent again there.
+    server: Option<Connection>,
 }
 
 /// Items waiting for "replace?" before they're sent.
@@ -560,4 +562,89 @@ fn print_frame_stats(times: &[f64], first: Option<f64>) {
     t.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let head: f64 = times[..10].iter().sum();
     println!("first 10 frames: {head:.1} ms total; afterwards median {:.2} ms, 95th percentile {:.2} ms per frame", t[t.len() / 2], t[t.len() * 95 / 100]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::listing::Entry;
+    use eframe::egui::accesskit::Role;
+    use rivet_connections::Protocol;
+
+    /// The window as a screenshot run has it, so nothing of the person's is changed.
+    fn app(ctx: &egui::Context) -> FtpApp {
+        FtpApp::new(&eframe::CreationContext::_new_kittest(ctx.clone()), None, Some("unused.png".into()))
+    }
+
+    /// A session to a port nothing listens on: it takes requests and never answers them.
+    fn session(ctx: &egui::Context) -> Session {
+        let conn = Connection { protocol: Protocol::Ftp, port: Some(1), ..Connection::from_url("test", "ftp://127.0.0.1").unwrap() };
+        Session::open(&conn, ctx.clone(), None, 0)
+    }
+
+    fn send_one(app: &mut FtpApp, name: &str) {
+        let items = vec![Entry { name: name.into(), ..Default::default() }];
+        app.enqueue(Pending { dir: Dir::Up, items, from_dir: "/from".into(), to_dir: "/to".into(), clashes: Vec::new(), existing: Vec::new() }, true);
+    }
+
+    #[test]
+    fn a_new_sessions_jobs_do_not_reuse_the_last_ones_numbers() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        app.transfer = Some(session(&ctx));
+        send_one(&mut app, "first");
+        app.disconnect();
+        assert!(matches!(app.queue[0].state, JobState::Failed(_)), "unfinished transfers are marked as cut off");
+        app.transfer = Some(session(&ctx));
+        send_one(&mut app, "second");
+        assert_ne!(app.queue[0].id, app.queue[1].id);
+    }
+
+    #[test]
+    fn a_failed_transfer_is_only_sent_again_to_its_own_server() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        let first = Connection::from_url("first", "ftp://me@127.0.0.1:1").unwrap();
+        app.conn = Some(first.clone());
+        app.transfer = Some(session(&ctx));
+        send_one(&mut app, "file");
+        app.disconnect();
+        app.conn = Some(Connection { host: "localhost".into(), ..first.clone() });
+        app.transfer = Some(session(&ctx));
+        assert_eq!(app.retry_here(&app.queue[0]), Some(false));
+        let id = app.queue[0].id;
+        app.retry_job(0);
+        assert!(matches!(app.queue[0].state, JobState::Failed(_)) && app.queue[0].id == id, "not sent to another server");
+        // The same server under another name is the same server.
+        app.conn = Some(Connection { name: "renamed".into(), ..first });
+        app.retry_job(0);
+        assert!(app.queue[0].state == JobState::Waiting && app.queue[0].id != id);
+    }
+
+    #[test]
+    fn clear_finished_leaves_the_list_drawable() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut app = app(&ctx);
+        app.sample_queue();
+        let waiting = app.queue.iter().filter(|j| j.state == JobState::Waiting).count();
+        assert!(waiting < app.queue.len());
+        let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 400.0));
+        let frame = |app: &mut FtpApp, events| {
+            let input = egui::RawInput { screen_rect: Some(screen), events, focused: true, ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| app.queue_panel(ui));
+            out.textures_delta.clear();
+            out.platform_output.accesskit_update
+        };
+        frame(&mut app, vec![]);
+        let tree = frame(&mut app, vec![]).expect("AccessKit is on");
+        let button = tree.nodes.iter().find(|(_, n)| n.role() == Role::Button && n.label() == Some(t!("queue-clear"))).expect("the Clear Finished button").1.bounds().unwrap();
+        let pos = Pos2::new((button.x0 + button.x1) as f32 / 2.0, (button.y0 + button.y1) as f32 / 2.0);
+        let press = |pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+        frame(&mut app, vec![egui::Event::PointerMoved(pos)]);
+        frame(&mut app, vec![press(true)]);
+        frame(&mut app, vec![press(false)]);
+        frame(&mut app, vec![]);
+        assert_eq!(app.queue.len(), waiting);
+    }
 }

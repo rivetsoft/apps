@@ -196,6 +196,7 @@ job-from-to =
 job-upload-name = { $name }をアップロード、{ $status }
 job-download-name = { $name }をダウンロード、{ $status }
 job-retry = 再試行
+job-retry-elsewhere = 再試行するには { $server } に接続してください
 job-remove = リストから削除
 job-disconnected = 切断されました
 time-under-second = 1秒未満

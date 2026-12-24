@@ -176,7 +176,7 @@ impl FtpApp {
         let mut notes: Vec<(String, bool)> = Vec::new();
         let mut refresh = false;
         for (id, err) in done {
-            // Request numbers are per connection: only this tab's edits.
+            // Only this tab's edits.
             let here = self.conn.as_ref().map(|c| c.name.clone());
             let Some(ed) = self.edits.iter_mut().find(|e| Some(&e.conn) == here.as_ref() && (e.get_id == Some(id) || e.put_id == Some(id) || e.stat_id == Some(id) || e.refresh_id == Some(id))) else {
                 rest.push((id, err));

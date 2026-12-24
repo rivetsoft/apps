@@ -4338,6 +4338,7 @@ version = "0.6.0"
 dependencies = [
  "chrono",
  "eframe",
+ "libc",
  "ring",
  "rivet-connections",
  "rivet-i18n",

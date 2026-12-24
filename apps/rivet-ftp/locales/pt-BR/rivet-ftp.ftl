@@ -230,6 +230,7 @@ job-from-to =
 job-upload-name = Enviar { $name }, { $status }
 job-download-name = Baixar { $name }, { $status }
 job-retry = Tentar de novo
+job-retry-elsewhere = Conecte-se a { $server } para tentar de novo
 job-remove = Remover da lista
 job-disconnected = Desconectado
 time-under-second = menos de um segundo

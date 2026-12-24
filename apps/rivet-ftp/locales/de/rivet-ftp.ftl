@@ -218,6 +218,7 @@ job-from-to =
 job-upload-name = { $name } hochladen, { $status }
 job-download-name = { $name } herunterladen, { $status }
 job-retry = Wiederholen
+job-retry-elsewhere = Verbinde dich mit { $server }, um es zu wiederholen
 job-remove = Aus der Liste entfernen
 job-disconnected = Getrennt
 time-under-second = unter einer Sekunde
