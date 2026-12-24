@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+- **Buttons that matter glow when you point at them.** The main button in a dialog glows in your accent and Delete, Remove and Empty Trash glow red, in Modern, Retro and Glass. The glow fades in quickly and then holds still; with reduced motion it's there at once. The Glowing buttons switch on the Appearance page turns it off across the Rivet apps.
+- In Retro, an outlined Delete button no longer shows its shadow through it.
+- In Glass, text fields, search boxes and path bars are see-through wells in the glass with a thin lit edge, instead of solid boxes, and the field you're typing in gets a ring in your accent.
+- **The loupe dresses like the rest of your desktop.** It was stuck in Retro. In Modern it's a rounded square with a soft shadow, and in Glass it's a round lens with a frosted rim; both write the code in your desktop's font. Retro keeps its hard shadow and pixel letters.
+- **Aged Beige** is a fourth style beside Modern, Retro and Glass, a nod to late-90s desktops: warm beige windows, beveled buttons that press in, sunken fields, title bars that fade from deep blue to teal and a dotted line around what has the keyboard. Its dark version is charcoal with a soft gloss and an orange accent.
+- In Aged Beige the loupe is the style's own: a square raised in two-tone bevels, the pixels sunk into it, and the code on a band that fades from deep blue to teal, with no shadow.
+- Under Softcore, Glass's buttons, text fields and tags let more of what's behind the window show through, as clear as the glass around them already was, and their words stay as easy to read.
+
 ## 0.4.0
 
 Six more languages to argue about teal in, plus Glass and keys you can change.
