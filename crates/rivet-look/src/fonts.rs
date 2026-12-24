@@ -507,6 +507,12 @@ impl eframe::egui::FontProvider for FcFallback {
             let name = format!("cjk-fallback:{lang}:{}", weight.map_or("regular", Weight::style));
             return Some(eframe::egui::FontInsert::new(&name, Arc::unwrap_or_clone(data), Vec::new()));
         }
+        if wants_color(request.cluster)
+            && let Some((_, font)) = color_emoji(c)
+            && let Some(data) = data(&font)
+        {
+            return Some(eframe::egui::FontInsert::new(&format!("fallback:{}#{}", font.path.display(), font.index), Arc::unwrap_or_clone(data), Vec::new()));
+        }
         let base = if *request.family == eframe::egui::FontFamily::Monospace { "monospace" } else { "sans-serif" };
         let out = run("fc-match", &["-f", "%{file}|%{index}", &format!("{base}:charset={:x}", c as u32)])?;
         let (file, index) = out.trim().split_once('|')?;
@@ -517,6 +523,41 @@ impl eframe::egui::FontProvider for FcFallback {
         let data = if index >> 16 != 0 { at_wght(data.clone(), 400.0).unwrap_or(data) } else { data };
         Some(eframe::egui::FontInsert::new(&format!("fallback:{file}#{index}"), data, Vec::new()))
     }
+}
+
+/// Whether a cluster is an emoji to draw in color: one asked for with VS16 (U+FE0F), or a
+/// character shown as an emoji unless asked otherwise (Unicode's Emoji_Presentation), such as
+/// 🚀 or ☕. Symbols drawn as text by default (✓, ★, ♥) aren't.
+fn wants_color(cluster: &str) -> bool {
+    let mut chars = cluster.chars();
+    let Some(c) = chars.next() else { return false };
+    if cluster.contains('\u{FE0E}') {
+        return false;
+    }
+    cluster.contains('\u{FE0F}')
+        || matches!(c as u32,
+            0x1F004 | 0x1F0CF | 0x1F18E | 0x1F191..=0x1F19A | 0x1F1E6..=0x1F1FF | 0x1F201 | 0x1F21A | 0x1F22F | 0x1F232..=0x1F236 | 0x1F238..=0x1F23A | 0x1F250..=0x1F251
+            | 0x1F300..=0x1F64F | 0x1F680..=0x1F6FF | 0x1F7E0..=0x1F7F0 | 0x1F90C..=0x1F9FF | 0x1FA70..=0x1FAFF
+            | 0x231A..=0x231B | 0x23E9..=0x23EC | 0x23F0 | 0x23F3 | 0x25FD..=0x25FE | 0x2614..=0x2615 | 0x2648..=0x2653 | 0x267F | 0x2693 | 0x26A1 | 0x26AA..=0x26AB
+            | 0x26BD..=0x26BE | 0x26C4..=0x26C5 | 0x26CE | 0x26D4 | 0x26EA | 0x26F2..=0x26F3 | 0x26F5 | 0x26FA | 0x26FD | 0x2705 | 0x270A..=0x270B | 0x2728 | 0x274C | 0x274E
+            | 0x2753..=0x2755 | 0x2757 | 0x2795..=0x2797 | 0x27B0 | 0x27BF | 0x2B1B..=0x2B1C | 0x2B50 | 0x2B55)
+}
+
+/// A color emoji font with `c` in it: Noto Color Emoji, else Twemoji, else any color font
+/// fontconfig knows. None when none has it, and the character goes to the general fallback,
+/// which may draw it in black and white (Symbola, Noto Emoji).
+fn color_emoji(c: char) -> Option<(String, FontFile)> {
+    remembered(format!("color-emoji:{:x}", c as u32), || {
+        let out = run("fc-list", &["-f", "%{family[0]}|%{index}|%{file}\n", &format!(":color=true:charset={:x}", c as u32)])?;
+        pick_color_emoji(&out)
+    })
+}
+
+/// The preferred font from fc-list's lines.
+fn pick_color_emoji(out: &str) -> Option<(String, FontFile)> {
+    let found: Vec<(String, FontFile)> = out.lines().filter_map(matched).collect();
+    let rank = |f: &str| ["noto color emoji", "twemoji"].iter().position(|n| f.to_lowercase().contains(n)).unwrap_or(2);
+    found.into_iter().min_by_key(|(f, _)| rank(f))
 }
 
 /// The CJK language a character can only be, when no locale says which: kana is Japanese,
@@ -573,6 +614,38 @@ mod tests {
 
     fn some_face() -> Arc<eframe::egui::FontData> {
         FontDefinitions::default().font_data.into_values().next().unwrap()
+    }
+
+    #[test]
+    fn emoji_ask_for_color_and_text_symbols_dont() {
+        for s in ["🚀", "📊", "☕", "🎉", "🇺🇸", "👍🏽", "❤\u{FE0F}", "⭐", "✅"] {
+            assert!(wants_color(s), "{s}");
+        }
+        for s in ["a", "✓", "★", "♥", "→", "©", "☕\u{FE0E}", "漢", ""] {
+            assert!(!wants_color(s), "{s:?}");
+        }
+    }
+
+    #[test]
+    fn noto_color_emoji_comes_first_then_twemoji() {
+        // Any file that's there stands in for the fonts: only the families are compared.
+        let f = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+        let out = format!("Some Color Font|0|{f}\nTwemoji|0|{f}\nNoto Color Emoji|0|{f}\n");
+        assert_eq!(pick_color_emoji(&out).unwrap().0, "Noto Color Emoji");
+        assert_eq!(pick_color_emoji(&format!("Some Color Font|0|{f}\nTwemoji Mozilla|0|{f}\n")).unwrap().0, "Twemoji Mozilla");
+        assert_eq!(pick_color_emoji(&format!("Some Color Font|0|{f}\n")).unwrap().0, "Some Color Font");
+        assert!(pick_color_emoji("").is_none());
+    }
+
+    #[test]
+    fn a_color_font_is_found_for_emoji_when_one_is_installed() {
+        // Only where fontconfig knows a color emoji font: CI's runners may have none.
+        if run("fc-list", &[":color=true"]).is_none_or(|o| o.trim().is_empty()) {
+            return;
+        }
+        for c in ['🚀', '📊'] {
+            assert!(color_emoji(c).is_some(), "{c}");
+        }
     }
 
     #[test]
