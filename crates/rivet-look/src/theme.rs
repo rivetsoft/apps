@@ -549,12 +549,12 @@ pub fn selected_text(v: &egui::Visuals, fg: Color32) -> Color32 {
 
 /// Secondary text on a selected tile (a size, a hint), for text that is `weak` anywhere else.
 pub fn selected_weak(v: &egui::Visuals, weak: Color32) -> Color32 {
-    if beige_drawn() { beige_weak_on(v.selection.bg_fill) } else { weak }
+    if beige_drawn() { weak_on(v.selection.bg_fill) } else { weak }
 }
 
-/// Aged Beige's secondary text on its accent: the text color a step toward the accent, as far
-/// as it still reads at 4.5 to 1.
-fn beige_weak_on(fill: Color32) -> Color32 {
+/// Secondary text on a fill (Aged Beige's accent, a toggle that is on): the text color `on`
+/// gives it, a step toward the fill, as far as it still reads at 4.5 to 1.
+pub fn weak_on(fill: Color32) -> Color32 {
     let text = on(fill);
     [0.3, 0.2, 0.1].into_iter().map(|t| mix(text, fill, t)).find(|c| contrast(*c, fill) >= 4.5).unwrap_or(text)
 }
