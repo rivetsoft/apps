@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.15.1
+
+- Esc in the Properties window's name field puts the name back. Press it again to close the window.
+- In Aged Beige, whatever is chosen, held in or lit in the accent (tabs, sidebar items, list choices, menu items, toggle buttons) now draws its text and symbols in the selection's own color, so it stays readable on the accent.
+- In Aged Beige, the chosen part of a segmented switch is held in and filled in the accent, so it stands out from the others.
+- In Glass, the location bar shows a focus ring while you type a path.
+- In a narrow window, search no longer runs under the toolbar buttons: Search Subfolders becomes an icon.
+- Emoji in file names show in color, drawn from the system's emoji font.
+- In the Retro style, a long page description in Preferences wraps onto a second line instead of running off the page's title.
+
 ## 0.15.0
 
 Plugins, PDF previews and six more languages. Also two new styles, one of them very beige.
