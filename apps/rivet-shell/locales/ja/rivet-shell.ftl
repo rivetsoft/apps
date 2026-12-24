@@ -1368,9 +1368,6 @@ set-dynamic-icons-apps-own-color = アプリ自身の色
 set-dynamic-icons-ring = リング
 set-dynamic-icons-full-color = フルカラー
 set-dynamic-icons-tinted = 色付き
-set-dynamic-icons-one-color = 単色
-set-dynamic-icons-gray = グレー
-set-dynamic-icons-glass = ガラス
 set-dynamic-icons-on-tiles = タイルの上
 set-dynamic-icons-in-color = カラー
 

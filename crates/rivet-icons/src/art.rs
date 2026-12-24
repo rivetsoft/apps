@@ -1,6 +1,6 @@
 //! An app's own artwork, found where the desktop's icon themes keep it (the themes this one
-//! inherits, never itself), or Rivet's own icon for the style, and what its colors say: its main
-//! color, the plate it's drawn on, and a one-color glyph of it.
+//! inherits, never itself), or Rivet's own icon for the style, what its colors say (its main
+//! color and the plate it's drawn on), and where on its canvas it's drawn.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -13,8 +13,10 @@ use crate::svg::{self, Art};
 
 /// The side, in pixels, a picture is looked at to learn its colors.
 const LOOK_PX: u32 = 48;
-/// The side a PNG is kept at, and a glyph made from pixels drawn at.
+/// The side a PNG is kept at.
 const KEEP_PX: u32 = 128;
+/// The side a picture is looked at to learn where it's drawn.
+const BOUNDS_PX: u32 = 96;
 
 /// What a picture's pixels say.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -25,15 +27,68 @@ pub struct Colors {
     pub plate: Option<Rgb>,
 }
 
+/// Where a picture is drawn on its square canvas, in parts of the canvas's side: the box round
+/// what shows, and how far from that box's middle it reaches.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bounds {
+    pub left: f32,
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+    pub reach: f32,
+}
+
+impl Bounds {
+    /// The whole canvas.
+    pub const ALL: Bounds = Bounds { left: 0.0, top: 0.0, right: 1.0, bottom: 1.0, reach: std::f32::consts::FRAC_1_SQRT_2 };
+
+    /// The box round the pixels that show (straight RGBA, `side` square): a faint shadow or
+    /// glow doesn't count.
+    pub fn of(rgba: &[u8], side: u32) -> Bounds {
+        let side = side as usize;
+        let shows = |x: usize, y: usize| rgba[(y * side + x) * 4 + 3] > 40;
+        let (mut l, mut t, mut r, mut b) = (side, side, 0, 0);
+        for y in 0..side {
+            for x in 0..side {
+                if shows(x, y) {
+                    (l, t, r, b) = (l.min(x), t.min(y), r.max(x + 1), b.max(y + 1));
+                }
+            }
+        }
+        if l >= r || t >= b {
+            return Bounds::ALL;
+        }
+        let k = side as f32;
+        let (cx, cy) = ((l + r) as f32 / 2.0, (t + b) as f32 / 2.0);
+        let mut reach2 = 0f32;
+        for y in t..b {
+            for x in l..r {
+                if shows(x, y) {
+                    let (dx, dy) = ((x as f32 + 0.5 - cx).abs() + 0.5, (y as f32 + 0.5 - cy).abs() + 0.5);
+                    reach2 = reach2.max(dx * dx + dy * dy);
+                }
+            }
+        }
+        Bounds { left: l as f32 / k, top: t as f32 / k, right: r as f32 / k, bottom: b as f32 / k, reach: reach2.sqrt() / k }
+    }
+
+    /// The longer side of the box.
+    pub fn span(&self) -> f32 {
+        (self.right - self.left).max(self.bottom - self.top).max(1e-3)
+    }
+}
+
 /// An app's picture, ready to place.
 #[derive(Clone, Debug)]
 pub struct Found {
     pub art: Art,
     pub colors: Colors,
+    pub bounds: Bounds,
+    /// How dark its darkest parts are and how light its lightest (0 to 1), leaving out the
+    /// few darkest and lightest pixels.
+    pub lightness: (f32, f32),
     /// It's drawn from pixels (a PNG), so recoloring it means drawing it again.
     pixels: Option<(Vec<u8>, u32)>,
-    /// The vector picture, for drawing a glyph from.
-    source: Option<Vec<u8>>,
 }
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
@@ -48,7 +103,9 @@ impl Found {
         let tree = resvg::usvg::Tree::from_data(data, &svg::options()).ok()?;
         let px = svg::render_tree(&tree, LOOK_PX)?;
         let art = svg::art(data, &prefix())?;
-        Some(Found { art, colors: look(&svg::straight(&px), LOOK_PX), pixels: None, source: Some(data.to_vec()) })
+        let bounds = svg::render_tree(&tree, BOUNDS_PX).map_or(Bounds::ALL, |p| Bounds::of(&svg::straight(&p), BOUNDS_PX));
+        let px = svg::straight(&px);
+        Some(Found { art, colors: look(&px, LOOK_PX), bounds, lightness: lightness(&px), pixels: None })
     }
 
     pub fn from_png(data: &[u8]) -> Option<Found> {
@@ -58,7 +115,8 @@ impl Found {
         let small = image::imageops::resize(&img, LOOK_PX, LOOK_PX, image::imageops::FilterType::Triangle);
         let colors = look(small.as_raw(), LOOK_PX);
         let art = svg::png_art(img.as_raw(), img.width(), img.height())?;
-        Some(Found { art, colors, pixels: Some((img.into_raw(), side)), source: None })
+        let bounds = if img.width() == img.height() { Bounds::of(img.as_raw(), side) } else { Bounds::ALL };
+        Some(Found { art, colors, bounds, lightness: lightness(small.as_raw()), pixels: Some((img.into_raw(), side)) })
     }
 
     pub fn open(path: &Path) -> Option<Found> {
@@ -91,33 +149,18 @@ impl Found {
             }
         }
     }
-
-    /// The picture as a glyph of one color: its shape without the plate it's drawn on.
-    pub fn glyph(&self, color: Rgb) -> Option<Art> {
-        let (rgba, side) = match (&self.pixels, &self.source) {
-            (Some((rgba, side)), _) => (rgba.clone(), *side),
-            (None, Some(data)) => (svg::straight(&svg::render(data, KEEP_PX)?), KEEP_PX),
-            _ => return None,
-        };
-        let alpha = glyph_alpha(&rgba, self.colors.plate);
-        let out: Vec<u8> = alpha.iter().flat_map(|a| [color[0], color[1], color[2], *a]).collect();
-        svg::png_art(&out, side, alpha.len() as u32 / side)
-    }
 }
 
-/// How much of each pixel is glyph: all that isn't the plate's color, or the whole shape when
-/// there's no plate.
-fn glyph_alpha(rgba: &[u8], plate: Option<Rgb>) -> Vec<u8> {
-    rgba.chunks(4)
-        .map(|p| {
-            let a = p[3] as f32;
-            let part = match plate {
-                Some(c) => ((dist([p[0], p[1], p[2]], c) - 50.0) / 40.0).clamp(0.0, 1.0),
-                None => 1.0,
-            };
-            (a * part).round() as u8
-        })
-        .collect()
+/// The lightness of a picture's darkest and lightest parts (straight RGBA): the 5th and 95th
+/// percentiles of the pixels that show.
+pub fn lightness(rgba: &[u8]) -> (f32, f32) {
+    let mut l: Vec<f32> = rgba.chunks(4).filter(|p| p[3] > 128).map(|p| crate::colors::luma([p[0], p[1], p[2]])).collect();
+    if l.len() < 4 {
+        return (0.0, 1.0);
+    }
+    l.sort_by(f32::total_cmp);
+    let at = |q: f32| l[((l.len() - 1) as f32 * q).round() as usize];
+    (at(0.05), at(0.95))
 }
 
 fn dist(a: Rgb, b: Rgb) -> f32 {
@@ -235,17 +278,6 @@ impl Finder {
         let (_, path) = self.theme.find(&[icon], 128)?;
         Found::open(&path)
     }
-
-    /// An app's symbolic icon, where it or a theme has one.
-    pub fn symbolic(&mut self, icon: &str) -> Option<Art> {
-        if icon.starts_with('/') || icon.is_empty() {
-            return None;
-        }
-        let name = format!("{icon}-symbolic");
-        let (_, path) = self.theme.find(&[&name], 128)?;
-        let data = std::fs::read(&path).ok()?;
-        svg::art(&data, &prefix())
-    }
 }
 
 #[cfg(test)]
@@ -263,9 +295,25 @@ mod tests {
         let c = look(&p, 48);
         assert_eq!(c.plate, Some([0x20, 0x60, 0xe0]));
         assert!(c.main.is_some_and(|m| m[2] > m[0]));
-        let alpha = glyph_alpha(&p, c.plate);
-        assert_eq!(alpha[(20 * 48 + 22) * 4 / 4], 255, "the mark stays");
-        assert_eq!(alpha[0], 0, "the plate goes");
+    }
+
+    #[test]
+    fn finds_where_a_picture_is_drawn() {
+        // A disc of radius 16 at (40, 40), and a faint glow that doesn't count.
+        let p = picture(96, |x, y| {
+            let d = (x as f32 + 0.5 - 40.0).hypot(y as f32 + 0.5 - 40.0);
+            if d < 16.0 {
+                [200, 30, 30, 255]
+            } else if d < 30.0 {
+                [0, 0, 0, 20]
+            } else {
+                [0, 0, 0, 0]
+            }
+        });
+        let b = Bounds::of(&p, 96);
+        assert!((b.left - 24.0 / 96.0).abs() < 0.02 && (b.right - 56.0 / 96.0).abs() < 0.02, "{b:?}");
+        assert!((b.span() - 32.0 / 96.0).abs() < 0.03 && (b.reach - 16.0 / 96.0).abs() < 0.02, "{b:?}");
+        assert_eq!(Bounds::of(&picture(8, |_, _| [0; 4]), 8), Bounds::ALL);
     }
 
     #[test]

@@ -4,9 +4,9 @@
 
 use crate::art::Found;
 use crate::colors::{Colors, Rgb, WHITE, contrast, from_hsl, hex, in_tune, luma, mix, on, shade, to_hsl};
-use crate::svg::{Art, document};
+use crate::svg::document;
 use crate::tile::{self, Look, Paint};
-use crate::{AppStyle, Finish, Folders, Resolved, Tiles};
+use crate::{AppStyle, Finish, Folders, Resolved, Shape, Tiles};
 
 /// A mark: its path on a square of 24 units, and whether shapes inside others are holes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -192,53 +192,67 @@ impl Painter {
                 (Paint { fill: c.quiet(), opacity: 1.0, ring: Some(ring) }, if contrast(ring, c.quiet()) > 2.5 { ring } else { c.on_surface })
             }
         };
-        match self.r.apps {
-            AppStyle::Monochrome => {
-                let gray = mix(c.quiet(), c.accent, 0.05);
-                (Paint { fill: gray, opacity: 1.0, ring: paint.ring.map(|_| mix(c.on_surface, gray, 0.45)) }, mix(c.on_surface, gray, 0.1))
-            }
-            AppStyle::Glass => {
-                let (fill, opacity) = if c.dark { (mix(WHITE, paint.fill, 0.25), 0.16 + 0.12 * self.r.strength) } else { (mix(WHITE, paint.fill, 0.12), 0.5 + 0.2 * self.r.strength) };
-                (Paint { fill, opacity, ring: paint.ring }, if c.dark { WHITE } else { mix(c.on_surface, paint.fill, 0.25) })
-            }
-            _ => (paint, glyph),
+        if !self.r.see_through() {
+            return (paint, glyph);
         }
+        let (fill, opacity) = if c.dark { (mix(WHITE, paint.fill, 0.25), 0.16 + 0.12 * self.r.strength) } else { (mix(WHITE, paint.fill, 0.12), 0.5 + 0.2 * self.r.strength) };
+        (Paint { fill, opacity, ring: paint.ring }, if c.dark { WHITE } else { mix(c.on_surface, paint.fill, 0.25) })
     }
 
-    /// An app's icon: its artwork (or its symbolic glyph) on the tile.
-    pub fn app(&self, found: Option<&Found>, symbolic: Option<&Art>) -> String {
+    /// An app's icon: its artwork on the tile, in its own colors or tinted.
+    pub fn app(&self, found: Option<&Found>) -> String {
         let (paint, glyph) = self.tile_paint(found.map(|f| f.colors));
         let t = tile::draw(&self.look(), &paint, "t");
-        let on_plate = self.r.tiles == Tiles::Logo && found.is_some_and(|f| f.colors.plate.is_some());
-        let drawn = match (self.r.apps, found) {
-            (AppStyle::Color, Some(f)) => {
-                let (x, y, s) = t.inner(if on_plate { 0.8 } else { 0.66 });
-                Some(f.art.placed(x, y, s))
-            }
-            (AppStyle::Tinted, Some(f)) => {
-                let (dark, light) = (shade(paint.fill, -0.55), mix(paint.fill, WHITE, 0.85));
-                let (x, y, s) = t.inner(if on_plate { 0.8 } else { 0.66 });
-                f.recolored(|c| mix(dark, light, luma(c))).map(|a| a.placed(x, y, s))
-            }
-            _ => None,
+        let Some(f) = found else {
+            // Nothing to frame: the tile's own mark.
+            let (x, y, s) = t.inner(0.5);
+            return document(&format!("{}{}", t.svg, mark(marks::APP, x, y, s, glyph, 1.0)));
         };
-        let drawn = drawn.or_else(|| {
-            if self.r.apps == AppStyle::Color || self.r.apps == AppStyle::Tinted {
-                // Nothing to frame: the tile's own mark.
-                let (x, y, s) = t.inner(0.5);
-                return Some(mark(marks::APP, x, y, s, glyph, 1.0));
+        let (x, y, s) = self.fit(f, &t);
+        let art = match self.r.apps {
+            AppStyle::Color => Some(f.art.placed(x, y, s)),
+            AppStyle::Tinted => {
+                let (dark, light) = self.tones(&paint);
+                let (lo, hi) = f.lightness;
+                let span = (hi - lo).max(0.25);
+                let lo = lo.min(1.0 - span);
+                f.recolored(|c| mix(dark, light, ((luma(c) - lo) / span).clamp(0.0, 1.0))).map(|a| a.placed(x, y, s))
             }
-            let (x, y, s) = t.inner(0.56);
-            let art = symbolic.map(|a| a.recolored(|_| glyph)).or_else(|| found.and_then(|f| f.glyph(glyph)));
-            Some(match art {
-                Some(a) => a.placed(x, y, s),
-                None => {
-                    let (x, y, s) = t.inner(0.5);
-                    mark(marks::APP, x, y, s, glyph, 1.0)
-                }
-            })
-        });
-        document(&format!("{}{}", t.svg, drawn.unwrap_or_default()))
+        };
+        document(&format!("{}{}", t.svg, art.unwrap_or_default()))
+    }
+
+    /// Where an app's picture goes on its tile: the square its canvas fills, sized by what shows
+    /// on it, centered on the tile. A picture on its own plate nearly fills the tile, anything
+    /// else about three quarters of it, and either is kept inside the tile's shape. A ring
+    /// keeps the room it needs.
+    fn fit(&self, f: &Found, t: &tile::Drawn) -> (f32, f32, f32) {
+        let plate = f.colors.plate.is_some();
+        if self.r.tiles == Tiles::Ring {
+            return t.inner(0.66);
+        }
+        let b = f.bounds;
+        let span = if plate { if self.r.tiles == Tiles::Logo { 0.96 } else { 0.88 } } else { 0.76 };
+        // How far from the middle what shows may reach, as a part of the tile's side: a
+        // circle's edge, or the corners of the others.
+        let reach = match self.r.shape {
+            Shape::Circle => 0.46,
+            Shape::Squircle => 0.56,
+            Shape::Rounded => 0.57,
+            Shape::Square => 0.64,
+        } - if plate { 0.0 } else { 0.04 };
+        let s = t.side * (span / b.span()).min(reach / b.reach.max(1e-3));
+        let (cx, cy) = (t.x + t.side / 2.0, t.y + t.side / 2.0);
+        (cx - s * (b.left + b.right) / 2.0, cy - s * (b.top + b.bottom) / 2.0, s)
+    }
+
+    /// The two tones a tinted picture is drawn in, its darkest parts in the first: the tile's
+    /// color, or the accent on a see-through tile, from a shade of it to a light tint, whichever
+    /// end the tile is far from reaching furthest.
+    fn tones(&self, paint: &Paint) -> (Rgb, Rgb) {
+        let c = &self.colors;
+        let (hue, under) = if self.r.see_through() { (c.accent, mix(c.surface, paint.fill, paint.opacity)) } else { (paint.fill, paint.fill) };
+        if luma(under) < 0.55 { (shade(hue, -0.45), mix(hue, WHITE, 0.92)) } else { (shade(hue, -0.72), mix(hue, WHITE, 0.6)) }
     }
 
     /// A shape dressed in the finish: `d` is its path in 128 units.
@@ -444,7 +458,7 @@ pub fn scaled(d: &str, k: f32, dx: f32, dy: f32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Options, Shape};
+    use crate::Options;
     use rivet_look::style::Style;
 
     fn colors() -> Colors {
@@ -484,9 +498,39 @@ mod tests {
         for &apps in AppStyle::ALL {
             for &tiles in Tiles::ALL {
                 let r = Resolved { apps, tiles, shape: Shape::Rounded, ..Options::default().resolve(Style::Modern) };
-                assert!(drawn(&Painter::new(colors(), r).app(None, None)) > 0.3, "{apps:?} {tiles:?}");
+                assert!(drawn(&Painter::new(colors(), r).app(None)) > 0.3, "{apps:?} {tiles:?}");
             }
         }
+    }
+
+    #[test]
+    fn art_fills_the_tile_by_what_shows() {
+        // A small mark with a lot of empty canvas round it, and a picture on its own plate.
+        let mark = Found::from_svg(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect x="44" y="34" width="40" height="40" fill="#e04020"/></svg>"##).unwrap();
+        let plate = Found::from_svg(br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><circle cx="64" cy="64" r="56" fill="#2060e0"/><rect x="54" y="40" width="20" height="48" fill="#ffffff"/></svg>"##).unwrap();
+        for &shape in Shape::ALL {
+            let p = Painter::new(colors(), Resolved { shape, ..Options::default().resolve(Style::Modern) });
+            let t = tile::draw(&p.look(), &Paint::solid(colors().accent), "t");
+            let (x, y, s) = p.fit(&mark, &t);
+            let shown = s * mark.bounds.span() / t.side;
+            assert!((0.6..=0.8).contains(&shown), "{shape:?}: {shown}");
+            let middle = (x + s * (mark.bounds.left + mark.bounds.right) / 2.0, y + s * (mark.bounds.top + mark.bounds.bottom) / 2.0);
+            assert!((middle.0 - (t.x + t.side / 2.0)).abs() < 0.5 && (middle.1 - (t.y + t.side / 2.0)).abs() < 0.5, "centered on what shows");
+            let (_, _, s) = p.fit(&plate, &t);
+            let shown = s * plate.bounds.span() / t.side;
+            assert!(shown > 0.85 && s * plate.bounds.reach / t.side <= 0.57, "{shape:?}: {shown}");
+        }
+        let ring = Painter::new(colors(), Resolved { tiles: Tiles::Ring, ..Options::default().resolve(Style::Modern) });
+        let t = tile::draw(&ring.look(), &Paint::solid(colors().accent), "t");
+        assert_eq!(ring.fit(&mark, &t), t.inner(0.66));
+    }
+
+    #[test]
+    fn glass_puts_the_art_in_color_on_see_through_tiles() {
+        let r = Options::default().resolve(Style::Glass);
+        assert_eq!(r.apps, AppStyle::Color);
+        let (paint, _) = Painter::new(colors(), r).tile_paint(None);
+        assert!(paint.opacity < 0.5);
     }
 
     #[test]

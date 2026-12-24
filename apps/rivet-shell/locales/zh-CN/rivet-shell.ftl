@@ -1371,9 +1371,6 @@ set-dynamic-icons-apps-own-color = 应用自身颜色
 set-dynamic-icons-ring = 圆环
 set-dynamic-icons-full-color = 全彩
 set-dynamic-icons-tinted = 着色
-set-dynamic-icons-one-color = 单色
-set-dynamic-icons-gray = 灰色
-set-dynamic-icons-glass = 玻璃
 set-dynamic-icons-on-tiles = 在图块上
 set-dynamic-icons-in-color = 彩色
 
