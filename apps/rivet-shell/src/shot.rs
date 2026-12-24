@@ -119,9 +119,10 @@ fn appmenu_want() -> Option<i32> {
 
 pub fn demo_status() -> Status {
     // RIVET_SHELL_FLOATING=on|off: the workspace in view says whether it floats its windows,
-    // as Softcore's do, so quick settings shows its switch.
+    // as Softcore's do, so quick settings shows its switch; =rows: it tiles them in rows.
     let floating = std::env::var("RIVET_SHELL_FLOATING").ok().map(|v| v == "on");
-    let ws = |k: &str, active: bool, busy: bool| Workspace { key: k.into(), id: k.into(), label: k.into(), active, busy, output: String::new(), focused: active, floating: floating.filter(|_| active), vertical: None };
+    let rows = std::env::var("RIVET_SHELL_FLOATING").as_deref() == Ok("rows");
+    let ws = |k: &str, active: bool, busy: bool| Workspace { key: k.into(), id: k.into(), label: k.into(), active, busy, output: String::new(), focused: active, floating: floating.filter(|_| active), vertical: rows.then_some(true).filter(|_| active) };
     // RIVET_SHELL_APPMENU=away: the workspace in view is empty and the focused window is on
     // another, so the app menu item shows the Rivet menu alone.
     let away = std::env::var("RIVET_SHELL_APPMENU").as_deref() == Ok("away");

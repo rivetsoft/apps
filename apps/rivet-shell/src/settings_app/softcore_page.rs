@@ -220,8 +220,125 @@ fn fold(ui: &mut egui::Ui, title: &str, holds: &str, open: bool, body: &mut dyn 
         ui.add_space(14.0);
     }
     search::mark(ui, title, whole);
+    super::nav::seen(ui, title, title, whole);
     ui.add_space(6.0);
     resp.clicked()
+}
+
+/// The name a Softcore setting is outlined by when it's traced back to this page.
+fn trace_id(key: &str) -> String {
+    format!("softcore:{key}")
+}
+
+fn go_id() -> egui::Id {
+    egui::Id::unique("softcore-trace")
+}
+
+/// The Softcore setting whose mark was clicked on another page this frame, to go to.
+pub(super) fn take_trace(ctx: &egui::Context) -> Option<String> {
+    ctx.data_mut(|d| d.remove_temp::<String>(go_id()))
+}
+
+/// Open the Softcore page's card holding `key`, and outline the setting once it's drawn.
+pub(super) fn trace(ctx: &egui::Context, key: &str) {
+    let mut page = PAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let group = match &page.state {
+        Some(Ok(s)) => s.settings.iter().find(|x| x.key == key).map(|x| x.group.clone()),
+        _ => None,
+    };
+    if let Some(g) = group {
+        page.open.insert(g);
+    }
+    search::reveal(ctx, &trace_id(key));
+}
+
+/// Softcore's own settings among the Shell's on a topical card, one row each: its name with
+/// Softcore's mark, which goes to it on the Softcore page, and its control. They read and
+/// change the same settings file the Softcore page does, so the two never disagree. Nothing
+/// is drawn when Softcore isn't the compositor, or has none of `keys`. True when a row was.
+pub(super) fn rows(ui: &mut egui::Ui, id: &str, keys: &[&str], accent: Color32) -> bool {
+    if !available() {
+        return false;
+    }
+    let ctx = ui.ctx().clone();
+    let mut guard = PAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let page = &mut *guard;
+    page.poll(&ctx);
+    let Some(Ok(state)) = page.state.clone() else { return false };
+    let list: Vec<&Setting> = keys.iter().filter_map(|k| state.settings.iter().find(|s| s.key == *k)).collect();
+    if list.is_empty() {
+        return false;
+    }
+    let danger = rivet_look::theme::status(&ctx).danger;
+    let mut changes: Vec<(String, Option<String>)> = Vec::new();
+    let mut go = None;
+    rivet_look::prefs::grid(ui, id, |ui| {
+        for s in &list {
+            let now = state.values.get(&s.key).cloned().unwrap_or_default();
+            ui.horizontal(|ui| {
+                ui.label(&s.label);
+                if mark(ui).clicked() {
+                    go = Some(s.key.clone());
+                }
+            });
+            ui.vertical(|ui| {
+                ui.set_max_width(420.0);
+                if let Some(c) = control(ui, s, page, &now, accent, &[]) {
+                    changes.push((s.key.clone(), c));
+                }
+                match page.refused.get(&s.key) {
+                    Some(why) => {
+                        ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0).color(danger)).wrap());
+                    }
+                    None => hint(ui, &s.help),
+                }
+            });
+            ui.end_row();
+        }
+    });
+    for change in changes {
+        page.ask(&ctx, Some(change));
+    }
+    if let Some(key) = go {
+        ctx.data_mut(|d| d.insert_temp(go_id(), key));
+    }
+    true
+}
+
+/// Softcore's mark beside a control of the Shell's that sets Softcore's `key`, which goes to
+/// it on the Softcore page.
+pub(super) fn trace_mark(ui: &mut egui::Ui, key: &str) {
+    if mark(ui).clicked() {
+        ui.ctx().data_mut(|d| d.insert_temp(go_id(), key.to_string()));
+    }
+}
+
+/// Softcore's mark beside a setting that is Softcore's: its columns, small and quiet, which go
+/// to the setting on the Softcore page.
+fn mark(ui: &mut egui::Ui) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(egui::Vec2::splat(18.0), egui::Sense::click());
+    let tip = t!("set-softcore-page-a-softcore-setting");
+    let resp = resp.role(Role::Link, tip).on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand);
+    let v = ui.visuals();
+    let col = if resp.hovered() || resp.has_focus() { v.selection.bg_fill } else { v.weak_text_color() };
+    if resp.hovered() {
+        ui.painter().rect_filled(r, rivet_look::theme::r_xs(), v.widgets.hovered.weak_bg_fill);
+    }
+    rivet_look::icon::paint_status(ui.painter(), egui::Rect::from_center_size(r.center(), egui::Vec2::splat(13.0)), rivet_look::icon::Icon::WindowColumns, col);
+    resp
+}
+
+/// The Softcore settings shown on topical cards, by card: a short list chosen by hand. Every
+/// setting is on the Softcore page whatever this says.
+pub(super) const MOTION: [&str; 9] = ["animations", "animation_speed", "spring", "spring_strength", "open_effect", "close_effect", "minimize_effect", "wobbly", "border_sweep"];
+pub(super) const TITLE_BARS: [&str; 2] = ["title_bars", "title_bar_height"];
+pub(super) const WINDOWS: [&str; 6] = ["layout", "scroll", "snap", "center_short_columns", "overview_zoom", "freeze_after"];
+pub(super) const INPUT: [&str; 6] = ["xkb_layout", "xkb_variant", "repeat_delay", "repeat_rate", "tap_to_click", "natural_scroll"];
+
+/// Open the card titled `title`, picked in the sidebar.
+pub(super) fn open_card(title: &str) {
+    let key = if title == t!("set-softcore-page-key-bindings") { BINDINGS } else { title };
+    PAGE.lock().unwrap_or_else(|e| e.into_inner()).open.insert(key.to_string());
 }
 
 fn rgb(text: &str) -> Option<[u8; 3]> {
@@ -583,11 +700,14 @@ impl SettingsApp {
                             ui.end_row();
                         }
                         let now = state.values.get(&s.key).cloned().unwrap_or_default();
-                        ui.scope(|ui| {
-                            ui.set_max_width(labels);
-                            ui.add(egui::Label::new(&s.label).wrap());
-                        });
-                        ui.vertical(|ui| {
+                        let label_at = ui
+                            .scope(|ui| {
+                                ui.set_max_width(labels);
+                                ui.add(egui::Label::new(&s.label).wrap());
+                            })
+                            .response
+                            .rect;
+                        let control_at = ui.vertical(|ui| {
                             ui.set_max_width(room.min(420.0));
                             if let Some(to) = runs_to(&s.key) {
                                 let to_now = state.values.get(&to.key).cloned().unwrap_or_default();
@@ -656,6 +776,8 @@ impl SettingsApp {
                                 }
                             }
                         });
+                        // A setting traced back here from another page is outlined a moment.
+                        search::mark(ui, &trace_id(&s.key), label_at.union(control_at.response.rect));
                         ui.end_row();
                     }
                     for p in &presets {
