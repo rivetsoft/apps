@@ -560,7 +560,12 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
     let mut done = Synced::default();
     let depth1 = [("Depth", "1"), ("Content-Type", "application/xml; charset=utf-8")];
     // ---- what the server has: href → ETag
-    let listing = multistatus(&request("PROPFIND", &l.url, login, &depth1, Some(ETAGS))?, rivet_i18n::t!("what-this-calendar"))?;
+    let answer = request("PROPFIND", &l.url, login, &depth1, Some(ETAGS))?;
+    let listing = multistatus(&answer, rivet_i18n::t!("what-this-calendar"))?;
+    // A listing cut short (a timeout, a capped answer) would read as events deleted there.
+    if !answer.body.trim_end().to_ascii_lowercase().ends_with("multistatus>") {
+        return Err(rivet_i18n::t!("server-silent").into());
+    }
     let mut remote: Vec<(String, String)> = Vec::new();
     for r in listing.all("response") {
         let Some(href) = r.text_of("href") else { continue };
@@ -598,8 +603,8 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login) -> Result<Sync
                             Err(e) => refused = Some(e),
                         }
                     }
-                } else {
-                    // Deleted here: deleted there.
+                } else if !dir.join(&file).exists() {
+                    // Deleted here: deleted there. A file here that couldn't be read is left be.
                     let r = request("DELETE", href, login, &[("If-Match", etag)], None)?;
                     if r.ok() || r.status == 404 || r.status == 410 {
                         l.items.remove(&file);

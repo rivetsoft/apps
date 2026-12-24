@@ -63,7 +63,11 @@ fn all(url: &str, login: &Login) -> Result<Vec<Value>, String> {
         if status == 404 {
             return Err(rivet_i18n::t!("microsoft-no-calendar").into());
         }
-        out.extend(v["value"].as_array().cloned().unwrap_or_default());
+        // An answer cut short or not JSON would read as every event deleted there.
+        let Some(page) = v["value"].as_array() else {
+            return Err(rivet_i18n::t!("microsoft-silent").into());
+        };
+        out.extend(page.iter().cloned());
         match v["@odata.nextLink"].as_str() {
             Some(n) => next = n.to_string(),
             None => return Ok(out),
@@ -698,6 +702,8 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login, me: &str) -> R
                 done.up += 1;
             }
             Some(_) => {}
+            // A file here that couldn't be read is left be.
+            None if dir.join(&file).exists() => {}
             // Deleted here: deleted there.
             None => {
                 call("DELETE", &format!("{GRAPH}/me/events/{}", encode(id)), login, None)?;

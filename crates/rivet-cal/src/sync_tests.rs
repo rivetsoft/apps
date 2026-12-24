@@ -172,7 +172,7 @@ fn serve() -> String {
                 format!("<d:response><d:href>{path}</d:href><d:propstat><d:prop><d:getetag>{}</d:getetag>{data}</d:prop></d:propstat></d:response>", crate::xml::escape(&tag(v)))
             };
             let many = |inside: String| (207, String::new(), format!("<?xml version=\"1.0\"?><d:multistatus xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\">{inside}</d:multistatus>"));
-            let (status, etag, answer) = match method.as_str() {
+            let (status, etag, mut answer) = match method.as_str() {
                 "PROPFIND" => many(format!("<d:response><d:href>/cal/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>{}", events.iter().map(|(p, (v, _))| item(p, *v, None)).collect::<String>())),
                 "REPORT" => many(body.split("<d:href>").skip(1).filter_map(|h| h.split('<').next()).filter_map(|p| events.get(p).map(|(v, t)| item(p, *v, Some(t)))).collect()),
                 "GET" => match events.get(&path) {
@@ -189,6 +189,10 @@ fn serve() -> String {
                 "DELETE" => (if events.remove(&path).is_some() { 204 } else { 404 }, String::new(), String::new()),
                 _ => (405, String::new(), String::new()),
             };
+            // An event holding X-CUT-LISTING cuts the listing short after the calendar itself.
+            if method == "PROPFIND" && events.values().any(|(_, t)| t.contains("X-CUT-LISTING")) {
+                answer.truncate(answer.find("</d:response>").map_or(0, |i| i + 13));
+            }
             let etag = if etag.is_empty() { String::new() } else { format!("ETag: {etag}\r\n") };
             let _ = reader.get_mut().write_all(format!("HTTP/1.1 {status} Answer\r\n{etag}Content-Length: {}\r\nConnection: close\r\n\r\n{answer}", answer.len()).as_bytes());
         }
@@ -255,6 +259,28 @@ fn an_event_the_server_turns_down_does_not_hold_up_the_others() {
     a.write("bad.ics", &event("bad", "Turned down").replace("X-RIVET-TEST", "X-REFUSE"));
     assert!(sync_inner(&a.dir, &mut a.link, &a.login).is_err());
     assert_eq!(a.files(), ["bad.ics", "theirs.ics"], "what's on the server still comes down, and ours stays");
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn a_listing_cut_short_or_a_file_unread_deletes_nothing() {
+    let url = serve();
+    let tmp = std::env::temp_dir().join(format!("rivet-cal-cut-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let (mut a, mut b) = (Computer::new(&tmp, "a", &url, &Login::default()), Computer::new(&tmp, "b", &url, &Login::default()));
+    a.write("keep.ics", &event("keep", "Kept"));
+    a.write("other.ics", &event("other", "Other"));
+    a.sync();
+    b.sync();
+    // A file here that can't be read isn't taken for one deleted here.
+    std::fs::write(b.dir.join("other.ics"), b"BEGIN:VCALENDAR\r\n\xff\r\n").unwrap();
+    assert_eq!(b.sync().removed, 0);
+    assert_eq!(a.sync(), Synced::default(), "still on the server");
+    // A listing cut short isn't taken for events deleted there.
+    b.write("cut.ics", &event("cut", "Cuts the listing").replace("X-RIVET-TEST", "X-CUT-LISTING"));
+    b.sync();
+    assert!(sync_inner(&a.dir, &mut a.link, &a.login).is_err());
+    assert_eq!(a.files(), ["keep.ics", "other.ics"]);
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
