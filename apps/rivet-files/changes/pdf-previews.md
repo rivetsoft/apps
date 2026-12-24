@@ -1,1 +1,0 @@
-- **PDFs and comics (.cbz) show their first page** as thumbnails, in Peek and in Preview, with the page count. PDFs need PDFium on your system or an installed Rivet Reader; without it they keep the plain icon.

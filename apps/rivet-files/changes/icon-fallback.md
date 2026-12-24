@@ -1,1 +1,0 @@
-- With no icon theme that has folder and file icons (only hicolor, as on a minimal system), Files shows its own icons instead of blank spaces.

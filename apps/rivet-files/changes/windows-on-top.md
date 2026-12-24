@@ -1,1 +1,0 @@
-- Preferences and other windows inside Files stay on top of notices and the Zen mode hint, which used to draw over them.
