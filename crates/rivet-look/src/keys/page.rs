@@ -61,7 +61,7 @@ fn listen_id() -> egui::Id {
 }
 
 /// Whether a Keyboard page waited for keys in the last frame, so the app's own keys stay quiet.
-pub(super) fn listening(ctx: &egui::Context) -> bool {
+pub fn listening(ctx: &egui::Context) -> bool {
     let now = ctx.cumulative_frame_nr();
     ctx.data(|d| d.get_temp::<u64>(listen_id())).is_some_and(|at| at + 1 >= now)
 }

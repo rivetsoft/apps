@@ -7,9 +7,10 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Map, Value, json};
 
-use crate::manifest::{Action, Command, Formatter, Manifest, Panel, Permission, Template};
+use crate::manifest::{Action, Command, Formatter, Manifest, Panel, Permission, StatusItem, Template};
 use crate::places::{self, Included};
-use crate::rpc::{Process, Starts, Ticket};
+use crate::protocol::{self, Diagnostic, Diagnostics, Document, EditRequest, Event, EventKind, Status, methods};
+use crate::rpc::{Answer, Process, Starts, Ticket};
 use crate::sandbox::{self, Grant, Kind};
 use crate::state::{self, State};
 use crate::store::Store;
@@ -19,6 +20,10 @@ const PANEL: Duration = Duration::from_secs(5);
 const COMMAND: Duration = Duration::from_secs(30);
 const FORMAT: Duration = Duration::from_secs(10);
 const ACTION: Duration = Duration::from_secs(60);
+/// How long a document must stay still before `change` is sent.
+const CHANGE_AFTER: Duration = Duration::from_millis(300);
+/// The most requests one plugin may have waiting for the app at once; more are refused.
+const MAX_ASKS: usize = 16;
 
 /// A plugin with something for this app.
 #[derive(Clone, Debug)]
@@ -46,6 +51,8 @@ pub struct Context {
     pub selection: Option<(usize, usize)>,
     /// Edit's language id for the file.
     pub language: Option<String>,
+    /// The document's version: it goes up with every change (API 2).
+    pub version: u64,
 }
 
 impl Context {
@@ -70,6 +77,12 @@ impl Context {
             }
         }
         Value::Object(o)
+    }
+
+    /// The document as this plugin may see it (API 2).
+    pub fn document(&self, m: &Manifest) -> Document {
+        let d = Document { file: self.file.as_ref().map(|p| p.to_string_lossy().into_owned()), version: self.version, language: self.language.clone().unwrap_or_default(), text: self.text.clone(), selections: self.selection.into_iter().collect() };
+        if m.can(Permission::Read) { d } else { d.unread() }
     }
 
     /// What a plugin's sandbox lets it reach for this call: the open file and the folder, only
@@ -147,6 +160,40 @@ struct Running {
     starts: Starts,
     /// What its calls have named, which its sandbox lets it reach.
     grants: Vec<Grant>,
+    /// `initialize`'s answer, until it's in.
+    init: Option<Ticket>,
+    /// Its requests the app hasn't answered yet.
+    asks: usize,
+}
+
+/// What a plugin asks of the app (API 2), answered with [Host::answer].
+#[derive(Clone, Debug, PartialEq)]
+pub enum Ask {
+    /// The open document, as [Context::document] gives it.
+    Read,
+    /// Change the open document in one step, or not at all ([protocol::apply]).
+    Edit(EditRequest),
+}
+
+/// A request from a plugin's program, waiting for the app's answer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Request {
+    pub plugin: String,
+    pub ask: Ask,
+    id: Value,
+}
+
+/// What came from the plugins since the app last looked ([Host::poll]).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Incoming {
+    /// Ask for a panel's rows again (API 1's `refresh`).
+    Refresh { plugin: String, panel: String },
+    /// A line for the person.
+    Message { plugin: String, text: String, error: bool },
+    /// Something the app answers.
+    Request(Request),
+    /// A status item or the diagnostics changed: draw again.
+    Shown,
 }
 
 /// An app's plugins.
@@ -162,6 +209,18 @@ pub struct Host {
     checked: Instant,
     running: HashMap<String, Running>,
     sandbox: Kind,
+    /// What this app can do for plugins ([protocol::caps]), sent in `initialize`.
+    capabilities: Vec<String>,
+    /// Each plugin's status items' words: (plugin, item).
+    statuses: HashMap<(String, String), Status>,
+    /// Each plugin's problems in each file.
+    diagnostics: HashMap<(String, PathBuf), Diagnostics>,
+    /// A change waiting for typing to pause, and when it was last made.
+    change: Option<(Instant, Context)>,
+    /// The API each running plugin settled on.
+    apis: HashMap<String, u32>,
+    /// Called when a plugin sends something ([Host::set_waker]).
+    waker: Option<crate::rpc::Waker>,
 }
 
 impl Host {
@@ -175,7 +234,24 @@ impl Host {
     /// The plugins in these folders, with which are on kept in `state_path`.
     pub fn with(app: &str, version: &str, dirs: Vec<PathBuf>, state_path: Option<PathBuf>) -> Host {
         let state = state_path.as_deref().map(State::load).unwrap_or_default();
-        let mut h = Host { app: app.into(), version: version.into(), dirs, state_path, plugins: Vec::new(), state, stamps: Vec::new(), checked: Instant::now(), running: HashMap::new(), sandbox: sandbox::here() };
+        let mut h = Host {
+            app: app.into(),
+            version: version.into(),
+            dirs,
+            state_path,
+            plugins: Vec::new(),
+            state,
+            stamps: Vec::new(),
+            checked: Instant::now(),
+            running: HashMap::new(),
+            sandbox: sandbox::here(),
+            capabilities: vec![protocol::caps::PANELS.into()],
+            statuses: HashMap::new(),
+            diagnostics: HashMap::new(),
+            change: None,
+            apis: HashMap::new(),
+            waker: None,
+        };
         h.scan();
         h
     }
@@ -206,6 +282,27 @@ impl Host {
             places::scan(&self.dirs).into_iter().filter(|m| m.for_app(&app)).map(|m| Plugin { on: self.state.is_on(&m.id), needs: m.needs(), revoked: store.revoked_why(&m.id, &m.version, &m.dir, &revoked).map(String::from), no_sandbox: unheld && !m.program.is_empty(), manifest: m }).collect();
         let keep: Vec<String> = self.plugins.iter().filter(|p| p.on).map(|p| p.manifest.id.clone()).collect();
         self.running.retain(|id, _| keep.contains(id));
+        self.forget_stopped();
+    }
+
+    /// Drops what plugins no longer running showed.
+    fn forget_stopped(&mut self) {
+        let running = &self.running;
+        self.statuses.retain(|(id, _), _| running.contains_key(id));
+        self.diagnostics.retain(|(id, _), _| running.contains_key(id));
+        self.apis.retain(|id, _| running.contains_key(id));
+    }
+
+    /// Called, from another thread, whenever a plugin sends something: a window passes its
+    /// `request_repaint`, and so draws again only when there's something to take.
+    pub fn set_waker(&mut self, wake: impl Fn() + Send + Sync + 'static) {
+        self.waker = Some(std::sync::Arc::new(wake));
+    }
+
+    /// What this app can do for plugins, from [protocol::caps]: sent to each plugin started
+    /// after, which uses only these.
+    pub fn set_capabilities(&mut self, caps: &[&str]) {
+        self.capabilities = caps.iter().map(|c| c.to_string()).collect();
     }
 
     /// Looks again, at most every two seconds, when the settings file or a plugins folder
@@ -253,6 +350,7 @@ impl Host {
         }
         if !on {
             self.running.remove(id);
+            self.forget_stopped();
         }
         self.save();
     }
@@ -334,7 +432,15 @@ impl Host {
     /// `need` is what the call names, which its sandbox must let it reach: a running program
     /// whose sandbox doesn't is started again with it.
     fn call(&mut self, id: &str, method: &str, params: Value, limit: Duration, need: Vec<Grant>) -> Ticket {
-        let Some(m) = self.manifest(id).cloned() else { return Ticket::ready(Err(t!("plugin-off").into())) };
+        match self.process(id, need) {
+            Ok(p) => p.call(method, params, limit),
+            Err(e) => Ticket::ready(Err(e)),
+        }
+    }
+
+    /// A plugin's running program, started (or started again to reach more) when it isn't.
+    fn process(&mut self, id: &str, need: Vec<Grant>) -> Result<&mut Process, String> {
+        let Some(m) = self.manifest(id).cloned() else { return Err(t!("plugin-off").into()) };
         let kind = self.sandbox;
         let r = self.running.entry(id.to_string()).or_default();
         let fresh: Vec<Grant> = need.into_iter().filter(|g| !r.grants.iter().any(|h| h.covers(g))).collect();
@@ -350,22 +456,201 @@ impl Host {
         if !r.process.as_mut().is_some_and(Process::alive) {
             r.process = None;
             if !widened && !r.starts.allow() {
-                return Ticket::ready(Err(t!("keeps-stopping", name = m.name.clone())));
+                return Err(t!("keeps-stopping", name = m.name.clone()));
             }
             let mut env = self.state.env(id);
             env.extend([("RIVET_PLUGIN".to_string(), id.to_string()), ("RIVET_PLUGIN_DIR".to_string(), m.dir.to_string_lossy().into_owned()), ("RIVET_APP".to_string(), self.app.clone())]);
             let settings: Map<String, Value> = self.state.values.iter().filter(|(p, _, _)| p == id).map(|(_, k, v)| (k.clone(), Value::from(v.clone()))).collect();
-            let init = json!({"api": crate::API, "app": self.app, "version": self.version, "plugin": id, "settings": settings});
-            let started = sandbox_command(kind, &m, &env, &r.grants).and_then(|c| Process::spawn(c, &m.program[0], init));
-            match started {
-                Ok(p) => r.process = Some(p),
-                Err(e) => return Ticket::ready(Err(e)),
+            let init = protocol::Init { api: crate::API, api_min: protocol::API_MIN, app: self.app.clone(), version: self.version.clone(), plugin: id.to_string(), capabilities: self.capabilities.clone(), settings };
+            let started = sandbox_command(kind, &m, &env, &r.grants).and_then(|c| Process::spawn(c, &m.program[0], init.to_json(), self.waker.clone()));
+            let mut p = started?;
+            r.init = (m.api >= 2).then(|| p.initialized());
+            r.asks = 0;
+            r.process = Some(p);
+        }
+        r.process.as_mut().ok_or_else(|| t!("plugin-stopped").into())
+    }
+
+    /// Something happened (API 2): sent to each plugin on for this app that listens for it,
+    /// starting its program when it isn't running. A change waits until the document has been
+    /// still for a moment, and only the last one is sent.
+    pub fn event(&mut self, kind: EventKind, ctx: &Context) {
+        if kind == EventKind::Change {
+            self.change = Some((Instant::now(), ctx.clone()));
+            return;
+        }
+        if matches!(kind, EventKind::Open | EventKind::Close | EventKind::Save) {
+            self.change = None;
+        }
+        self.send(kind, ctx, None);
+    }
+
+    /// The window gained or lost the keyboard (API 2).
+    pub fn focus(&mut self, focused: bool, ctx: &Context) {
+        self.send(EventKind::Focus, ctx, Some(focused));
+    }
+
+    fn send(&mut self, kind: EventKind, ctx: &Context, focused: Option<bool>) {
+        let app = self.app.clone();
+        let to: Vec<(String, Document, Vec<Grant>)> = self.active().filter(|m| m.listens(&app, kind)).map(|m| (m.id.clone(), ctx.document(m), ctx.grants(m))).collect();
+        let folder = ctx.folder.as_ref().map(|f| f.to_string_lossy().into_owned());
+        for (id, doc, need) in to {
+            let ev = Event { kind, document: (kind != EventKind::Folder).then_some(doc).filter(|d| d.file.is_some() || d.text.is_some()), folder: folder.clone(), focused };
+            if let Ok(p) = self.process(&id, need) {
+                p.notify(methods::EVENT, ev.to_json());
             }
         }
-        match r.process.as_mut() {
-            Some(p) => p.call(method, params, limit),
-            None => Ticket::ready(Err(t!("plugin-stopped").into())),
+    }
+
+    /// Once a frame: sends a change once typing paused, and takes what the plugins sent. Status
+    /// items and diagnostics are kept here ([Host::statuses], [Host::diagnostics]); requests
+    /// a plugin may not make (reading without `read`, changing without `write`) are refused
+    /// here, so the app sees only ones it should answer.
+    pub fn poll(&mut self) -> Vec<Incoming> {
+        if let Some((at, _)) = &self.change
+            && at.elapsed() >= CHANGE_AFTER
+            && let Some((_, ctx)) = self.change.take()
+        {
+            self.send(EventKind::Change, &ctx, None);
         }
+        let mut out = Vec::new();
+        let mut shown = false;
+        let ids: Vec<String> = self.running.keys().cloned().collect();
+        for id in ids {
+            let Some(m) = self.manifest(&id).cloned() else { continue };
+            let Some(r) = self.running.get_mut(&id) else { continue };
+            if let Some(t) = r.init.as_mut()
+                && let Some(a) = t.take()
+            {
+                r.init = None;
+                let ready = a.map(|v| protocol::Ready::from_json(&v)).unwrap_or_default();
+                match protocol::negotiate((crate::API, protocol::API_MIN), (ready.api, ready.api)) {
+                    Some(api) => {
+                        self.apis.insert(id.clone(), api);
+                    }
+                    None => {
+                        r.process = None;
+                        out.push(Incoming::Message { plugin: id.clone(), text: if ready.api > crate::API { t!("plugin-api-newer", name = m.name.clone()) } else { t!("plugin-api-mismatch", name = m.name.clone()) }, error: true });
+                        continue;
+                    }
+                }
+            }
+            let Some(p) = r.process.as_mut() else { continue };
+            for msg in p.notes() {
+                let s = |k: &str| msg.params.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+                match (msg.method.as_str(), msg.id) {
+                    (methods::READ, Some(rid)) if !m.can(Permission::Read) => p.respond(rid, Err("document/read needs permissions=read".into())),
+                    (methods::EDIT, Some(rid)) if !(m.can(Permission::Read) && m.can(Permission::Write)) => p.respond(rid, Err("document/edit needs permissions=read,write".into())),
+                    (methods::READ | methods::EDIT, Some(rid)) if r.asks >= MAX_ASKS => p.respond(rid, Err("too many requests waiting for an answer".into())),
+                    (methods::READ, Some(rid)) => {
+                        r.asks += 1;
+                        out.push(Incoming::Request(Request { plugin: id.clone(), ask: Ask::Read, id: rid }));
+                    }
+                    (methods::EDIT, Some(rid)) => match EditRequest::from_json(&msg.params) {
+                        Some(e) => {
+                            r.asks += 1;
+                            out.push(Incoming::Request(Request { plugin: id.clone(), ask: Ask::Edit(e), id: rid }));
+                        }
+                        None => p.respond(rid, Err("document/edit needs a version and edits with a start, an end and text".into())),
+                    },
+                    (_, Some(rid)) => p.respond(rid, Err(format!("{} isn't a method this app answers", msg.method))),
+                    (methods::REFRESH, None) => out.push(Incoming::Refresh { plugin: id.clone(), panel: s("panel") }),
+                    (methods::MESSAGE, None) => {
+                        let text: String = s("text").chars().take(300).collect();
+                        if !text.is_empty() {
+                            out.push(Incoming::Message { plugin: id.clone(), text, error: msg.params.get("error").and_then(Value::as_bool).unwrap_or(false) });
+                        }
+                    }
+                    (methods::STATUS, None) => {
+                        if let Some(st) = Status::from_json(&msg.params).filter(|st| m.statuses.iter().any(|d| d.id == st.id && d.apps.contains(&self.app))) {
+                            shown |= self.statuses.get(&(id.clone(), st.id.clone())) != Some(&st);
+                            self.statuses.insert((id.clone(), st.id.clone()), st);
+                        }
+                    }
+                    (methods::STATUS_CLEAR, None) => shown |= self.statuses.remove(&(id.clone(), s("id"))).is_some(),
+                    (methods::DIAGNOSTICS, None) => {
+                        if let Some(d) = Diagnostics::from_json(&msg.params) {
+                            let key = (id.clone(), PathBuf::from(&d.file));
+                            if d.items.is_empty() {
+                                shown |= self.diagnostics.remove(&key).is_some();
+                            } else {
+                                shown = true;
+                                self.diagnostics.insert(key, d);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if !p.alive() {
+                r.process = None;
+                r.asks = 0;
+                let before = (self.statuses.len(), self.diagnostics.len());
+                self.statuses.retain(|(p, _), _| *p != id);
+                self.diagnostics.retain(|(p, _), _| *p != id);
+                shown |= before != (self.statuses.len(), self.diagnostics.len());
+            }
+        }
+        if shown {
+            out.push(Incoming::Shown);
+        }
+        out
+    }
+
+    /// Answers a plugin's request: for [Ask::Read], the document ([Context::document]); for
+    /// [Ask::Edit], [protocol::Applied].
+    pub fn answer(&mut self, req: &Request, answer: Answer) {
+        if let Some(r) = self.running.get_mut(&req.plugin) {
+            r.asks = r.asks.saturating_sub(1);
+            if let Some(p) = r.process.as_mut() {
+                p.respond(req.id.clone(), answer);
+            }
+        }
+    }
+
+    /// Answers a [Ask::Read] with the document in `ctx`.
+    pub fn answer_read(&mut self, req: &Request, ctx: &Context) {
+        let doc = self.manifest(&req.plugin).map(|m| ctx.document(m));
+        self.answer(req, doc.map(|d| d.to_json()).ok_or_else(|| t!("plugin-off").to_string()));
+    }
+
+    /// How soon the app should look again without being woken: while a change waits for typing
+    /// to pause, or `initialize`'s answer is due. None when only a waker's call can bring news.
+    pub fn next_look(&self) -> Option<Duration> {
+        let change = self.change.as_ref().map(|(at, _)| CHANGE_AFTER.saturating_sub(at.elapsed()));
+        let init = self.running.values().any(|r| r.init.is_some()).then_some(Duration::from_millis(50));
+        change.into_iter().chain(init).min()
+    }
+
+    /// The status items with words to show: (plugin, item, what it says).
+    pub fn statuses(&self) -> Vec<(&Manifest, &StatusItem, &Status)> {
+        let mut out: Vec<_> = self.mine(|m| &m.statuses, |c| &c.apps).into_iter().filter_map(|(m, s)| self.statuses.get(&(m.id.clone(), s.id.clone())).map(|st| (m, s, st))).collect();
+        out.sort_by(|a, b| (a.0.name.as_str(), a.1.id.as_str()).cmp(&(b.0.name.as_str(), b.1.id.as_str())));
+        out
+    }
+
+    /// The problems plugins found in a file, each with the plugin's name.
+    pub fn diagnostics(&self, file: &Path) -> Vec<(String, Diagnostic)> {
+        let mut out = Vec::new();
+        for ((id, f), d) in &self.diagnostics {
+            if f == file
+                && let Some(m) = self.manifest(id)
+            {
+                out.extend(d.items.iter().map(|i| (m.name.clone(), i.clone())));
+            }
+        }
+        out.sort_by_key(|(_, d)| (d.start, d.end));
+        out
+    }
+
+    /// The commands with keys of their own: (plugin, command, keys).
+    pub fn keybindings(&self) -> Vec<(String, String, String)> {
+        self.commands().into_iter().filter(|(_, c)| !c.keys.is_empty()).map(|(m, c)| (m.id.clone(), c.id.clone(), c.keys.clone())).collect()
+    }
+
+    /// The API a running plugin settled on (1 until its program has answered).
+    pub fn api_of(&self, id: &str) -> u32 {
+        self.apis.get(id).copied().unwrap_or(1)
     }
 
     /// A command chosen: its answer is an [Outcome].
@@ -405,17 +690,5 @@ impl Host {
         let need = paths.iter().map(|p| Grant { path: p.clone(), write }).collect();
         let paths: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
         self.call(id, "action", json!({"action": action, "paths": paths}), ACTION, need)
-    }
-
-    /// Notifications plugins sent since the last look: (plugin, method, params). `refresh`
-    /// asks the app to ask for a panel's rows again (`{"panel": ID}`).
-    pub fn notes(&mut self) -> Vec<(String, String, Value)> {
-        let mut out = Vec::new();
-        for (id, r) in &self.running {
-            if let Some(p) = &r.process {
-                out.extend(p.notes().into_iter().map(|(m, v)| (id.clone(), m, v)));
-            }
-        }
-        out
     }
 }

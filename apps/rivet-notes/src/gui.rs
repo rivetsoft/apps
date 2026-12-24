@@ -353,7 +353,7 @@ impl NotesApp {
             current_folder: String::new(),
             prompt: None,
             note_msg: None,
-            plugins: plugins::Plugins::new(checking),
+            plugins: plugins::Plugins::new(checking, Some(_cc.egui_ctx.clone())),
             prefs_open: std::env::var_os("RIVET_NOTES_PREFS").is_some(),
             prefs_win: windows::WinState::new(20, Vec2::new(800.0, 620.0)),
             // Test hook: RIVET_NOTES_PREFS=editor opens that page.
@@ -1557,6 +1557,8 @@ impl eframe::App for NotesApp {
             {
                 let (modifiers, name) = if let Some(n) = k.strip_prefix("ctrl+shift+") {
                     (Modifiers { shift: true, ..Modifiers::COMMAND }, n.to_string())
+                } else if let Some(n) = k.strip_prefix("ctrl+alt+") {
+                    (Modifiers { alt: true, ..Modifiers::COMMAND }, n.to_string())
                 } else {
                     match k.strip_prefix("ctrl+") {
                         Some(n) => (Modifiers::COMMAND, n.to_string()),

@@ -392,6 +392,7 @@ impl NotesApp {
                     let words = d.body.split_whitespace().count();
                     ui.label(egui::RichText::new(t!("status-words", count = words)).color(v.weak_text_color()));
                 }
+                self.plugin_status(ui);
             });
         });
     }

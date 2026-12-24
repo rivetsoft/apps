@@ -357,7 +357,7 @@ impl EditApp {
             prefs_page: std::env::var("RIVET_EDIT_PREFS").map(|p| prefs::Page::from_name(&p)).unwrap_or_default(),
             families: None,
             note: None,
-            plugins: plugins::Plugins::new(screenshot.is_some()),
+            plugins: plugins::Plugins::new(screenshot.is_some(), Some(cc.egui_ctx.clone())),
             lines: rivet_look::status::Lines::new(),
             inbox: inbox.map(|i| {
                 let ctx = cc.egui_ctx.clone();

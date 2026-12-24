@@ -277,8 +277,8 @@ impl EditApp {
                 out.push(Action { group: t!("quick-group-recent"), label: t!("quick-open-recent", path = rivet_xdg::text::tidy_path(p)), keys: String::new(), state: None, cmd: Cmd::Recent(p.clone()) });
             }
         }
-        for (id, command, title) in self.plugin_commands() {
-            out.push(Action { group: t!("quick-group-plugin"), label: title, keys: String::new(), state: None, cmd: Cmd::Plugin(id, command) });
+        for (id, command, title, keys) in self.plugin_commands() {
+            out.push(Action { group: t!("quick-group-plugin"), label: title, keys, state: None, cmd: Cmd::Plugin(id, command) });
         }
         out
     }

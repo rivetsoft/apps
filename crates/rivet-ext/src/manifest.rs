@@ -82,12 +82,24 @@ pub struct Setting {
     pub hint: String,
 }
 
-/// A command in the app's Quick Actions: `command.ID=APPS|Title`. Choosing it calls `command`.
+/// A command in the app's Quick Actions: `command.ID=APPS|Title`, or `command.ID=APPS|Title|Keys`
+/// with the keys that run it too (`Ctrl+Alt+D`; API 2). Choosing it calls `command`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Command {
     pub id: String,
     pub apps: Vec<String>,
     pub title: String,
+    /// The keys it asks for, as the menus write them; the app's own keys win over them.
+    pub keys: String,
+}
+
+/// A status bar item: `status.ID=APPS|Name` (API 2). The plugin's program says what it shows
+/// (`status/set`); `Name` is what it's called where the app lists them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StatusItem {
+    pub id: String,
+    pub apps: Vec<String>,
+    pub name: String,
 }
 
 /// A panel the app shows rows in: `panel.ID=APPS|Title`. The app calls `panel` for its rows.
@@ -276,6 +288,10 @@ pub struct Manifest {
     pub formatters: Vec<Formatter>,
     pub actions: Vec<Action>,
     pub cursors: Vec<Cursor>,
+    pub statuses: Vec<StatusItem>,
+    /// What it listens for (`listen=open,change`, API 2): its program is started as soon as the
+    /// app has one of these to send, and gets them as `event`s.
+    pub listen: Vec<rivet_ext_protocol::EventKind>,
     /// It has `exec=`: Rivet Shell runs it too.
     pub shell: bool,
     /// Lines left out, and why.
@@ -373,8 +389,21 @@ impl Manifest {
                         m.requires = Some(Requires { program: program.to_string(), name: name.to_string() });
                     }
                 }
+                "listen" => {
+                    for e in v.split(',').map(str::trim).filter(|e| !e.is_empty()) {
+                        match rivet_ext_protocol::EventKind::parse(e) {
+                            Some(k) if !m.listen.contains(&k) => m.listen.push(k),
+                            Some(_) => {}
+                            None => m.dropped.push(format!("listen: {e} isn't an event (open, save, change, focus, folder, close)")),
+                        }
+                    }
+                }
                 k => later.push((k.to_string(), v.to_string())),
             }
+        }
+        if !m.listen.is_empty() && (m.api < 2 || m.program.is_empty()) {
+            m.dropped.push("listen: it needs api=2 and a program= to send events to".into());
+            m.listen.clear();
         }
         // Contributions after the plain keys, so `program=` and `permissions=` may come anywhere.
         for (k, v) in later {
@@ -416,7 +445,7 @@ impl Manifest {
             }
             return;
         }
-        if !matches!(kind, "command" | "panel" | "template" | "formatter" | "action" | "cursor") {
+        if !matches!(kind, "command" | "panel" | "template" | "formatter" | "action" | "cursor" | "status") {
             return;
         }
         let drop = |m: &mut Manifest, why: &str| m.dropped.push(format!("{k}: {why}"));
@@ -432,9 +461,13 @@ impl Manifest {
         let id = id.to_string();
         let program = !self.program.is_empty();
         match kind {
-            "command" | "panel" if !program => drop(self, "there's no program= to answer it"),
-            "command" | "panel" if a.is_empty() => drop(self, "it has no title"),
-            "command" => self.commands.push(Command { id, apps, title: a }),
+            "command" | "panel" | "status" if !program => drop(self, "there's no program= to answer it"),
+            "command" | "panel" | "status" if a.is_empty() => drop(self, "it has no title"),
+            "status" if self.api < 2 => drop(self, "a status item needs api=2"),
+            "status" => self.statuses.push(StatusItem { id, apps, name: a }),
+            "command" if !b.is_empty() && self.api < 2 => drop(self, "keys for a command need api=2"),
+            "command" if !b.is_empty() && !keys_ok(&b) => drop(self, "its keys aren't ones like Ctrl+Alt+D"),
+            "command" => self.commands.push(Command { id, apps, title: a, keys: b }),
             "panel" => self.panels.push(Panel { id, apps, title: a }),
             "template" => match inside(&self.dir, &b) {
                 Some(file) if !a.is_empty() => self.templates.push(Template { id, apps, name: a, file }),
@@ -474,13 +507,24 @@ impl Manifest {
     /// True when it adds something to this app.
     pub fn for_app(&self, app: &str) -> bool {
         let has = |apps: &Vec<String>| apps.iter().any(|a| a == app);
-        self.commands.iter().any(|c| has(&c.apps)) || self.panels.iter().any(|c| has(&c.apps)) || self.templates.iter().any(|c| has(&c.apps)) || self.formatters.iter().any(|c| has(&c.apps)) || self.actions.iter().any(|c| has(&c.apps)) || self.cursors.iter().any(|c| has(&c.apps))
+        self.commands.iter().any(|c| has(&c.apps))
+            || self.panels.iter().any(|c| has(&c.apps))
+            || self.templates.iter().any(|c| has(&c.apps))
+            || self.formatters.iter().any(|c| has(&c.apps))
+            || self.actions.iter().any(|c| has(&c.apps))
+            || self.cursors.iter().any(|c| has(&c.apps))
+            || self.statuses.iter().any(|c| has(&c.apps))
+    }
+
+    /// True when its program listens for this event in this app.
+    pub fn listens(&self, app: &str, kind: rivet_ext_protocol::EventKind) -> bool {
+        self.listen.contains(&kind) && self.for_app(app)
     }
 
     /// True when it runs a program of its own, or a filter, in this app.
     pub fn runs(&self, app: &str) -> bool {
         let has = |apps: &Vec<String>| apps.iter().any(|a| a == app);
-        (!self.program.is_empty() && (self.commands.iter().any(|c| has(&c.apps)) || self.panels.iter().any(|c| has(&c.apps)) || self.actions.iter().any(|c| has(&c.apps)))) || self.formatters.iter().any(|f| has(&f.apps))
+        (!self.program.is_empty() && (self.commands.iter().any(|c| has(&c.apps)) || self.panels.iter().any(|c| has(&c.apps)) || self.actions.iter().any(|c| has(&c.apps)) || self.statuses.iter().any(|c| has(&c.apps)))) || self.formatters.iter().any(|f| has(&f.apps))
     }
 
     /// What it needs that isn't here, for a person: a newer app, or a program.
@@ -494,6 +538,15 @@ impl Manifest {
         let prog = self.program.first()?;
         (!(self.dir.join(prog).is_file() || program_here(prog))).then(|| prog.clone())
     }
+}
+
+/// Keys as the menus write them: modifiers (`Ctrl`, `Alt`, `Shift`) and one key, joined with `+`.
+/// Super is the desktop's. The app reads them in full (rivet_look::keys); this only keeps out
+/// what can't be keys.
+fn keys_ok(k: &str) -> bool {
+    let parts: Vec<&str> = k.split('+').map(str::trim).collect();
+    let (key, mods) = parts.split_last().unwrap_or((&"", &[]));
+    !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric()) && mods.iter().all(|m| matches!(m.to_ascii_lowercase().as_str(), "ctrl" | "alt" | "shift")) && !mods.is_empty()
 }
 
 /// A program beside this app's own (another Rivet app's), or on the PATH.
@@ -650,6 +703,20 @@ app.mail=>=2.0.0, <1.0.0
             assert!(m.dropped.is_empty(), "{:?}", m.dropped);
             assert!(m.declared_id.is_empty() && m.compat.is_empty());
         }
+    }
+
+    #[test]
+    fn api_two_adds_keys_status_items_and_events() {
+        let conf = "api=2\nprogram=./p\nlisten=open, change,teleport\ncommand.date=notes|Insert Date|Ctrl+Alt+D\ncommand.bad=notes|Bad|Super+D\nstatus.words=notes|Word count\nstatus.empty=notes|";
+        let m = Manifest::parse("x", Path::new("/p/x"), conf);
+        assert_eq!(m.commands, [Command { id: "date".into(), apps: vec!["notes".into()], title: "Insert Date".into(), keys: "Ctrl+Alt+D".into() }]);
+        assert_eq!(m.statuses, [StatusItem { id: "words".into(), apps: vec!["notes".into()], name: "Word count".into() }]);
+        assert_eq!(m.listen, [rivet_ext_protocol::EventKind::Open, rivet_ext_protocol::EventKind::Change]);
+        assert!(m.listens("notes", rivet_ext_protocol::EventKind::Change) && !m.listens("edit", rivet_ext_protocol::EventKind::Change));
+        assert_eq!(m.dropped.len(), 3, "{:?}", m.dropped);
+        // API 1 has none of them, and says so.
+        let old = Manifest::parse("x", Path::new("/p/x"), &conf.replace("api=2", "api=1"));
+        assert!(old.statuses.is_empty() && old.listen.is_empty() && old.commands.is_empty());
     }
 
     #[test]

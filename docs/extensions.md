@@ -5,6 +5,10 @@ Rivet Edit and Rivet Files' right-click menu, are in; Manager, rivetctl and the 
 designed here and still to build (Phases, at the end). Rivet Shell's plugins (`apps/rivet-shell/PLUGINS.md`) keep working as
 they are, and the way they join this is below.
 
+This page is API 1 and everything around it: the manifest, the runtime, the sandbox and
+installing. API 2, the extensions API (events, reading and changing the open document, status
+bar items, diagnostics, keys for commands), is in docs/extensions-api.md.
+
 Rivet Shell already has plugins: a folder with a `plugin.conf` and a program that speaks JSON
 lines. This is the same idea for the rest of the apps, so one plugin format, one list in
 rivetsoft/plugins and one install reach Notes, Edit, Files and the shell.
