@@ -24,6 +24,9 @@ softcore-settings = { path = "../../apps/softcore/crates/softcore-settings" }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard"] }
 # Only for its widget themes (theme.rs: text fields get an outline). The feature only makes them public.
 egui = { version = "0.37.0", default-features = false, features = ["experimental"] }
+# Color emoji (CBDT, sbix and COLR glyphs, drawn by vello_cpu) in every app's text, found through
+# the fontconfig fallback (fonts.rs).
+epaint = { version = "0.37.0", default-features = false, features = ["color_fonts"] }
 # Surfaces drawn without eframe (Rivet Shell's, the lock screen) in the screen reader's tree.
 accesskit = "0.25.2"
 accesskit_unix = "0.24.1"

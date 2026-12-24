@@ -525,13 +525,22 @@ struct Run {
     closed: bool,
 }
 
-/// A wide or unusual character, centred in its cell(s).
+/// A wide or unusual character, centred in its cell(s): one emoji the grid keeps in more than
+/// one character's cells (a flag, a skin tone, people joined into a family) is drawn as one,
+/// across all of them.
 struct Glyph {
     row: usize,
     col: usize,
     text: String,
     fg: Color32,
-    wide: bool,
+    cells: usize,
+}
+
+/// Whether `ch`, in the cells right after `before`, belongs to the same emoji: after a
+/// zero-width joiner, a skin tone after its emoji, the second letter of a flag.
+fn joins_emoji(before: &str, ch: char) -> bool {
+    let regional = |c: char| ('\u{1F1E6}'..='\u{1F1FF}').contains(&c);
+    before.ends_with('\u{200D}') || (('\u{1F3FB}'..='\u{1F3FF}').contains(&ch) && !before.is_empty()) || (regional(ch) && before.chars().count() == 1 && before.chars().all(regional))
 }
 
 /// A Unicode placeholder cell (U+10EEEE): the picture it shows (its id's low 24 bits in the
@@ -744,7 +753,14 @@ fn snapshot(session: &Session, style: &Style) -> Snapshot {
             if let Some(z) = zerowidth {
                 text.extend(z.iter().filter(|c| !graphics::is_mark(**c)));
             }
-            snap.glyphs.push(Glyph { row, col, text, fg, wide });
+            let cells = end - col;
+            match snap.glyphs.last_mut() {
+                Some(g) if g.row == row && g.col + g.cells == col && g.fg == fg && joins_emoji(&g.text, ch) => {
+                    g.text.push_str(&text);
+                    g.cells += cells;
+                }
+                _ => snap.glyphs.push(Glyph { row, col, text, fg, cells }),
+            }
         }
     }
     if show_cursor && snap.cursor.is_none() {
@@ -851,7 +867,7 @@ fn draw(ui: &egui::Ui, rect: Rect, inner: Rect, cell: Vec2, session: &Session, s
         p.galley(pos, g, c.fg);
     }
     for g in snap.glyphs {
-        let w = if g.wide { 2.0 } else { 1.0 };
+        let w = g.cells as f32;
         let mut chars = g.text.chars();
         if let (Some(ch), None) = (chars.next(), chars.next())
             && let Some(parts) = block_parts(ch)
@@ -936,6 +952,15 @@ fn draw(ui: &egui::Ui, rect: Rect, inner: Rect, cell: Vec2, session: &Session, s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_emoji_the_grid_splits_is_drawn_as_one() {
+        assert!(joins_emoji("\u{1F1FA}", '\u{1F1F8}'), "a flag's second letter");
+        assert!(!joins_emoji("\u{1F1FA}\u{1F1F8}", '\u{1F1EF}'), "the next flag starts again");
+        assert!(joins_emoji("\u{1F44D}", '\u{1F3FD}'), "a skin tone");
+        assert!(joins_emoji("\u{1F468}\u{200D}", '\u{1F469}'), "after a joiner");
+        assert!(!joins_emoji("\u{1F389}", '\u{2615}'), "two emoji side by side");
+    }
 
     #[test]
     fn placeholders_take_what_they_leave_out_from_the_one_on_their_left() {
