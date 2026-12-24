@@ -1,0 +1,30 @@
+[package]
+name = "rivet-icons"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Rivet's dynamic icon theme, with no interface: installed apps' icons framed on matching tiles, folders and file types drawn here, all painted in the desktop's live colors and written out as an ordinary freedesktop icon theme"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# Writes the theme for any desktop, and follows the desktop's colors (src/main.rs).
+[[bin]]
+name = "rivet-icons"
+path = "src/main.rs"
+
+[dependencies]
+# The desktop's colors and style, the icon themes the artwork comes from, and Rivet's own app icons.
+rivet-look = { path = "../rivet-look", features = ["app-icons"] }
+rivet-xdg = { path = "../rivet-xdg" }
+# Only for the palette's color type.
+eframe = { version = "0.37.0", default-features = false }
+# PNG pictures inside SVGs (an app with no vector icon, a glyph drawn from pixels) and gzipped SVGs.
+resvg = { version = "0.50.0", default-features = false, features = ["raster-images", "svgz"] }
+# Writing another theme's picture back out, its ids made unique, to place inside ours.
+usvg = { version = "0.50.0", default-features = false, features = ["writer"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[dev-dependencies]
+# The comparison sheets (examples/sheet.rs), drawn in memory.
+rivet-kit = { path = "../rivet-kit" }
+eframe = { version = "0.37.0", default-features = false, features = ["default_fonts"] }

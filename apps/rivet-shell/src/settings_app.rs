@@ -37,6 +37,7 @@ mod sound;
 mod user_page;
 mod vpn_page;
 mod icon_pick;
+mod dynamic_icons;
 mod browser_colors;
 mod themed_apps;
 mod palette_pick;
@@ -1048,6 +1049,7 @@ impl SettingsApp {
             });
         });
         self.icons_section(ui);
+        self.dynamic_icons_section(ui);
         self.look_section(ui);
         self.borders_section(ui);
         self.motion_section(ui);
