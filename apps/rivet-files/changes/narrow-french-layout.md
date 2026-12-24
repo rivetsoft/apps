@@ -1,3 +1,3 @@
-- In Preferences, the System page's statuses ("Another app" in German, for one) are shown whole, going under the setting's name when the row is too narrow.
+- In Preferences, the System page's longer statuses, as in German, are shown whole, going under the setting's name when the row is too narrow.
 - A long search hint in Preferences, such as the French one in Aged Beige, is no longer cut off.
 - In Aged Beige dark, a selected file's icon sits in a small sunken well, so it stands out from the selection.

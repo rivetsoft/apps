@@ -546,7 +546,11 @@ pub fn one_line(p: &egui::Painter, text: &str, font: egui::FontId, color: Color3
 pub fn font_picker(ui: &mut egui::Ui, id: &str, value: &mut String, families: &[String], filter: &mut String, system_label: &str) -> bool {
     let mut changed = false;
     let current = if value.is_empty() { system_label.to_string() } else { value.clone() };
-    let opened = egui::ComboBox::from_id_salt(id).selected_text(current).width(260.0).height(320.0).show_ui(ui, |ui| {
+    // Narrower where the window has less room, so a narrow window's card isn't pushed wider: up
+    // to what's in view, less a card's and a page's margins. (In a grid, the room left in the
+    // row is last frame's column, so it can't be asked.)
+    let width = 260.0f32.min(ui.clip_rect().right() - ui.cursor().left() - 48.0).max(120.0);
+    let opened = egui::ComboBox::from_id_salt(id).selected_text(current).width(width).truncate().height(320.0).show_ui(ui, |ui| {
         let typed = ui.add(egui::TextEdit::singleline(filter).hint_text(rivet_i18n::t!("font-hint")).desired_width(f32::INFINITY));
         typed.request_focus();
         let pick_best = ui.input(|i| i.key_pressed(egui::Key::Enter));

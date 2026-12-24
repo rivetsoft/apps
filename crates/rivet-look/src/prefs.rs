@@ -192,7 +192,7 @@ pub fn layout_with(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize
     // The search box's hint is longer than any page's name in some languages: the sidebar
     // widens for it while the page keeps its room, and a narrower window has a shorter hint.
     let searched = tabs.len() >= SEARCH_FROM || side.search_id.is_some();
-    let hint = if searched { ui.painter().layout_no_wrap(side.hint.unwrap_or(t!("prefs-search")).to_string(), ui_font(13.5), Color32::WHITE).size().x + 40.0 } else { 0.0 };
+    let hint = if searched { crate::search::width_for(ui, side.hint.unwrap_or(t!("prefs-search"))) } else { 0.0 };
     let spare = (ui.available_width() - PAGE_W - 24.0).max(0.0);
     let side_w = widest.max(hint.min(spare)).min(SIDEBAR_W_MAX - 24.0);
     if hint > side_w {
