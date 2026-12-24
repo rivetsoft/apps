@@ -155,7 +155,7 @@ pub const SETTINGS: &[Setting] = &[
     s("slow_keys", Group::Keyboard, "Slow keys", "A key counts only once it has been held for a moment.", Kind::Bool, "false"),
     s("slow_keys_delay", Group::Keyboard, "Slow keys delay", "How long a key is held before it counts, in milliseconds.", Kind::Int { min: 50, max: 2000 }, "300"),
     s("bounce_keys", Group::Keyboard, "Bounce keys", "A key pressed again right after it was let go is ignored.", Kind::Bool, "false"),
-    s("bounce_keys_delay", Group::Keyboard, "Bounce keys delay", "How soon after a key is let go another press of it is ignored, in milliseconds.", Kind::Int { min: 50, max: 2000 }, "300"),
+    s("bounce_keys_delay", Group::Keyboard, "Bounce keys delay", "How long after a key is let go a second press of it is ignored, in milliseconds.", Kind::Int { min: 50, max: 2000 }, "300"),
     s("lid_off_when_docked", Group::Windows, "Closing the lid turns the laptop's screen off", "When another display is connected: its workspaces move there until the lid opens.", Kind::Bool, "true"),
     s("tap_to_click", Group::Pointer, "Tap to click", "On touchpads.", Kind::Bool, "true"),
     s("natural_scroll", Group::Pointer, "Natural scrolling", "The page follows the fingers.", Kind::Bool, "false"),
