@@ -282,29 +282,44 @@ pub fn paint_spinner(ui: &egui::Ui, c: Pos2, page: bool) {
 /// editor: the one on sits on the selected tile. Gives a response that is `changed` when a
 /// click picks another.
 pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &str)]) -> egui::Response {
-    segments(ui, value, choices, 24.0)
+    segments(ui, value, choices, 24.0, f32::INFINITY)
+}
+
+/// [`segmented`] going on to further rows rather than past `width`, for a narrow window.
+pub fn segmented_rows<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &str)], width: f32) -> egui::Response {
+    segments(ui, value, choices, 24.0, width)
 }
 
 /// [`segmented`] with less room round each word, for a narrow window's toolbar.
 pub fn segmented_tight<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &str)]) -> egui::Response {
-    segments(ui, value, choices, 12.0)
+    segments(ui, value, choices, 12.0, f32::INFINITY)
 }
 
-fn segments<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &str)], pad: f32) -> egui::Response {
+fn segments<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &str)], pad: f32, width: f32) -> egui::Response {
     let v = ui.visuals().clone();
     let h = 28.0;
     let widths: Vec<f32> = choices.iter().map(|(_, t)| ui.painter().layout_no_wrap(t.to_string(), ui_font(13.0), v.text_color()).size().x + pad).collect();
-    let (r, mut whole) = ui.allocate_exact_size(Vec2::new(widths.iter().sum::<f32>() + 4.0, h), egui::Sense::hover());
+    // Each choice's place from the control's corner, and the control's size.
+    let mut at = Vec2::ZERO;
+    let mut widest = 0.0f32;
+    let places: Vec<Vec2> = widths.iter().map(|w| {
+        if at.x > 0.0 && at.x + w + 4.0 > width {
+            at = Vec2::new(0.0, at.y + h - 4.0);
+        }
+        let place = at;
+        at.x += w;
+        widest = widest.max(at.x);
+        place
+    }).collect();
+    let (r, mut whole) = ui.allocate_exact_size(Vec2::new(widest + 4.0, at.y + h), egui::Sense::hover());
     let radius = crate::theme::r_md();
     let beige = crate::theme::beige_drawn();
     if !beige {
         ui.painter().rect_filled(r, radius, v.widgets.inactive.weak_bg_fill);
         ui.painter().rect_stroke(r, radius, v.widgets.inactive.bg_stroke, egui::StrokeKind::Inside);
     }
-    let mut x = r.left() + 2.0;
-    for ((val, text), w) in choices.iter().zip(widths) {
-        let cell = Rect::from_min_size(Pos2::new(x, r.top() + 2.0), Vec2::new(w, h - 4.0));
-        x += w;
+    for (((val, text), w), place) in choices.iter().zip(widths).zip(places) {
+        let cell = Rect::from_min_size(r.min + Vec2::splat(2.0) + place, Vec2::new(w, h - 4.0));
         let on = *value == *val;
         let resp = ui.interact(cell, whole.id.with(("choice", *text)), egui::Sense::click()).role(Role::RadioButton, *text).selected(on).toggled(on);
         let col = if beige {

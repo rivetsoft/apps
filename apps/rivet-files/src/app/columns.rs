@@ -212,6 +212,9 @@ impl RivetApp {
         }
         let fg = rivet_look::list::paint(ui.painter(), pill, &v, bg, selected, hovered && !on_path, None).text;
         let icon_rect = Rect::from_min_size(Pos2::new(pill.left() + 6.0, row.center().y - z / 2.0), Vec2::splat(z));
+        if selected || on_path {
+            super::views::icon_well(ui.painter(), icon_rect, &v);
+        }
         if let Some(t) = self.entry_texture(ctx, e, z) {
             let painter = ui.painter().clone();
             self.icon_lift(ctx, &painter, e, &t, icon_rect, v.dark_mode);

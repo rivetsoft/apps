@@ -83,6 +83,8 @@ pub const SEARCH_FROM: usize = 7;
 const SIDEBAR_W: f32 = crate::sidebar::NAV_WIDTH;
 /// The widest the sidebar grows for a long page name (German's, say).
 const SIDEBAR_W_MAX: f32 = 300.0;
+/// The narrowest the page beside the sidebar is, its margins counted.
+const PAGE_W: f32 = 408.0;
 
 /// Draws Preferences as an in-app window on the page at `current`, with the page's title and
 /// what it's for over it when `heading` is set (About draws its own).
@@ -187,9 +189,15 @@ pub fn layout_with(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize
     let top_right = side.corner.take();
     let mut picked = None;
     let widest = tabs.iter().map(|t| ui.painter().layout_no_wrap(t.label.to_string(), ui_font(13.5), Color32::WHITE).size().x + 54.0).fold(SIDEBAR_W - 24.0, f32::max);
-    // The search box's hint is longer than any page's name in some languages.
-    let hint = side.hint.map_or(0.0, |h| ui.painter().layout_no_wrap(h.to_string(), ui_font(13.5), Color32::WHITE).size().x + 48.0);
-    let side_w = widest.max(hint).min(SIDEBAR_W_MAX - 24.0);
+    // The search box's hint is longer than any page's name in some languages: the sidebar
+    // widens for it while the page keeps its room, and a narrower window has a shorter hint.
+    let searched = tabs.len() >= SEARCH_FROM || side.search_id.is_some();
+    let hint = if searched { ui.painter().layout_no_wrap(side.hint.unwrap_or(t!("prefs-search")).to_string(), ui_font(13.5), Color32::WHITE).size().x + 40.0 } else { 0.0 };
+    let spare = (ui.available_width() - PAGE_W - 24.0).max(0.0);
+    let side_w = widest.max(hint.min(spare)).min(SIDEBAR_W_MAX - 24.0);
+    if hint > side_w {
+        side.hint = Some(t!("prefs-search-short"));
+    }
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         egui::Frame::NONE.fill(fill).corner_radius(corner).inner_margin(egui::Margin { left: 12, right: 12, top: 14, bottom: 8 }).show(ui, |ui| {
@@ -240,7 +248,7 @@ pub fn layout_with(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize
             }
             area.show(ui, |ui| {
                 egui::Frame::NONE.inner_margin(egui::Margin { left: 26, right: 22, top: if heading { 0 } else { 18 }, bottom: 22 }).show(ui, |ui| {
-                    ui.set_width(ui.available_width().max(360.0));
+                    ui.set_width(ui.available_width().max(PAGE_W - 48.0));
                     ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
                     ui.spacing_mut().button_padding = Vec2::new(10.0, 4.0);
                     page(ui);

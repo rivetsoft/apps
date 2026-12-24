@@ -190,13 +190,14 @@ fn settings_window(screenshot: Option<PathBuf>) -> ExitCode {
     }
     rivet_xdg::crash::install(CRASH);
     let glass = rivet_kit::glass::see_through("rivet-shell-settings");
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Shell Settings").with_app_id("rivet-shell-settings").with_inner_size([960.0, 680.0]).with_min_inner_size([640.0, 420.0]).with_transparent(glass);
+    let mut viewport = eframe::egui::ViewportBuilder::default().with_title(t!("settings-window-title")).with_app_id("rivet-shell-settings").with_inner_size([960.0, 680.0]).with_min_inner_size([640.0, 420.0]).with_transparent(glass);
     if let Some(icon) = rivet_look::app_icon::start(&settings_app::ICON) {
         viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     rivet_kit::gui_libs::require();
     match eframe::run_native(
+        // The name eframe keeps its own state under, not the window's title.
         "Rivet Shell Settings",
         options,
         Box::new(move |cc| {
