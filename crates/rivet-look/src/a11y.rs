@@ -252,6 +252,13 @@ impl egui::Plugin for FocusRing {
         if !r.interact_rect.is_positive() || self.takes_tab == Some(r.id) {
             return;
         }
+        if crate::style::beige(&ctx) && !high_contrast() {
+            // Aged Beige: a dotted rectangle just inside the control, in the text color.
+            let v = ctx.global_style().visuals.clone();
+            let inset = if r.interact_rect.height() > 12.0 { 4.0 } else { 1.0 };
+            crate::beige::paint_focus(&ctx.layer_painter(r.layer_id), r.interact_rect.shrink(inset), v.text_color());
+            return;
+        }
         let capsule = crate::theme::glass_drawn() && r.interact_rect.height() <= CAPSULE_MAX;
         let screen = ctx.content_rect();
         let big = r.interact_rect.width() >= screen.width() * 0.5 && r.interact_rect.height() >= screen.height() * 0.5;

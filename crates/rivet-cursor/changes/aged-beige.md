@@ -1,0 +1,1 @@
+- **Rivet Beige**, a fourth cursor theme for Aged Beige: a warm white pointer with a plain black line, drawn in whole pixels, and an hourglass while it waits.

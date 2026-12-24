@@ -156,13 +156,29 @@ fn draw<R>(ctx: &egui::Context, st: &mut WinState, chrome: &Chrome, area: Rect, 
         let (hrect, hresp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), HEADER_H), Sense::DRAG);
         let hresp = hresp.role(Role::TitleBar, chrome.title.as_str());
         let v = ui.visuals().clone();
+        let beige = crate::theme::beige_drawn().then(|| crate::beige::of(&v));
         let fg = v.text_color();
-        if let Some(t) = &chrome.icon {
+        if let Some(c) = &beige {
+            // Aged Beige: the title on its gradient, at the left, as the desktops it remembers had it.
+            let bar = hrect.shrink(2.0);
+            let active = ctx.top_layer_id() == Some(ui.layer_id());
+            let ink = crate::beige::paint_title(ui.painter(), bar, c, active || ctx.top_layer_id().is_none());
+            let mut x = bar.left() + 8.0;
+            if let Some(t) = &chrome.icon {
+                paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(x + 8.0, bar.center().y), Vec2::splat(16.0)), if t.name().contains("symbolic") { ink } else { Color32::WHITE });
+                x += 22.0;
+            }
+            let g = crate::widgets::one_line(ui.painter(), &chrome.title, crate::fonts::ui_font(13.0), ink, bar.right() - x - 40.0);
+            ui.painter().galley(Pos2::new(x, bar.center().y - g.size().y / 2.0), g.clone(), ink);
+            ui.painter().galley(Pos2::new(x + 0.6, bar.center().y - g.size().y / 2.0), g, ink);
+        } else if let Some(t) = &chrome.icon {
             // Symbolic title icons take the text color so they read on light and dark.
             let tint = if t.name().contains("symbolic") { fg } else { Color32::WHITE };
             paint_tex(ui.painter(), t, Rect::from_center_size(Pos2::new(hrect.left() + 20.0, hrect.center().y), Vec2::splat(16.0)), tint);
         }
-        ui.painter().text(hrect.center(), Align2::CENTER_CENTER, &chrome.title, crate::fonts::ui_font(13.5), v.strong_text_color());
+        if beige.is_none() {
+            ui.painter().text(hrect.center(), Align2::CENTER_CENTER, &chrome.title, crate::fonts::ui_font(13.5), v.strong_text_color());
+        }
         // Pop-up windows only get a close button (no roll-up or maximize).
         let buttons: [(&Option<egui::TextureHandle>, u8); 1] = [(&chrome.close, 2)];
         let mut x = hrect.right() - 8.0;
@@ -171,7 +187,14 @@ fn draw<R>(ctx: &egui::Context, st: &mut WinState, chrome: &Chrome, area: Rect, 
             x -= 28.0;
             let resp = ui.interact(r, ui.scope_id().with(("winbtn", *kind)), Sense::click());
             let hover = resp.hovered();
-            if hover {
+            let r = if let Some(c) = &beige {
+                let b = Rect::from_center_size(r.center(), Vec2::new(18.0, 16.0));
+                crate::beige::paint_title_button(ui.painter(), b, c, resp.is_pointer_button_down_on());
+                b
+            } else {
+                r
+            };
+            if hover && beige.is_none() {
                 let c = if *kind == 2 { crate::theme::status(ui.ctx()).danger } else { v.widgets.hovered.bg_fill };
                 if crate::theme::retro() {
                     ui.painter().rect_filled(r, crate::theme::r_button(), c);
@@ -179,7 +202,7 @@ fn draw<R>(ctx: &egui::Context, st: &mut WinState, chrome: &Chrome, area: Rect, 
                     ui.painter().circle_filled(r.center(), 11.0, c);
                 }
             }
-            let tint = if hover && *kind == 2 { crate::theme::StatusColors::on(crate::theme::status(ui.ctx()).danger) } else { fg };
+            let tint = if beige.is_none() && hover && *kind == 2 { crate::theme::StatusColors::on(crate::theme::status(ui.ctx()).danger) } else { fg };
             match tex {
                 Some(t) => paint_tex(ui.painter(), t, Rect::from_center_size(r.center(), Vec2::splat(14.0)), tint),
                 None => {

@@ -15,7 +15,7 @@ Usage:
   rivet-cursors list                 List the themes and where they're installed
   rivet-cursors --version            Print the version
 
-THEME is rivet-modern, rivet-retro, rivet-glass, a plugin's theme (PLUGIN/ID) or all.
+THEME is rivet-modern, rivet-retro, rivet-glass, rivet-beige, a plugin's theme (PLUGIN/ID) or all.
 
 Options:
   --to DIR         Install in DIR instead of ~/.local/share/icons
@@ -143,7 +143,7 @@ mod tests {
         assert!(parse(["install", "--sizes", "0"].map(String::from).to_vec()).is_err());
         assert!(parse(["install", "--bogus"].map(String::from).to_vec()).is_err());
         let all: Vec<Entry> = Look::ALL.into_iter().map(|l| Entry { id: rivet_cursor::rivet_id(l), name: l.name().into(), kind: Kind::Rivet(l) }).collect();
-        assert_eq!(chosen(&[], &all).unwrap().len(), 3);
+        assert_eq!(chosen(&[], &all).unwrap().len(), Look::ALL.len());
         assert!(chosen(&["nope".into()], &all).is_err());
     }
 }

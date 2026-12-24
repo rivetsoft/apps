@@ -1,18 +1,25 @@
 //! Plugins (docs/extensions.md, through rivet-ext): their panels as cards in Peek, their commands
-//! in Quick Actions and their templates beside the vault's. Every call goes to the plugin's own
-//! program and comes back on a later frame.
+//! in Quick Actions and on their own keys, their templates beside the vault's, and (API 2,
+//! docs/extensions-api.md) the events they listen for, their status bar items, and reading and
+//! changing the open note. Every call goes to the plugin's own program and comes back on a later
+//! frame.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use eframe::egui;
+use rivet_ext::host::{Ask, Incoming};
+use rivet_ext::protocol::{self, Applied, EventKind, caps};
 use rivet_ext::{Context, Host, Outcome, Row, Ticket};
 
 use super::*;
 
 /// The plugins Notes comes with, written out where every app finds them.
 const INCLUDED: &[rivet_ext::Included] = &[rivet_ext::Included { id: "readability", files: &[("plugin.conf", include_str!("../../data/plugins/readability/plugin.conf")), ("readability.py", include_str!("../../data/plugins/readability/readability.py"))] }];
+
+/// What Notes can do for plugins (API 2).
+const CAPABILITIES: &[&str] = &[caps::PANELS, caps::EVENTS, caps::DOCUMENT_READ, caps::DOCUMENT_EDIT, caps::COMMAND_KEYS, caps::STATUS_BAR];
 
 /// How long typing pauses before the panels are asked again.
 const PANEL_AFTER: Duration = Duration::from_millis(800);
@@ -32,26 +39,49 @@ pub(super) struct Plugins {
     shown: HashMap<(String, String), Shown>,
     /// Commands and clicks waiting for their outcome: the plugin's id and the call.
     calls: Vec<(String, Ticket)>,
+    /// The open note's version, for plugins: up by one with each change (API 2).
+    version: u64,
+    /// What the plugins were last told about: the note, when it was last changed and saved,
+    /// the vault, and whether the window had the keyboard.
+    told: Told,
+}
+
+#[derive(Default, PartialEq)]
+struct Told {
+    note: Option<PathBuf>,
+    edited_at: f64,
+    saved_at: Option<String>,
+    vault: Option<PathBuf>,
+    focused: Option<bool>,
 }
 
 impl Plugins {
     /// The live plugins; for a screenshot, the ones Notes comes with in a folder of their own,
     /// with RIVET_NOTES_PLUGINS=on turning them on.
-    pub(super) fn new(checking: bool) -> Plugins {
+    pub(super) fn new(checking: bool, ctx: Option<egui::Context>) -> Plugins {
         let host = if checking {
             let dir = std::env::temp_dir().join(format!("rivet-notes-plugins-{}", std::process::id()));
             rivet_ext::places::write_included(&dir, INCLUDED);
-            let mut h = Host::with("notes", env!("CARGO_PKG_VERSION"), vec![dir], None);
+            // A folder of plugins being written (RIVET_PLUGINS) is shown beside them.
+            let dirs = std::env::var_os("RIVET_PLUGINS").map(PathBuf::from).into_iter().chain([dir]).collect();
+            let mut h = Host::with("notes", env!("CARGO_PKG_VERSION"), dirs, None);
             if std::env::var("RIVET_NOTES_PLUGINS").as_deref() == Ok("on") {
-                for (id, _) in INCLUDED.iter().map(|i| (i.id, ())) {
-                    h.set_on(id, true);
+                let ids: Vec<String> = h.plugins().iter().map(|p| p.manifest.id.clone()).collect();
+                for id in ids {
+                    h.set_on(&id, true);
+                    h.allow_unsandboxed(&id, true);
                 }
             }
             h
         } else {
             Host::new("notes", env!("CARGO_PKG_VERSION"), INCLUDED)
         };
-        Plugins { host, shown: HashMap::new(), calls: Vec::new() }
+        let mut host = host;
+        host.set_capabilities(CAPABILITIES);
+        if let Some(ctx) = ctx {
+            host.set_waker(move || ctx.request_repaint());
+        }
+        Plugins { host, shown: HashMap::new(), calls: Vec::new(), version: 1, told: Told::default() }
     }
 }
 
@@ -69,7 +99,68 @@ impl NotesApp {
         let Some(d) = self.doc.as_ref() else { return Context { folder: self.vault.clone(), ..Default::default() } };
         let len = d.body.chars().count();
         let selection = egui::TextEdit::load_state(ctx, egui::Id::unique("note-body")).and_then(|s| s.cursor.char_range()).map(|r| (r.primary.index.0.min(r.secondary.index.0).min(len), r.primary.index.0.max(r.secondary.index.0).min(len)));
-        Context { file: Some(d.path.clone()), folder: self.vault.clone(), text: Some(d.body.clone()), selection, language: Some("markdown".into()) }
+        Context { file: Some(d.path.clone()), folder: self.vault.clone(), text: Some(d.body.clone()), selection, language: Some("markdown".into()), version: self.plugins.version }
+    }
+
+    /// Tells the plugins listening what happened since the last frame (API 2): a note opened,
+    /// changed, saved or closed, a vault opened, the window gaining or losing the keyboard.
+    fn plugin_events(&mut self, ctx: &egui::Context) {
+        let now = Told { note: self.doc.as_ref().map(|d| d.path.clone()), edited_at: self.doc.as_ref().map_or(0.0, |d| d.edited_at), saved_at: self.doc.as_ref().and_then(|d| d.saved_at.clone()), vault: self.vault.clone(), focused: Some(ctx.input(|i| i.focused)) };
+        if now == self.plugins.told {
+            return;
+        }
+        let was = std::mem::take(&mut self.plugins.told);
+        if now.vault != was.vault && now.vault.is_some() {
+            let c = self.plugin_context(ctx);
+            self.plugins.host.event(EventKind::Folder, &c);
+        }
+        if now.note != was.note {
+            if let Some(old) = &was.note {
+                let c = Context { file: Some(old.clone()), folder: was.vault.clone(), language: Some("markdown".into()), version: self.plugins.version, ..Default::default() };
+                self.plugins.host.event(EventKind::Close, &c);
+            }
+            self.plugins.version += 1;
+            if now.note.is_some() {
+                let c = self.plugin_context(ctx);
+                self.plugins.host.event(EventKind::Open, &c);
+            }
+        } else if now.edited_at != was.edited_at {
+            self.plugins.version += 1;
+            let c = self.plugin_context(ctx);
+            self.plugins.host.event(EventKind::Change, &c);
+        }
+        if now.note.is_some() && now.note == was.note && now.saved_at != was.saved_at && now.saved_at.is_some() {
+            let c = self.plugin_context(ctx);
+            self.plugins.host.event(EventKind::Save, &c);
+        }
+        if now.focused != was.focused && was.focused.is_some() {
+            let c = self.plugin_context(ctx);
+            self.plugins.host.focus(now.focused == Some(true), &c);
+        }
+        self.plugins.told = now;
+    }
+
+    /// A plugin's change to the open note (API 2): all its edits as one step, which one undo takes
+    /// back, made only to the version it read.
+    fn plugin_edit(&mut self, ctx: &egui::Context, e: &protocol::EditRequest) -> Applied {
+        let version = self.plugins.version;
+        let Some(d) = self.doc.as_mut() else { return Applied { applied: false, version, reason: Some("no note is open".into()) } };
+        if e.version != version {
+            return Applied { applied: false, version, reason: Some("the note changed since that version".into()) };
+        }
+        let new = match protocol::apply(&d.body, &e.edits) {
+            Ok(t) => t,
+            Err(why) => return Applied { applied: false, version, reason: Some(format!("{why:?}")) },
+        };
+        let cursor = egui::TextEdit::load_state(ctx, egui::Id::unique("note-body")).and_then(|s| s.cursor.char_range()).map(|r| r.primary.index.0).unwrap_or(0);
+        let to = e.selections.as_ref().and_then(|s| s.first()).map(|s| s.1).unwrap_or_else(|| protocol::shift(cursor, &e.edits));
+        d.body = new;
+        d.dirty = true;
+        d.edited_at = ctx.input(|i| i.time);
+        let path = d.path.clone();
+        self.caret_at = Some((path, super::journal::byte_of(&d.body, to)));
+        // The plugins hear about it as a change, like any other.
+        Applied { applied: true, version: version + 1, reason: None }
     }
 
     /// Once a frame: notices plugins turned on elsewhere, and takes the answers that came.
@@ -77,12 +168,29 @@ impl NotesApp {
         if self.plugins.host.refresh() {
             self.plugins.shown.clear();
         }
-        for (id, method, params) in self.plugins.host.notes() {
-            if method == "refresh" {
-                let panel = params.get("panel").and_then(|p| p.as_str()).unwrap_or("").to_string();
-                if let Some(s) = self.plugins.shown.get_mut(&(id, panel)) {
-                    s.for_note = None;
+        self.plugin_events(ctx);
+        for (id, command) in rivet_ext::ui::take_keys(ctx, &self.plugins.host, &self.s.keys) {
+            self.plugin_command(ctx, &id, &command);
+        }
+        for i in self.plugins.host.poll() {
+            match i {
+                Incoming::Refresh { plugin, panel } => {
+                    if let Some(s) = self.plugins.shown.get_mut(&(plugin, panel)) {
+                        s.for_note = None;
+                    }
                 }
+                Incoming::Message { text, error, .. } => self.note_msg = Some((text, error)),
+                Incoming::Request(r) => match &r.ask {
+                    Ask::Read => {
+                        let c = self.plugin_context(ctx);
+                        self.plugins.host.answer_read(&r, &c);
+                    }
+                    Ask::Edit(e) => {
+                        let done = self.plugin_edit(ctx, e);
+                        self.plugins.host.answer(&r, Ok(done.to_json()));
+                    }
+                },
+                Incoming::Shown => ctx.request_repaint(),
             }
         }
         let mut done = Vec::new();
@@ -103,6 +211,9 @@ impl NotesApp {
             }
         }
         let mut waiting = !self.plugins.calls.is_empty();
+        if let Some(d) = self.plugins.host.next_look() {
+            ctx.request_repaint_after(d);
+        }
         for s in self.plugins.shown.values_mut() {
             if let Some(t) = s.asking.as_mut() {
                 match t.take() {
@@ -154,6 +265,14 @@ impl NotesApp {
         }
     }
 
+    /// The plugins' status bar items, in the status bar; a click runs the item's command.
+    pub(super) fn plugin_status(&mut self, ui: &mut egui::Ui) {
+        if let Some((id, command)) = rivet_ext::ui::status_items(ui, &self.plugins.host) {
+            let ctx = ui.ctx().clone();
+            self.plugin_command(&ctx, &id, &command);
+        }
+    }
+
     /// Runs a plugin's command from Quick Actions.
     pub(super) fn plugin_command(&mut self, ctx: &egui::Context, id: &str, command: &str) {
         let c = self.plugin_context(ctx);
@@ -161,9 +280,9 @@ impl NotesApp {
         self.plugins.calls.push((id.to_string(), t));
     }
 
-    /// The plugins' commands for Quick Actions: (plugin, command, title).
-    pub(super) fn plugin_commands(&self) -> Vec<(String, String, String)> {
-        self.plugins.host.commands().into_iter().map(|(m, c)| (m.id.clone(), c.id.clone(), c.title.clone())).collect()
+    /// The plugins' commands for Quick Actions: (plugin, command, title, keys).
+    pub(super) fn plugin_commands(&self) -> Vec<(String, String, String, String)> {
+        self.plugins.host.commands().into_iter().map(|(m, c)| (m.id.clone(), c.id.clone(), c.title.clone(), rivet_ext::ui::usable_keys(&c.keys, &self.s.keys))).collect()
     }
 
     /// The plugins' templates, by name, with their files.

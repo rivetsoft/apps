@@ -2,7 +2,7 @@
 //! Shell's Cursor picker shows them (docs/cursors.md).
 //!
 //! A theme is one of three kinds:
-//! - **Rivet's own**, one for each style (Modern, Retro, Glass), drawn here as SVG ([draw]), so
+//! - **Rivet's own**, one for each style (Modern, Retro, Glass, Aged Beige), drawn here as SVG ([draw]), so
 //!   it's sharp at every size and every display scale.
 //! - **A plugin's**: a folder of SVG files and a `cursors.conf`, added by a plugin's
 //!   `cursor.ID=softcore|Name|FOLDER` line ([folder]).
@@ -125,12 +125,12 @@ pub struct Cursor {
 /// follow the desktop's: Rivet Shell's default orange, as Softcore's is.
 pub const DEFAULT_ACCENT: [u8; 3] = [0xe6, 0x61, 0x00];
 
-/// The id of Rivet's own theme for a style: `rivet-modern`, `rivet-retro`, `rivet-glass`.
+/// The id of Rivet's own theme for a style: `rivet-modern`, `rivet-retro`, `rivet-glass`, `rivet-beige`.
 pub fn rivet_id(look: Look) -> String {
     format!("rivet-{}", look.name())
 }
 
-/// The name of Rivet's own theme for a style: `Rivet Modern`, `Rivet Retro`, `Rivet Glass`.
+/// The name of Rivet's own theme for a style: `Rivet Modern`, `Rivet Retro`, `Rivet Glass`, `Rivet Beige`.
 pub fn rivet_name(look: Look) -> String {
     format!("Rivet {}", title(look.name()))
 }

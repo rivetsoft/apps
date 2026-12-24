@@ -240,6 +240,7 @@ impl Painter {
             Shape::Squircle => 0.56,
             Shape::Rounded => 0.57,
             Shape::Square => 0.64,
+            Shape::Block => 0.66,
         } - if plate { 0.0 } else { 0.04 };
         let s = t.side * (span / b.span()).min(reach / b.reach.max(1e-3));
         let (cx, cy) = (t.x + t.side / 2.0, t.y + t.side / 2.0);
@@ -275,6 +276,11 @@ impl Painter {
                 }
                 s.push_str(&format!("<defs>{}</defs><path d=\"{d}\" fill=\"url(#{id})\"/>", tile::gradient(id, shade(fill, 0.16 * k), shade(fill, -0.12 * k), 1.0, 1.0)));
                 s
+            }
+            Finish::Bevel => {
+                // Lit from the top left: a light copy up and left, a dark one down and right.
+                let (o, l) = (2.0 + 2.0 * k, 1.0 + 1.0 * k);
+                format!("<path transform=\"translate({o:.1} {o:.1})\" d=\"{d}\" fill=\"{}\"/><path transform=\"translate(-{l:.1} -{l:.1})\" d=\"{d}\" fill=\"{}\"/><path d=\"{d}\" fill=\"{}\"/>", hex(shade(fill, -0.5)), hex(shade(fill, 0.55)), hex(fill))
             }
             Finish::Ink => {
                 let o = 3.0 + 4.0 * k;

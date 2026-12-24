@@ -127,6 +127,11 @@ pub fn icon_button<'a>(ui: &mut egui::Ui, icon: impl Into<Icon<'a>>, fallback: &
 /// the pills inside (`r_sm`) nest in its corners (`r_md`). `plain` draws a flat box with
 /// that edge instead (Rivet Files' terminal mode).
 pub fn location_frame(v: &egui::Visuals, plain: Option<Stroke>) -> egui::Frame {
+    if crate::theme::beige_drawn() {
+        // Aged Beige: a field sunk into the face.
+        let c = crate::beige::of(v);
+        return egui::Frame::NONE.fill(c.well).stroke(crate::beige::stroke(crate::beige::Bevel::Sunken, &c)).inner_margin(egui::Margin::same(3));
+    }
     if crate::theme::retro() {
         // Retro: a solid bar, ink outline, hard shadow, the 4 px corner. Never the soft shadow.
         let stroke = plain.unwrap_or_else(|| Stroke::new(1.5, crate::theme::retro_frame(v)));
@@ -200,6 +205,12 @@ pub struct Around {
 pub fn inset(v: &egui::Visuals, around: Around) -> (egui::Frame, egui::Frame) {
     let mut outer = egui::Frame::NONE.fill(v.panel_fill);
     let mut inner = egui::Frame::NONE.fill(v.extreme_bg_color);
+    if crate::theme::beige_drawn() {
+        // Aged Beige: the content in a well sunk into the face, a little clear of its edges.
+        let c = crate::beige::of(v);
+        outer = outer.inner_margin(egui::Margin { left: if around.left { 0 } else { 4 }, top: 0, right: 4, bottom: if around.bottom { 0 } else { 4 } });
+        return (outer, inner.stroke(crate::beige::stroke(crate::beige::Bevel::Sunken, &c)));
+    }
     if crate::theme::retro() {
         outer = outer.inner_margin(egui::Margin { left: if around.left { 0 } else { 10 }, top: 0, right: 10, bottom: 10 });
         inner = inner.corner_radius(r_button()).stroke(v.window_stroke).shadow(egui::Shadow { offset: [5, 5], ..v.window_shadow });

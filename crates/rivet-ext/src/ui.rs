@@ -167,3 +167,61 @@ pub fn rows(ui: &mut egui::Ui, rows: &[Row]) -> Option<String> {
     }
     clicked
 }
+
+/// The plugin commands whose keys were pressed this frame (API 2), as (plugin, command), each
+/// key taken out of the input. A key the app's own keymap has, in any scope, stays the app's:
+/// a plugin never takes one from it. Call it after the app has taken its own keys.
+pub fn take_keys(ctx: &egui::Context, host: &Host, app: &rivet_look::keys::Keymap) -> Vec<(String, String)> {
+    use rivet_look::keys::{Chord, Scope};
+    let bindings: Vec<(String, String, Chord)> = host.keybindings().into_iter().filter_map(|(p, c, k)| Chord::parse(&k).ok().filter(|ch| app.used_by(ch, Scope::Window, "").is_none() && !ch.desktops()).map(|ch| (p, c, ch))).collect();
+    if bindings.is_empty() || rivet_look::keys::listening(ctx) {
+        return Vec::new();
+    }
+    let mut hits = Vec::new();
+    ctx.input_mut(|i| {
+        i.events.retain(|e| {
+            let egui::Event::Key { key, physical_key, pressed: true, modifiers, .. } = e else { return true };
+            let Some(ch) = Chord::pressed(*key, *physical_key, *modifiers) else { return true };
+            match bindings.iter().find(|(_, _, b)| *b == ch) {
+                Some((p, c, _)) => {
+                    hits.push((p.clone(), c.clone()));
+                    false
+                }
+                None => true,
+            }
+        });
+    });
+    hits
+}
+
+/// A plugin command's keys as Quick Actions shows them, or nothing when the app's own keymap has
+/// them (then they do nothing) or they can't be read.
+pub fn usable_keys(keys: &str, app: &rivet_look::keys::Keymap) -> String {
+    use rivet_look::keys::{Chord, Scope};
+    match Chord::parse(keys) {
+        Ok(ch) if !keys.is_empty() && app.used_by(&ch, Scope::Window, "").is_none() && !ch.desktops() => keys.to_string(),
+        _ => String::new(),
+    }
+}
+
+/// The plugins' status bar items (API 2), drawn in a right-to-left status bar the way the app
+/// draws its own: quiet words, the plugin's tooltip, and a click that runs the item's command.
+/// The (plugin, command) clicked.
+pub fn status_items(ui: &mut egui::Ui, host: &Host) -> Option<(String, String)> {
+    let weak = ui.visuals().weak_text_color();
+    let mut clicked = None;
+    for (m, item, st) in host.statuses() {
+        let tip = if st.tooltip.is_empty() { format!("{} ({})", item.name, m.name) } else { st.tooltip.clone() };
+        ui.add_space(6.0);
+        let r = match &st.command {
+            Some(_) => ui.add(egui::Label::new(egui::RichText::new(&st.text).color(weak)).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand),
+            None => ui.label(egui::RichText::new(&st.text).color(weak)),
+        };
+        if r.on_hover_text(tip).clicked()
+            && let Some(c) = &st.command
+        {
+            clicked = Some((m.id.clone(), c.clone()));
+        }
+    }
+    clicked
+}

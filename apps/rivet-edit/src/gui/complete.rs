@@ -252,6 +252,13 @@ impl EditApp {
 
     /// The open file's problems as character ranges.
     pub(crate) fn diag_ranges(&mut self) -> Vec<DiagRange> {
+        let mut out = self.lsp_diag_ranges();
+        out.extend(self.plugin_diags());
+        out
+    }
+
+    /// The language server's problems in the open file.
+    fn lsp_diag_ranges(&mut self) -> Vec<DiagRange> {
         if !self.s.lsp {
             return Vec::new();
         }

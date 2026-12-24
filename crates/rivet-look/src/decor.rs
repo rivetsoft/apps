@@ -1,6 +1,7 @@
 //! Title bars, the same wherever Rivet draws one: Softcore's over any window, and the bars Rivet's
 //! own apps draw when they draw their own. Each style carries its own (Retro's beveled boxes and
-//! pinstripes, Modern's flat circles, Glass's see-through pill), and the desktop's look file
+//! pinstripes, Modern's flat circles, Glass's see-through pill, Aged Beige's raised buttons on a
+//! fading bar), and the desktop's look file
 //! changes any part of it: the side the buttons sit on, which buttons, how they look, where the
 //! title goes, how tall the bar is, the app's icon, and how a bar looks on a window that isn't
 //! focused. A part not in the file matches the style. GTK and KDE take the button side and which
@@ -33,6 +34,8 @@ pub enum Look {
     Lights,
     /// The symbols alone.
     Glyphs,
+    /// Square raised buttons with two-tone edges that press in (Aged Beige's).
+    Bevels,
 }
 
 /// Where the window's name goes.
@@ -113,6 +116,7 @@ impl Bar {
         match style {
             Style::Retro => Bar { side: Side::Right, buttons: Buttons::ALL, look: Look::Boxes, align: Align::Left, height: Height::Tall, icon: true, unfocused: Unfocused::Dim },
             Style::Glass => Bar { side: Side::Right, buttons: Buttons::ALL, look: Look::Pill, align: Align::Center, height: Height::Normal, icon: false, unfocused: Unfocused::Hide },
+            Style::Beige => Bar { side: Side::Right, buttons: Buttons::ALL, look: Look::Bevels, align: Align::Left, height: Height::Compact, icon: true, unfocused: Unfocused::Dim },
             Style::Modern => Bar { side: Side::Right, buttons: Buttons::ALL, look: Look::Circles, align: Align::Center, height: Height::Normal, icon: false, unfocused: Unfocused::Dim },
         }
     }
@@ -168,7 +172,7 @@ macro_rules! words {
 }
 
 words!(Side { Left => "left", Right => "right" });
-words!(Look { Boxes => "boxes", Circles => "circles", Pill => "pill", Lights => "lights", Glyphs => "glyphs" });
+words!(Look { Boxes => "boxes", Circles => "circles", Pill => "pill", Lights => "lights", Glyphs => "glyphs", Bevels => "bevels" });
 words!(Align { Left => "left", Center => "center" });
 words!(Height { Compact => "compact", Normal => "normal", Tall => "tall" });
 words!(Unfocused { Dim => "dim", Hide => "hide", Same => "same" });
@@ -190,6 +194,7 @@ impl Look {
             Look::Pill => t!("decor-look-pill"),
             Look::Lights => t!("decor-look-lights"),
             Look::Glyphs => t!("decor-look-glyphs"),
+            Look::Bevels => t!("decor-look-bevels"),
         }
     }
 }
@@ -316,6 +321,7 @@ pub fn layout(r: Rect, bar: &Bar, minimize_is: Button) -> Vec<(Button, Rect)> {
     let h = r.height();
     let size = match bar.look {
         Look::Boxes => (h * 0.58).round().clamp(14.0, 24.0),
+        Look::Bevels => (h * 0.62).round().clamp(14.0, 22.0),
         Look::Lights => (h * 0.4).round().clamp(11.0, 16.0),
         Look::Pill => (h * 0.62).round().clamp(16.0, 26.0),
         Look::Circles => (h * 0.64).round().clamp(16.0, 26.0),
@@ -324,6 +330,7 @@ pub fn layout(r: Rect, bar: &Bar, minimize_is: Button) -> Vec<(Button, Rect)> {
     let gap = match bar.look {
         Look::Lights => (h * 0.24).round().max(6.0),
         Look::Pill | Look::Glyphs => 0.0,
+        Look::Bevels => 2.0,
         _ => (h * 0.14).round().max(4.0),
     };
     let edge = match bar.look {
@@ -342,7 +349,11 @@ pub fn layout(r: Rect, bar: &Bar, minimize_is: Button) -> Vec<(Button, Rect)> {
         Side::Right => order.extend([max, min].into_iter().flatten()),
         Side::Left => order.extend([min, max].into_iter().flatten()),
     }
-    let w = if bar.look == Look::Glyphs { h } else { size };
+    let w = match bar.look {
+        Look::Glyphs => h,
+        Look::Bevels => (size * 1.15).round(),
+        _ => size,
+    };
     order
         .into_iter()
         .enumerate()
@@ -406,9 +417,18 @@ pub fn paint(p: &Painter, r: Rect, bar: &Bar, s: &State) {
     let v = ctx.global_style().visuals.clone();
     let glass = crate::glass::of(&ctx).is_some();
     let retro = crate::theme::retro();
+    let beige = crate::theme::beige_drawn();
     let quiet = !s.active && bar.unfocused != Unfocused::Same;
     let bg = s.fill.unwrap_or_else(|| fill(&v, bar, s.active, glass));
     p.rect_filled(r, 0.0, bg);
+    // Aged Beige's bar: a band that fades from deep blue to teal (gray when not focused) inside a
+    // rim of the face, its ink on the band's own color.
+    let mut band_ink = None;
+    if beige && s.fill.is_none() {
+        let c = crate::beige::of(&v);
+        p.rect_filled(r, 0.0, c.face);
+        band_ink = Some(crate::beige::paint_title(p, r.shrink(2.0), &c, !quiet));
+    }
     if glass {
         // A sheen along the top edge, as the glass's own surfaces have.
         p.line_segment([r.left_top() + Vec2::new(0.0, 0.5), r.right_top() + Vec2::new(0.0, 0.5)], Stroke::new(1.0, Color32::from_white_alpha(if s.active { 46 } else { 24 })));
@@ -417,14 +437,20 @@ pub fn paint(p: &Painter, r: Rect, bar: &Bar, s: &State) {
         let ink = crate::theme::retro_strong(&v);
         p.line_segment([r.left_bottom() - Vec2::new(0.0, 1.0), r.right_bottom() - Vec2::new(0.0, 1.0)], Stroke::new(2.0, if quiet { crate::theme::retro_frame(&v) } else { ink }));
     }
-    let ink = s.ink.unwrap_or(if quiet { v.weak_text_color() } else { v.strong_text_color() });
+    let ink = s.ink.or(band_ink).unwrap_or(if quiet { v.weak_text_color() } else { v.strong_text_color() });
     let room = buttons_width(r, bar);
     // The title's room: the bar less the buttons, kept centered on the whole bar when it fits.
     let (left, right) = match bar.side {
         Side::Left => (r.left() + room + 8.0, r.right() - 10.0),
         Side::Right => (r.left() + 10.0, r.right() - room - 8.0),
     };
-    let font = if retro { crate::ink::heavy((r.height() * 0.4).clamp(11.0, 15.0)) } else { FontId::proportional((r.height() * 0.41).clamp(11.5, 14.0)) };
+    let font = if retro {
+        crate::ink::heavy((r.height() * 0.4).clamp(11.0, 15.0))
+    } else if beige {
+        crate::fonts::ui_font_weight((r.height() * 0.48).clamp(11.0, 14.0), crate::fonts::Weight::Bold)
+    } else {
+        FontId::proportional((r.height() * 0.41).clamp(11.5, 14.0))
+    };
     let icon_w = if bar.icon && s.icon.is_some() { (r.height() * 0.55).round() + 6.0 } else { 0.0 };
     let g = crate::widgets::one_line(p, s.title, font, ink, (right - left - icon_w).max(0.0));
     let w = g.size().x + icon_w;
@@ -535,6 +561,12 @@ pub fn paint_buttons(p: &Painter, r: Rect, bar: &Bar, s: &State, bg: Color32) {
                 if s.over_buttons {
                     symbol(p, br, b, s, Color32::from_black_alpha(150), 0.8);
                 }
+            }
+            Look::Bevels => {
+                let c = crate::beige::of(&v);
+                crate::beige::paint_title_button(p, br, &c, down);
+                let col = if lit && close { danger } else if quiet { c.weak } else { c.text };
+                symbol(p, if down { br.translate(Vec2::splat(1.0)) } else { br }, b, s, col, 0.62);
             }
             Look::Glyphs => {
                 if lit {
@@ -818,8 +850,8 @@ mod tests {
 
     #[test]
     fn each_style_carries_its_own() {
-        let looks: Vec<Look> = [Style::Modern, Style::Retro, Style::Glass].map(|s| Bar::of(s).look).to_vec();
-        assert_eq!(looks, vec![Look::Circles, Look::Boxes, Look::Pill]);
+        let looks: Vec<Look> = Style::ALL.iter().map(|s| Bar::of(*s).look).collect();
+        assert_eq!(looks, vec![Look::Circles, Look::Boxes, Look::Pill, Look::Bevels]);
         let c = Choice { look: Some(Look::Lights), ..Default::default() };
         assert_eq!(c.bar(Style::Retro).look, Look::Lights);
         assert_eq!(c.bar(Style::Retro).align, Align::Left);

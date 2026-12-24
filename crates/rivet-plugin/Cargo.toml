@@ -1,0 +1,26 @@
+[package]
+name = "rivet-plugin"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Write a plugin for the Rivet apps in Rust: the program side of the plugin API (docs/extensions-api.md), with two examples"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+rivet-ext-protocol = { path = "../rivet-ext-protocol" }
+serde_json = "1"
+
+[dev-dependencies]
+# The end-to-end tests run the examples under the apps' own host.
+rivet-ext = { path = "../rivet-ext" }
+
+[[example]]
+name = "word-goal"
+path = "examples/word-goal/main.rs"
+test = true
+
+[[example]]
+name = "todo-highlighter"
+path = "examples/todo-highlighter/main.rs"
+test = true

@@ -42,7 +42,7 @@ pub struct Look<'a> {
     pub palette: Option<&'a Palette>,
     /// Terminal mode: flat, boxed, square.
     pub terminal: bool,
-    /// Modern, Retro or Glass (see `style::current`).
+    /// Modern, Retro, Glass or Aged Beige (see `style::current`).
     pub style: crate::style::Style,
 }
 
@@ -58,7 +58,7 @@ pub fn square() -> bool {
     SQUARE.load(Ordering::Relaxed)
 }
 fn radius(r: u8) -> u8 {
-    if square() { 0 } else { r }
+    if square() || beige_drawn() { 0 } else { r }
 }
 pub fn r_xs() -> u8 {
     radius(4)
@@ -170,18 +170,25 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
     let status = StatusColors::from_theme(accent);
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("rivet-status-colors"), status));
     let retro = look.style == crate::style::Style::Retro && !look.terminal;
+    let beige = look.style == crate::style::Style::Beige && !look.terminal;
     // Glass gives way to solid surfaces where text must be strongest.
     let glass = (look.style == crate::style::Style::Glass && !look.terminal && !crate::a11y::high_contrast()).then(crate::glass::desktop);
     RETRO.store(retro, Ordering::Relaxed);
     GLASS.store(glass.is_some(), Ordering::Relaxed);
+    BEIGE.store(beige, Ordering::Relaxed);
     let drawn = if retro {
         crate::style::Style::Retro
+    } else if beige {
+        crate::style::Style::Beige
     } else if glass.is_some() {
         crate::style::Style::Glass
     } else {
         crate::style::Style::Modern
     };
     crate::style::set_drawn(ctx, crate::style::Drawn::new(drawn, accent, pal.and_then(|p| p.secondary), pal.and_then(|p| p.tertiary)));
+    if beige {
+        ctx.add_plugin(crate::beige::Bevels);
+    }
     if let Some(g) = glass {
         crate::glass::remember(ctx, g);
     }
@@ -336,6 +343,9 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
                 }
                 v.selection.stroke = Stroke::new(1.5, crate::ink::on(accent));
             }
+            if beige {
+                aged_beige(v, accent, dark);
+            }
             if crate::a11y::high_contrast() {
                 // Higher contrast: text at full strength, secondary text close to it, and every
                 // edge drawn.
@@ -358,11 +368,22 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
                 st.scroll_animation = egui::style::ScrollAnimation::none();
             }
             st.spacing.item_spacing = Vec2::new(6.0, 4.0);
-            st.spacing.button_padding = if retro { Vec2::new(9.0, 4.0) } else { Vec2::new(6.0, 3.0) };
+            st.spacing.button_padding = if retro {
+                Vec2::new(9.0, 4.0)
+            } else if beige {
+                Vec2::new(8.0, 3.0)
+            } else {
+                Vec2::new(6.0, 3.0)
+            };
+            if beige {
+                st.spacing.scroll = crate::beige::scroll_style();
+            }
             st.spacing.interact_size.y = if retro { 26.0 } else { 24.0 };
             // A little more room inside every pop-up menu.
             st.spacing.menu_margin = egui::Margin::same(8);
-            for (ts, size) in [(egui::TextStyle::Body, 13.5), (egui::TextStyle::Button, 13.5), (egui::TextStyle::Small, 11.0), (egui::TextStyle::Heading, 18.0)] {
+            // Aged Beige sets its words a little tighter, as the desktops it remembers did.
+            let tight = if beige { 0.5 } else { 0.0 };
+            for (ts, size) in [(egui::TextStyle::Body, 13.5 - tight), (egui::TextStyle::Button, 13.5 - tight), (egui::TextStyle::Small, 11.0), (egui::TextStyle::Heading, 18.0 - 2.0 * tight)] {
                 if let Some(f) = st.text_styles.get_mut(&ts) {
                     f.size = size * crate::fonts::scale();
                 }
@@ -372,6 +393,45 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
                 f.family = egui::FontFamily::Monospace;
             }
         });
+    }
+}
+
+/// Aged Beige's surfaces, edges and controls, over whatever the palette gave: the style keeps
+/// its own faces and wells and takes only the accent (`beige::accent`). Edges that are frames
+/// (controls, windows, menus) ask for bevels; lines that divide stay plain.
+fn aged_beige(v: &mut egui::Visuals, accent: Color32, dark: bool) {
+    use crate::beige::{self, Bevel};
+    let c = beige::colors(dark, beige::accent(accent, dark));
+    v.panel_fill = c.face;
+    v.window_fill = c.face;
+    v.extreme_bg_color = c.well;
+    v.faint_bg_color = c.well_alt;
+    v.code_bg_color = c.well_alt;
+    v.text_edit_bg_color = Some(c.well);
+    v.override_text_color = None;
+    v.weak_text_color = Some(c.weak);
+    v.selection.bg_fill = c.accent;
+    v.selection.stroke = Stroke::new(1.0, on(c.accent));
+    v.hyperlink_color = if dark { mix(c.accent, Color32::WHITE, 0.2) } else { c.accent };
+    v.window_stroke = beige::stroke(Bevel::Window, &c);
+    v.window_shadow = egui::Shadow::NONE;
+    v.popup_shadow = egui::Shadow::NONE;
+    v.window_corner_radius = CornerRadius::ZERO;
+    v.menu_corner_radius = CornerRadius::ZERO;
+    v.widgets.noninteractive.bg_fill = c.face;
+    v.widgets.noninteractive.weak_bg_fill = c.face;
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, c.shadow);
+    // Check boxes, radio buttons and drop-downs sit in wells; buttons are drawn by `Buttons`.
+    for (w, well) in [(&mut v.widgets.inactive, c.well), (&mut v.widgets.hovered, c.well), (&mut v.widgets.active, c.light), (&mut v.widgets.open, c.well)] {
+        w.bg_fill = well;
+        w.weak_bg_fill = c.face;
+        w.bg_stroke = beige::stroke(Bevel::Sunken, &c);
+        w.expansion = 0.0;
+        w.corner_radius = CornerRadius::ZERO;
+    }
+    for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+        w.fg_stroke.color = c.text;
+        w.corner_radius = CornerRadius::ZERO;
     }
 }
 
@@ -409,6 +469,9 @@ pub fn paint_tex(painter: &egui::Painter, tex: &egui::TextureHandle, rect: Rect,
 /// In Retro: a solid half-and-half of the surface and the accent, outlined in ink, so it reads
 /// as a sticker and never as glass.
 pub fn selected_tile(v: &egui::Visuals, bg: Color32) -> (Color32, Stroke) {
+    if beige_drawn() {
+        return (v.selection.bg_fill, Stroke::NONE);
+    }
     if RETRO.load(Ordering::Relaxed) {
         return (mix(bg, v.selection.bg_fill, 0.5), Stroke::new(1.5, retro_strong(v)));
     }
@@ -483,7 +546,7 @@ pub fn retro_outline(fg: Color32, accent: Color32, dark: bool) -> Color32 {
 pub fn paint_selected(p: &egui::Painter, r: Rect, radius: impl Into<CornerRadius>, v: &egui::Visuals, bg: Color32, full: bool) -> Color32 {
     let radius = radius.into();
     let (mut fill, stroke) = selected_tile(v, bg);
-    let mut text = v.strong_text_color();
+    let mut text = if beige_drawn() { on(fill) } else { v.strong_text_color() };
     if RETRO.load(Ordering::Relaxed) {
         p.rect_filled(r.translate(Vec2::splat(3.0)), radius, retro_ink(v));
         if full {
@@ -501,6 +564,15 @@ static RETRO: AtomicBool = AtomicBool::new(false);
 
 /// Whether the theme last applied was Glass.
 static GLASS: AtomicBool = AtomicBool::new(false);
+
+/// Whether the theme last applied was Aged Beige.
+static BEIGE: AtomicBool = AtomicBool::new(false);
+
+/// Whether the window is drawn in Aged Beige. Set by `apply`, so drawing code with no context
+/// can ask.
+pub fn beige_drawn() -> bool {
+    BEIGE.load(Ordering::Relaxed)
+}
 
 /// How far toward the accent a lit tile goes: further on light glass, whose milky surface
 /// takes a faint tint for what shows through.
@@ -545,6 +617,7 @@ impl egui::theme::StyleProvider<egui::widget_style::ButtonStyle> for Buttons {
         match crate::style::of(args.ctx) {
             crate::style::Style::Retro => {}
             crate::style::Style::Glass => return glowing(crate::glass::button(args), args, false),
+            crate::style::Style::Beige => return glowing(beige_button(args), args, true),
             crate::style::Style::Modern => return glowing(default(args), args, true),
         }
         // egui counts a focused button as pressed; only a held pointer presses one here.
@@ -613,6 +686,70 @@ impl egui::theme::StyleProvider<egui::widget_style::ButtonStyle> for Buttons {
     }
 }
 
+/// Aged Beige's buttons: square, raised on the face, pressed in while held (their words move
+/// down and right a pixel), the main one inside a dark line. Buttons that stay flat until
+/// pointed at rise a pixel under the pointer, and in a menu light up in the accent. Chosen
+/// ones (a toggle that is on) stay pressed in, filled in the accent.
+fn beige_button(args: &egui::widget_style::StyleArgs<'_>) -> egui::widget_style::ButtonStyle {
+    use crate::beige::{self, Bevel};
+    use egui::class::HasClasses as _;
+    use egui::widget_style::{StyleArgs, WidgetState as W};
+    let focus = args.state == W::Active && !args.ctx.input(|i| i.pointer.any_down());
+    let state = if focus { W::Inactive } else { args.state };
+    let at = StyleArgs { state, ..*args };
+    let mut s = egui::theme::StyleProvider::<egui::widget_style::ButtonStyle>::style(&mut egui::theme::DefaultStyle, &at);
+    let v = &args.style.visuals;
+    let c = beige::of(v);
+    let selected = args.classes.has_class(&egui::Button::CLASS_SELECTED);
+    let hides = args.classes.has_class(&egui::Button::CLASS_HIDE_FRAME_WHEN_INACTIVE);
+    let edged = egui::theme::StyleProvider::<egui::widget_style::ButtonStyle>::style(&mut egui::theme::DefaultStyle, &StyleArgs { state: W::Inactive, ..*args }).atom_layout.frame.stroke.width > 0.0;
+    let primary = args.has_class(PRIMARY);
+    let menu = args.stack.iter().any(|u| matches!(u.kind(), Some(egui::UiKind::Menu | egui::UiKind::Popup)));
+    let pad: egui::Margin = args.style.spacing.button_padding.into();
+    let f = &mut s.atom_layout.frame;
+    f.corner_radius = CornerRadius::ZERO;
+    f.shadow = egui::Shadow::NONE;
+    let (fill, bevel) = if selected {
+        // Held in, in the accent, as a chosen item is.
+        s.atom_layout.text_style.color = on(c.accent);
+        (c.accent, Some(Bevel::Pressed))
+    } else if hides || args.has_class(QUIET) || !edged {
+        match (menu, state) {
+            (true, W::Hovered | W::Active) => {
+                s.atom_layout.text_style.color = on(c.accent);
+                (c.accent, None)
+            }
+            (false, W::Hovered) => (c.face, Some(Bevel::Thin)),
+            (false, W::Active) => (c.face, Some(Bevel::ThinSunken)),
+            _ => (Color32::TRANSPARENT, None),
+        }
+    } else {
+        let down = state == W::Active;
+        let bevel = if down {
+            Bevel::Pressed
+        } else if primary || focus {
+            Bevel::Default
+        } else {
+            Bevel::Raised
+        };
+        let fill = if primary { if down { mix(c.accent, Color32::BLACK, 0.15) } else { c.accent } } else { c.face };
+        s.atom_layout.text_style.color = if primary { on(fill) } else { c.text };
+        (fill, Some(bevel))
+    };
+    f.fill = fill;
+    f.stroke = bevel.map_or(Stroke::NONE, |b| beige::stroke(b, &c));
+    let w = f.stroke.width.round() as i8;
+    f.inner_margin = pad - egui::Margin::same(w);
+    if matches!(bevel, Some(Bevel::Pressed | Bevel::ThinSunken)) {
+        // Pressed in: the words move with it.
+        f.inner_margin.left += 1;
+        f.inner_margin.top += 1;
+        f.inner_margin.right -= 1;
+        f.inner_margin.bottom -= 1;
+    }
+    s
+}
+
 /// `s` with the glow under the pointer for a button that does something that matters
 /// ([`crate::glow`]), in its frame's shadow. With `solid`, a see-through button is made solid
 /// so the glow stays outside it; Glass's buttons stay clear, as its own halo already does.
@@ -640,6 +777,16 @@ impl egui::theme::StyleProvider<egui::widget_style::TextEditStyle> for Fields {
         let mut s = egui::theme::StyleProvider::<egui::widget_style::TextEditStyle>::style(&mut egui::theme::DefaultStyle, args);
         let frame = &mut s.atom_layout.frame;
         frame.corner_radius = field_corners(frame.corner_radius);
+        if crate::style::beige(args.ctx) && frame.fill != Color32::TRANSPARENT {
+            // Sunk into the face, two pixels deep, with no shift on focus.
+            let c = crate::beige::of(&args.style.visuals);
+            let old = frame.stroke.width.round() as i8;
+            frame.stroke = crate::beige::stroke(crate::beige::Bevel::Sunken, &c);
+            frame.fill = c.well;
+            frame.corner_radius = CornerRadius::ZERO;
+            frame.inner_margin = frame.inner_margin - egui::Margin::same(2 - old);
+            return s;
+        }
         if GLASS.load(Ordering::Relaxed) && frame.fill != Color32::TRANSPARENT {
             crate::glass::field(&mut s, args);
             return s;

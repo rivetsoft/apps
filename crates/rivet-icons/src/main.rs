@@ -71,11 +71,11 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
         match arg.as_str() {
             "--shape" => {
                 let v = value(&mut it, &arg)?;
-                a.given.set("shape", one_of(&v, Shape::parse(&v).is_some(), "squircle, circle, rounded, square")?);
+                a.given.set("shape", one_of(&v, Shape::parse(&v).is_some(), "squircle, circle, rounded, square, block")?);
             }
             "--finish" => {
                 let v = value(&mut it, &arg)?;
-                a.given.set("finish", one_of(&v, Finish::parse(&v).is_some(), "flat, shaded, rim, raised, ink")?);
+                a.given.set("finish", one_of(&v, Finish::parse(&v).is_some(), "flat, shaded, rim, raised, ink, bevel")?);
             }
             "--strength" => {
                 let v = value(&mut it, &arg)?;
@@ -97,7 +97,7 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
             "--inherits" => a.given.set("inherits", value(&mut it, &arg)?),
             "--style" => {
                 let v = value(&mut it, &arg)?;
-                a.style = Some(Style::parse(&v).ok_or(format!("{v} isn't one of modern, retro, glass."))?);
+                a.style = Some(Style::parse(&v).ok_or(format!("{v} isn't one of modern, retro, glass, beige."))?);
             }
             "--accent" => a.accent = Some(colors::parse_hex(&value(&mut it, &arg)?).ok_or("--accent needs a color, such as 3584e4")?),
             "--dark" => a.dark = Some(true),

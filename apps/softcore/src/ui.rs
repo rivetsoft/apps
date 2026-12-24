@@ -311,6 +311,14 @@ impl Ui {
             let shade = if v.dark_mode { mix(Color32::BLACK, accent, 0.12) } else { mix(rivet_look::ink::INK, accent, 0.18) };
             Ink { line: rgb(line), shade: rgb(shade), radius: c.radius.unwrap_or(theme::r_button() as i32) }
         });
+        // Aged Beige: square corners, the windows without the focus edged in the face's color and
+        // the focused one in its title bar's.
+        if self.style == Style::Beige {
+            let b = rivet_look::beige::of(&v);
+            let look = Look { active: c.border_active.unwrap_or(rgb(if v.dark_mode { b.accent } else { b.title[0] })), inactive: c.border_inactive.unwrap_or(rgb(b.face)), background: c.background.unwrap_or(rgb(v.extreme_bg_color)), radius: c.radius.unwrap_or(0), ink: None };
+            self.look = Some(look);
+            return look;
+        }
         let look = Look {
             active: c.border_active.unwrap_or(rgb(accent)),
             // In Retro, the windows without the focus are outlined in ink.

@@ -1084,6 +1084,7 @@ settings-the-new-picture-opens-from-the-middle-in-a-circl = The new picture open
 settings-style = Style
 settings-retro = Retro
 settings-glass-draws-the-shell-and-every-rivet-app-on-see = Glass draws the shell and every Rivet app on see-through surfaces over a blur of what's behind.
+settings-warm-beige-with-beveled-buttons-and-title-bars = Warm beige with beveled buttons and title bars that fade from blue to teal, after the desktops of the late 90s.
 settings-glass = Glass
 settings-tint = Tint
 settings-reduce-transparency = Reduce transparency
@@ -1438,11 +1439,15 @@ set-dynamic-icons-squircle = Squircle
 set-dynamic-icons-circle = Circle
 set-dynamic-icons-rounded = Rounded
 set-dynamic-icons-square = Square
+# A tile shape: a square with sharp corners, as Aged Beige draws its icons.
+set-dynamic-icons-block = Block
 set-dynamic-icons-flat = Flat
 set-dynamic-icons-shaded = Shaded
 set-dynamic-icons-lit-edge = Lit edge
 set-dynamic-icons-raised = Raised
 set-dynamic-icons-ink = Ink
+# A tile finish: two-tone edges, light on the top and left and dark on the bottom and right, like an old desktop's buttons.
+set-dynamic-icons-bevel = Bevel
 set-dynamic-icons-accent = Accent
 set-dynamic-icons-apps-own-color = App's own color
 set-dynamic-icons-ring = Ring

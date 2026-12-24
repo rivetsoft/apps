@@ -1,26 +1,28 @@
-//! Rivet's own cursors, one set of shapes worn three ways. Each cursor is drawn on a square of
+//! Rivet's own cursors, one set of shapes worn four ways. Each cursor is drawn on a square of
 //! 24 units as layers (an arrow, then a badge over it); a layer is a body, the shapes whose
 //! outline is drawn around all of them at once, and details drawn on top. A [Skin] says how a
 //! body is outlined, filled and shadowed: Modern is dark with a white edge and a soft shadow,
 //! Retro is paper with a hard ink line and a hard shadow in the accent, drawn in whole pixels,
-//! and Glass is a see-through white with a light edge and a wide soft shadow.
+//! Glass is a see-through white with a light edge and a wide soft shadow, and Aged Beige is a
+//! warm white with a plain black line and no shadow, in whole pixels, waiting on an hourglass.
 
 use std::fmt::Write;
 
 /// Units on a side of the square every built-in cursor is drawn on.
 pub const UNITS: f32 = 24.0;
 
-/// One of Rivet's three looks, which each have their cursors.
+/// One of Rivet's four looks, which each have their cursors.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Look {
     #[default]
     Modern,
     Retro,
     Glass,
+    Beige,
 }
 
 impl Look {
-    pub const ALL: [Look; 3] = [Look::Modern, Look::Retro, Look::Glass];
+    pub const ALL: [Look; 4] = [Look::Modern, Look::Retro, Look::Glass, Look::Beige];
 
     /// Its word in Rivet's look file (`style=`), which is also its theme's id after `rivet-`.
     pub fn name(self) -> &'static str {
@@ -28,6 +30,7 @@ impl Look {
             Look::Modern => "modern",
             Look::Retro => "retro",
             Look::Glass => "glass",
+            Look::Beige => "beige",
         }
     }
 
@@ -48,8 +51,20 @@ impl Look {
                 shadow: Some(Shadow { dx: 0.0, dy: 0.8, blur: 0.9, color: "#000000".into(), opacity: 0.4 }),
                 round: true,
                 crisp: false,
+                hourglass: false,
             },
-            Look::Retro => Skin { edges: vec![("#24121b".into(), 1.0, 1.5)], fill: "#fff8ea".into(), fill_opacity: 1.0, gradient: None, detail: "#24121b".into(), mark: hex(accent), shadow: Some(Shadow { dx: 1.5, dy: 1.5, blur: 0.0, color: hex(accent), opacity: 1.0 }), round: false, crisp: true },
+            Look::Retro => Skin {
+                edges: vec![("#24121b".into(), 1.0, 1.5)],
+                fill: "#fff8ea".into(),
+                fill_opacity: 1.0,
+                gradient: None,
+                detail: "#24121b".into(),
+                mark: hex(accent),
+                shadow: Some(Shadow { dx: 1.5, dy: 1.5, blur: 0.0, color: hex(accent), opacity: 1.0 }),
+                round: false,
+                crisp: true,
+                hourglass: false,
+            },
             Look::Glass => Skin {
                 edges: vec![("#101828".into(), 0.6, 1.7), ("#ffffff".into(), 0.95, 1.0)],
                 fill: "#ffffff".into(),
@@ -60,7 +75,9 @@ impl Look {
                 shadow: Some(Shadow { dx: 0.0, dy: 1.1, blur: 1.4, color: "#000000".into(), opacity: 0.3 }),
                 round: true,
                 crisp: false,
+                hourglass: false,
             },
+            Look::Beige => Skin { edges: vec![("#000000".into(), 1.0, 1.0)], fill: "#fffdf4".into(), fill_opacity: 1.0, gradient: None, detail: "#000000".into(), mark: hex(accent), shadow: None, round: false, crisp: true, hourglass: true },
         }
     }
 }
@@ -95,6 +112,8 @@ pub struct Skin {
     pub round: bool,
     /// Drawn without smoothing, in whole pixels.
     pub crisp: bool,
+    /// Waiting is an hourglass with its sand in the mark color, not a turning ring.
+    pub hourglass: bool,
 }
 
 /// Shapes whose outline is drawn around all of them, and the details on them. In details,
@@ -131,6 +150,47 @@ pub const TURN_DELAY_MS: u32 = 75;
 /// A round badge at the arrow's foot.
 fn badge(detail: &str) -> Layer {
     layer(r#"<circle cx="17.2" cy="17.2" r="4.9"/>"#, detail)
+}
+
+/// An hourglass centered on (`cx`, `cy`), `s` times the size of a full cursor's: its frame and
+/// glass as the body, its sand (in the mark color, half run through) as the detail.
+fn hourglass(cx: f32, cy: f32, s: f32) -> Layer {
+    let p = |x: f32, y: f32| format!("{} {}", cx + (x - 12.0) * s, cy + (y - 12.0) * s);
+    let body = format!(
+        r#"<path d="M{} H{} V{} H{} Z"/><path d="M{} H{} V{} H{} Z"/><path d="M{} H{} V{} L{} L{} V{} H{} V{} L{} L{} Z"/>"#,
+        p(5.5, 2.5),
+        cx + 6.5 * s,
+        cy - 7.3 * s,
+        cx - 6.5 * s,
+        p(5.5, 19.3),
+        cx + 6.5 * s,
+        cy + 9.5 * s,
+        cx - 6.5 * s,
+        p(7.3, 4.7),
+        cx + 4.7 * s,
+        cy - 4.8 * s,
+        p(13.1, 12.0),
+        p(16.7, 16.8),
+        cy + 7.3 * s,
+        cx - 4.7 * s,
+        cy + 4.8 * s,
+        p(10.9, 12.0),
+        p(7.3, 7.2),
+    );
+    let detail = format!(
+        r#"<path d="M{} L{} L{} Z" fill="{{m}}"/><path d="M{} L{} L{} Z" fill="{{m}}"/><rect x="{}" y="{}" width="{}" height="{}" fill="{{m}}"/>"#,
+        p(9.0, 6.6),
+        p(15.0, 6.6),
+        p(12.0, 10.4),
+        p(12.0, 14.2),
+        p(15.3, 18.4),
+        p(8.7, 18.4),
+        cx - 0.35 * s,
+        cy - 1.6 * s,
+        0.7 * s,
+        15.8 * s - 12.0 * s
+    );
+    layer(&body, &detail)
 }
 
 /// A double arrow across the middle, pointing left and right, turned `deg` degrees.
@@ -178,10 +238,12 @@ const QUESTION: &str = r#"<path d="M15.6 15.6 a1.7 1.7 0 1 1 2.5 1.5 c-0.6 0.35 
 
 /// A built-in cursor by its name (CSS's, as in the cursor-shape protocol): its layers and
 /// hot spot, in units of [UNITS]. Names that are another's picture are in [crate::ALIASES].
-fn shape(name: &str) -> Option<(Vec<Layer>, (f32, f32))> {
+fn shape(name: &str, skin: &Skin) -> Option<(Vec<Layer>, (f32, f32))> {
     let c = (12.0, 12.0);
     let arrow = || layer(ARROW, "");
     Some(match name {
+        "wait" if skin.hourglass => (vec![hourglass(12.0, 12.0, 1.0)], c),
+        "progress" if skin.hourglass => (vec![arrow(), hourglass(17.2, 16.6, 0.48)], ARROW_HOT),
         "default" => (vec![arrow()], ARROW_HOT),
         "pointer" => (vec![layer(POINTER, POINTER_LINES)], (9.3, 2.2)),
         "grab" => (vec![layer(OPEN_HAND, OPEN_LINES)], c),
@@ -219,14 +281,14 @@ pub const NAMES: &[&str] =
 
 /// A built-in cursor as an SVG on a square of [UNITS], and its hot spot: its first frame.
 pub fn svg(name: &str, skin: &Skin) -> Option<(String, (f32, f32))> {
-    let (layers, hot) = shape(name)?;
+    let (layers, hot) = shape(name, skin)?;
     Some((wear(&layers, skin).replace("{a}", "0"), hot))
 }
 
 /// A built-in cursor's frames as SVGs, its hot spot and how long each frame shows (one frame
 /// and 0 for a still cursor).
 pub fn frames(name: &str, skin: &Skin) -> Option<(Vec<String>, (f32, f32), u32)> {
-    let (layers, hot) = shape(name)?;
+    let (layers, hot) = shape(name, skin)?;
     let svg = wear(&layers, skin);
     if !svg.contains("{a}") {
         return Some((vec![svg], hot, 0));
