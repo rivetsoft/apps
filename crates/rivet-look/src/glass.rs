@@ -178,26 +178,37 @@ pub fn set_desktop(g: Glass) -> std::io::Result<()> {
 /// Whether the compositor squeezes the blurred backdrop into a band under glass: it says so
 /// with `RIVET_GLASS_BAND=1` in its clients' environment.
 pub fn banded() -> bool {
-    std::env::var("RIVET_GLASS_BAND").as_deref() == Ok("1")
+    #[cfg(test)]
+    return tests::BANDED.with(|b| b.get());
+    #[cfg(not(test))]
+    return std::env::var("RIVET_GLASS_BAND").as_deref() == Ok("1");
 }
 
 /// What shows behind this program's windows: 0 nothing (a solid window, Glass's surfaces drawn
 /// solid), 1 what is behind, blurred, 2 what is behind, not blurred.
+#[cfg(not(test))]
 static BEHIND: AtomicU8 = AtomicU8::new(0);
 
 /// Say that this program's windows are see-through, and whether the compositor blurs what is
 /// behind them (`rivet_kit` asks it when the window opens).
 pub fn set_blurs(on: bool) {
-    BEHIND.store(if on { 1 } else { 2 }, Ordering::Relaxed);
+    let behind = if on { 1 } else { 2 };
+    #[cfg(test)]
+    tests::BEHIND.with(|b| b.set(behind));
+    #[cfg(not(test))]
+    BEHIND.store(behind, Ordering::Relaxed);
 }
 
 /// `RIVET_GLASS_BLUR=0|1` says what is behind for checks: shown unblurred, or blurred.
 fn behind() -> u8 {
-    match std::env::var("RIVET_GLASS_BLUR").as_deref() {
+    #[cfg(test)]
+    return tests::BEHIND.with(|b| b.get());
+    #[cfg(not(test))]
+    return match std::env::var("RIVET_GLASS_BLUR").as_deref() {
         Ok("0") => 2,
         Ok("1") => 1,
         _ => BEHIND.load(Ordering::Relaxed),
-    }
+    };
 }
 
 /// Whether this program's windows are see-through. Glass's surfaces are solid in a window that
@@ -319,7 +330,7 @@ pub(crate) fn apply(v: &mut egui::Visuals, g: &Glass, accent: Color32, dark: boo
     let base = tint(base);
     let panel = v.panel_fill;
     let lip = if dark { LIP } else { 0.0 };
-    let pane = |c: Color32, want: f32, light: (Color32, f32)| with_alpha(c, want.max(least(c, fg, &unders(panel, light))));
+    let pane = |c: Color32, want: f32, light: (Color32, f32)| with_alpha(c, want.max(least(c, fg, &unders(panel, light, dark))));
     let to = |c: Color32, a: f32| mix(base, c, a);
     let (rest, hover, press) = if dark { (to(Color32::WHITE, 0.1), to(Color32::WHITE, 0.14), to(Color32::BLACK, 0.25)) } else { (to(Color32::WHITE, 0.85), to(Color32::WHITE, 0.95), to(Color32::WHITE, 0.35)) };
     let want = if dark { 0.3 } else { 0.4 };
@@ -339,7 +350,7 @@ pub(crate) fn apply(v: &mut egui::Visuals, g: &Glass, accent: Color32, dark: boo
     }
     // The accent as a primary button fills it: as see-through as its words allow.
     let words = v.selection.stroke.color;
-    let lit = |c: Color32, light: (Color32, f32)| (PRIMARY_CLEAR.max(least(c, words, &unders(panel, light))) * 255.0).round() as u8;
+    let lit = |c: Color32, light: (Color32, f32)| (PRIMARY_CLEAR.max(least(c, words, &unders(panel, light, dark))) * 255.0).round() as u8;
     let at = &ACCENT_ALPHA[dark as usize];
     at[0].store(lit(accent, (Color32::WHITE, lip)), Ordering::Relaxed);
     at[1].store(lit(accent, halo(dark, accent)), Ordering::Relaxed);
@@ -377,7 +388,7 @@ pub fn well(v: &egui::Visuals) -> Well {
     let solid = with_alpha(panel, 1.0);
     let (fg, hint) = (v.text_color(), v.weak_text_color());
     let clear = |c: Color32| {
-        let under = unders(panel, (Color32::WHITE, 0.0));
+        let under = unders(panel, (Color32::WHITE, 0.0), dark);
         with_alpha(c, WELL_CLEAR[dark as usize].max(least(c, fg, &under)).max(least(c, hint, &under)))
     };
     let (rest, hover) = if dark { (mix(solid, Color32::BLACK, 0.3), mix(solid, Color32::BLACK, 0.2)) } else { (mix(solid, Color32::WHITE, 0.6), mix(solid, Color32::WHITE, 0.8)) };
@@ -447,8 +458,13 @@ fn halo(dark: bool, accent: Color32) -> (Color32, f32) {
 
 /// What may be under a control on the frame: `panel` (see-through) over the lightest and the
 /// darkest backdrop it can have, with `light` (a color at an alpha) drawn under the control.
-fn unders(panel: Color32, light: (Color32, f32)) -> [Color32; 2] {
-    let (lo, hi) = if banded() { (BAND_DARK.0, BAND_LIGHT.1) } else { (0.0, 1.0) };
+/// Where the compositor bands the backdrop, that is the band of `dark` or light glass.
+fn unders(panel: Color32, light: (Color32, f32), dark: bool) -> [Color32; 2] {
+    let (lo, hi) = match (banded(), dark) {
+        (true, true) => BAND_DARK,
+        (true, false) => BAND_LIGHT,
+        (false, _) => (0.0, 1.0),
+    };
     let a = panel.a() as f32 / 255.0;
     [lo, hi].map(|l| over(light.0, light.1, over(panel, a, Color32::from_gray((l * 255.0).round() as u8))))
 }
@@ -524,7 +540,7 @@ pub fn tag_look(v: &egui::Visuals, color: Color32) -> (Color32, Color32, Stroke,
     let dark = v.dark_mode;
     let fg = mix(color, v.strong_text_color(), if dark { 0.35 } else { 0.4 });
     let wash = mix(with_alpha(v.panel_fill, 1.0), color, if dark { 0.14 } else { 0.1 });
-    let fill = with_alpha(wash, 0.3f32.max(least(wash, fg, &unders(v.panel_fill, (Color32::WHITE, 0.0)))));
+    let fill = with_alpha(wash, 0.3f32.max(least(wash, fg, &unders(v.panel_fill, (Color32::WHITE, 0.0), dark))));
     (fill, fg, Stroke::new(1.0, with_alpha(color, if dark { 0.75 } else { 0.6 })), u8::MAX)
 }
 
@@ -638,6 +654,13 @@ pub fn fallback_line() -> Option<&'static str> {
 mod tests {
     use super::*;
 
+    thread_local! {
+        /// What is behind the window and whether the compositor bands it, for each test on its
+        /// own: a test never sees another's, or the desktop session's environment.
+        pub(super) static BEHIND: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+        pub(super) static BANDED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
     #[test]
     fn reads_the_line() {
         assert_eq!(Glass::parse(""), DEFAULT);
@@ -678,7 +701,8 @@ mod tests {
         use egui::widget_style::{StyleArgs, WidgetState as W};
         set_blurs(true);
         let g = Glass { clarity: 100, ..DEFAULT };
-        for dark in [true, false] {
+        for (banded, dark) in [(false, true), (false, false), (true, true), (true, false)] {
+            BANDED.with(|b| b.set(banded));
             let accent = Color32::from_rgb(0xd5, 0x3f, 0x8c);
             let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
             v.selection.bg_fill = accent;
@@ -702,16 +726,16 @@ mod tests {
                             W::Inactive if dark => (Color32::WHITE, LIP),
                             _ => (Color32::WHITE, 0.0),
                         };
-                        for u in unders(v.panel_fill, light) {
+                        for u in unders(v.panel_fill, light, dark) {
                             let shown = over(f.fill, f.fill.a() as f32 / 255.0, u);
                             let text = s.atom_layout.text_style.color;
                             // Never below 4.5 to 1, or below the fill itself made solid.
                             let want = contrast(text, with_alpha(f.fill, 1.0)).min(4.5) - 0.05;
                             let c = contrast(text, shown);
-                            assert!(c >= want, "dark {dark} {name} {state:?}: {c:.2} over {u:?}");
+                            assert!(c >= want, "banded {banded} dark {dark} {name} {state:?}: {c:.2} over {u:?}");
                         }
                         if name == "primary" && state == W::Inactive && dark {
-                            assert!(f.fill.a() < 255, "the primary stays see-through on dark glass");
+                            assert!(f.fill.a() < 255, "banded {banded}: the primary stays see-through on dark glass");
                         }
                     }
                 }
@@ -738,7 +762,7 @@ mod tests {
                     assert!(w.fill.a() < 255, "dark {dark}: the well is see-through");
                 }
                 for fill in [w.fill, w.hover] {
-                    for u in unders(v.panel_fill, (Color32::WHITE, 0.0)) {
+                    for u in unders(v.panel_fill, (Color32::WHITE, 0.0), dark) {
                         let shown = over(fill, fill.a() as f32 / 255.0, u);
                         for text in [v.text_color(), v.weak_text_color()] {
                             assert!(contrast(text, shown) >= 4.45, "blurred {blurred} dark {dark}: {:.2}", contrast(text, shown));
