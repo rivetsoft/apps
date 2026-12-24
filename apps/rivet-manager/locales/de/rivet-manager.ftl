@@ -68,7 +68,7 @@ group-utilities = Dienstprogramme
 # What each utility is, under its name on its card.
 utility-fetch = Dieser Computer auf einen Blick im Terminal, neben dem Maskottchen Rivet
 utility-icons = Deine Apps auf passenden Symbolkacheln, in den Farben deines Desktops
-utility-cursors = Zeigerthemen in Modern, Retro und Glass für jeden Desktop
+utility-cursors = Zeigerthemen in Modern, Retro, Glass und Beige für jeden Desktop
 apps-no-match = Keine Apps passen zu „{ $query }“
 apps-none-installed = Noch nichts installiert. Wähle unter „Alle“ eine App aus.
 

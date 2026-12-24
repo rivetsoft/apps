@@ -820,7 +820,7 @@ impl FtpApp {
                             && !j.is_dir
                             && took.as_secs_f64() > 0.2
                         {
-                            text.push_str(&format!(" · {}", t!("job-speed", speed = fmt::size((j.size as f64 / took.as_secs_f64()) as u64))));
+                            text.push_str(&format!(" · {}", t!("job-speed", speed = fmt::size(j.average_speed(took)))));
                         }
                         (text, weak)
                     }

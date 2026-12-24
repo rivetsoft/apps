@@ -1353,7 +1353,7 @@ impl SettingsApp {
             }
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                rivet_look::search::SearchBox::new(&mut self.add_filter, "shell-dock-add-filter", t!("settings-find-an-app-to-pin")).width(200.0).show(ui);
+                rivet_look::search::SearchBox::new(&mut self.add_filter, "shell-dock-add-filter", t!("settings-find-an-app-to-pin")).width(hint_width(ui, t!("settings-find-an-app-to-pin"))).show(ui);
                 egui::ComboBox::from_id_salt("shell-dock-add")
                     .selected_text(t!("settings-pin"))
                     .width(220.0)
@@ -1462,6 +1462,11 @@ impl SettingsApp {
             Want::ImportProfile => self.import_profile(ctx, p),
         }
     }
+}
+
+/// A search box as wide as its hint needs, and never narrower than usual.
+fn hint_width(ui: &egui::Ui, hint: &str) -> f32 {
+    200f32.max(ui.painter().layout_no_wrap(hint.to_string(), rivet_look::fonts::ui_font(13.5), egui::Color32::WHITE).size().x + 48.0)
 }
 
 #[cfg(test)]

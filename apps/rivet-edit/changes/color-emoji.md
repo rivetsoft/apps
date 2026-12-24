@@ -1,0 +1,1 @@
+- Emoji show in color, in file names and in the editor, drawn from the system's emoji font.

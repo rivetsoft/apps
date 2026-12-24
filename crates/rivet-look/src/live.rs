@@ -332,7 +332,17 @@ impl LiveLook {
                 defs.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "ui-font".into());
                 ui = Some((family, data));
             }
-            fonts::add_weights(&mut defs, ui.as_ref().map(|(f, _)| f.as_str()), ui.as_ref().map(|(_, d)| d.as_ref()), &self.weights);
+            // Bold always, and the editor's families, for what draws with them before (or without)
+            // `set_fonts`: Softcore's Retro title bars are `ink::heavy`.
+            let mut weights = self.weights.clone();
+            if !weights.contains(&fonts::Weight::Bold) {
+                weights.push(fonts::Weight::Bold);
+            }
+            fonts::add_weights(&mut defs, ui.as_ref().map(|(f, _)| f.as_str()), ui.as_ref().map(|(_, d)| d.as_ref()), &weights);
+            let regular = defs.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
+            let bold = defs.families.get(&fonts::Weight::Bold.family()).cloned().unwrap_or_else(|| regular.clone());
+            defs.families.insert(editor_family(), regular);
+            defs.families.insert(editor_bold_family(), bold);
             fonts::add_cjk(&mut defs);
             ctx.set_fonts(defs);
             fonts::install_fallback(ctx);

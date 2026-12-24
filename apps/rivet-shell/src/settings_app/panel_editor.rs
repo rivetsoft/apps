@@ -594,8 +594,36 @@ impl SettingsApp {
                                     p.circle_filled(Pos2::new(r.left() + 10.0 + dx, r.center().y + dy), 1.2, v.weak_text_color());
                                 }
                                 glyph::item(p, id, Pos2::new(r.left() + 34.0, r.center().y), v.text_color(), accent, settings.quick_icon);
-                                let g = crate::ui::one_line(p, &label(id), ui_font(13.0), v.text_color(), r.width() - if z == 1 { 158.0 } else { 132.0 });
-                                p.galley(Pos2::new(r.left() + 52.0, r.center().y - g.size().y / 2.0), g, v.text_color());
+                                // The name has the room the buttons that always show leave it: a
+                                // spacer's size, the anchor, the group's chip, the options' gear.
+                                let kept = if crate::panels::spacer(id).is_some() {
+                                    100.0
+                                } else if z == 1 && panel.anchor == *id {
+                                    108.0
+                                } else if panel.group_of(id).is_some() {
+                                    82.0
+                                } else if super::item_opts::has_options(id) {
+                                    56.0
+                                } else {
+                                    8.0
+                                };
+                                // A word longer than the room makes the name a little smaller,
+                                // rather than broken in the middle of the word.
+                                let name = label(id);
+                                let room = r.width() - 52.0 - kept;
+                                let longest = name.split_whitespace().map(|w| p.layout_no_wrap(w.to_string(), ui_font(13.0), v.text_color()).size().x).fold(0.0, f32::max);
+                                let size = if longest > room { (13.0 * room / longest).max(10.0) } else { 13.0 };
+                                let g = crate::ui::wrapped(p, &name, ui_font(size), v.text_color(), room, 2);
+                                let at = Pos2::new(r.left() + 52.0, r.center().y - g.size().y / 2.0);
+                                // The rest show while the row is pointed at, over the end of a long
+                                // name, which stops short of them.
+                                let shown = if z == 1 { 108.0 } else { 82.0 };
+                                if !lifted && kept < shown && pointer.is_some_and(|x| r.contains(x)) {
+                                    let room = Rect::from_min_max(r.min, Pos2::new(r.right() - shown, r.bottom()));
+                                    p.with_clip_rect(room.intersect(p.clip_rect())).galley(at, g, v.text_color());
+                                } else {
+                                    p.galley(at, g, v.text_color());
+                                }
                             };
                             if me {
                                 // Its place stays as a gap; the row follows the pointer.

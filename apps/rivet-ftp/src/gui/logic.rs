@@ -315,7 +315,7 @@ impl FtpApp {
                     self.reload_remote();
                 }
                 // Browsing never asks for one file's details, or copies.
-                Reply::Stat(..) | Reply::Started(_) => {}
+                Reply::Stat(..) | Reply::Started(..) => {}
                 Reply::AuthFailed(why) => {
                     use rivet_connections::secrets::Kind;
                     let Some(c) = self.conn.clone() else { continue };
@@ -356,9 +356,10 @@ impl FtpApp {
                 match r {
                     Reply::Done(id, err) => done.push((id, err)),
                     Reply::Stat(id, e) => stats.push((id, e)),
-                    Reply::Started(id) => {
+                    Reply::Started(id, there) => {
                         if let Some(j) = self.queue.iter_mut().find(|j| j.id == id) {
                             j.resumable = true;
+                            j.there = there;
                         }
                     }
                     Reply::Closed(why) => closed = Some(why),
@@ -656,7 +657,7 @@ impl FtpApp {
                 Dir::Up => Path::new(&p.from_dir).join(&e.name).to_string_lossy().into_owned(),
                 Dir::Down => session::join(&p.from_dir, &e.name),
             };
-            self.queue.push(Job { id, dir: p.dir, name: e.name.clone(), to, to_dir: p.to_dir.clone(), from, is_dir: e.is_dir, size: e.size, local_target, state: JobState::Waiting, started: None, took: None, samples: Default::default(), resumable: false, server: server.clone() });
+            self.queue.push(Job { id, dir: p.dir, name: e.name.clone(), to, to_dir: p.to_dir.clone(), from, is_dir: e.is_dir, size: e.size, local_target, state: JobState::Waiting, started: None, took: None, samples: Default::default(), resumable: false, there: 0, server: server.clone() });
         }
     }
 
@@ -802,6 +803,7 @@ impl FtpApp {
                 took: took.map(std::time::Duration::from_secs_f64),
                 samples: Default::default(),
                 resumable: false,
+                there: 0,
                 server: server.clone(),
             };
             self.queue.push(job);
@@ -834,6 +836,7 @@ impl FtpApp {
         j.id = t.send(req);
         j.state = JobState::Waiting;
         (j.started, j.took) = (None, None);
+        j.there = 0;
         j.samples.clear();
     }
 

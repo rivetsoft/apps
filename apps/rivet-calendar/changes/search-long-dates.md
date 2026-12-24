@@ -1,0 +1,1 @@
+- Search results no longer cut off a long date and its time in a narrow window.

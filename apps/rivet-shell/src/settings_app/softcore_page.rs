@@ -551,9 +551,9 @@ fn control(ui: &mut egui::Ui, s: &Setting, page: &mut Page, now: &softcore::Now,
                 ui.label(egui::RichText::new(&shown).monospace().color(ui.visuals().weak_text_color()));
             }
             Kind::Choice(choices) => {
-                egui::ComboBox::from_id_salt(("softcore-choice", &s.key)).selected_text(shown.clone()).width(170.0).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt(("softcore-choice", &s.key)).selected_text(choice_name(&shown)).width(170.0).show_ui(ui, |ui| {
                     for c in choices {
-                        if ui.selectable_label(*c == shown, c).clicked() && *c != shown {
+                        if ui.selectable_label(*c == shown, choice_name(c)).clicked() && *c != shown {
                             change = Some(Some(c.clone()));
                         }
                     }
@@ -587,6 +587,12 @@ fn control(ui: &mut egui::Ui, s: &Setting, page: &mut Page, now: &softcore::Now,
         change = Some(Some(v));
     }
     change
+}
+
+/// A choice as its menu shows it: Softcore's word, with a capital like the Shell's own choices.
+fn choice_name(word: &str) -> String {
+    let mut rest = word.chars();
+    rest.next().map(|first| first.to_uppercase().chain(rest).collect()).unwrap_or_default()
 }
 
 impl SettingsApp {
@@ -886,4 +892,13 @@ impl SettingsApp {
 
 fn new_key_of(keys: &str) -> String {
     format!("bind.{}", keys.trim())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_choice_shows_with_a_capital() {
+        assert_eq!(super::choice_name("medium"), "Medium");
+        assert_eq!(super::choice_name(""), "");
+    }
 }

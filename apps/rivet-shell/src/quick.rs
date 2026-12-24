@@ -328,6 +328,15 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
     m.acts.extend(acts);
 }
 
+/// Aged Beige's fill for a toggle that is on: `tone`, deepened toward the style's darkest edge on
+/// the light face (lifted toward white on the dark one) as far as it takes to stand 3 to 1 off the
+/// face of one that is off.
+fn beige_held(v: &egui::Visuals, tone: Color32) -> Color32 {
+    let c = rivet_look::beige::of(v);
+    let toward = if c.dark_mode { Color32::WHITE } else { c.dark };
+    (0..=20).map(|i| mix(tone, toward, i as f32 * 0.05)).find(|f| rivet_look::theme::contrast(*f, c.face) >= 3.0).unwrap_or(toward)
+}
+
 /// How tall [`toggle_grid`] draws the switches in `cols` columns.
 pub fn toggles_height(m: &Model, cols: usize) -> f32 {
     toggles(m).len().div_ceil(cols.max(1)) as f32 * (TOGGLE + TGAP) - TGAP
@@ -343,6 +352,7 @@ pub fn toggle_grid(ui: &mut egui::Ui, m: &mut Model, cols: usize, tone: Color32,
 fn toggle_tiles(ui: &mut egui::Ui, m: &Model, cols: usize, toggle: Color32, accent: Color32, acts: &mut Vec<Act>) {
     let v = ui.visuals().clone();
     let retro = rivet_look::style::retro(ui.ctx());
+    let beige = rivet_look::theme::beige_drawn();
     let (fg, weak) = (v.text_color(), v.weak_text_color());
     let w = ui.available_width();
     let tw = (w - (cols as f32 - 1.0) * TGAP) / cols as f32;
@@ -351,8 +361,17 @@ fn toggle_tiles(ui: &mut egui::Ui, m: &Model, cols: usize, toggle: Color32, acce
         for (k, t) in pair.iter().enumerate() {
             let r = Rect::from_min_size(Pos2::new(row.left() + k as f32 * (tw + TGAP), row.top()), Vec2::new(tw, TOGGLE));
             let resp = ui.interact(r, egui::Id::unique(("quick-toggle", t.title)), Sense::click()).role(Role::Switch, t.title).toggled(t.on).described(t.sub.as_str());
-            // On: lit like a selected item in the apps; off: a quiet row.
-            if t.on {
+            // On: lit like a selected item in the apps; off: a quiet row. Aged Beige: a button
+            // held in and filled in the accent (or the toggles' own color) when on, raised when off.
+            let held = (beige && t.on).then(|| beige_held(&v, if toggle == accent { v.selection.bg_fill } else { toggle }));
+            if beige {
+                let c = rivet_look::beige::of(&v);
+                let (fill, bevel) = match held {
+                    Some(fill) => (if resp.hovered() { mix(fill, Color32::WHITE, 0.08) } else { fill }, rivet_look::beige::Bevel::Pressed),
+                    None => (if resp.hovered() { mix(c.face, c.highlight, 0.35) } else { c.face }, rivet_look::beige::Bevel::Raised),
+                };
+                rivet_look::beige::paint_filled(ui.painter(), r, fill, bevel, &c);
+            } else if t.on {
                 // In the accent as every Rivet app's; in the toggles' own colour when they have one.
                 let (fill, stroke) = if toggle == accent || retro { selected_tile(&v, v.panel_fill) } else { (mix(v.panel_fill, toggle, rivet_look::theme::lit(&v, 0.2)), Stroke::new(1.0, mix(v.panel_fill, toggle, rivet_look::theme::lit(&v, 0.6).min(1.0)))) };
                 if retro {
@@ -364,7 +383,9 @@ fn toggle_tiles(ui: &mut egui::Ui, m: &Model, cols: usize, toggle: Color32, acce
             } else {
                 ui.painter().rect_filled(r, r_md(), mix(v.panel_fill, fg, if resp.hovered() { 0.09 } else { 0.04 }));
             }
-            let icol = if t.on && retro {
+            let icol = if let Some(fill) = held {
+                rivet_look::theme::on(fill)
+            } else if t.on && retro {
                 v.strong_text_color()
             } else if t.on && toggle == accent {
                 rivet_look::theme::selected_text(&v, toggle)
@@ -375,7 +396,15 @@ fn toggle_tiles(ui: &mut egui::Ui, m: &Model, cols: usize, toggle: Color32, acce
             };
             let at = Pos2::new(r.left() + 22.0, r.center().y);
             (t.glyph)(ui.painter(), at, icol, t.on);
-            let tcol = if t.on && toggle == accent { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else if t.on { v.strong_text_color() } else { fg };
+            let tcol = if let Some(fill) = held {
+                rivet_look::theme::on(fill)
+            } else if t.on && toggle == accent {
+                rivet_look::theme::selected_text(&v, v.strong_text_color())
+            } else if t.on {
+                v.strong_text_color()
+            } else {
+                fg
+            };
             ui.painter().text(Pos2::new(r.left() + 44.0, r.center().y - 9.0), Align2::LEFT_CENTER, t.title, ui_font(13.0), tcol);
             // Wi-Fi and Bluetooth: a › at the right opens their list.
             let more = match t.act {
@@ -387,20 +416,34 @@ fn toggle_tiles(ui: &mut egui::Ui, m: &Model, cols: usize, toggle: Color32, acce
             let page = matches!(t.act, Act::Vpn(..)).then_some(("VPN", t!("quick-vpn-settings")));
             let room = if more.is_some() || page.is_some() { 26.0 } else { 0.0 };
             // On Retro's solid tile, the line under the title in the title's color, softened.
-            let sub_col = if t.on && retro { mix(v.strong_text_color(), selected_tile(&v, v.panel_fill).0, 0.25) } else if t.on && toggle == accent { rivet_look::theme::selected_weak(&v, weak) } else { weak };
+            let sub_col = if let Some(fill) = held {
+                rivet_look::theme::weak_on(fill)
+            } else if t.on && retro {
+                mix(v.strong_text_color(), selected_tile(&v, v.panel_fill).0, 0.25)
+            } else if t.on && toggle == accent {
+                rivet_look::theme::selected_weak(&v, weak)
+            } else {
+                weak
+            };
             let g = one_line(ui.painter(), &t.sub, ui_font(11.5), sub_col, r.width() - 52.0 - room);
             ui.painter().galley(Pos2::new(r.left() + 44.0, r.center().y + 2.0), g, sub_col);
             if more.is_some() || page.is_some() {
                 let tip = more.as_ref().map(|m| m.1).or(page.map(|p| p.1)).unwrap_or_default();
                 let mr = Rect::from_min_max(Pos2::new(r.right() - room - 2.0, r.top() + 6.0), Pos2::new(r.right() - 6.0, r.bottom() - 6.0));
                 let mresp = ui.interact(mr, egui::Id::unique(("quick-more", t.title)), Sense::click()).role(Role::Button, tip);
-                let beige_tile = t.on && toggle == accent && rivet_look::theme::beige_drawn();
+                let beige_tile = held.is_some() || (t.on && toggle == accent && beige);
                 if mresp.hovered() {
-                    let under = if beige_tile { selected_tile(&v, v.panel_fill).0 } else { v.panel_fill };
+                    let under = held.unwrap_or(if beige_tile { selected_tile(&v, v.panel_fill).0 } else { v.panel_fill });
                     ui.painter().rect_filled(mr, r_sm(), mix(under, if beige_tile { tcol } else { fg }, 0.10));
                 }
                 let c = mr.center();
-                let col = if beige_tile { if mresp.hovered() { tcol } else { sub_col } } else if mresp.hovered() { v.strong_text_color() } else { weak };
+                let col = if beige_tile {
+                    if mresp.hovered() { tcol } else { sub_col }
+                } else if mresp.hovered() {
+                    v.strong_text_color()
+                } else {
+                    weak
+                };
                 ui.painter().add(egui::Shape::line(vec![c + Vec2::new(-2.0, -4.5), c + Vec2::new(2.5, 0.0), c + Vec2::new(-2.0, 4.5)], Stroke::new(1.6, col)));
                 if mresp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() {
                     match (more, page) {
@@ -440,6 +483,27 @@ pub fn media_row(ui: &mut egui::Ui, md: &crate::sys::Media, playing: Color32, ac
         };
         if clicked {
             acts.push(Act::Media([crate::mpris::Cmd::Previous, crate::mpris::Cmd::PlayPause, crate::mpris::Cmd::Next][k].clone()));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_beige_toggle_that_is_on_stands_off_one_that_is_off() {
+        let tones = [Color32::from_rgb(0xb8, 0xc5, 0xe4), Color32::from_rgb(0x1f, 0x2a, 0x7a), Color32::from_rgb(0xe8, 0x83, 0x1e), Color32::from_rgb(0xf6, 0xd3, 0x2d), Color32::from_rgb(0x26, 0xa2, 0x69)];
+        for dark in [false, true] {
+            let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+            v.selection.bg_fill = rivet_look::beige::accent(Color32::from_rgb(0x35, 0x84, 0xe4), dark);
+            let face = rivet_look::beige::of(&v).face;
+            for tone in tones {
+                let held = beige_held(&v, tone);
+                assert!(rivet_look::theme::contrast(held, face) >= 3.0, "dark={dark} {tone:?}: {held:?} on {face:?}");
+                assert!(rivet_look::theme::contrast(rivet_look::theme::on(held), held) >= 4.5);
+                assert!(rivet_look::theme::contrast(rivet_look::theme::weak_on(held), held) >= 4.5);
+            }
         }
     }
 }

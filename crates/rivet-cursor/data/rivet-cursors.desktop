@@ -2,7 +2,7 @@
 Type=Application
 Name=Rivet Cursors
 GenericName=Cursor Themes
-Comment=Modern, Retro and Glass cursor themes for any desktop
+Comment=Modern, Retro, Glass and Beige cursor themes for any desktop
 Exec=rivet-cursors
 Icon=rivet-cursors
 Terminal=true

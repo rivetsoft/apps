@@ -187,7 +187,7 @@ jobs:
           app_select rivetctl
           ctl=$(app_paths)
           # shellcheck disable=SC2086
-          say freebsd "$(changed manager $ctl)"
+          say freebsd "$(changed manager $ctl crates/rivet-meter)"
           app_select cli
           tools="$(app_paths) utilities rivet.toml"
           list=
@@ -247,6 +247,8 @@ jobs:
   # A Linux-only call in Rivet Manager, rivetctl or a crate they use would otherwise first fail a
   # release's FreeBSD download: freebsd.yml's VM runs only nightly. Type checking for the target
   # needs no VM. The other apps need FreeBSD's libraries, so they're left to the nightly run.
+  # rivet-meter (Rivet Gauge's and the Shell's readings) has Linux and FreeBSD halves, so its
+  # tests' FreeBSD half is linted here too.
   freebsd-check:
     name: FreeBSD cross-check
     needs: changes
@@ -266,6 +268,9 @@ jobs:
 
       - name: Check Rivet Manager and rivetctl for FreeBSD
         run: cargo check --locked -p rivet-install -p rivet-manager -p rivetctl --target x86_64-unknown-freebsd
+
+      - name: Lint rivet-meter for FreeBSD
+        run: cargo clippy --locked -p rivet-meter --all-targets --target x86_64-unknown-freebsd -- -D warnings
 
   # Softcore's FreeBSD code, type checked and linted for the target from Linux, so a Linux-only
   # call fails here and not in a release's FreeBSD download. Its build scripts ask pkg-config for

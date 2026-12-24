@@ -68,6 +68,10 @@ fn enter() -> Event {
     Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }
 }
 
+fn escape() -> Event {
+    Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }
+}
+
 fn cleanup(dir: &Path) {
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -143,5 +147,42 @@ fn properties_enter(clicked: bool, rename: bool) {
     assert_eq!(r.app.tab().loc, r.here("here"), "Return didn't open the selection (clicked: {clicked})");
     assert!(matches!(r.app.dialog, super::Dialog::None), "nothing went wrong (clicked: {clicked}, renamed: {rename})");
     assert_eq!(r.dir.join("here/renamed").is_dir(), rename, "Return renamed it");
+    cleanup(&r.dir);
+}
+
+/// Esc in the Properties window's name field puts the name back and leaves the window open;
+/// the next Esc closes it.
+#[test]
+fn escape_in_properties_reverts_the_name_then_closes() {
+    let mut r = Rig::new("properties-escape");
+    r.app.open_properties(r.dir.join("here/inner"));
+    r.step(Vec::new());
+    r.step(Vec::new());
+    let field = super::dialogs::props_name_id(r.app.props[0].0.id);
+    r.click(field);
+    r.step(Vec::new());
+    r.app.props[0].1.name = "half typed".into();
+    r.step(Vec::new());
+    r.step(vec![escape()]);
+    r.step(Vec::new());
+    assert_eq!(r.app.props.len(), 1, "the first Esc leaves the window open");
+    assert_eq!(r.app.props[0].1.name, "inner");
+    assert!(r.dir.join("here/inner").is_dir(), "nothing was renamed");
+    r.step(vec![escape()]);
+    r.step(Vec::new());
+    assert!(r.app.props.is_empty(), "the second Esc closes it");
+    cleanup(&r.dir);
+}
+
+/// Properties opened from the keyboard closes on Esc, with no click in it.
+#[test]
+fn escape_closes_properties_with_no_click() {
+    let mut r = Rig::new("properties-escape-unclicked");
+    r.app.open_properties(r.dir.join("here/inner"));
+    r.step(Vec::new());
+    r.step(Vec::new());
+    r.step(vec![escape()]);
+    r.step(Vec::new());
+    assert!(r.app.props.is_empty());
     cleanup(&r.dir);
 }

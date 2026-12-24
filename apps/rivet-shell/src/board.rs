@@ -424,7 +424,11 @@ pub(crate) fn hint(ui: &mut egui::Ui, r: Rect, text: &str, id: &str) -> bool {
     if resp.hovered() {
         hover_fill(ui.painter(), r, &v);
     }
-    let g = crate::ui::wrapped(ui.painter(), text, ui_font(12.5), v.text_color(), r.width() - 28.0, 2);
+    let mut g = crate::ui::wrapped(ui.painter(), text, ui_font(12.5), v.text_color(), r.width() - 28.0, 2);
+    // Three smaller rows in the same height, for a language that needs them.
+    if g.elided {
+        g = crate::ui::wrapped(ui.painter(), text, ui_font(11.0), v.text_color(), r.width() - 28.0, 3);
+    }
     ui.painter().galley(Pos2::new(r.left() + 8.0, r.center().y - g.size().y / 2.0), g, v.text_color());
     crate::glyph::chevron(ui.painter(), Pos2::new(r.right() - 12.0, r.center().y), v.weak_text_color(), true);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
@@ -528,6 +532,16 @@ fn draw(ui: &mut egui::Ui, kind: WidgetKind, r: Rect, m: &mut Model, kit: &mut K
         WidgetKind::System => {
             bg(&p);
             system(&p, r, m, kit, &v, hud);
+            if let Some(app) = crate::ui::gauge(m.apps) {
+                let open = t!("board-open-app", app = "Rivet Gauge");
+                let resp = ui.interact(r, ui.unique_id().with(("board-system-open", idx)), Sense::click()).role(Role::Button, open.clone());
+                if resp.on_hover_text(open).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    if hud {
+                        m.acts.push(Act::Close);
+                    }
+                    m.acts.push(Act::Launch(app));
+                }
+            }
         }
         WidgetKind::Weather => {
             bg(&p);

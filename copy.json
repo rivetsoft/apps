@@ -59,9 +59,9 @@
     },
     "cursors": {
       "name": "Rivet Cursors",
-      "headline": "Get the point. In three styles.",
-      "line": "Installs Rivet's Modern, Retro and Glass pointers, and any a plugin adds, as cursor themes your desktop and its apps can use.",
-      "short": "Modern, Retro and Glass cursor themes for any desktop"
+      "headline": "Get the point. In four styles.",
+      "line": "Installs Rivet's Modern, Retro, Glass and Beige pointers, and any a plugin adds, as cursor themes your desktop and its apps can use.",
+      "short": "Modern, Retro, Glass and Beige cursor themes for any desktop"
     },
     "edit": {
       "name": "Rivet Edit",
@@ -90,6 +90,13 @@
       "line": "This computer on one side, the server on the other, and a transfer queue underneath. SFTP, FTP and FTPS.",
       "short": "Copy files to and from servers over SFTP, FTP and FTPS, side by side",
       "promo": "Move them files across the web"
+    },
+    "gauge": {
+      "name": "Rivet Gauge",
+      "headline": "See what's eating your computer.",
+      "line": "Every process with its share of the processor, memory and disk, a minute of graphs for the rest, and End Process for the one that won't quit.",
+      "short": "Watch the processor, memory, disks and network, and end processes that hog them",
+      "pending": true
     },
     "greeter": {
       "name": "Rivet Greeter",

@@ -792,6 +792,10 @@ impl RivetApp {
                     if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                         rename = Some(st.name.clone());
                     }
+                    // Esc puts the name back, and is spent: the next one closes the window.
+                    if r.lost_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape)) {
+                        st.name = st.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "/".into());
+                    }
                     let summary = match &st.entry {
                         Some(e) if e.is_dir => match st.size {
                             Some((bytes, count, _)) => t!("props-summary-folder", kind = desc.as_str(), count = count, size = rivet_i18n::fmt::size(bytes)),
@@ -934,6 +938,7 @@ impl RivetApp {
         if let Some(r) = shown.rect {
             self.window_rects.push(r);
         }
+        st.front = shown.front;
         let open = shown.open;
         let path = st.path.clone();
         if let Some(m) = apply_mode {

@@ -53,6 +53,7 @@ mod state;
 mod switcher;
 mod tearing;
 mod titlebar;
+mod winicon;
 mod udev;
 mod watch;
 mod wobbly;

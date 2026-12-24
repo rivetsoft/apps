@@ -192,6 +192,7 @@ bar-right-click-to-keep-it-open = Right-click to keep it open.
 bar-more-menus = More menus
 bar-apps = Apps
 bar-processor-use-memory-in-use = Processor use · memory in use
+bar-click-to-open = Click to open { $app }
 bar-weather = Weather
 bar-wi-fi = Wi-Fi
 bar-wi-fi-network = Wi-Fi: { $name }
@@ -278,6 +279,7 @@ battery-pop-idle-lock-settings = Idle & Lock settings
 ## Widgets on the desktop and the HUD
 
 board-system = System
+board-open-app = Open { $app }
 board-processor = Processor
 board-memory = Memory
 board-battery = Battery
@@ -2820,3 +2822,64 @@ find-title-bars-words = decorations window buttons close minimize maximize traff
 section-windows = Windows
 section-keyboard-and-touchpad = Keyboard and touchpad
 set-softcore-page-a-softcore-setting = A Softcore setting. Click to see it on the Softcore page.
+
+## What rivet-shell prints on the command line
+# $error is the system's own message, in English.
+cli-no-own-path = couldn't find this program: { $error }
+# $path is a file.
+cli-couldnt-write = couldn't write { $path }: { $error }
+cli-couldnt-remove = couldn't remove { $path }: { $error }
+cli-no-systemctl = systemctl isn't installed, so there's no service to set up here
+# $args is what was passed to the command, kept as typed.
+cli-systemctl-failed = systemctl --user { $args } failed: { $error }
+cli-service-not-installed = the service isn't installed for this user
+# A file was written.
+cli-added = Added { $path }
+# A file was deleted, or a plugin ($path is then its name).
+cli-removed = Removed { $path }
+# After the service is installed. $command is typed as it is.
+cli-service-added = Rivet Shell now starts with your session. Take its line out of your compositor's settings, then log in again or run: { $command }
+# After the service is removed.
+cli-service-removed = Start Rivet Shell from your compositor's settings from now on.
+cli-settings-window-failed = couldn't open the settings window: { $error }
+# $path is a picture.
+cli-colors-made = Colors made from { $path }
+# $name is what was typed. 'rivet-shell palette' is a command.
+cli-no-palette = no palette named "{ $name }" (rivet-shell palette lists them)
+# 'rivet-shell msg quit' is a command.
+cli-already-running = already running in this session (rivet-shell msg quit stops it)
+# The words in the brackets are commands: keep them.
+cli-plugin-what = plugin what? (list, available, install NAME, remove NAME)
+# A column of 'plugin list': who the plugin is from.
+cli-plugin-official = official
+# The same column.
+cli-plugin-third-party = third-party
+# The same column, for a plugin that needs an app. $from is one of the two above.
+cli-plugin-needs = { $from }, needs { $app }
+# The last column: the plugin is on.
+cli-plugin-on = on
+# The last column: the plugin is off.
+cli-plugin-off = off
+# The last column, for a plugin the plugin list turned off. $why comes from the list.
+cli-plugin-revoked = revoked: { $why }
+# After a line of 'plugin available'.
+cli-plugin-needs-mark = (needs { $app })
+# After a line of 'plugin available'.
+cli-plugin-installed-mark = (installed)
+cli-plugin-none-shared = No plugins are shared yet.
+# 'rivet-shell plugin available' is a command.
+cli-plugin-unknown = no plugin called { $name } is shared (see rivet-shell plugin available)
+# $folder is where it was put.
+cli-plugin-installed = Installed { $name } in { $folder }.
+# Follows cli-plugin-installed when the plugin is off. Settings and Plugins are the window's page names.
+cli-plugin-turn-on = Turn it on in Settings, Plugins.
+# $path is the rivet-greeter program.
+cli-greeter-fallback = Couldn't start { $path } ({ $error }), so the login screen runs from Rivet Shell.
+# $word is what was typed; --setup is typed as it is.
+cli-greeter-unknown = rivet-shell greeter doesn't know { $word }. Run it with no words for the login screen, or with --setup.
+cli-greeter-no-folder = Couldn't make { $path } ({ $error }). Run this with sudo.
+cli-greeter-made = Made { $path }. Each person's Rivet Shell now leaves its wallpaper and look there.
+# Followed by the lines to put in the file.
+cli-greeter-config = To use the login screen, set greetd's default session in { $file }:
+# After the lines.
+cli-greeter-after = Then change your wallpaper (or restart Rivet Shell) so it leaves yours, and restart greetd.

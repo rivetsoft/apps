@@ -1,0 +1,1 @@
+- The processor, memory and battery readings on the panel and in the System widget come from shared code, so they match other Rivet tools.

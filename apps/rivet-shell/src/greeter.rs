@@ -6,6 +6,7 @@
 //! settings break: it runs rivet-greeter with the same words when it's installed, and the same
 //! login screen from here (rivet_lockscreen::greet) when it isn't.
 
+use rivet_i18n::t;
 use std::path::PathBuf;
 
 use crate::config::Settings;
@@ -64,7 +65,7 @@ pub fn run(args: &[String]) -> std::process::ExitCode {
     if let Some(greeter) = rivet_greeter() {
         use std::os::unix::process::CommandExt;
         let e = std::process::Command::new(&greeter).args(args).exec();
-        eprintln!("Couldn't start {} ({e}), so the login screen runs from Rivet Shell.", greeter.display());
+        eprintln!("{}", t!("cli-greeter-fallback", path = greeter.display().to_string(), error = e.to_string()));
     }
     match args.first().map(String::as_str) {
         None => match rivet_lockscreen::greet("rivet-greeter", "Rivet Shell") {
@@ -76,7 +77,7 @@ pub fn run(args: &[String]) -> std::process::ExitCode {
         },
         Some("--setup") => setup(),
         Some(other) => {
-            eprintln!("rivet-shell greeter doesn't know {other:?}. Run it with no words for the login screen, or with --setup.");
+            eprintln!("{}", t!("cli-greeter-unknown", word = format!("{other:?}")));
             std::process::ExitCode::FAILURE
         }
     }
@@ -88,21 +89,13 @@ fn setup() -> std::process::ExitCode {
     use std::os::unix::fs::PermissionsExt;
     let root = dir();
     if let Err(e) = std::fs::create_dir_all(&root).and_then(|_| std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o1777))) {
-        eprintln!("Couldn't make {} ({e}). Run this with sudo.", root.display());
+        eprintln!("{}", t!("cli-greeter-no-folder", path = root.display().to_string(), error = e.to_string()));
         return std::process::ExitCode::FAILURE;
     }
     let here = std::env::current_exe().ok();
     let real = here.as_ref().and_then(|p| std::fs::canonicalize(p).ok());
     let me = if real.is_some() && ["/usr/bin/rivet-shell", "/usr/local/bin/rivet-shell"].iter().any(|p| std::fs::canonicalize(p).ok() == real) { "rivet-shell".to_string() } else { here.map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|| "rivet-shell".into()) };
     let me = if me.contains(' ') { format!("'{me}'") } else { me };
-    println!(
-        "Made {}. Each person's Rivet Shell now leaves its wallpaper and look there.\n\n\
-         To use the login screen, set greetd's default session in /etc/greetd/config.toml:\n\n\
-         [default_session]\n\
-         command = \"cage -s -- {me} greeter\"\n\
-         user = \"greeter\"\n\n\
-         Then change your wallpaper (or restart Rivet Shell) so it leaves yours, and restart greetd.",
-        root.display()
-    );
+    println!("{}\n\n{}\n\n[default_session]\ncommand = \"cage -s -- {me} greeter\"\nuser = \"greeter\"\n\n{}", t!("cli-greeter-made", path = root.display().to_string()), t!("cli-greeter-config", file = "/etc/greetd/config.toml"), t!("cli-greeter-after"));
     std::process::ExitCode::SUCCESS
 }

@@ -1873,6 +1873,7 @@ dependencies = [
  "hashbrown 0.17.1",
  "log",
  "peniko",
+ "png",
  "skrifa",
  "smallvec",
  "vello_common",
@@ -4365,6 +4366,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-gauge"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "libc",
+ "rivet-i18n",
+ "rivet-kit",
+ "rivet-look",
+ "rivet-menu",
+ "rivet-meter",
+ "rivet-tools",
+ "rivet-xdg",
+ "serde_json",
+]
+
+[[package]]
 name = "rivet-git"
 version = "0.1.0"
 dependencies = [
@@ -4492,6 +4509,7 @@ dependencies = [
  "accesskit_unix",
  "eframe",
  "egui",
+ "epaint",
  "image",
  "raw-window-handle",
  "resvg",
@@ -4607,6 +4625,14 @@ name = "rivet-merge"
 version = "0.1.0"
 
 [[package]]
+name = "rivet-meter"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "rivet-xdg",
+]
+
+[[package]]
 name = "rivet-notes"
 version = "0.9.0"
 dependencies = [
@@ -4688,6 +4714,7 @@ dependencies = [
  "rivet-look",
  "rivet-media",
  "rivet-menu",
+ "rivet-meter",
  "rivet-usage",
  "rivet-xdg",
  "serde_json",
@@ -6287,6 +6314,7 @@ dependencies = [
  "guillotiere",
  "log",
  "peniko",
+ "png",
  "smallvec",
  "thiserror 2.0.21",
 ]
@@ -6300,6 +6328,7 @@ dependencies = [
  "bytemuck",
  "glifo",
  "hashbrown 0.17.1",
+ "png",
  "vello_common",
 ]
 

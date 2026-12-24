@@ -55,7 +55,7 @@ impl SettingsApp {
                 ui.label(self.widget_names(Board::Hud));
                 ui.end_row();
                 ui.label(t!("settings-open-from-a-corner"));
-                segmented(ui, &mut self.s.hud_corner, &[(Corner::Off, t!("settings-off")), (Corner::TopLeft, t!("settings-top-left")), (Corner::TopRight, t!("settings-top-right")), (Corner::BottomLeft, t!("settings-bottom-left")), (Corner::BottomRight, t!("settings-bottom-right"))]);
+                corners(ui, &mut self.s.hud_corner);
                 ui.end_row();
             });
             ui.add_space(8.0);
@@ -86,5 +86,19 @@ impl SettingsApp {
                 super::softcore_page::rows(ui, "softcore-input", &super::softcore_page::INPUT, accent);
             });
         }
+    }
+}
+
+/// The corner choices in a row, or in two when the words are too long for one.
+fn corners(ui: &mut egui::Ui, value: &mut Corner) {
+    let choices = [(Corner::Off, t!("settings-off")), (Corner::TopLeft, t!("settings-top-left")), (Corner::TopRight, t!("settings-top-right")), (Corner::BottomLeft, t!("settings-bottom-left")), (Corner::BottomRight, t!("settings-bottom-right"))];
+    let wide: f32 = choices.iter().map(|(_, w)| ui.painter().layout_no_wrap(w.to_string(), rivet_look::fonts::ui_font(13.0), egui::Color32::WHITE).size().x + 24.0).sum::<f32>() + 4.0;
+    if ui.cursor().left() + wide <= ui.clip_rect().right() - 8.0 {
+        segmented(ui, value, &choices);
+    } else {
+        ui.vertical(|ui| {
+            segmented(ui, value, &choices[..3]);
+            segmented(ui, value, &choices[3..]);
+        });
     }
 }

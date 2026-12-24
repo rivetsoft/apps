@@ -1,0 +1,1 @@
+- In the Retro style, a long page description in Preferences wraps onto a second line instead of running off the page's title.

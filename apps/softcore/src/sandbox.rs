@@ -89,6 +89,7 @@ pub const ALLOWED: &[(&str, &str)] = &[
     ("xdg_wm_dialog_v1", "saying its window is a dialog, or a modal one"),
     ("xdg_toplevel_tag_manager_v1", "naming what kind of window it is, for window rules"),
     ("xdg_system_bell_v1", "ringing the bell"),
+    ("xdg_toplevel_icon_manager_v1", "giving its own window an icon"),
     ("wl_fixes", "destroying its registry"),
 ];
 
