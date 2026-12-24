@@ -1,5 +1,5 @@
-//! Rivet's dynamic icon theme, with no interface (docs/dynamic-icons.md). Every installed app's own
-//! artwork framed on one tile, folders, the trash and the common file types drawn here, and all of
+//! Rivet's dynamic icon theme, with no interface (docs/dynamic-icons.md). Installed apps' own
+//! artwork framed on matching tiles, folders, the trash and the common file types drawn here, and all of
 //! it painted in the desktop's live colors, then written out as an ordinary freedesktop icon theme
 //! of scalable SVGs, so GTK, Qt and Rivet's apps read it like any other. Names it doesn't draw
 //! (toolbar and menu icons) come from the themes it inherits.

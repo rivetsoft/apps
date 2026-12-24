@@ -1419,8 +1419,8 @@ set-night-other-program = { $program } is running, so Night Light leaves the scr
 
 set-icon-pick-icon-theme = Icon theme
 set-icon-pick-used-for-apps-in-the-dock-launcher-panels-and-tr = Used for apps in the dock, launcher, panels and tray.
-set-dynamic-icons-on = Draw every app on one tile in my colors
-set-dynamic-icons-hint = Becomes the icon theme for every app and changes with the wallpaper and accent.
+set-dynamic-icons-on = Icons on matching tiles, in your colors
+set-dynamic-icons-hint = Becomes the icon theme for GTK, Qt and Rivet apps, and changes with the wallpaper and accent.
 set-dynamic-icons-shape = Shape
 set-dynamic-icons-finish = Finish
 set-dynamic-icons-strength = Strength

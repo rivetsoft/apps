@@ -3,7 +3,7 @@ name = "rivet-icons"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Rivet's dynamic icon theme, with no interface: every app's icon framed on one tile, folders and file types drawn here, all painted in the desktop's live colors and written out as an ordinary freedesktop icon theme"
+description = "Rivet's dynamic icon theme, with no interface: installed apps' icons framed on matching tiles, folders and file types drawn here, all painted in the desktop's live colors and written out as an ordinary freedesktop icon theme"
 license = "MIT OR Apache-2.0"
 publish = false
 

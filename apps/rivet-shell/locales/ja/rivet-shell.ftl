@@ -1342,8 +1342,8 @@ set-night-other-program = { $program } が実行中のため、夜間モード�
 
 set-icon-pick-icon-theme = アイコンテーマ
 set-icon-pick-used-for-apps-in-the-dock-launcher-panels-and-tr = ドック、ランチャー、パネル、トレイのアプリに使われます。
-set-dynamic-icons-on = すべてのアプリを自分の色のタイルに描く
-set-dynamic-icons-hint = すべてのアプリのアイコンテーマになり、壁紙とアクセントに合わせて変わります。
+set-dynamic-icons-on = おそろいのタイルにアイコンを、自分の色で
+set-dynamic-icons-hint = GTK、Qt、Rivet のアプリのアイコンテーマになり、壁紙とアクセントに合わせて変わります。
 set-dynamic-icons-shape = 形
 set-dynamic-icons-finish = 仕上げ
 set-dynamic-icons-strength = 強さ

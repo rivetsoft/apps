@@ -1,7 +1,7 @@
 # Dynamic icons
 
-Rivet's own icon theme, drawn in the desktop's colors: every installed app's icon framed on one
-tile, and folders, the trash and the common file types drawn to match. It's written out as an
+Rivet's own icon theme, drawn in the desktop's colors: installed apps' icons framed on matching
+tiles, and folders, the trash and the common file types drawn to match. It's written out as an
 ordinary freedesktop icon theme of scalable SVGs, `Rivet-Dynamic` in `~/.local/share/icons`, so
 GTK, Qt and Rivet's apps read it like any other. Names it doesn't draw (toolbar and menu icons)
 come from the themes it inherits.
@@ -84,10 +84,10 @@ of every choice.
 ## Packaging
 
 `rivet-icons` is a program of its own, built from the workspace like `rivet-cursors`. Rivet Shell
-links the crate, so the Shell needs nothing installed to use it. A package for other desktops (an
-Arch `rivet-icons` beside `rivet-cursors`, from the Softcore or Shell release) needs only the
-program: the theme is drawn on the person's computer, from their apps and colors, so nothing is
-installed in `/usr/share/icons`. That package isn't made yet.
+links the crate, so the Shell needs nothing installed to use it. On Arch, a Rivet Shell release with
+`rivet-icons` makes a second package from the same build, `rivet-icons`, with the program and this
+page (`utilities/lib/arch.sh`). It installs nothing in `/usr/share/icons`: the theme is drawn on
+each computer, from its apps and colors.
 
 ## Follow-ups
 

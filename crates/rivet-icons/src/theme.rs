@@ -73,7 +73,7 @@ pub fn written_key(dir: &Path) -> Option<String> {
 
 fn index_theme(inherits: &[String], key: &str) -> String {
     let dirs = ["scalable/apps", "scalable/places", "scalable/mimetypes"];
-    let mut t = format!("[Icon Theme]\nName={NAME}\nComment=Every app on one tile, in the desktop's colors\nInherits={}\nDirectories={}\nExample=folder\n{MARK}={key}\n", inherits.join(","), dirs.join(","));
+    let mut t = format!("[Icon Theme]\nName={NAME}\nComment=Apps on matching tiles, in the desktop's colors\nInherits={}\nDirectories={}\nExample=folder\n{MARK}={key}\n", inherits.join(","), dirs.join(","));
     for (d, context) in dirs.iter().zip(["Applications", "Places", "MimeTypes"]) {
         t.push_str(&format!("\n[{d}]\nContext={context}\nSize=128\nMinSize=8\nMaxSize=1024\nType=Scalable\n"));
     }

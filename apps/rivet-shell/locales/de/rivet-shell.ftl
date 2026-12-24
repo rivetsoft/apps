@@ -1393,8 +1393,8 @@ set-night-other-program = { $program } läuft, deshalb überlässt das Nachtlich
 
 set-icon-pick-icon-theme = Symbolthema
 set-icon-pick-used-for-apps-in-the-dock-launcher-panels-and-tr = Wird für Apps im Dock, im App-Starter, in den Leisten und im Infobereich verwendet.
-set-dynamic-icons-on = Jede App auf einer Kachel in meinen Farben zeichnen
-set-dynamic-icons-hint = Wird zum Symbolthema für alle Apps und ändert sich mit Hintergrundbild und Akzentfarbe.
+set-dynamic-icons-on = Symbole auf passenden Kacheln, in deinen Farben
+set-dynamic-icons-hint = Wird zum Symbolthema für GTK-, Qt- und Rivet-Apps und ändert sich mit Hintergrundbild und Akzentfarbe.
 set-dynamic-icons-shape = Form
 set-dynamic-icons-finish = Oberfläche
 set-dynamic-icons-strength = Stärke

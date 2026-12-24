@@ -1393,8 +1393,8 @@ set-night-other-program = { $program } está em execução, então a luz noturna
 
 set-icon-pick-icon-theme = Tema de ícones
 set-icon-pick-used-for-apps-in-the-dock-launcher-panels-and-tr = Usado para os apps no dock, no inicializador, nos painéis e na bandeja.
-set-dynamic-icons-on = Desenhar cada app em um bloco nas minhas cores
-set-dynamic-icons-hint = Vira o tema de ícones de todos os apps e muda com o papel de parede e a cor de destaque.
+set-dynamic-icons-on = Ícones em blocos combinando, nas suas cores
+set-dynamic-icons-hint = Vira o tema de ícones dos apps GTK, Qt e Rivet, e muda com o papel de parede e a cor de destaque.
 set-dynamic-icons-shape = Forma
 set-dynamic-icons-finish = Acabamento
 set-dynamic-icons-strength = Intensidade

@@ -1345,8 +1345,8 @@ set-night-other-program = { $program } 正在运行，夜间模式将屏幕交�
 
 set-icon-pick-icon-theme = 图标主题
 set-icon-pick-used-for-apps-in-the-dock-launcher-panels-and-tr = 用于程序坞、启动器、面板和托盘中的应用。
-set-dynamic-icons-on = 用我的颜色把每个应用画在同一种图块上
-set-dynamic-icons-hint = 成为所有应用的图标主题，并随壁纸和强调色变化。
+set-dynamic-icons-on = 图标放在统一的图块上，用你的颜色
+set-dynamic-icons-hint = 成为 GTK、Qt 和 Rivet 应用的图标主题，并随壁纸和强调色变化。
 set-dynamic-icons-shape = 形状
 set-dynamic-icons-finish = 质感
 set-dynamic-icons-strength = 强度

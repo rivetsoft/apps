@@ -11,7 +11,7 @@ use rivet_icons::{AppStyle, FOLDER, Finish, Folders, Options, Shape, Tiles, them
 use rivet_look::style::Style;
 use rivet_xdg::settings::Settings;
 
-const USAGE: &str = "Rivet's dynamic icons: every app on one tile, in your desktop's colors.
+const USAGE: &str = "Rivet's dynamic icons: your apps on matching tiles, in your desktop's colors.
 
 Usage:
   rivet-icons install [OPTIONS]   Draw the theme once, in ~/.local/share/icons/Rivet-Dynamic
