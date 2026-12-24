@@ -607,7 +607,7 @@ mod tests {
         let waiting = app.queue.iter().filter(|j| j.state == JobState::Waiting).count();
         assert!(waiting < app.queue.len());
         let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 400.0));
-        let mut frame = |app: &mut FtpApp, events| {
+        let frame = |app: &mut FtpApp, events| {
             let input = egui::RawInput { screen_rect: Some(screen), events, focused: true, ..Default::default() };
             let mut out = ctx.run_ui(input, |ui| app.queue_panel(ui));
             out.textures_delta.clear();
