@@ -1,1 +1,1 @@
-- The Cursor picker shows every theme's cursors at the same size, larger and sharp on scaled displays, and shortens a long theme name to fit its card.
+- The Cursor picker shows each theme's cursors at the same size, a little larger and sharp on scaled displays, and Rivet's own no longer look faded. A long theme name wraps, then shortens to fit its card, and pointing at the card shows it whole.
