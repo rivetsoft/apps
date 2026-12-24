@@ -7,11 +7,22 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Move {
     /// Grows from the origin and settles like a spring.
-    Spring,
+    Spring(Bounce),
     /// Is uncovered from the side it came from, with a soft line of light along the edge.
     Unfold,
     /// Comes into focus while growing a little.
     Focus,
+}
+
+/// How far a spring goes past its place before it settles.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Bounce {
+    /// A touch past.
+    Soft,
+    #[default]
+    Medium,
+    /// Well past, and back and forth before it rests.
+    Bouncy,
 }
 
 /// The side the card comes from.
@@ -40,6 +51,8 @@ pub struct Card {
     pub rest: bool,
     /// Pixels to a point.
     pub scale: f32,
+    /// Its surface has no room past its size: a stronger spring bounces back off it instead.
+    pub walled: bool,
     /// The accent, in the picture's byte order.
     pub glow: [u8; 3],
 }
@@ -51,7 +64,9 @@ pub const SHADOW: f32 = 56.0;
 pub fn seconds(how: Move, closing: bool) -> f32 {
     match (how, closing) {
         (_, true) => 0.18,
-        (Move::Spring, false) => 0.36,
+        (Move::Spring(Bounce::Soft), false) => 0.36,
+        (Move::Spring(Bounce::Medium), false) => 0.44,
+        (Move::Spring(Bounce::Bouncy), false) => 0.62,
         (Move::Unfold, false) => 0.26,
         (Move::Focus, false) => 0.28,
     }
@@ -61,8 +76,20 @@ fn ease_out(t: f32) -> f32 {
     1.0 - (1.0 - t).powi(3)
 }
 
-fn spring(t: f32) -> f32 {
-    1.0 - (-6.0 * t).exp() * (9.0 * t).cos()
+/// How far along a spring is, `t` of the way through its time: past 1 and back.
+fn spring(t: f32, bounce: Bounce) -> f32 {
+    let (damping, turn) = match bounce {
+        Bounce::Soft => (6.0, 9.0),
+        Bounce::Medium => (5.0, 11.0),
+        Bounce::Bouncy => (4.8, 16.0),
+    };
+    1.0 - (-damping * t).exp() * (turn * t).cos()
+}
+
+/// The size of a springing card, as a part of its own.
+fn sprung(p: f32, bounce: Bounce, walled: bool) -> f32 {
+    let grow = 0.7 + 0.3 * spring(p, bounce);
+    if walled && bounce != Bounce::Soft && grow > 1.0 { 2.0 - grow } else { grow }
 }
 
 /// The card with its shadow, in whole pixels, inside the picture.
@@ -98,7 +125,8 @@ pub fn compose(out: &mut [u8], img: &[u8], w: usize, h: usize, card: &Card, how:
     }
     let e = ease_out(p);
     let (grow, alpha) = match how {
-        Move::Spring => (0.7 + 0.3 * spring(p), (p * 3.0).min(1.0)),
+        // It fades in over the first 0.12 seconds, however long the spring takes.
+        Move::Spring(bounce) => (sprung(p, bounce, card.walled), (p * seconds(how, false) / 0.12).min(1.0)),
         Move::Unfold => (1.0, (p * 4.0).min(1.0)),
         Move::Focus => (0.95 + 0.05 * e, e),
     };
@@ -277,7 +305,7 @@ mod tests {
     }
 
     fn card() -> Card {
-        Card { rect: [60.0, 60.0, 140.0, 120.0], origin: [100.0, 60.0], side: Side::Top, joined: false, margin: SHADOW, rest: false, scale: 1.0, glow: [255, 0, 0] }
+        Card { rect: [60.0, 60.0, 140.0, 120.0], origin: [100.0, 60.0], side: Side::Top, joined: false, margin: SHADOW, rest: false, scale: 1.0, walled: false, glow: [255, 0, 0] }
     }
 
     fn covered(out: &[u8]) -> usize {
@@ -286,7 +314,7 @@ mod tests {
 
     #[test]
     fn open_is_the_picture_and_closed_is_empty() {
-        for how in [Move::Spring, Move::Unfold, Move::Focus] {
+        for how in [Move::Spring(Bounce::Soft), Move::Spring(Bounce::Medium), Move::Spring(Bounce::Bouncy), Move::Unfold, Move::Focus] {
             let img = picture(0);
             let mut out = vec![7; img.len()];
             compose(&mut out, &img, W, H, &card(), how, 1.0);
@@ -300,11 +328,28 @@ mod tests {
     fn spring_grows_and_unfold_uncovers_from_its_side() {
         let img = picture(0);
         let mut out = vec![0; img.len()];
-        compose(&mut out, &img, W, H, &card(), Move::Spring, 0.08);
+        compose(&mut out, &img, W, H, &card(), Move::Spring(Bounce::Soft), 0.08);
         assert!(covered(&out) < covered(&img));
         compose(&mut out, &img, W, H, &card(), Move::Unfold, 0.15);
         let at = |x: usize, y: usize| out[(y * W + x) * 4 + 3];
         assert!(at(100, 65) > 0 && at(100, 118) == 0);
+    }
+
+    #[test]
+    fn stronger_springs_go_further_past_and_wobble() {
+        // The furthest past its size, and how often it crosses it, at each strength.
+        let run = |bounce| {
+            let sizes: Vec<f32> = (0..=100).map(|i| sprung(i as f32 / 100.0, bounce, false)).collect();
+            let peak = sizes.iter().fold(0.0f32, |a, b| a.max(*b)) - 1.0;
+            (peak, sizes.windows(2).filter(|w| (w[0] < 1.0) != (w[1] < 1.0)).count())
+        };
+        let (soft, medium, bouncy) = (run(Bounce::Soft), run(Bounce::Medium), run(Bounce::Bouncy));
+        assert!(soft.0 > 0.03 && soft.0 < 0.06 && medium.0 > 0.06 && medium.0 < 0.09 && bouncy.0 > 0.11, "{soft:?} {medium:?} {bouncy:?}");
+        assert!(bouncy.1 >= 4, "{bouncy:?}");
+        for bounce in [Bounce::Soft, Bounce::Medium, Bounce::Bouncy] {
+            assert!((sprung(1.0, bounce, false) - 1.0).abs() < 0.004, "{bounce:?}");
+        }
+        assert!((0..=100).all(|i| sprung(i as f32 / 100.0, Bounce::Bouncy, true) <= 1.0));
     }
 
     #[test]
@@ -327,7 +372,7 @@ mod tests {
             }
         }
         let joining = Card { margin: 8.0, rest: true, ..card() };
-        for how in [Move::Spring, Move::Unfold, Move::Focus] {
+        for how in [Move::Spring(Bounce::Soft), Move::Unfold, Move::Focus] {
             let mut out = vec![7; img.len()];
             compose(&mut out, &img, W, H, &joining, how, 0.3);
             for y in 150..190 {

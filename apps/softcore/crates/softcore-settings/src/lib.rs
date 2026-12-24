@@ -44,6 +44,8 @@ pub struct Options {
     pub animation_speed: f64,
     /// Things sliding into place go a little past it and settle back; off, they ease in.
     pub spring: bool,
+    /// How far past, with `spring` on.
+    pub spring_strength: SpringStrength,
     /// A column whose windows don't fill the screen's height sits in the middle of it
     /// (else at the top).
     pub center_short_columns: bool,
@@ -213,6 +215,28 @@ impl Wobbly {
     }
 }
 
+/// How far the spring goes past a thing's place before it settles.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SpringStrength {
+    Soft,
+    #[default]
+    Medium,
+    Bouncy,
+}
+
+impl SpringStrength {
+    pub const NAMES: &'static [&'static str] = &["soft", "medium", "bouncy"];
+
+    pub fn parse(v: &str) -> Option<SpringStrength> {
+        match v {
+            "soft" => Some(SpringStrength::Soft),
+            "medium" => Some(SpringStrength::Medium),
+            "bouncy" => Some(SpringStrength::Bouncy),
+            _ => None,
+        }
+    }
+}
+
 /// Which way a strip of windows runs, and so which way it scrolls.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Scroll {
@@ -246,7 +270,7 @@ impl Scroll {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { gaps: 12, gaps_out: 12, border: 3, presets: vec![1.0 / 3.0, 0.5, 2.0 / 3.0], default_width: 0.5, animation_speed: 1.0, spring: true, center_short_columns: true, scratchpad_size: 0.7, scroll: Scroll::Horizontal, tab_bar: 8, layout: WindowLayout::Scrolling, title_bars: TitleBars::Off, title_bar: 30 }
+        Options { gaps: 12, gaps_out: 12, border: 3, presets: vec![1.0 / 3.0, 0.5, 2.0 / 3.0], default_width: 0.5, animation_speed: 1.0, spring: true, spring_strength: SpringStrength::Medium, center_short_columns: true, scratchpad_size: 0.7, scroll: Scroll::Horizontal, tab_bar: 8, layout: WindowLayout::Scrolling, title_bars: TitleBars::Off, title_bar: 30 }
     }
 }
 
@@ -869,6 +893,8 @@ mod tests {
         assert!(!Config::from_text("rule.x=app-id=x sweep=always\n").errors.is_empty());
         assert_eq!(Config::default().wobbly, Wobbly::Off);
         assert_eq!(Config::from_text("wobbly=bouncy\n").wobbly, Wobbly::Bouncy);
+        assert_eq!(Config::default().layout.spring_strength, SpringStrength::Medium);
+        assert_eq!(Config::from_text("spring_strength=bouncy\n").layout.spring_strength, SpringStrength::Bouncy);
     }
 
     #[test]

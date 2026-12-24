@@ -332,6 +332,12 @@ impl SettingsApp {
                 let options = crate::config::PopupMotion::ALL.map(|m| (m, m.label()));
                 super::panel_editor::segmented(ui, &mut self.s.popup_motion, &options);
                 ui.end_row();
+                if self.s.popup_motion == crate::config::PopupMotion::Spring {
+                    ui.label(t!("set-look-opts-spring-strength"));
+                    let options = crate::config::SpringStrength::ALL.map(|m| (m, m.label()));
+                    super::panel_editor::segmented(ui, &mut self.s.popup_spring, &options);
+                    ui.end_row();
+                }
             });
             hint(ui, t!("set-look-opts-still-with-animations-off"));
         });
