@@ -63,7 +63,11 @@ fn all(url: &str, login: &Login) -> Result<Vec<Value>, String> {
         if status == 404 {
             return Err(rivet_i18n::t!("microsoft-no-calendar").into());
         }
-        out.extend(v["value"].as_array().cloned().unwrap_or_default());
+        // An answer cut short or not JSON would read as every event deleted there.
+        let Some(page) = v["value"].as_array() else {
+            return Err(rivet_i18n::t!("microsoft-silent").into());
+        };
+        out.extend(page.iter().cloned());
         match v["@odata.nextLink"].as_str() {
             Some(n) => next = n.to_string(),
             None => return Ok(out),
@@ -698,6 +702,8 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login, me: &str) -> R
                 done.up += 1;
             }
             Some(_) => {}
+            // A file here that couldn't be read is left be.
+            None if dir.join(&file).exists() => {}
             // Deleted here: deleted there.
             None => {
                 call("DELETE", &format!("{GRAPH}/me/events/{}", encode(id)), login, None)?;
@@ -710,17 +716,17 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login, me: &str) -> R
     // Gone from Microsoft: gone here, unless changed here since (then it goes back up).
     let there: HashSet<&String> = remote.iter().map(|(r, _)| r).collect();
     let gone: Vec<String> = l.items.iter().filter(|(_, (h, _, _))| !there.contains(h)).map(|(f, _)| f.clone()).collect();
-    for file in gone {
-        let (_, _, old_hash) = l.items.remove(&file).unwrap_or_default();
-        drop_base(dir, &file);
-        match local.get(&file) {
+    for file in &gone {
+        let (_, _, old_hash) = l.items.remove(file).unwrap_or_default();
+        drop_base(dir, file);
+        match local.get(file) {
             Some(text) if hash(text) != old_hash => {
                 let id = push(l, login, me, text, None, None)?;
-                fetch.push((id, file));
+                fetch.push((id, file.clone()));
                 done.up += 1;
             }
             Some(_) => {
-                let _ = std::fs::remove_file(dir.join(&file));
+                let _ = std::fs::remove_file(dir.join(file));
                 done.removed += 1;
             }
             None => {}
@@ -728,7 +734,7 @@ pub(crate) fn sync_inner(dir: &Path, l: &mut Link, login: &Login, me: &str) -> R
     }
     // New here: sent up, then brought back down as Microsoft keeps it.
     let fetching: HashSet<String> = fetch.iter().map(|(_, f)| f.clone()).collect();
-    let mut new: Vec<(&String, &String)> = local.iter().filter(|(f, _)| !l.items.contains_key(*f) && !fetching.contains(*f)).collect();
+    let mut new: Vec<(&String, &String)> = local.iter().filter(|(f, _)| !l.items.contains_key(*f) && !fetching.contains(*f) && !gone.contains(*f)).collect();
     new.sort();
     for (file, text) in new {
         let id = push(l, login, me, text, None, None)?;
