@@ -15,6 +15,15 @@ use crate::theme::{paint_tex, r_button, r_md, retro_ink, retro_line};
 /// The box's height: a toolbar button's.
 pub const HEIGHT: f32 = 32.0;
 
+/// How wide a box at the standard size must be to show `hint` whole: the magnifier, the
+/// text field's own margins and the room at each end.
+pub fn width_for(ui: &egui::Ui, hint: &str) -> f32 {
+    let font = 14.0;
+    let pad = (HEIGHT * 0.3).round().clamp(6.0, 12.0);
+    let text = ui.painter().layout_no_wrap(hint.to_string(), egui::FontId::proportional(font), Color32::WHITE).size().x;
+    pad + (font + 2.0).round() + 8.0 + text + 8.0 + pad + 2.0
+}
+
 /// A key the box hands on to the results under it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchKey {

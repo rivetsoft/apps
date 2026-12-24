@@ -46,6 +46,10 @@ struct Held(usize, usize);
 /// The Add Item list's width.
 const ADD_W: f32 = 330.0;
 const ROW: f32 = 38.0;
+/// Below this a settings card puts each name over its control.
+const NARROW_CARD: f32 = 480.0;
+/// The narrowest a zone's column is beside the others, for its heading and Add Item.
+const NARROW_ZONE: f32 = 170.0;
 
 fn ui_font(size: f32) -> egui::FontId {
     rivet_look::fonts::ui_font(size)
@@ -135,7 +139,7 @@ pub(super) fn backdrop(ui: &egui::Ui, r: Rect) {
     ui.painter().rect_stroke(r, r_sm(), Stroke::new(1.0, mix(base, Color32::WHITE, 0.08)), egui::StrokeKind::Inside);
 }
 
-pub(super) use rivet_look::widgets::segmented;
+pub(super) use rivet_look::widgets::{segmented, segmented_rows};
 
 impl SettingsApp {
     pub(super) fn panels_editor(&mut self, ui: &mut egui::Ui) {
@@ -341,11 +345,22 @@ impl SettingsApp {
         egui::Frame::NONE.fill(fill).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(20, 18)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             super::on_card(ui.visuals_mut(), fill);
+            // In a narrow window each name sits over its control, and choices that are wider
+            // than the card go on to another row, so the page is never wider than the window.
+            let width = ui.available_width();
+            let narrow = width < NARROW_CARD;
+            let fit = if narrow { width } else { f32::INFINITY };
+            let caption = |ui: &mut egui::Ui, text: &str| {
+                ui.label(text);
+                if narrow {
+                    ui.end_row();
+                }
+            };
             let p = &mut self.s.panels[sel];
             let mut no_host = false;
             rivet_look::prefs::grid(ui, &format!("shell-panel-where-{sel}"), |ui| {
                 if let Some(sub) = p.sub.as_mut() {
-                    ui.label(t!("set-panel-editor-name"));
+                    caption(ui, t!("set-panel-editor-name"));
                     // Typed into a copy, and taken when it's done (its button follows the name).
                     let id = Id::unique(("shell-sub-name", sel));
                     let mut name = ui.ctx().data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| sub.name.clone());
@@ -359,7 +374,7 @@ impl SettingsApp {
                         ui.ctx().data_mut(|d| d.insert_temp(id, name));
                     }
                     ui.end_row();
-                    ui.label(t!("set-panel-editor-attached-to"));
+                    caption(ui, t!("set-panel-editor-attached-to"));
                     let shown = sub.host.and_then(|h| hosts.iter().find(|x| x.0 == h)).map(|x| x.1.clone()).unwrap_or_else(|| "No Panel".into());
                     egui::ComboBox::from_id_salt(("shell-sub-host", sel)).selected_text(shown).width(200.0).show_ui(ui, |ui| {
                         for (i, name) in &hosts {
@@ -369,23 +384,25 @@ impl SettingsApp {
                     ui.end_row();
                     no_host = sub.host.is_none();
                 } else {
-                    ui.label(t!("set-panel-editor-position"));
-                    segmented(ui, &mut p.edge, &[(Edge::Top, t!("set-panel-editor-top")), (Edge::Bottom, t!("set-panel-editor-bottom")), (Edge::Left, t!("set-panel-editor-left")), (Edge::Right, t!("set-panel-editor-right"))]);
+                    caption(ui, t!("set-panel-editor-position"));
+                    segmented_rows(ui, &mut p.edge, &[(Edge::Top, t!("set-panel-editor-top")), (Edge::Bottom, t!("set-panel-editor-bottom")), (Edge::Left, t!("set-panel-editor-left")), (Edge::Right, t!("set-panel-editor-right"))], fit);
                     ui.end_row();
                 }
-                ui.label(t!("set-panel-editor-shape"));
+                caption(ui, t!("set-panel-editor-shape"));
                 let mut shape = (p.floating, p.islands);
                 let shapes: &[((bool, bool), &str)] = &[((true, false), t!("set-panel-editor-floating")), ((false, false), t!("set-panel-editor-edge-to-edge")), ((true, true), t!("set-panel-editor-islands"))];
-                segmented(ui, &mut shape, if is_sub { &shapes[..2] } else { shapes });
+                segmented_rows(ui, &mut shape, if is_sub { &shapes[..2] } else { shapes }, fit);
                 (p.floating, p.islands) = shape;
                 ui.end_row();
                 if p.islands {
-                    ui.label("");
+                    if !narrow {
+                        ui.label("");
+                    }
                     hint(ui, t!("set-panel-editor-each-group-floats-as-its-own-pill-and-clicks-bet"));
                     ui.end_row();
                 }
                 if !is_sub {
-                    ui.label(t!("set-panel-editor-screen"));
+                    caption(ui, t!("set-panel-editor-screen"));
                     egui::ComboBox::from_id_salt(("shell-panel-screen", sel)).selected_text(if p.screen.is_empty() { t!("set-panel-editor-every-screen-2").to_string() } else { p.screen.clone() }).width(200.0).show_ui(ui, |ui| {
                         ui.selectable_value(&mut p.screen, String::new(), t!("set-panel-editor-every-screen-2"));
                         let mut names = screens.clone();
@@ -399,14 +416,14 @@ impl SettingsApp {
                     ui.end_row();
                 }
                 if simple {
-                    ui.label(t!("set-panel-editor-length"));
-                    if let Some(i) = super::presets::row(ui, &super::presets::LENGTHS, super::presets::length(p)) {
+                    caption(ui, t!("set-panel-editor-length"));
+                    if let Some(i) = super::presets::row_within(ui, &super::presets::LENGTHS, super::presets::length(p), fit) {
                         super::presets::set_length(p, i);
                     }
                     ui.end_row();
                 } else {
-                    ui.label(t!("set-panel-editor-length"));
-                    ui.horizontal(|ui| {
+                    caption(ui, t!("set-panel-editor-length"));
+                    let length = |ui: &mut egui::Ui| {
                         let mut fit = p.fits();
                         let mut len = p.length.clamp(MIN_LENGTH, 100);
                                                 if !fit && ui.add(egui::Slider::new(&mut len, MIN_LENGTH..=100).suffix("%")).accessible_name(t!("set-panel-editor-length")).on_hover_text(t!("set-panel-editor-how-much-of", side = if p.vertical() { "height" } else { "width" })).changed() {
@@ -415,18 +432,24 @@ impl SettingsApp {
                         if super::controls::switch(ui, &mut fit, t!("set-panel-editor-fit")).on_hover_text(t!("set-panel-editor-as-long-as-its-items-need")).changed() {
                             p.length = if fit { crate::panels::FIT } else { 30 };
                         }
-                    });
+                    };
+                    // The switch goes under the slider where they don't fit side by side.
+                    if narrow {
+                        ui.vertical(length);
+                    } else {
+                        ui.horizontal(length);
+                    }
                     ui.end_row();
                 }
                 if p.length < 100 && !simple {
-                    ui.label(t!("set-panel-editor-placed"));
+                    caption(ui, t!("set-panel-editor-placed"));
                     let names = if p.vertical() { [t!("set-panel-editor-top"), t!("set-panel-editor-middle"), t!("set-panel-editor-bottom")] } else { [t!("set-panel-editor-left"), t!("set-panel-editor-center"), t!("set-panel-editor-right")] };
-                    segmented(ui, &mut p.along, &[(Along::Start, names[0]), (Along::Center, names[1]), (Along::End, names[2])]);
+                    segmented_rows(ui, &mut p.along, &[(Along::Start, names[0]), (Along::Center, names[1]), (Along::End, names[2])], fit);
                     ui.end_row();
                 }
                 if !is_sub {
-                    ui.label(t!("set-panel-editor-hide"));
-                    segmented(ui, &mut p.hide, &[(DockHide::Never, t!("set-panel-editor-never")), (DockHide::Auto, t!("set-panel-editor-auto-hide")), (DockHide::Smart, t!("set-panel-editor-smart-hide"))]);
+                    caption(ui, t!("set-panel-editor-hide"));
+                    segmented_rows(ui, &mut p.hide, &[(DockHide::Never, t!("set-panel-editor-never")), (DockHide::Auto, t!("set-panel-editor-auto-hide")), (DockHide::Smart, t!("set-panel-editor-smart-hide"))], fit);
                     ui.end_row();
                 }
             });
@@ -442,16 +465,16 @@ impl SettingsApp {
                 super::controls::rule(ui);
                 super::controls::subhead(ui, t!("set-panel-editor-opening"));
                 rivet_look::prefs::grid(ui, &format!("shell-sub-open-{sel}"), |ui| {
-                    ui.label(t!("set-panel-editor-when-opened"));
+                    caption(ui, t!("set-panel-editor-when-opened"));
                     let was = sub.stay;
-                    segmented(ui, &mut sub.stay, &[(false, t!("set-panel-editor-rolls-back-up")), (true, t!("set-panel-editor-stays-open"))]);
+                    segmented_rows(ui, &mut sub.stay, &[(false, t!("set-panel-editor-rolls-back-up")), (true, t!("set-panel-editor-stays-open"))], fit);
                     if sub.stay != was {
                         // Left open from now, or back to rolling up.
                         sub.open = sub.stay;
                     }
                     ui.end_row();
                     if !sub.stay {
-                        ui.label(t!("set-panel-editor-rolls-up-after"));
+                        caption(ui, t!("set-panel-editor-rolls-up-after"));
                         ui.add(egui::Slider::new(&mut sub.secs, crate::panels::SUB_SECS).step_by(0.5).suffix(" s")).accessible_name(t!("set-panel-editor-rolls-up-after")).on_hover_text(t!("set-panel-editor-how-long-it-stays-once-the-pointer-leaves-it"));
                         ui.end_row();
                     }
@@ -488,8 +511,9 @@ impl SettingsApp {
                 }
             }
             super::controls::rule(ui);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+            let layout = egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(narrow);
+            ui.allocate_ui_with_layout(Vec2::new(width, 0.0), layout, |ui| {
+                ui.spacing_mut().item_spacing = Vec2::splat(8.0);
                 use super::controls::{Icon, button};
                 if !is_sub && !simple && button(ui, Icon::Layers, t!("set-panel-editor-add-sub-panel")).on_hover_text(t!("set-panel-editor-a-panel-that-rolls-out-from-under-this-one-when")).clicked() {
                     ops.push(Op::AddSub(sel));
@@ -505,11 +529,16 @@ impl SettingsApp {
                         ops.push(Op::MovePanel(sel, 1));
                     }
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let mut remove = |ui: &mut egui::Ui| {
                     if super::controls::danger(ui, if is_sub { t!("set-panel-editor-remove-sub-panel") } else { t!("set-panel-editor-remove-panel") }).clicked() {
                         ops.push(Op::RemovePanel(sel));
                     }
-                });
+                };
+                if narrow {
+                    remove(ui);
+                } else {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), remove);
+                }
             });
         });
     }
@@ -530,7 +559,10 @@ impl SettingsApp {
         let panel = self.s.panels[sel].clone();
         let all_panels = self.s.panels.clone();
         let gap = 10.0;
-        let col_w = (ui.available_width() - gap * 2.0) / 3.0;
+        // Side by side while each has room for its items' names; else one under another.
+        let widths = zone_widths(ui, &panel, ui.available_width() - gap * 2.0);
+        let stacked = widths.is_none();
+        let full = ui.available_width();
         let colors = Roles::new(&self.look, &self.s);
         let enabled_plugins = self.s.plugins.clone();
         let settings = &mut self.s;
@@ -538,9 +570,11 @@ impl SettingsApp {
         // A search opens an item's options once.
         let force_open = self.shot.as_ref().and_then(|_| std::env::var("RIVET_SHELL_ITEM_OPTS").ok()).or_else(|| self.open_item.take());
         let shot_add = self.shot.is_some() && std::env::var("RIVET_SHELL_ADD_ITEM").is_ok_and(|v| v == "1");
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = gap;
+        let layout = if stacked { egui::Layout::top_down(egui::Align::Min) } else { egui::Layout::left_to_right(egui::Align::Min) };
+        ui.with_layout(layout, |ui| {
+            ui.spacing_mut().item_spacing = Vec2::splat(gap);
             for (z, zone) in zones(panel.vertical()).iter().enumerate() {
+                let col_w = widths.map_or(full, |w| w[z]);
                 ui.allocate_ui_with_layout(Vec2::new(col_w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                     ui.set_width(col_w);
                     let fr = egui::Frame::NONE.fill(v.faint_bg_color).corner_radius(r_lg()).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
@@ -596,17 +630,7 @@ impl SettingsApp {
                                 glyph::item(p, id, Pos2::new(r.left() + 34.0, r.center().y), v.text_color(), accent, settings.quick_icon);
                                 // The name has the room the buttons that always show leave it: a
                                 // spacer's size, the anchor, the group's chip, the options' gear.
-                                let kept = if crate::panels::spacer(id).is_some() {
-                                    100.0
-                                } else if z == 1 && panel.anchor == *id {
-                                    108.0
-                                } else if panel.group_of(id).is_some() {
-                                    82.0
-                                } else if super::item_opts::has_options(id) {
-                                    56.0
-                                } else {
-                                    8.0
-                                };
+                                let kept = kept(&panel, z, id);
                                 // A word longer than the room makes the name a little smaller,
                                 // rather than broken in the middle of the word.
                                 let name = label(id);
@@ -866,6 +890,42 @@ impl SettingsApp {
         ui.add_space(14.0);
         hint(ui, t!("set-panel-editor-items-that-dont-fit-are-hidden-from-the-middle-o"));
     }
+}
+
+/// The room on an item's row that the buttons that always show take from its name: a spacer's
+/// size, the anchor, the group's chip, the options' gear.
+fn kept(panel: &PanelCfg, z: usize, id: &str) -> f32 {
+    if crate::panels::spacer(id).is_some() {
+        100.0
+    } else if z == 1 && panel.anchor == id {
+        108.0
+    } else if panel.group_of(id).is_some() {
+        82.0
+    } else if super::item_opts::has_options(id) {
+        56.0
+    } else {
+        8.0
+    }
+}
+
+/// How wide each zone's column is, side by side in `room`: thirds, or more for a zone whose
+/// items' names need it to be read whole. None when they don't all fit, and go one under another.
+fn zone_widths(ui: &egui::Ui, panel: &PanelCfg, room: f32) -> Option<[f32; 3]> {
+    let wide = |s: &str| ui.painter().layout_no_wrap(s.to_string(), ui_font(13.0), Color32::PLACEHOLDER).size().x;
+    let need: [f32; 3] = std::array::from_fn(|z| {
+        panel.zones[z].iter().fold(NARROW_ZONE, |most, id| {
+            // A name takes two lines at most, broken between words.
+            let name = label(id);
+            let longest = name.split_whitespace().map(wide).fold(0.0, f32::max);
+            most.max(72.0 + kept(panel, z, id) + longest.max(wide(&name) / 2.0 + 8.0))
+        })
+    });
+    let third = room / 3.0;
+    if need.iter().all(|n| *n <= third) {
+        return Some([third; 3]);
+    }
+    let spare = (room - need.iter().sum::<f32>()) / 3.0;
+    (spare >= 0.0).then(|| need.map(|n| n + spare))
 }
 
 /// A group's colours as its chip and card show them: background (the panel's own when it has
