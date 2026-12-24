@@ -1,0 +1,1 @@
+- Emoji show in color, from the system's emoji font, and keep to their two cells. A flag, a skin tone or a family the grid keeps in more cells is drawn as one emoji across them.
