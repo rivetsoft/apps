@@ -72,9 +72,13 @@ on dark, then the rings), with the colors from `beige::of(ui.visuals())`.
 ## Title bars
 
 `beige::paint_title(painter, rect, &colors, active)` paints a title bar and gives the color for its
-title; `beige::paint_title_button` paints its square buttons. In-app windows (`windows::show`) and
-Softcore's title bars use them, the title at the left. Softcore's borders are square, the focused
-window's in the title bar's color and the others' in the face's.
+title; `beige::paint_title_button` paints its square buttons. In-app windows (`windows::show`)
+use them, and so does the title bar every Rivet bar shares (`decor`): Aged Beige's bar is the fading
+band inside a rim of the face, the title bold at the left beside the app's icon, and its buttons are
+`decor::Look::Bevels` (`bar_look=bevels`), square raised buttons a little wider than tall that press
+in. That's Softcore's bar and an app's own. Softcore's borders are square, the focused window's in
+the title bar's color and the others' in the face's. Rivet Shell's panel draws Modern's chrome under
+Aged Beige until it has its own (APPS-443).
 
 ## Elsewhere
 

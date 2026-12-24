@@ -20,6 +20,7 @@ pub mod builtin_icons;
 pub mod chooser;
 pub mod clip;
 pub mod crash;
+pub mod decor;
 pub mod dialog;
 pub mod empty;
 pub mod fonts;

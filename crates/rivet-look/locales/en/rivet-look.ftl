@@ -384,3 +384,23 @@ clip-copy = Copy
 clip-copied = Copied
 clip-paste = Paste
 clip-select-all = Select All
+
+# Title bars (rivet-look's decor): the choices for a bar's buttons, title, height and unfocused look.
+decor-left = Left
+decor-right = Right
+decor-center = Center
+decor-look-boxes = Boxes
+decor-look-circles = Circles
+decor-look-pill = Pill
+decor-look-lights = Traffic lights
+decor-look-glyphs = Symbols only
+decor-look-bevels = Bevels
+decor-compact = Compact
+decor-normal = Normal
+decor-tall = Tall
+decor-unfocused-dim = Dimmed
+decor-unfocused-hide = Buttons hidden
+decor-unfocused-same = Same as focused
+decor-float = Float
+decor-tile = Back in a column
+window-minimize = Minimize

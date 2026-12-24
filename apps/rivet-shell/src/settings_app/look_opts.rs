@@ -340,6 +340,12 @@ impl SettingsApp {
                 }
             });
             hint(ui, t!("set-look-opts-still-with-animations-off"));
+            // Under Softcore, its windows' motion beside the shell's own.
+            if super::softcore_page::available() {
+                super::controls::rule(ui);
+                let accent = ui.visuals().selection.bg_fill;
+                super::softcore_page::rows(ui, "softcore-motion", &super::softcore_page::MOTION, accent);
+            }
         });
     }
 

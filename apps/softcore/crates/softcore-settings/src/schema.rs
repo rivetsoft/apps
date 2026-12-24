@@ -102,11 +102,11 @@ pub const SETTINGS: &[Setting] = &[
     s("shadow_opacity", Group::Windows, "Shadow strength", "0 is none, 1 is solid at the window's edge.", Kind::Float { min: 0.0, max: 1.0, step: 0.05 }, "0.4"),
     s("shadow_color", Group::Windows, "Shadow color", "", Kind::Color, "#000000"),
     s("title_bars", Group::Windows, "Title bars", "A bar over a window with its name and buttons to close, maximize and float it; drag it to move the window. off: none, the border is all. floating: on floating windows. on: on every window.", Kind::Choice(&["off", "floating", "on"]), "off"),
-    s("title_bar_height", Group::Windows, "Title bar height", "In pixels.", Kind::Int { min: 16, max: 64 }, "30"),
+    s("title_bar_height", Group::Windows, "Title bar height", "In pixels. Empty: as tall as the Rivet look's title bars.", Kind::OptInt { min: 16, max: 64 }, ""),
     s("title_bar_active", Group::Windows, "Focused window's title bar", "Empty: from the Rivet theme.", Kind::OptColor, ""),
     s("title_bar_inactive", Group::Windows, "Other windows' title bars", "Empty: from the Rivet theme.", Kind::OptColor, ""),
     s("title_bar_text", Group::Windows, "Title bar text", "Empty: from the Rivet theme.", Kind::OptColor, ""),
-    s("title_bar_buttons", Group::Windows, "Title bar buttons", "Which side of the bar the buttons sit on.", Kind::Choice(&["right", "left"]), "right"),
+    s("title_bar_buttons", Group::Windows, "Title bar buttons", "Which side of the bar the buttons sit on. auto: where the Rivet look puts them.", Kind::Choice(&["auto", "right", "left"]), "auto"),
     s("snap", Group::Windows, "Floating windows snap", "A floating window moved by the pointer lines up with the screen's edges and other floating windows, and fills half or a quarter of the screen when the pointer reaches an edge or a corner, or all of it at the top.", Kind::Bool, "true"),
     s(
         "freeze_background",
@@ -258,7 +258,8 @@ pub struct Config {
     pub title_bar_inactive: Option<[u8; 3]>,
     pub title_bar_text: Option<[u8; 3]>,
     /// The buttons on the bar's left, else its right.
-    pub title_bar_buttons_left: bool,
+    /// The buttons on the bar's left (Some(true)) or right; None: where the Rivet look puts them.
+    pub title_bar_buttons_left: Option<bool>,
     pub snap: bool,
     /// Shell surfaces (by the name each gives itself) to blur behind.
     pub blur_layers: Vec<String>,
@@ -356,7 +357,7 @@ impl Default for Config {
             title_bar_active: None,
             title_bar_inactive: None,
             title_bar_text: None,
-            title_bar_buttons_left: false,
+            title_bar_buttons_left: None,
             snap: true,
             blur_layers: Vec::new(),
             animations: true,
@@ -621,11 +622,17 @@ impl Config {
                     _ => TitleBars::Off,
                 }
             }
-            "title_bar_height" => self.layout.title_bar = int().unwrap_or(30).clamp(16, 64),
+            "title_bar_height" => self.layout.title_bar = int().map_or(0, |n| n.clamp(16, 64)),
             "title_bar_active" => self.title_bar_active = color(),
             "title_bar_inactive" => self.title_bar_inactive = color(),
             "title_bar_text" => self.title_bar_text = color(),
-            "title_bar_buttons" => self.title_bar_buttons_left = v == "left",
+            "title_bar_buttons" => {
+                self.title_bar_buttons_left = match v {
+                    "left" => Some(true),
+                    "right" => Some(false),
+                    _ => None,
+                }
+            }
             "snap" => self.snap = boolean(),
             "tab_bar" => self.layout.tab_bar = int().unwrap_or(8).clamp(2, 40),
             "center_short_columns" => self.layout.center_short_columns = boolean(),

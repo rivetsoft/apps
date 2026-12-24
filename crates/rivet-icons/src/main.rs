@@ -24,7 +24,7 @@ Options (each one follows the desktop's style unless it's given):
   --finish NAME    flat, shaded, rim, raised or ink
   --strength N     How strong the finish is, from 0 to 100
   --tiles NAME     theme (the accent), logo (each app's own color) or ring
-  --apps NAME      color, tinted, themed, monochrome or glass
+  --apps NAME      color or tinted
   --folders NAME   standard (on the tile) or color
   --style NAME     modern, retro or glass (default: the desktop's)
   --accent RRGGBB  Paint it in this color instead of the desktop's accent
@@ -88,7 +88,7 @@ fn parse(args: Vec<String>) -> Result<Args, String> {
             }
             "--apps" => {
                 let v = value(&mut it, &arg)?;
-                a.given.set("apps", one_of(&v, AppStyle::parse(&v).is_some(), "color, tinted, themed, monochrome, glass")?);
+                a.given.set("apps", one_of(&v, AppStyle::parse(&v).is_some(), "color, tinted")?);
             }
             "--folders" => {
                 let v = value(&mut it, &arg)?;
@@ -188,10 +188,10 @@ mod tests {
 
     #[test]
     fn reads_its_arguments() {
-        let a = parse(["install", "--shape", "circle", "--strength", "25", "--apps", "themed", "--style", "retro", "--accent", "#c01c28", "--dark", "--to", "/tmp/i", "--use"].map(String::from).to_vec()).unwrap();
+        let a = parse(["install", "--shape", "circle", "--strength", "25", "--apps", "tinted", "--style", "retro", "--accent", "#c01c28", "--dark", "--to", "/tmp/i", "--use"].map(String::from).to_vec()).unwrap();
         assert_eq!((a.command.as_str(), a.style, a.accent, a.dark, a.icons.as_deref(), a.use_it), ("install", Some(Style::Retro), Some([0xc0, 0x1c, 0x28]), Some(true), Some(std::path::Path::new("/tmp/i")), true));
         let o = Options::from_settings(&a.given);
-        assert_eq!((o.shape, o.strength, o.apps, o.finish), (Some(Shape::Circle), Some(0.25), Some(AppStyle::Themed), None));
+        assert_eq!((o.shape, o.strength, o.apps, o.finish), (Some(Shape::Circle), Some(0.25), Some(AppStyle::Tinted), None));
         assert!(parse(["install", "--shape", "blob"].map(String::from).to_vec()).is_err());
         assert!(parse(["install", "--strength", "300"].map(String::from).to_vec()).is_err());
         assert!(parse(["install", "--bogus"].map(String::from).to_vec()).is_err());

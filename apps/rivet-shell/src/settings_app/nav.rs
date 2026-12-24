@@ -15,9 +15,9 @@ use super::Page;
 /// The pages under a small heading each; About sits apart at the end.
 pub(super) const GROUPS: &[(&str, &[Page])] = &[
     ("Account", &[Page::User, Page::Accounts]),
-    ("Connections", &[Page::Network, Page::Bluetooth, Page::Vpn]),
     ("Look", &[Page::Wallpaper, Page::Appearance, Page::Applications]),
     ("Desktop", &[Page::Panel, Page::Dock, Page::Desktop, Page::Widgets, Page::Launcher, Page::Notifications, Page::Clipboard]),
+    ("Connections", &[Page::Network, Page::Bluetooth, Page::Vpn]),
     ("System", &[Page::Displays, Page::Sound, Page::DefaultApps, Page::Idle, Page::Profiles]),
     ("Rivet", &[Page::BurrowBubble, Page::Plugins, Page::Softcore]),
     ("", &[Page::About]),
@@ -61,6 +61,80 @@ pub(super) fn group(page: Page) -> &'static str {
 /// A group's heading in the person's language (`nav-SLUG`); Rivet's stays as it is.
 fn words(name: &'static str) -> &'static str {
     if name.is_empty() || name == "Rivet" { name } else { crate::word(&format!("nav-{}", rivet_i18n::slug(name)), name) }
+}
+
+/// The cards a page drew in a frame, and where, for the sidebar to name them under the page in
+/// the next.
+#[derive(Clone)]
+struct Seen {
+    page: Page,
+    view: Rect,
+    /// Each card's English title (which a jump goes by), its words, and where it was.
+    cards: Vec<(String, String, Rect)>,
+}
+
+fn seen_id() -> egui::Id {
+    egui::Id::unique("shell-settings-seen")
+}
+
+/// Before `page` draws its cards in `ui`, the page's scrolling area.
+pub(super) fn begin(ui: &egui::Ui, page: Page) {
+    let view = ui.clip_rect();
+    ui.ctx().data_mut(|d| d.insert_temp(seen_id(), Seen { page, view, cards: Vec::new() }));
+}
+
+/// After a card titled `title` (shown as `words`) is drawn at `r`.
+pub(super) fn seen(ui: &egui::Ui, title: &str, words: &str, r: Rect) {
+    ui.ctx().data_mut(|d| {
+        if let Some(mut s) = d.get_temp::<Seen>(seen_id()) {
+            s.cards.push((title.to_string(), words.to_string(), r));
+            d.insert_temp(seen_id(), s);
+        }
+    });
+}
+
+/// The open page's sections for the sidebar: their names, the card each goes to, and the one
+/// in view (`pinned`, the card last picked there, until the page is scrolled).
+pub(super) struct Sections {
+    pub names: Vec<String>,
+    pub targets: Vec<String>,
+    pub on: Option<usize>,
+}
+
+pub(super) fn sections(ctx: &egui::Context, page: Page, pinned: Option<&str>) -> Option<Sections> {
+    let s: Seen = ctx.data(|d| d.get_temp(seen_id()))?;
+    if s.page != page || s.cards.len() < 2 {
+        return None;
+    }
+    // The card in view: the last whose top is in the top quarter of the page or above it; at
+    // the very end of a scrolled page, the last.
+    let line = s.view.top() + s.view.height() * 0.25;
+    let mut at = s.cards.iter().rposition(|c| c.2.top() <= line).unwrap_or(0);
+    let scrolled = s.cards[0].2.top() < s.view.top() - 1.0;
+    if scrolled && s.cards.last().is_some_and(|c| c.2.bottom() <= s.view.bottom() + 1.0) {
+        at = s.cards.len() - 1;
+    }
+    if let Some(p) = pinned.and_then(|p| s.cards.iter().position(|c| c.0 == p)) {
+        at = p;
+    }
+    // Appearance names its parts, each going to its first card.
+    if page == Page::Appearance {
+        let mut out = Sections { names: Vec::new(), targets: Vec::new(), on: None };
+        let mut parts: Vec<super::appearance::Part> = Vec::new();
+        for (i, (title, ..)) in s.cards.iter().enumerate() {
+            let Some(part) = super::appearance::Part::of(title) else { continue };
+            if !parts.contains(&part) {
+                parts.push(part);
+                out.names.push(part.label());
+                out.targets.push(title.clone());
+            }
+            if i == at {
+                out.on = parts.iter().position(|p| *p == part);
+            }
+        }
+        return Some(out);
+    }
+    Some(Sections { names: s.cards.iter().map(|c| c.1.clone()).collect(), targets: s.cards.iter().map(|c| c.0.clone()).collect(), on: Some(at) })
 }
 
 /// The sidebar's layout, for the keyboard to be put on a page in it.

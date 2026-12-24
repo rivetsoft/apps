@@ -1,8 +1,9 @@
 //! Rivet Color's own picker, on compositors with layer-shell and screen capture (niri,
 //! Hyprland, Sway and the like): each screen is captured with grim and shown frozen, full
 //! size, over everything, with a loupe beside the pointer showing the pixels around it
-//! enlarged and the color's code under them. Click or Enter picks; Escape or a right-click
-//! stops; the wheel zooms; arrow keys move one pixel (ten with Shift).
+//! enlarged and the color's code under them, drawn in the desktop's style (`loupe`). Click or
+//! Enter picks; Escape or a right-click stops; the wheel zooms; arrow keys move one pixel (ten
+//! with Shift).
 //!
 //! Drawn by hand into shared memory, not with egui: the screen picture is copied in once, and
 //! each move only puts back the patch the loupe covered and draws it again in its new place.
@@ -27,33 +28,35 @@ use wayland_protocols::wp::viewporter::client::wp_viewport::WpViewport;
 use wayland_protocols::wp::viewporter::client::wp_viewporter::WpViewporter;
 
 use crate::color::Rgb;
+use crate::loupe::Skin;
+use crate::settings::Settings;
 
 /// The loupe's width and height in logical pixels, and how many screen pixels across it can
 /// show (the wheel steps through these; odd, so one is in the middle).
 const LOUPE: f64 = 150.0;
 const ZOOMS: [i32; 6] = [5, 9, 13, 17, 25, 35];
-/// The website's ink and cream: the loupe's outline, shadow and label.
+/// The website's ink and cream: Retro's loupe's outline, shadow and label.
 const INK: [u8; 4] = [0x1b, 0x12, 0x24, 0xff];
 const CREAM: [u8; 4] = [0xf3, 0xee, 0xf7, 0xff];
 
 /// A rectangle in a screen's own pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct R {
-    x: i32,
-    y: i32,
-    w: i32,
-    h: i32,
+pub(crate) struct R {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
 }
 
 /// A screen picture, as the four bytes a pixel the compositor wants (blue, green, red, alpha).
-struct Picture {
-    w: i32,
-    h: i32,
-    px: Vec<u8>,
+pub(crate) struct Picture {
+    pub w: i32,
+    pub h: i32,
+    pub px: Vec<u8>,
 }
 
 impl Picture {
-    fn at(&self, x: i32, y: i32) -> Option<Rgb> {
+    pub fn at(&self, x: i32, y: i32) -> Option<Rgb> {
         if x < 0 || y < 0 || x >= self.w || y >= self.h {
             return None;
         }
@@ -135,6 +138,8 @@ struct Picker {
     /// Arrow keys' moves from the pointer, in screen pixels.
     nudge: (i32, i32),
     zoom: usize,
+    /// How the loupe is drawn: the desktop's style when the pick began.
+    skin: Skin,
     /// Shift keys held down (left, right).
     shift: [bool; 2],
     done: Option<Option<Rgb>>,
@@ -143,6 +148,11 @@ struct Picker {
 /// Pick with the loupe. `Err` when this desktop can't show it (no layer-shell, no grim), so
 /// another way can be tried.
 pub fn pick() -> Result<Option<Rgb>, String> {
+    // The desktop's High contrast, as the windows follow it (it turns Glass solid), asked on a
+    // thread: the desktop portal answers over the session bus, and a slow one mustn't hold up
+    // the pick.
+    let (said, prefs) = std::sync::mpsc::channel();
+    std::thread::spawn(move || said.send(rivet_xdg::appearance::read()));
     let conn = Connection::connect_to_env().map_err(|e| e.to_string())?;
     let (globals, mut queue) = registry_queue_init::<Picker>(&conn).map_err(|e| e.to_string())?;
     let qh = queue.handle();
@@ -164,6 +174,12 @@ pub fn pick() -> Result<Option<Rgb>, String> {
         at: None,
         nudge: (0, 0),
         zoom: 2,
+        skin: {
+            if let Ok(p) = prefs.recv_timeout(std::time::Duration::from_millis(250)) {
+                rivet_look::a11y::set_prefs(p.high_contrast, p.reduced_motion);
+            }
+            Skin::read(Settings::load().look)
+        },
         shift: [false; 2],
         done: None,
     };
@@ -228,7 +244,7 @@ impl Picker {
     fn draw(&mut self, i: usize, qh: &QueueHandle<Picker>) {
         let target = self.target(i);
         let cells = ZOOMS[self.zoom];
-        let Picker { pool, screens, .. } = self;
+        let Picker { pool, screens, skin, .. } = self;
         let s = &mut screens[i];
         if s.logical.0 == 0 || s.waiting {
             s.dirty = true;
@@ -254,7 +270,7 @@ impl Picker {
         if let Some(old) = b.drawn {
             restore(canvas, &s.picture, old);
         }
-        let new = target.map(|(x, y)| loupe(canvas, &s.picture, x, y, scale, cells));
+        let new = target.map(|(x, y)| skin.draw(canvas, &s.picture, x, y, scale, cells));
         b.drawn = new;
         let surface = s.layer.wl_surface();
         if b.buffer.attach_to(surface).is_err() {
@@ -272,12 +288,12 @@ impl Picker {
 }
 
 /// A rectangle cut to the picture.
-fn clip(r: R, w: i32, h: i32) -> Option<R> {
+pub(crate) fn clip(r: R, w: i32, h: i32) -> Option<R> {
     let (x0, y0, x1, y1) = (r.x.max(0), r.y.max(0), (r.x + r.w).min(w), (r.y + r.h).min(h));
     (x1 > x0 && y1 > y0).then_some(R { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
 }
 
-fn restore(canvas: &mut [u8], pic: &Picture, r: R) {
+pub(crate) fn restore(canvas: &mut [u8], pic: &Picture, r: R) {
     let Some(r) = clip(r, pic.w, pic.h) else { return };
     for y in r.y..r.y + r.h {
         let a = ((y * pic.w + r.x) * 4) as usize;
@@ -297,7 +313,7 @@ fn fill(canvas: &mut [u8], pic: &Picture, r: R, c: [u8; 4]) {
 }
 
 /// An outline `t` thick inside a rectangle.
-fn frame(canvas: &mut [u8], pic: &Picture, r: R, t: i32, c: [u8; 4]) {
+pub(crate) fn frame(canvas: &mut [u8], pic: &Picture, r: R, t: i32, c: [u8; 4]) {
     fill(canvas, pic, R { h: t, ..r }, c);
     fill(canvas, pic, R { y: r.y + r.h - t, h: t, ..r }, c);
     fill(canvas, pic, R { w: t, ..r }, c);
@@ -308,9 +324,9 @@ fn bgra(c: Rgb) -> [u8; 4] {
     [c.2, c.1, c.0, 0xff]
 }
 
-/// The loupe for the pixel at (`x`, `y`), beside it: the pixels around it enlarged, the middle
+/// Retro's loupe for the pixel at (`x`, `y`), beside it: the pixels around it enlarged, the middle
 /// one ringed, and a label with its color and code. Returns all it covers.
-fn loupe(canvas: &mut [u8], pic: &Picture, x: i32, y: i32, scale: f64, cells: i32) -> R {
+pub(crate) fn loupe(canvas: &mut [u8], pic: &Picture, x: i32, y: i32, scale: f64, cells: i32) -> R {
     let px = |v: f64| (v * scale).round().max(1.0) as i32;
     let cell = (px(LOUPE) / cells).max(1);
     let (border, shadow, gap, off) = (px(3.0), px(5.0), px(6.0), px(22.0));
@@ -379,7 +395,11 @@ pub fn shot(path: &std::path::Path, scale: f64) -> Result<(), String> {
         .collect();
     let pic = Picture { w, h, px };
     let mut canvas = pic.px.clone();
-    loupe(&mut canvas, &pic, (145.0 * scale) as i32, (70.0 * scale) as i32, scale, ZOOMS[2]);
+    let mut look = Settings::default().look;
+    if let Ok(theme) = std::env::var("RIVET_COLOR_THEME") {
+        look.for_shot(&theme);
+    }
+    Skin::read(look).draw(&mut canvas, &pic, (145.0 * scale) as i32, (70.0 * scale) as i32, scale, ZOOMS[2]);
     let rgba = canvas.as_chunks::<4>().0.iter().map(|p| eframe::egui::Color32::from_rgb(p[2], p[1], p[0])).collect();
     rivet_kit::save_png(path, &eframe::egui::ColorImage { size: [w as usize, h as usize], source_size: eframe::egui::Vec2::new(w as f32, h as f32), pixels: rgba })
 }

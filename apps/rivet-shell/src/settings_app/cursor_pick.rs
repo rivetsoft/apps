@@ -263,7 +263,10 @@ pub(super) fn cursor_section(ui: &mut egui::Ui) {
         }
         ui.add_space(12.0);
         rivet_look::prefs::grid(ui, "shell-cursor-size", |ui| {
-            ui.label(t!("settings-cursor-size"));
+            ui.horizontal(|ui| {
+                ui.label(t!("settings-cursor-size"));
+                super::softcore_page::trace_mark(ui, "cursor_size");
+            });
             let mut s = size.clamp(*SIZES.start(), *SIZES.end());
             let resp = ui.add(egui::Slider::new(&mut s, SIZES).step_by(4.0).suffix(" px"));
             if s != size {

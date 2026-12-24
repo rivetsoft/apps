@@ -2136,6 +2136,7 @@ impl Shell {
             weather: if matches!(kind, Kind::Background | Kind::Panel | Kind::Popup) { self.weather.get() } else { Default::default() },
             tray: if matches!(kind, Kind::Panel | Kind::Popup) { self.tray.get() } else { Default::default() },
             join: if kind == Kind::Panel { self.popup.as_ref().filter(|p| p.output.is_empty() || p.output == self.surfs[i].output_name).and_then(|p| Some((p.attach?, p.join?.0, p.join?.1))) } else { None },
+            opened: if kind == Kind::Panel { self.popup.as_ref().filter(|p| p.output.is_empty() || p.output == self.surfs[i].output_name).and_then(|p| Some((p.panel?, p.anchor_x))) } else { None },
             auth: if kind == Kind::Popup { self.polkit.as_ref().and_then(|a| a.view()) } else { None },
             viz: self.viz.able().then(|| if matches!(kind, Kind::Panel | Kind::Popup) { self.viz.get() } else { Vec::new() }),
             drop: if kind == Kind::Dock { self.drag_in.as_ref().map(|d| ui::DockDrop { pos: d.pos, mimes: d.mimes.clone() }) } else { None },

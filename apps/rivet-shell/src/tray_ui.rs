@@ -68,7 +68,7 @@ pub fn texture(kit: &mut Kit, ctx: &egui::Context, it: &TrayItem, mask: bool) ->
 /// The panel's tray in `r`: one slot per icon. Click: the app's window (or its menu, for items
 /// that are only a menu); right click: its menu; middle click: its second action; scroll: sent on.
 #[allow(clippy::too_many_arguments)]
-pub fn draw(ui: &mut egui::Ui, r: Rect, down: bool, idx: usize, m: &Model, tex: &[(String, Option<egui::TextureHandle>)], tint: Color32, accent: Color32, hover_r: f32, popup: &dyn Fn(String, f32) -> Act, acts: &mut Vec<Act>) {
+pub fn draw(ui: &mut egui::Ui, r: Rect, down: bool, idx: usize, m: &Model, tex: &[(String, Option<egui::TextureHandle>)], tint: Color32, accent: Color32, popup: &dyn Fn(String, f32) -> Act, acts: &mut Vec<Act>) {
     let v = ui.visuals().clone();
     let p = ui.painter().clone();
     let items = shown(m);
@@ -79,9 +79,7 @@ pub fn draw(ui: &mut egui::Ui, r: Rect, down: bool, idx: usize, m: &Model, tex: 
         x += SLOT;
         let resp = ui.interact(slot, egui::Id::unique(("tray", idx, &it.key)), Sense::click()).role(Role::Button, it.tooltip());
         let open = m.extra.tray.menu.as_ref().is_some_and(|mm| mm.0 == it.key);
-        if resp.hovered() || open {
-            p.rect_filled(slot.shrink2(if down { Vec2::new(2.0, 1.0) } else { Vec2::new(1.0, 5.0) }), hover_r, mix(v.panel_fill, v.text_color(), 0.09));
-        }
+        crate::chrome::item(&p, slot.shrink2(if down { Vec2::new(2.0, 1.0) } else { Vec2::new(1.0, 5.0) }), &v, accent, crate::chrome::of(ui.ctx()), crate::chrome::State::of(resp.hovered(), open));
         // On whole pixels, the texture's own size: one texture pixel to one screen pixel (a
         // half-pixel offset, or a stretch from 22.5 to 23 px, would smear it).
         let ppp = ui.ctx().pixels_per_point();

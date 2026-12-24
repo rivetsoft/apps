@@ -103,14 +103,16 @@ choice!(
         Color = "color",
         /// The artwork in two tones of its tile's color.
         Tinted = "tinted",
-        /// A one-color glyph in the tile's text color.
-        Themed = "themed",
-        /// A glyph on a gray tile.
-        Monochrome = "monochrome",
-        /// A glyph on a see-through tile.
-        Glass = "glass",
     }
 );
+
+impl AppStyle {
+    /// A word from the settings file or the command line. The one-color styles it once had
+    /// (`themed`, `monochrome`, `glass`) are full color now.
+    pub fn read(v: &str) -> Option<AppStyle> {
+        AppStyle::parse(v).or_else(|| ["themed", "monochrome", "glass"].iter().any(|w| w.eq_ignore_ascii_case(v.trim())).then_some(AppStyle::Color))
+    }
+}
 
 choice!(
     /// How folders and files are drawn.
@@ -156,14 +158,20 @@ pub struct Resolved {
 
 impl Resolved {
     /// What each style draws when nothing is chosen: Modern's soft squircles, Retro's inked
-    /// stickers, Glass's lit bubbles, Aged Beige's beveled blocks.
+    /// stickers, Glass's lit bubbles (see-through, [Resolved::see_through]), Aged Beige's beveled
+    /// blocks.
     pub fn of_style(style: Style) -> Resolved {
         match style {
             Style::Modern => Resolved { style, shape: Shape::Squircle, finish: Finish::Shaded, strength: 0.5, tiles: Tiles::Theme, apps: AppStyle::Color, folders: Folders::Color },
             Style::Retro => Resolved { style, shape: Shape::Square, finish: Finish::Ink, strength: 0.5, tiles: Tiles::Theme, apps: AppStyle::Color, folders: Folders::Color },
-            Style::Glass => Resolved { style, shape: Shape::Circle, finish: Finish::Rim, strength: 0.6, tiles: Tiles::Theme, apps: AppStyle::Glass, folders: Folders::Standard },
+            Style::Glass => Resolved { style, shape: Shape::Circle, finish: Finish::Rim, strength: 0.6, tiles: Tiles::Theme, apps: AppStyle::Color, folders: Folders::Standard },
             Style::Beige => Resolved { style, shape: Shape::Block, finish: Finish::Bevel, strength: 0.5, tiles: Tiles::Theme, apps: AppStyle::Color, folders: Folders::Color },
         }
+    }
+
+    /// Its tiles are see-through glass: Glass's.
+    pub fn see_through(&self) -> bool {
+        self.style == Style::Glass
     }
 
     /// A short text that differs whenever the drawing would.
@@ -191,7 +199,7 @@ impl Options {
             finish: s.get("finish").and_then(Finish::parse),
             strength: s.get("strength").and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0)),
             tiles: s.get("tiles").and_then(Tiles::parse),
-            apps: s.get("apps").and_then(AppStyle::parse),
+            apps: s.get("apps").and_then(AppStyle::read),
             folders: s.get("folders").and_then(Folders::parse),
             inherits: s.get("inherits").map(|v| v.split(',').map(str::trim).filter(|n| !n.is_empty()).map(String::from).collect()).unwrap_or_default(),
             before: s.get("before").unwrap_or_default().to_string(),
@@ -252,7 +260,7 @@ mod tests {
 
     #[test]
     fn settings_round_trip() {
-        let o = Options { on: true, shape: Some(Shape::Circle), finish: None, strength: Some(0.25), tiles: Some(Tiles::Ring), apps: Some(AppStyle::Themed), folders: Some(Folders::Standard), inherits: vec!["Papirus".into(), "hicolor".into()], before: "Adwaita".into() };
+        let o = Options { on: true, shape: Some(Shape::Circle), finish: None, strength: Some(0.25), tiles: Some(Tiles::Ring), apps: Some(AppStyle::Tinted), folders: Some(Folders::Standard), inherits: vec!["Papirus".into(), "hicolor".into()], before: "Adwaita".into() };
         let mut s = Settings::default();
         o.to_settings(&mut s);
         assert_eq!(Options::from_settings(&Settings::parse(&s.text())), o);
@@ -260,5 +268,15 @@ mod tests {
         assert_eq!((chosen.shape, chosen.finish, chosen.strength), (Shape::Circle, Finish::Shaded, 0.25));
         assert_eq!(Options::from_settings(&Settings::parse("shape=blob\nstrength=7\n")).strength, Some(1.0));
         assert_eq!(Options::from_settings(&Settings::parse("shape=blob\n")).shape, None);
+    }
+
+    #[test]
+    fn the_one_color_app_styles_read_as_full_color() {
+        for w in ["themed", "monochrome", "Glass"] {
+            assert_eq!(Options::from_settings(&Settings::parse(&format!("apps={w}\n"))).apps, Some(AppStyle::Color));
+        }
+        assert_eq!(Options::from_settings(&Settings::parse("apps=tinted\n")).apps, Some(AppStyle::Tinted));
+        assert_eq!(Options::from_settings(&Settings::parse("apps=blob\n")).apps, None);
+        assert_eq!(Options::default().resolve(Style::Glass).apps, AppStyle::Color);
     }
 }

@@ -1048,6 +1048,9 @@ settings-online-accounts = Online Accounts
 settings-import-export = Import / Export
 settings-wallpaper = Wallpaper
 settings-appearance = Appearance
+# The row along the top of the Appearance page: its parts. The others are its cards' titles.
+settings-appearance-style-and-colors = Style and colors
+settings-appearance-windows = Windows
 settings-applications = Applications
 settings-network = Network
 settings-sound = Sound
@@ -1450,9 +1453,6 @@ set-dynamic-icons-apps-own-color = App's own color
 set-dynamic-icons-ring = Ring
 set-dynamic-icons-full-color = Full color
 set-dynamic-icons-tinted = Tinted
-set-dynamic-icons-one-color = One color
-set-dynamic-icons-gray = Gray
-set-dynamic-icons-glass = Glass
 set-dynamic-icons-on-tiles = On tiles
 set-dynamic-icons-in-color = In color
 
@@ -2796,3 +2796,27 @@ find-overview = Overview
 find-overview-words = dashboard clock click tabs media calendar quick settings weather wallpaper
 find-overview-tabs = Overview tabs
 find-overview-tabs-words = order show hide media calendar quick settings weather wallpaper
+
+# Appearance > Title bars: how every Rivet title bar looks. "Match style" keeps what the chosen style (Modern, Retro, Glass) has.
+section-title-bars = Title bars
+settings-title-bars-look = Button look
+settings-title-bars-side = Button side
+settings-title-bars-buttons = Buttons
+settings-title-bars-title = Title
+settings-title-bars-height = Height
+settings-title-bars-icon = App icon
+settings-title-bars-unfocused = Other windows
+settings-title-bars-match = Match style
+settings-title-bars-match-is = Match style ({ $name })
+settings-title-bars-show = Show
+settings-title-bars-hide = Hide
+settings-title-bars-sample-focused = Focused window
+settings-title-bars-sample-other = Another window
+settings-title-bars-toolkits = GTK and KDE apps use the button side and buttons you choose here.
+find-title-bars = Title bars
+find-title-bars-words = decorations window buttons close minimize maximize traffic lights left right side height app icon unfocused gtk kde frame
+
+# Softcore's settings on the Shell's topical cards, each with Softcore's mark (its tooltip below), shown only under Softcore.
+section-windows = Windows
+section-keyboard-and-touchpad = Keyboard and touchpad
+set-softcore-page-a-softcore-setting = A Softcore setting. Click to see it on the Softcore page.

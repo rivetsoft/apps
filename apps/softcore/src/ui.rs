@@ -602,134 +602,21 @@ pub fn screenshot(out: &std::path::Path) -> Result<(), String> {
     rivet_kit::save_png(out, &img)
 }
 
-/// A title bar: the window's name in the middle of the room the buttons leave, and the
-/// buttons, each lit as the pointer comes over it (close in the theme's colour for danger).
+/// A title bar, drawn as every Rivet title bar is (rivet-look's decor): the window's name, and
+/// the buttons lit as the pointer comes over them, in the colors the settings name, if any.
 fn title_bar(ui: &mut egui::Ui, c: &Config, view: &crate::titlebar::View) {
-    use crate::titlebar::{Part, buttons};
-    let v = ui.visuals().clone();
-    let own = |o: Option<[u8; 3]>, d: Color32| o.map_or(d, |c| Color32::from_rgb(c[0], c[1], c[2]));
-    // Under Glass both are the glass of an app's frame, which the window's own bar continues.
-    let glass = rivet_look::glass::of(ui.ctx()).is_some();
-    let fill = if view.active || glass { own(if view.active { c.title_bar_active } else { c.title_bar_inactive }, v.panel_fill) } else { own(c.title_bar_inactive, v.extreme_bg_color) };
-    let ink = own(c.title_bar_text, if view.active { v.strong_text_color() } else { v.weak_text_color() });
-    let (w, h) = (view.size.0 as f32, view.size.1 as f32);
-    let p = ui.painter().clone();
-    if rivet_look::style::beige(ui.ctx()) {
-        beige_title_bar(&p, &v, c, view);
-        return;
-    }
-    p.rect_filled(Rect::from_min_size(Pos2::ZERO, Vec2::new(w, h)), 0.0, fill);
-    let stroke = |c: Color32| egui::Stroke::new(1.4, c);
-    for (part, r) in buttons(view.size.0, view.size.1, view.left) {
-        let r = Rect::from_min_size(Pos2::new(r.x as f32, r.y as f32), Vec2::new(r.w as f32, r.h as f32));
-        let lit = view.hover == Some(part);
-        let danger = part == Part::Close;
-        if lit {
-            p.circle_filled(r.center(), (r.height() * 0.34).max(6.0), if danger { v.error_fg_color } else { v.widgets.hovered.bg_fill });
-        }
-        let ink = if lit && danger { Color32::WHITE } else { ink };
-        let g = (r.height() * 0.13).max(3.5);
-        let m = r.center();
-        match part {
-            Part::Close => {
-                p.line_segment([m + Vec2::new(-g, -g), m + Vec2::new(g, g)], stroke(ink));
-                p.line_segment([m + Vec2::new(-g, g), m + Vec2::new(g, -g)], stroke(ink));
-            }
-            // A square, or two on top of each other for one that fills the room already.
-            Part::Maximize if view.maximized => {
-                let k = g * 0.45;
-                p.rect_stroke(Rect::from_center_size(m + Vec2::new(-k, k), Vec2::splat(g * 1.6)), 1.0, stroke(ink), egui::StrokeKind::Middle);
-                p.line_segment([m + Vec2::new(-g * 0.35, -g), m + Vec2::new(g, -g)], stroke(ink));
-                p.line_segment([m + Vec2::new(g, -g), m + Vec2::new(g, g * 0.35)], stroke(ink));
-            }
-            Part::Maximize => {
-                p.rect_stroke(Rect::from_center_size(m, Vec2::splat(g * 2.0)), 1.0, stroke(ink), egui::StrokeKind::Middle);
-            }
-            // A window over another, to float; two side by side, to go back into a column.
-            Part::Float if view.floating => {
-                let r = Rect::from_center_size(m, Vec2::splat(g * 2.0));
-                p.rect_stroke(r, 1.0, stroke(ink), egui::StrokeKind::Middle); // check-app: allow (a title-bar button's square, drawn to the bar's own scale)
-                p.line_segment([Pos2::new(m.x, r.top()), Pos2::new(m.x, r.bottom())], stroke(ink));
-            }
-            Part::Float => {
-                p.rect_stroke(Rect::from_center_size(m, Vec2::splat(g * 2.0)), 1.0, stroke(ink), egui::StrokeKind::Middle);
-                p.rect_filled(Rect::from_min_size(m + Vec2::new(0.0, -g), Vec2::splat(g)), 1.0, ink);
-            }
-            Part::Bar => {}
-        }
-    }
-    let room = view.size.0 - 2 * 3 * view.size.1;
-    if room > 24 {
-        let font = egui::TextStyle::Body.resolve(ui.style());
-        let mut job = egui::text::LayoutJob::simple_singleline(view.title.clone(), font, ink);
-        job.wrap = egui::text::TextWrapping::truncate_at_width(room as f32 - 16.0);
-        let galley = ui.fonts_mut(|f| f.layout_job(job));
-        let at = Pos2::new((w - galley.size().x) / 2.0, (h - galley.size().y) / 2.0);
-        p.galley(at, galley, ink);
-    }
-}
-
-/// Aged Beige's title bar: the gradient (the settings' own colors when they name them), the title
-/// at the left in the bar's text color, and square raised buttons that press in.
-fn beige_title_bar(p: &egui::Painter, v: &egui::Visuals, c: &Config, view: &crate::titlebar::View) {
-    use crate::titlebar::{Part, buttons};
-    let b = rivet_look::beige::of(v);
-    let (w, h) = (view.size.0 as f32, view.size.1 as f32);
-    let whole = Rect::from_min_size(Pos2::ZERO, Vec2::new(w, h));
-    p.rect_filled(whole, 0.0, b.face); // check-app: allow (Aged Beige's title bars are square)
-    let bar = whole.shrink(2.0);
-    let own = if view.active { c.title_bar_active } else { c.title_bar_inactive };
-    let mut ink = match own {
-        Some([r, g, bl]) => {
-            let fill = Color32::from_rgb(r, g, bl);
-            p.rect_filled(bar, 0.0, fill); // check-app: allow (Aged Beige's title bars are square)
-            theme::on(fill)
-        }
-        None => rivet_look::beige::paint_title(p, bar, &b, view.active),
-    };
-    if let Some([r, g, bl]) = c.title_bar_text {
-        ink = Color32::from_rgb(r, g, bl);
-    }
-    let mut left = bar.left() + 6.0;
-    let mut right = bar.right() - 4.0;
-    for (part, r) in buttons(view.size.0, view.size.1, view.left) {
-        let r = Rect::from_min_size(Pos2::new(r.x as f32, r.y as f32), Vec2::new(r.w as f32, r.h as f32));
-        let side = (bar.height() - 4.0).max(10.0);
-        let k = Rect::from_center_size(r.center(), Vec2::new(side + 2.0, side));
-        if k.center().x < w / 2.0 {
-            left = left.max(k.right() + 6.0);
-        } else {
-            right = right.min(k.left() - 6.0);
-        }
-        rivet_look::beige::paint_title_button(p, k, &b, false);
-        let m = k.center();
-        let g = (side * 0.22).max(2.5);
-        let s = egui::Stroke::new(1.6, b.text);
-        match part {
-            Part::Close => {
-                p.line_segment([m + Vec2::new(-g, -g), m + Vec2::new(g, g)], s);
-                p.line_segment([m + Vec2::new(-g, g), m + Vec2::new(g, -g)], s);
-            }
-            Part::Maximize => {
-                let r = Rect::from_center_size(m, Vec2::splat(g * 2.2));
-                p.rect_stroke(r, 0.0, egui::Stroke::new(1.0, b.text), egui::StrokeKind::Middle); // check-app: allow (a title-bar button's square, drawn to the bar's own scale)
-                p.line_segment([r.left_top() + Vec2::new(0.0, 1.0), r.right_top() + Vec2::new(0.0, 1.0)], egui::Stroke::new(2.0, b.text));
-            }
-            Part::Float => {
-                p.rect_filled(Rect::from_min_size(m + Vec2::new(-g, g * 0.6), Vec2::new(g * 1.6, 2.0)), 0.0, b.text);
-            }
-            Part::Bar => {}
-        }
-    }
-    if right - left > 24.0 {
-        let font = rivet_look::fonts::ui_font((h * 0.45).clamp(11.0, 14.0));
-        let mut job = egui::text::LayoutJob::simple_singleline(view.title.clone(), font, ink);
-        job.wrap = egui::text::TextWrapping::truncate_at_width(right - left);
-        let galley = p.ctx().fonts_mut(|f| f.layout_job(job));
-        let at = Pos2::new(left, bar.center().y - galley.size().y / 2.0);
-        p.galley(at, galley.clone(), ink);
-        p.galley(at + Vec2::new(0.6, 0.0), galley, ink);
-    }
+    use crate::titlebar::Part;
+    use rivet_look::decor::{Button, State, paint};
+    let own = |o: Option<[u8; 3]>| o.map(|c| Color32::from_rgb(c[0], c[1], c[2]));
+    let hover = view.hover.and_then(|p| match p {
+        Part::Close => Some(Button::Close),
+        Part::Maximize => Some(Button::Maximize),
+        Part::Float => Some(Button::Float),
+        Part::Bar => None,
+    });
+    let r = Rect::from_min_size(Pos2::ZERO, Vec2::new(view.size.0 as f32, view.size.1 as f32));
+    let state = State { title: &view.title, active: view.active, hover, over_buttons: view.over_buttons, pressed: false, maximized: view.maximized, floating: view.floating, icon: None, minimize_is: Button::Float, fill: own(if view.active { c.title_bar_active } else { c.title_bar_inactive }), ink: own(c.title_bar_text) };
+    paint(ui.painter(), r, &view.bar, &state);
 }
 
 fn shot(ui: &mut egui::Ui, view: &crate::shot::View) {

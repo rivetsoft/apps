@@ -787,6 +787,10 @@ impl egui::theme::StyleProvider<egui::widget_style::TextEditStyle> for Fields {
             frame.inner_margin = frame.inner_margin - egui::Margin::same(2 - old);
             return s;
         }
+        if GLASS.load(Ordering::Relaxed) && frame.fill != Color32::TRANSPARENT {
+            crate::glass::field(&mut s, args);
+            return s;
+        }
         if frame.stroke.width > 0.0 || frame.fill == Color32::TRANSPARENT {
             return s;
         }

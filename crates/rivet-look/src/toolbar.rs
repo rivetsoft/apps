@@ -141,6 +141,11 @@ pub fn location_frame(v: &egui::Visuals, plain: Option<Stroke>) -> egui::Frame {
         };
         return crate::ink::retro_frame(egui::Frame::NONE.fill(fill), v).stroke(stroke).inner_margin(egui::Margin::same(4));
     }
+    if crate::theme::glass_drawn() && plain.is_none() {
+        // Glass: a well in the surface, not a solid bar on it.
+        let w = crate::glass::well(v);
+        return egui::Frame::NONE.fill(w.fill).stroke(w.edge).corner_radius(r_md()).inner_margin(egui::Margin::same(4));
+    }
     let (fill, shadow, stroke) = match plain {
         Some(stroke) => (v.extreme_bg_color, egui::Shadow::NONE, stroke),
         None => (mix(v.window_fill, v.text_color(), 0.04), egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 90 } else { 40 }) }, Stroke::NONE),
