@@ -4208,7 +4208,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-cursor"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "resvg",
  "rivet-ext",
