@@ -18,13 +18,14 @@ Windows that can wobble, melt or burn if you ask them to, cursors of its own, an
 - **A game keeps the display.** Another program's new window, other than a dialog for it, opens behind a full-screen window without the focus, instead of taking the full screen away; a rule's `focus=true` still brings it forward. The same program's new windows, such as a game's own dialogs, still end full screen.
 - **Killed programs still close with an effect.** A program killed outright closes with its close effect, or the usual fade, from its last frame, instead of vanishing.
 - **Full-screen windows open at the usual pace.** A window that opens full screen uses the usual quick fade, even when an open effect is set.
-- **Games keep vsync without frame callbacks.** Softcore speaks wp-fifo and wp-commit-timing, which Mesa's Vulkan uses for FIFO, so a game's frames wait for the refresh, and one out of sight keeps going at about a frame a second instead of stopping.
-- **Portal dialogs belong to their app.** xdg-foreign, versions 1 and 2: a file chooser or sharing question from the portal opens as the asking app's dialog, on top of it, with the focus, Flatpak apps included.
+- **Games keep vsync without frame callbacks.** Softcore speaks wp-fifo and wp-commit-timing, which Mesa's Vulkan uses for FIFO, so a game's frames wait for the refresh, and one out of sight keeps going at about a frame a second instead of stopping. That counts a game behind a full-screen window or the lock screen, or on a display that's off.
+- **Portal dialogs belong to their app.** xdg-foreign, versions 1 and 2: a file chooser or sharing question from the portal opens as the asking app's dialog, on top of it, with the focus, Flatpak apps included. Over a full-screen app it floats on top, and the app stays full screen.
 - **Modal dialogs keep the keyboard.** A dialog marked modal (xdg-dialog) takes the focus whenever its parent would.
 - **VR headsets can be leased.** On displays of its own, Softcore offers a headset to SteamVR or Monado through wp-drm-lease instead of using it as a display. Not offered to sandboxed apps, and not yet checked with a real headset.
 - **Window rules can match a tag.** `tag=` in a rule matches the tag a program gives a window (xdg-toplevel-tag); `softcore msg windows` shows `tag` and `parent_id`.
 - **The bell marks a window urgent.** A window that rings the bell (xdg-system-bell) without the focus is urgent, and so is its workspace, until it gets the focus.
 - **Smaller protocols.** wp-alpha-modifier and wl_fixes are offered.
+- **Hidden windows really slow down.** Windows behind a full-screen window or the lock screen, or on a display that's off, now get about a frame a second, as the manual says. Before, most kept drawing at full speed, and a game behind the lock screen could outrun the display.
 - The default accent is now Rivet Shell's orange, so Softcore's own panels and Retro's cursor shadow match the rest of a new desktop.
 - `softcore msg outputs` reports each display's SDR white setting (`sdr_white_setting`), so Rivet Shell's Displays page shows a display's own SDR white.
 
