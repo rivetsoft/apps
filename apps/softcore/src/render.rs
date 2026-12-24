@@ -974,15 +974,19 @@ fn render_picture(renderer: &mut GlesRenderer, parts: &[Elem], pic: Rect, scale:
 #[allow(clippy::too_many_arguments)]
 fn bar_element(state: &mut State, renderer: &mut GlesRenderer, win: &mut crate::state::Win, t: &Tile, at: Rect, scale: Scale<f64>, alpha: f32, out: &mut Vec<Elem>) {
     let (title, app_id) = State::title_and_app_id(&win.window);
+    let bar = crate::titlebar::bar(&state.config);
+    // As large as decor draws it, in the display's pixels.
+    let icon = if bar.icon { crate::winicon::of(state, win, &app_id, (t.bar as f32 * 0.55).round() as u32 * scale.x.ceil() as u32) } else { None };
     let view = crate::titlebar::View {
         title: if title.is_empty() { app_id } else { title },
+        icon,
         size: (((t.rect.w as f64 / t.zoom).round() as i32).max(1), t.bar),
         scale: scale.x.ceil() as i32,
         active: t.active,
         hover: state.bars.hover.filter(|(id, _)| *id == t.id).map(|(_, p)| p),
         floating: t.floating,
         maximized: if t.floating { state.layout.float(t.id).before.is_some() } else { state.layout.column_maximized(t.id) },
-        bar: crate::titlebar::bar(&state.config),
+        bar,
         over_buttons: state.bars.hover.is_some_and(|(id, _)| id == t.id),
         look: state.ui.look_count,
     };

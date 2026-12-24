@@ -41,6 +41,8 @@ pub struct View {
     pub over_buttons: bool,
     /// Which look it was painted in, so a new wallpaper paints it again.
     pub look: u64,
+    /// The window's icon, on a bar that shows one.
+    pub icon: Option<crate::winicon::Picture>,
 }
 
 /// What the pointer has to do with title bars.

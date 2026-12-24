@@ -96,6 +96,8 @@ pub struct Win {
     pub rule: crate::config::WindowRule,
     /// Opening (or coming back from the scratchpad) with an effect past the usual fade.
     pub appear: Option<crate::effects::Playing>,
+    /// The icon it sent for itself.
+    pub icon: crate::winicon::Sent,
     /// Its title bar as last painted.
     pub bar: Option<(crate::titlebar::View, smithay::backend::renderer::element::memory::MemoryRenderBuffer)>,
     /// When it last rang the bell (xdg-system-bell) without the focus: urgent until it gets it.
@@ -188,6 +190,7 @@ pub struct State {
     /// A floating window being moved or resized with the pointer.
     pub drag: Option<crate::float::Drag>,
     pub bars: crate::titlebar::Bars,
+    pub icons: crate::winicon::Icons,
     pub overview: crate::overview::Overview,
     /// Displays that are plugged in and turned off in the settings: still listed, so they
     /// can be turned on again.
@@ -415,6 +418,7 @@ impl State {
             blur: Default::default(),
             drag: None,
             bars: Default::default(),
+            icons: Default::default(),
             overview: Default::default(),
             off_outputs: Vec::new(),
             lid_closed: false,
@@ -711,7 +715,7 @@ impl State {
         // A dialog or a window of one size floats wherever it is; the rest go as their rule,
         // else their workspace, says.
         let floating = rule.floating.or_else(|| Self::wants_floating(&window).then_some(true));
-        self.wins.insert(id, Win { window, foreign, output: None, windowed: false, deco: Default::default(), tab: None, shown: if self.config.animations { 0.0 } else { 1.0 }, picture: None, before: None, focused_at: self.start.elapsed(), rule: rule.clone(), bar: None, appear: None, bell_at: None });
+        self.wins.insert(id, Win { window, foreign, output: None, windowed: false, deco: Default::default(), tab: None, shown: if self.config.animations { 0.0 } else { 1.0 }, picture: None, before: None, focused_at: self.start.elapsed(), rule: rule.clone(), icon: Default::default(), bar: None, appear: None, bell_at: None });
         let effect = crate::effects::chosen(self, &rule, crate::effects::Moment::Open);
         if effect != crate::config::WindowEffect::Default && let Some(w) = self.wins.get_mut(&id) {
             w.appear = Some(crate::effects::Playing::new(effect, id));

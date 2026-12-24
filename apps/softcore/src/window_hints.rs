@@ -23,6 +23,7 @@ pub fn init(dh: &smithay::reexports::wayland_server::DisplayHandle) {
     smithay::wayland::shell::xdg::dialog::XdgDialogState::new::<State>(dh);
     smithay::wayland::xdg_toplevel_tag::XdgToplevelTagManager::new::<State>(dh);
     smithay::wayland::xdg_system_bell::XdgSystemBellState::new::<State>(dh);
+    crate::winicon::init(dh);
 }
 
 /// The window's tag, if it set one.

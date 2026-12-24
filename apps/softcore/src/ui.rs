@@ -607,6 +607,7 @@ pub fn screenshot(out: &std::path::Path) -> Result<(), String> {
 fn title_bar(ui: &mut egui::Ui, c: &Config, view: &crate::titlebar::View) {
     use crate::titlebar::Part;
     use rivet_look::decor::{Button, State, paint};
+    let icon = view.icon.as_ref().map(|i| ui.ctx().load_texture("window-icon", i.0.clone(), egui::TextureOptions::LINEAR));
     let own = |o: Option<[u8; 3]>| o.map(|c| Color32::from_rgb(c[0], c[1], c[2]));
     let hover = view.hover.and_then(|p| match p {
         Part::Close => Some(Button::Close),
@@ -615,7 +616,7 @@ fn title_bar(ui: &mut egui::Ui, c: &Config, view: &crate::titlebar::View) {
         Part::Bar => None,
     });
     let r = Rect::from_min_size(Pos2::ZERO, Vec2::new(view.size.0 as f32, view.size.1 as f32));
-    let state = State { title: &view.title, active: view.active, hover, over_buttons: view.over_buttons, pressed: false, maximized: view.maximized, floating: view.floating, icon: None, minimize_is: Button::Float, fill: own(if view.active { c.title_bar_active } else { c.title_bar_inactive }), ink: own(c.title_bar_text) };
+    let state = State { title: &view.title, active: view.active, hover, over_buttons: view.over_buttons, pressed: false, maximized: view.maximized, floating: view.floating, icon: icon.as_ref().map(|t| t.id()), minimize_is: Button::Float, fill: own(if view.active { c.title_bar_active } else { c.title_bar_inactive }), ink: own(c.title_bar_text) };
     paint(ui.painter(), r, &view.bar, &state);
 }
 

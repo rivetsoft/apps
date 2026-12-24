@@ -138,6 +138,52 @@ pub fn all_apps() -> Vec<DesktopApp> {
     v
 }
 
+/// The `Icon=` of the desktop entry a window with this app id belongs to: the entry named for
+/// it, else one whose `StartupWMClass` it is. Entries kept out of menus count, since their
+/// windows are still on screen.
+pub fn window_icon_name(app_id: &str) -> Option<String> {
+    window_icon_in(&app_dirs(), app_id)
+}
+
+fn window_icon_in(dirs: &[PathBuf], app_id: &str) -> Option<String> {
+    if app_id.is_empty() || app_id.contains('/') {
+        return None;
+    }
+    // An entry's Icon and StartupWMClass.
+    let read = |p: &Path| {
+        let text = std::fs::read_to_string(p).ok()?;
+        let entry = text.lines().map(str::trim).skip_while(|l| *l != "[Desktop Entry]").skip(1).take_while(|l| !l.starts_with('['));
+        let (mut icon, mut class) = (None, None);
+        for (k, v) in entry.filter_map(|l| l.split_once('=')) {
+            match k.trim() {
+                "Icon" => icon = Some(v.trim().to_string()).filter(|v| !v.is_empty()),
+                "StartupWMClass" => class = Some(v.trim().to_string()),
+                _ => {}
+            }
+        }
+        Some((icon?, class))
+    };
+    let file = format!("{app_id}.desktop");
+    if let Some((icon, _)) = dirs.iter().find_map(|d| read(&d.join(&file))) {
+        return Some(icon);
+    }
+    let mut by_class = None;
+    for e in dirs.iter().filter_map(|d| std::fs::read_dir(d).ok()).flat_map(|d| d.flatten()) {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !name.ends_with(".desktop") {
+            continue;
+        }
+        let Some((icon, class)) = read(&e.path()) else { continue };
+        if name.eq_ignore_ascii_case(&file) {
+            return Some(icon);
+        }
+        if by_class.is_none() && class.is_some_and(|c| c.eq_ignore_ascii_case(app_id)) {
+            by_class = Some(icon);
+        }
+    }
+    by_class
+}
+
 pub fn mimeapps_default(mime: &str) -> Option<String> {
     let mut config_dirs = vec![places::config_home()];
     let sys = std::env::var("XDG_CONFIG_DIRS").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/etc/xdg".into());
@@ -498,6 +544,21 @@ pub fn run_executable(path: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_windows_icon_comes_from_its_entry_by_name_or_window_class() {
+        let dir = std::env::temp_dir().join(format!("rivet-xdg-window-icon-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("org.example.Draw.desktop"), "[Desktop Entry]\nNoDisplay=true\nIcon=draw\n[Desktop Action new]\nIcon=other\n").unwrap();
+        std::fs::write(dir.join("vendor-chat.desktop"), "[Desktop Entry]\nIcon=chat\nStartupWMClass=Chat\n").unwrap();
+        let find = |id: &str| window_icon_in(std::slice::from_ref(&dir), id);
+        assert_eq!(find("org.example.Draw").as_deref(), Some("draw"));
+        assert_eq!(find("org.example.draw").as_deref(), Some("draw"));
+        assert_eq!(find("chat").as_deref(), Some("chat"));
+        assert_eq!(find("nothing"), None);
+        assert_eq!(find("../vendor-chat"), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn an_apps_source_is_read_from_what_it_runs() {
