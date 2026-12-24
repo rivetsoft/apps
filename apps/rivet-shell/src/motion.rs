@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::Color32;
 pub use rivet_kit::motion::Card;
-use rivet_kit::motion::{Move, SHADOW, Side, compose, seconds};
+use rivet_kit::motion::{Bounce, Move, SHADOW, Side, compose, seconds};
 use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shell::wlr_layer::{KeyboardInteractivity, LayerSurface};
 use smithay_client_toolkit::shm::slot::SlotPool;
@@ -52,7 +52,7 @@ pub fn popup_card(p: &Popup, width: u32, scale: i32, accent: Color32) -> Option<
         Edge::Left => [rect[0], along(rect[1], rect[3])],
         Edge::Right => [rect[2], along(rect[1], rect[3])],
     };
-    Some(Card { rect, origin, side: if from_middle { Side::Bottom } else { side(edge) }, joined: p.join.is_some(), margin: SHADOW, rest: false, scale: k, glow: bytes(accent) })
+    Some(Card { rect, origin, side: if from_middle { Side::Bottom } else { side(edge) }, joined: p.join.is_some(), margin: SHADOW, rest: false, scale: k, walled: false, glow: bytes(accent) })
 }
 
 /// The notification cards, which are their whole surface, from the corner they sit in; or, with
@@ -70,10 +70,10 @@ pub fn cards_card(s: &Settings, width: u32, height: u32, scale: i32, accent: Col
     let k = scale as f32;
     if let Some((r, margin)) = part {
         let rect = r.map(|v| v * k);
-        return Card { rect, origin: [corner, rect[1]], side: Side::Top, joined: false, margin, rest: true, scale: k, glow: bytes(accent) };
+        return Card { rect, origin: [corner, rect[1]], side: Side::Top, joined: false, margin, rest: true, scale: k, walled: true, glow: bytes(accent) };
     }
     let origin = [corner, if bottom { h } else { 0.0 }];
-    Card { rect: [0.0, 0.0, w, h], origin, side: if bottom { Side::Bottom } else { Side::Top }, joined: false, margin: SHADOW, rest: false, scale: k, glow: bytes(accent) }
+    Card { rect: [0.0, 0.0, w, h], origin, side: if bottom { Side::Bottom } else { Side::Top }, joined: false, margin: SHADOW, rest: false, scale: k, walled: true, glow: bytes(accent) }
 }
 
 /// A card on its way in.
@@ -178,7 +178,7 @@ impl Shell {
 
     /// The way popups and cards move now, if they do.
     pub(super) fn motion(&self) -> Option<Move> {
-        self.s.popup_motion.moves().filter(|_| self.animates())
+        self.s.popup_motion.moves(self.s.popup_spring.bounce()).filter(|_| self.animates())
     }
 
     /// The next frame of a surface on its way in. The last one is drawn as usual again, so the
@@ -230,6 +230,8 @@ impl Shell {
                 self.spare = Some((ctx, kit, tex, start));
             }
             layer.commit();
+            // Going is the same at every strength: a wobble run backwards this fast only shakes.
+            let how = if matches!(how, Move::Spring(_)) { Move::Spring(Bounce::Soft) } else { how };
             self.leaving.push(Leaving { layer, pool, picture: last, size: (w, h), card, how, at: Instant::now(), from, waiting: false });
         } else if popup {
             self.spare = Some((s.ctx, s.kit, s.tex, s.start));

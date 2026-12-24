@@ -3,8 +3,12 @@
 //! is stiff enough not to, and things ease in. Worked out exactly for each frame's time rather
 //! than stepped, so it moves the same at 60 Hz, 144 Hz or after a dropped frame.
 
+use softcore_settings::SpringStrength;
+
 /// How loose the spring is: under 1 it goes past its place before it settles, 1 never does.
-const BOUNCY: f64 = 0.78;
+const SOFT: f64 = 0.78;
+const MEDIUM: f64 = 0.62;
+const BOUNCY: f64 = 0.45;
 const PLAIN: f64 = 1.0;
 
 /// How quick it is, in radians a second, at an `animation_speed` of 1.
@@ -19,8 +23,14 @@ pub struct Spring {
 
 impl Spring {
     /// The spring things slide on: `speed` as `animation_speed` says (0: no sliding at all).
-    pub fn new(speed: f64, bounce: bool) -> Spring {
-        Spring { omega: QUICK * speed.max(0.0), zeta: if bounce { BOUNCY } else { PLAIN } }
+    pub fn new(speed: f64, bounce: Option<SpringStrength>) -> Spring {
+        let zeta = match bounce {
+            Some(SpringStrength::Soft) => SOFT,
+            Some(SpringStrength::Medium) => MEDIUM,
+            Some(SpringStrength::Bouncy) => BOUNCY,
+            None => PLAIN,
+        };
+        Spring { omega: QUICK * speed.max(0.0), zeta }
     }
 
     /// A spring of its own looseness, `omega` radians a second.
@@ -94,7 +104,7 @@ mod tests {
 
     #[test]
     fn it_moves_the_same_at_any_refresh_rate() {
-        let s = Spring::new(1.0, true);
+        let s = Spring::new(1.0, Some(SpringStrength::Soft));
         let (a, _) = run(&s, 60.0, 0.25);
         let (b, _) = run(&s, 144.0, 0.25);
         let (c, _) = run(&s, 240.0, 0.25);
@@ -103,21 +113,28 @@ mod tests {
 
     #[test]
     fn bouncy_goes_a_little_past_and_plain_does_not() {
-        let (_, over) = run(&Spring::new(1.0, true), 144.0, 1.0);
+        let (_, over) = run(&Spring::new(1.0, Some(SpringStrength::Soft)), 144.0, 1.0);
         assert!(over > 0.5 && over < 4.0, "{over}% past");
-        let (_, over) = run(&Spring::new(1.0, false), 144.0, 1.0);
+        let (_, over) = run(&Spring::new(1.0, None), 144.0, 1.0);
         assert!(over <= 1e-9, "{over}% past");
     }
 
     #[test]
+    fn stronger_springs_go_further_past() {
+        let over = |how| run(&Spring::new(1.0, Some(how)), 144.0, 1.5).1;
+        let (soft, medium, bouncy) = (over(SpringStrength::Soft), over(SpringStrength::Medium), over(SpringStrength::Bouncy));
+        assert!(soft < 4.0 && medium > 6.0 && medium < 12.0 && bouncy > 17.0, "{soft} {medium} {bouncy}");
+    }
+
+    #[test]
     fn it_settles_within_six_tenths_of_a_second() {
-        for bounce in [true, false] {
+        for bounce in [Some(SpringStrength::Soft), None] {
             let s = Spring::new(1.0, bounce);
             let (mut now, mut v, mut t) = (0.0, 0.0, 0.0);
             while towards(&s, &mut now, &mut v, 1000.0, 1.0 / 60.0, 0.5) {
                 t += 1.0 / 60.0;
             }
-            assert!(t < 0.6, "{bounce}: {t}s");
+            assert!(t < 0.6, "{bounce:?}: {t}s");
             assert_eq!(now, 1000.0);
         }
     }
@@ -125,7 +142,7 @@ mod tests {
     #[test]
     fn speed_zero_is_there_at_once() {
         let (mut now, mut v) = (0.0, 5.0);
-        assert!(!towards(&Spring::new(0.0, true), &mut now, &mut v, 300.0, 0.001, 0.5));
+        assert!(!towards(&Spring::new(0.0, Some(SpringStrength::Soft)), &mut now, &mut v, 300.0, 0.001, 0.5));
         assert_eq!((now, v), (300.0, 0.0));
     }
 }

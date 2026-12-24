@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::{Bind, BorderStyle, DEFAULT_BINDS, InputRule, LayerRule, ModKey, Options, OutputRule, ScratchpadRule, Scroll, Sweep, Theme, WindowEffect, Wobbly, TitleBars, WindowLayout, WindowRule, WorkspaceRule, parse_bind, parse_color};
+use crate::{Bind, BorderStyle, DEFAULT_BINDS, InputRule, LayerRule, ModKey, Options, OutputRule, ScratchpadRule, Scroll, SpringStrength, Sweep, Theme, WindowEffect, Wobbly, TitleBars, WindowLayout, WindowRule, WorkspaceRule, parse_bind, parse_color};
 
 /// The page of a settings window a key belongs on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,6 +136,7 @@ pub const SETTINGS: &[Setting] = &[
     s("animations", Group::Motion, "Animations", "Windows fade in and out and slide to their places. Off: everything is where it belongs at once.", Kind::Bool, "true"),
     s("animation_speed", Group::Motion, "Animation speed", "1 is usual, 2 twice as fast.", Kind::Float { min: 0.25, max: 4.0, step: 0.25 }, "1"),
     s("spring", Group::Motion, "Spring", "Columns, workspaces and the overview go a little past their place and settle back.", Kind::Bool, "true"),
+    s("spring_strength", Group::Motion, "Spring strength", "How far things bounce past their place while Spring is on.", Kind::Choice(SpringStrength::NAMES), "medium"),
     s("border_sweep", Group::Motion, "Light sweep", "A light runs around the focused window's border. focus: once, as a window takes the focus. loop: round and round, resting on battery, under full-screen windows and while you're away.", Kind::Choice(Sweep::NAMES), "off"),
     s("wobbly", Group::Motion, "Wobbly floating windows", "A floating window you drag bends behind the pointer and settles like jelly. subtle: a little. bouncy: more.", Kind::Choice(Wobbly::NAMES), "off"),
     s("open_effect", Group::Motion, "Opening windows", "default: a quick fade as it grows into place. fade: a slower, softer fade. vaporize: it gathers from specks. melt: it forms out of a puddle. burn: it burns in.", Kind::Choice(WindowEffect::NAMES), "default"),
@@ -609,6 +610,7 @@ impl Config {
             "animations" => self.animations = boolean(),
             "animation_speed" => self.animation_speed = v.parse().unwrap_or(1.0),
             "spring" => self.layout.spring = boolean(),
+            "spring_strength" => self.layout.spring_strength = SpringStrength::parse(v).unwrap_or_default(),
             "column_widths" => self.layout.presets = widths(v).unwrap_or_default(),
             "scroll" => self.layout.scroll = Scroll::parse(v).unwrap_or_default(),
             "layout" => self.layout.layout = WindowLayout::parse(v).unwrap_or_default(),

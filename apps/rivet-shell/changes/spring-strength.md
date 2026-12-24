@@ -1,0 +1,1 @@
+- **Pick your bounce.** Pop-ups set to Spring now come in Soft, Medium or Bouncy, under Appearance → Light and motion. Medium is the default, so Spring bounces more than it did; Soft is the old feel.

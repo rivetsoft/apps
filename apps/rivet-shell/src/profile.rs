@@ -106,6 +106,7 @@ pub const AREAS: &[(&str, &[&str])] = &[
             "bar_light",
             "bar_sweep",
             "popup_motion",
+            "popup_spring",
             "comp_on",
             "comp_gaps_in",
             "comp_gaps_out",

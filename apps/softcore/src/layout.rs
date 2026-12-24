@@ -1987,7 +1987,7 @@ impl Layout {
     /// still has somewhere to go.
     pub fn advance(&mut self, dt: f64) -> bool {
         // With animations off everything is where it is going at once.
-        let spring = Spring::new(self.opts.animation_speed, self.opts.spring);
+        let spring = Spring::new(self.opts.animation_speed, self.opts.spring.then_some(self.opts.spring_strength));
         let mut moving = false;
         self.offsets.retain(|_, (o, v)| {
             let mut on = false;

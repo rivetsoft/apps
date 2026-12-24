@@ -669,6 +669,33 @@ pub const CLOSE: f64 = 0.14;
 /// How long an appearing window takes to fade in: sooner than it takes to grow.
 const FADE_IN: f64 = 0.12;
 
+/// How an appearing window springs to its size.
+pub struct Appear {
+    /// How much of its size it starts at.
+    from: f64,
+    spring: crate::spring::Spring,
+    /// How long it takes at the usual speed.
+    pub seconds: f64,
+}
+
+impl Appear {
+    pub fn of(options: &crate::config::Options) -> Appear {
+        use softcore_settings::SpringStrength;
+        let (from, omega, zeta, seconds) = match options.spring.then_some(options.spring_strength) {
+            None => (SMALL, 30.0, 1.0, OPEN),
+            Some(SpringStrength::Soft) => (SMALL, 30.0, 0.6, OPEN),
+            Some(SpringStrength::Medium) => (0.88, 28.0, 0.45, 0.32),
+            Some(SpringStrength::Bouncy) => (0.85, 26.0, 0.3, 0.48),
+        };
+        Appear { from, spring: crate::spring::Spring::with(omega, zeta), seconds }
+    }
+
+    /// Its size as a part of its own, `t` seconds in.
+    fn size(&self, t: f64) -> f64 {
+        self.from + (1.0 - self.from) * self.spring.along(t)
+    }
+}
+
 /// How see-through an appearing window is (0 to 1), and how big as a part of its size, `shown`
 /// of the way through appearing. It grows on a quick spring of its own: with `spring` on, to a
 /// touch past its size and back.
@@ -676,13 +703,13 @@ fn appearing(state: &State, shown: f64) -> (f64, f64) {
     if shown >= 1.0 {
         return (1.0, 1.0);
     }
-    let t = shown * OPEN;
+    let grow = Appear::of(&state.config.layout);
+    let t = shown * grow.seconds;
     let alpha = ease(t / FADE_IN);
     if !state.moves() {
         return (alpha, 1.0);
     }
-    let grow = crate::spring::Spring::with(30.0, if state.config.layout.spring { 0.6 } else { 1.0 });
-    (alpha, SMALL + (1.0 - SMALL) * grow.along(t))
+    (alpha, grow.size(t))
 }
 
 /// A rectangle made smaller (or larger) about its middle.

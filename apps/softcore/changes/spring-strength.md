@@ -1,0 +1,1 @@
+- **Spring, in three strengths.** `spring_strength` picks how far windows, columns, workspaces and the overview bounce past their place: `soft`, `medium` or `bouncy`. Medium is the default, so things bounce more than they did; `soft` is the old feel.
