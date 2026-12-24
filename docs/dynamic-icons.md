@@ -33,11 +33,15 @@ Each choice follows the desktop's style until one is picked ("Match style").
 | Finish (`finish`) | `flat`, `shaded`, `rim` (a lit edge), `raised` (depth and a soft shadow), `ink` (an ink outline and a hard shadow, as Retro draws) | shaded | ink | rim |
 | Strength (`strength`) | 0 to 1: how strong the finish is | 0.5 | 0.5 | 0.6 |
 | Tile color (`tiles`) | `theme` (the accent), `logo` (the app's own: the plate its picture is drawn on, else a tone of its main color), `ring` (a quiet tile with a ring in the app's color) | theme | theme | theme |
-| App icons (`apps`) | `color` (the picture as it is), `tinted` (in two tones of the tile), `themed` (a one-color glyph), `monochrome` (a glyph on a gray tile), `glass` (a glyph on a see-through tile) | color | color | glass |
+| App icons (`apps`) | `color` (the picture as it is), `tinted` (in two tones of the tile's color, its darkest and lightest parts stretched apart so it reads) | color | color | color |
 | Folders and files (`folders`) | `standard` (on the tile, with a mark), `color` (folders and pages in color, each file type in its own hue) | color | color | standard |
 
-A glyph is the app's symbolic icon (`NAME-symbolic`) where it or a theme has one, else its picture
-in one color with the plate it's drawn on taken away.
+Glass's tiles are see-through, with the apps' own pictures on them. An app's picture is sized by
+what shows on it, not its canvas: about three quarters of the tile, nearly all of it when the picture
+is drawn on a plate of its own, always inside the tile's shape, and centered on what shows. Ring
+tiles keep a smaller picture, so the ring has room. One-color glyphs (`themed`, `monochrome`,
+`glass`) were dropped: most apps have no symbolic icon, and a full-color icon made one color is
+mostly a blank blob. A settings file that names one of them is read as `color`.
 
 The choices are kept in `~/.config/rivet-icons/settings` (`key=value` lines, `match` for a choice
 that follows the style), with `on=true` while the theme is in use, `inherits=` for other themes
@@ -68,7 +72,7 @@ again when its date changes.
 
 ```sh
 rivet-icons install                       # draw it once, in the desktop's colors
-rivet-icons install --style retro --apps themed --accent e66100 --use
+rivet-icons install --style retro --apps tinted --accent e66100 --use
 rivet-icons follow --use                  # draw it again whenever the colors change
 rivet-icons remove
 ```
@@ -107,7 +111,5 @@ install, update and remove it in `~/.local/bin`, with no root.
 
 ## Follow-ups
 
-- Rivet's apps don't have symbolic pictures of their own yet, so their glyphs are their picture in
-  one color.
 - Apps whose icon is a path (`Icon=/opt/…`) keep their own icon.
 - Drives and devices (`drive-harddisk`, `drive-removable-media`) come from the inherited themes.

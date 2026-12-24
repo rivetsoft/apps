@@ -62,7 +62,7 @@ pub fn key(colors: &Colors, r: &Resolved, inherits: &[String], apps: &[String]) 
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     apps.hash(&mut h);
-    format!("1/{}/{}/{}/{:016x}", colors.key(), r.key(), inherits.join(","), h.finish())
+    format!("2/{}/{}/{}/{:016x}", colors.key(), r.key(), inherits.join(","), h.finish())
 }
 
 /// The key a written theme was drawn with, or None when the folder isn't one this wrote.
@@ -173,14 +173,12 @@ fn fill(tmp: &Path, colors: &Colors, r: &Resolved, inherits: &[String], apps: &[
                     let (mut framed, mut unframed) = (0, 0);
                     for icon in share {
                         let found = finder.app(icon);
-                        let needs_glyph = !matches!(r.apps, crate::AppStyle::Color | crate::AppStyle::Tinted);
-                        let symbolic = if needs_glyph { finder.symbolic(icon) } else { None };
                         if found.is_some() {
                             framed += 1
                         } else {
                             unframed += 1
                         }
-                        std::fs::write(dir.join(format!("{icon}.svg")), painter.app(found.as_ref(), symbolic.as_ref()))?;
+                        std::fs::write(dir.join(format!("{icon}.svg")), painter.app(found.as_ref()))?;
                     }
                     Ok((framed, unframed))
                 })
@@ -216,9 +214,7 @@ pub fn preview(finder: &mut Finder, painter: &Painter, name: &str) -> String {
     if let Some(k) = FILES.iter().find(|k| k.names.contains(&name)) {
         return painter.file(k);
     }
-    let found = finder.app(name);
-    let symbolic = if matches!(painter.r.apps, crate::AppStyle::Color | crate::AppStyle::Tinted) { None } else { finder.symbolic(name) };
-    painter.app(found.as_ref(), symbolic.as_ref())
+    painter.app(finder.app(name).as_ref())
 }
 
 #[cfg(test)]

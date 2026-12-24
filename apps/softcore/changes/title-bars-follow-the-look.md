@@ -1,0 +1,1 @@
+- Title bars are drawn in the Rivet look's own style, as Rivet Shell's Appearance sets them: the button look, side and buttons, the title's place, the height and how unfocused windows' bars look. `title_bar_height` and `title_bar_buttons` now follow the look when they're empty or `auto`, which is the new default.

@@ -24,6 +24,8 @@ mod launcher;
 mod nav;
 mod night;
 mod controls;
+mod appearance;
+mod title_bars;
 mod cursor_pick;
 mod default_apps;
 mod desktop_page;
@@ -232,6 +234,10 @@ pub struct SettingsApp {
     open_item: Option<String>,
     /// Said at the top of the Panels page (a search picked an item no panel has).
     note_panel: Option<String>,
+    /// The section last picked in the sidebar, marked there until the page is scrolled.
+    section_pin: Option<(Page, String)>,
+    /// Screenshots: the title bar choices made in the window, which they never save.
+    decor: Option<rivet_look::decor::Choice>,
 }
 
 impl SettingsApp {
@@ -408,12 +414,16 @@ impl SettingsApp {
         }
         let shot_mode = shot.is_some();
         // Checks: RIVET_SHELL_PAGE=Dock opens on that page; without it the window opens on the
-        // overview of every page, as it does for a person.
+        // overview of every page, as it does for a person. Appearance/Icons opens one of its parts.
         let home = std::env::var("RIVET_SHELL_PAGE").is_err();
-        let page = match std::env::var("RIVET_SHELL_PAGE").as_deref() {
-            Ok(p) => Page::ALL.into_iter().find(|x| x.english().eq_ignore_ascii_case(p) && x.shown()).unwrap_or_default(),
-            _ => Page::default(),
-        };
+        let link = std::env::var("RIVET_SHELL_PAGE").unwrap_or_default();
+        let (named, part) = link.split_once('/').unwrap_or((&link, ""));
+        let page = Page::ALL.into_iter().find(|x| x.english().eq_ignore_ascii_case(named.trim()) && x.shown()).unwrap_or_default();
+        if page == Page::Appearance
+            && let Some(p) = appearance::Part::named(part)
+        {
+            search::jump(&_cc.egui_ctx, p.cards()[0]);
+        }
         let mut apps = rivet_xdg::launch::all_apps();
         apps.sort_by_key(|a| a.name.to_lowercase());
         apps.dedup_by(|a, b| a.id == b.id);
@@ -464,6 +474,8 @@ impl SettingsApp {
             focus_page: if shot_mode && std::env::var_os("RIVET_SHELL_KB").is_some() { Some(page) } else { None },
             open_item: None,
             note_panel: None,
+            section_pin: None,
+            decor: None,
             disp: Default::default(),
         }
     }
@@ -487,11 +499,13 @@ impl Drop for SettingsApp {
 /// a search picked it.
 fn section(ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)) {
     let fill = ui.visuals().faint_bg_color;
-    let r = prefs::card_rect(ui, &search::section_words(title), |ui| {
+    let words = search::section_words(title);
+    let r = prefs::card_rect(ui, &words, |ui| {
         on_card(ui.visuals_mut(), fill);
         body(ui);
     });
     search::mark(ui, title, r);
+    nav::seen(ui, title, &words, r);
 }
 
 /// Controls on a card: wells, rails and outlines set from the card's own color, so fields,
@@ -665,40 +679,60 @@ impl eframe::App for SettingsApp {
             let scroll = self.shot.as_ref().and_then(|_| std::env::var("RIVET_SHELL_SCROLL").ok()).and_then(|y| y.parse::<f32>().ok());
             let mut simple = self.s.settings_simple;
             let mut view = |ui: &mut egui::Ui| view_switch(ui, &mut simple);
-            let side = prefs::Side { top: Some(prefs::Tab::new(t!("settings-all-settings"), back.as_ref())), query: Some(&mut query), hint: Some(t!("settings-search-settings")), search_id: Some(search::FIELD), results: Some(&mut results), scroll, corner: Some((VIEW_W, &mut view)) };
+            // The page's sections as it drew them last frame, under its row in the sidebar.
+            if ctx.input(|i| i.smooth_scroll_delta.y != 0.0) || self.section_pin.as_ref().is_some_and(|(p, _)| *p != self.page) {
+                self.section_pin = None;
+            }
+            let spy = nav::sections(&ctx, self.page, self.section_pin.as_ref().map(|(_, t)| t.as_str()));
+            let mut sub = None;
+            let sections = spy.as_ref().map(|s| prefs::Sections { names: &s.names, on: s.on, picked: &mut sub });
+            let side = prefs::Side { top: Some(prefs::Tab::new(t!("settings-all-settings"), back.as_ref())), query: Some(&mut query), hint: Some(t!("settings-search-settings")), search_id: Some(search::FIELD), results: Some(&mut results), scroll, corner: Some((VIEW_W, &mut view)), sections };
             let mut picked = None;
+            let page_now = self.page;
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill)).show(ui, |ui| {
-                picked = prefs::layout_with(ui, nav::layout_id(), &tabs, current, self.page != Page::About, egui::CornerRadius::ZERO, side, |ui| match self.page {
-                    Page::Wallpaper => self.wallpaper_page(ui, accent),
-                    Page::Appearance => self.appearance_page(ui),
-                    Page::Applications => {
-                        self.themed_apps_section(ui);
-                        self.qt_apps_section(ui);
-                        self.browser_colors_section(ui);
+                picked = prefs::layout_with(ui, nav::layout_id(), &tabs, current, self.page != Page::About, egui::CornerRadius::ZERO, side, |ui| {
+                    nav::begin(ui, page_now);
+                    match self.page {
+                        Page::Wallpaper => self.wallpaper_page(ui, accent),
+                        Page::Appearance => self.appearance_page(ui),
+                        Page::Applications => {
+                            self.themed_apps_section(ui);
+                            self.qt_apps_section(ui);
+                            self.browser_colors_section(ui);
+                        }
+                        Page::Network => self.network_page(ui),
+                        Page::Bluetooth => self.bluetooth_page(ui),
+                        Page::Vpn => self.vpn_page(ui),
+                        Page::Sound => self.sound_page(ui),
+                        Page::User => self.user_page(ui, accent),
+                        Page::Accounts => self.accounts.show(ui, &section),
+                        Page::BurrowBubble => self.burrow_page(ui),
+                        Page::Profiles => self.profiles_page(ui),
+                        Page::Panel => self.panel_page(ui),
+                        Page::Dock => self.dock_page(ui),
+                        Page::Widgets => self.widgets_page(ui),
+                        Page::Desktop => self.desktop_page(ui),
+                        Page::Launcher => self.launcher_page(ui),
+                        Page::Notifications => self.notifications_page(ui),
+                        Page::Clipboard => self.clipboard_page(ui),
+                        Page::DefaultApps => self.default_apps_page(ui),
+                        Page::Displays => self.displays_page(ui, accent),
+                        Page::Idle => self.idle_page(ui),
+                        Page::Plugins => self.plugins_page(ui),
+                        Page::Softcore => self.softcore_page(ui, accent),
+                        Page::About => self.about_page(ui),
                     }
-                    Page::Network => self.network_page(ui),
-                    Page::Bluetooth => self.bluetooth_page(ui),
-                    Page::Vpn => self.vpn_page(ui),
-                    Page::Sound => self.sound_page(ui),
-                    Page::User => self.user_page(ui, accent),
-                    Page::Accounts => self.accounts.show(ui, &section),
-                    Page::BurrowBubble => self.burrow_page(ui),
-                    Page::Profiles => self.profiles_page(ui),
-                    Page::Panel => self.panel_page(ui),
-                    Page::Dock => self.dock_page(ui),
-                    Page::Widgets => self.widgets_page(ui),
-                    Page::Desktop => self.desktop_page(ui),
-                    Page::Launcher => self.launcher_page(ui),
-                    Page::Notifications => self.notifications_page(ui),
-                    Page::Clipboard => self.clipboard_page(ui),
-                    Page::DefaultApps => self.default_apps_page(ui),
-                    Page::Displays => self.displays_page(ui, accent),
-                    Page::Idle => self.idle_page(ui),
-                    Page::Plugins => self.plugins_page(ui),
-                    Page::Softcore => self.softcore_page(ui, accent),
-                    Page::About => self.about_page(ui),
                 });
             });
+            if let (Some(k), Some(s)) = (sub, &spy)
+                && let Some(title) = s.targets.get(k)
+            {
+                if self.page == Page::Softcore {
+                    softcore_page::open_card(title);
+                }
+                search::jump(&ctx, title);
+                self.section_pin = Some((self.page, title.clone()));
+            }
             self.s.settings_simple = simple;
             self.search = query;
             self.search_sel = sel;
@@ -887,7 +921,23 @@ impl SettingsApp {
     }
 
     fn appearance_page(&mut self, ui: &mut egui::Ui) {
+        // In the order of its parts (appearance::Part), which the sidebar names under the page.
         self.colors_preview(ui);
+        self.style_section(ui);
+        self.colors_section(ui);
+        self.color_use_section(ui);
+        self.text_section(ui);
+        self.icons_section(ui);
+        self.dynamic_icons_section(ui);
+        cursor_pick::cursor_section(ui);
+        self.look_section(ui);
+        self.borders_section(ui);
+        self.motion_section(ui);
+        self.title_bars_section(ui);
+        self.window_look_section(ui);
+    }
+
+    fn style_section(&mut self, ui: &mut egui::Ui) {
         let live = self.shot.is_none();
         section(ui, "Style", &mut |ui| {
             rivet_look::prefs::grid(ui, "shell-style", |ui| {
@@ -962,8 +1012,9 @@ impl SettingsApp {
             }
             hint(ui, t!("settings-glowing-buttons-about"));
         });
-        cursor_pick::cursor_section(ui);
-        self.colors_section(ui);
+    }
+
+    fn color_use_section(&mut self, ui: &mut egui::Ui) {
         section(ui, "Color use", &mut |ui| {
             rivet_look::prefs::grid(ui, "shell-color-use", |ui| {
                 ui.label(t!("settings-other-theme-colors"));
@@ -1033,6 +1084,9 @@ impl SettingsApp {
                 hint(ui, t!("settings-this-theme-has-no-secondary-or-tertiary-color-so"));
             }
         });
+    }
+
+    fn text_section(&mut self, ui: &mut egui::Ui) {
         section(ui, "Text", &mut |ui| {
             rivet_look::prefs::grid(ui, "shell-text", |ui| {
                 ui.label(t!("settings-font"));
@@ -1048,12 +1102,6 @@ impl SettingsApp {
                 ui.end_row();
             });
         });
-        self.icons_section(ui);
-        self.dynamic_icons_section(ui);
-        self.look_section(ui);
-        self.borders_section(ui);
-        self.motion_section(ui);
-        self.window_look_section(ui);
     }
 
     fn panel_page(&mut self, ui: &mut egui::Ui) {

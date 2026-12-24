@@ -131,6 +131,16 @@ pub struct Side<'a> {
     /// control for the whole window, such as Shell Settings' Simple and Advanced switch.
     #[allow(clippy::type_complexity)]
     pub corner: Option<(f32, &'a mut dyn FnMut(&mut egui::Ui))>,
+    /// The open page's sections, nested under its row.
+    pub sections: Option<Sections<'a>>,
+}
+
+/// A page's sections in the sidebar, under the page's own row: `names` in the page's order,
+/// `on` the one in view, and `picked` set to the one clicked. Shown from two sections.
+pub struct Sections<'a> {
+    pub names: &'a [String],
+    pub on: Option<usize>,
+    pub picked: &'a mut Option<usize>,
 }
 
 /// The sidebar and the page, filling `ui`: what [`show`] draws inside its window, for an app
@@ -221,7 +231,7 @@ pub fn row_id(id: egui::Id, index: usize) -> egui::Id {
 /// The pages, in their groups, or those the search finds. Up and Down go from page to page,
 /// each opening as it's reached.
 fn sidebar(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, fill: Color32, side: Side) -> Option<usize> {
-    let Side { top, query: kept, hint, search_id, mut results, .. } = side;
+    let Side { top, query: kept, hint, search_id, mut results, sections, .. } = side;
     let mut picked = None;
     let qid = id.with("search");
     let mut own: String = ui.data(|d| d.get_temp(qid)).unwrap_or_default();
@@ -245,6 +255,7 @@ fn sidebar(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, fill: 
     }
     let q = query.trim().to_lowercase();
     let mut shown: Vec<usize> = Vec::new();
+    let mut sub = None;
     egui::ScrollArea::vertical().id_salt(id.with("pages")).auto_shrink([false, false]).show(ui, |ui| {
         if q.is_empty() {
             if let Some(t) = &top
@@ -263,6 +274,17 @@ fn sidebar(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, fill: 
                     picked = Some(i);
                 }
                 shown.push(i);
+                if i == current
+                    && let Some(s) = &sections
+                    && s.names.len() > 1
+                {
+                    for (k, name) in s.names.iter().enumerate() {
+                        if section_row(ui, name, s.on == Some(k), fill, row_id(id, i).with(("section", k))) {
+                            sub = Some(k);
+                        }
+                    }
+                    ui.add_space(4.0);
+                }
             }
             return;
         }
@@ -315,7 +337,40 @@ fn sidebar(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, fill: 
             }
         }
     }
+    if let (Some(k), Some(s)) = (sub, sections) {
+        *s.picked = Some(k);
+    }
     picked
+}
+
+/// One of the open page's sections, indented under its row on a thin line, the one in view
+/// marked along the line in the accent. True when it's clicked.
+fn section_row(ui: &mut egui::Ui, name: &str, on: bool, side: Color32, id: egui::Id) -> bool {
+    let v = ui.visuals().clone();
+    let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 26.0), Sense::hover());
+    let resp = ui.interact(r, id, Sense::click()).role(Role::Link, name).selected(on);
+    if resp.gained_focus() {
+        resp.scroll_to_me(None);
+    }
+    let x = r.left() + 21.0;
+    let retro = crate::theme::retro();
+    let line = if retro { crate::theme::retro_frame(&v) } else { mix(side, v.text_color(), 0.16) };
+    let p = ui.painter();
+    p.line_segment([Pos2::new(x, r.top()), Pos2::new(x, r.bottom())], Stroke::new(if retro { 2.0 } else { 1.0 }, line));
+    let body = Rect::from_min_max(Pos2::new(x + 10.0, r.top() + 1.0), Pos2::new(r.right(), r.bottom() - 1.0));
+    if resp.hovered() || resp.has_focus() {
+        p.rect_filled(body, r_md(), mix(side, v.text_color(), 0.07));
+    }
+    let fg = if on {
+        let mark = v.selection.bg_fill;
+        p.rect_filled(Rect::from_center_size(Pos2::new(x, r.center().y), Vec2::new(if retro { 4.0 } else { 3.0 }, 16.0)), 1.5, mark);
+        v.strong_text_color()
+    } else {
+        v.text_color().gamma_multiply(0.8)
+    };
+    let g = crate::widgets::one_line(p, name, ui_font(12.5), fg, body.width() - 12.0);
+    p.galley(Pos2::new(body.left() + 8.0, r.center().y - g.size().y / 2.0), g, fg);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
 /// A small heading over a group of pages, as Shell's Settings has.
