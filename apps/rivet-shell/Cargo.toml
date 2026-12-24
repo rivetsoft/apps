@@ -27,6 +27,8 @@ rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-usage = { path = "../../crates/rivet-usage" }
 rivet-ext = { path = "../../crates/rivet-ext" }
 rivet-cursor = { path = "../../crates/rivet-cursor" }
+# Rivet's dynamic icon theme: the Appearance card, and drawing it again as the colors change.
+rivet-icons = { path = "../../crates/rivet-icons" }
 # The Accounts page, the one every Rivet app shares.
 rivet-accounts = { path = "../../crates/rivet-accounts", features = ["ui"] }
 # The Burrow Bubble page, the same card every Rivet app shows, on the same pairing.
