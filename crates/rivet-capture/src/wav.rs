@@ -93,7 +93,7 @@ pub fn seconds(path: &Path) -> Option<f64> {
     File::open(path).ok()?.read_exact(&mut h).ok()?;
     let rate = u32::from_le_bytes([h[24], h[25], h[26], h[27]]);
     let data = u32::from_le_bytes([h[40], h[41], h[42], h[43]]);
-    (rate > 0).then(|| data as f64 / (rate as f64 * 2.0))
+    (rate > 0).then_some(data as f64 / (rate as f64 * 2.0))
 }
 
 /// Copy `from_ms`..`to_ms` of a 16 kHz 16-bit mono file into a new WAV, for sending one stretch
