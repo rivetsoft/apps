@@ -21,6 +21,11 @@
 //! cursor.bubbly=softcore|Bubbly|cursors
 //! ```
 //!
+//! What a listing in a plugin list or a marketplace shows is here too, every key optional so
+//! the files written before it stay valid: `id`, `publisher`, `homepage`, `repository`, `icon`,
+//! `screenshot.ID=FILE|Caption`, `categories`, `tags`, and the versions of each app it runs on,
+//! `app.ID=>=0.8.0, <2.0.0` (docs/extensions.md, The manifest).
+//!
 //! Each contribution is `KIND.ID=APPS|…`: the apps it's for by their ids (`notes`, `edit`,
 //! `files`, comma-separated), then its own fields. One that names no app, or that can't work as
 //! written (a panel with no program to answer it, a template outside the plugin's folder), is
@@ -157,10 +162,100 @@ impl Requires {
     }
 }
 
+/// A picture of the plugin at work: `screenshot.ID=FILE|Caption`, a PNG or JPEG in its folder.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Screenshot {
+    pub id: String,
+    pub file: PathBuf,
+    pub caption: String,
+}
+
+/// The versions of one app a plugin runs on: `app.ID=>=MIN, <BELOW`, either end optional.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Compat {
+    pub app: String,
+    /// The oldest version it runs on (empty: any).
+    pub min: String,
+    /// The first version it doesn't run on (empty: none).
+    pub below: String,
+}
+
+impl Compat {
+    /// Does it run on this version of the app?
+    pub fn allows(&self, version: &str) -> bool {
+        (self.min.is_empty() || crate::store::at_most(&self.min, version)) && (self.below.is_empty() || !crate::store::at_most(&self.below, version))
+    }
+}
+
+/// The categories a plugin can be filed under, for a list or a marketplace to group them by.
+pub const CATEGORIES: &[&str] = &["writing", "code", "files", "appearance", "productivity", "integrations", "utilities"];
+
+/// A version as `MAJOR.MINOR.PATCH`, with an optional `-prerelease` and `+build` (semver). One
+/// or two numbers, as plugins written before it have (`1.0`), are read with the rest as 0.
+pub fn version_ok(v: &str) -> bool {
+    let (core, rest) = v.split_once(['-', '+']).map_or((v, ""), |(c, _)| (c, &v[c.len()..]));
+    let parts: Vec<&str> = core.split('.').collect();
+    let numbers = (1..=3).contains(&parts.len()) && parts.iter().all(|p| !p.is_empty() && p.len() <= 9 && p.chars().all(|c| c.is_ascii_digit()) && (p.len() == 1 || !p.starts_with('0')));
+    let label = |s: &str| !s.is_empty() && s.split('.').all(|w| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+    let tail = match rest.strip_prefix('-') {
+        Some(r) => match r.split_once('+') {
+            Some((pre, build)) => label(pre) && label(build),
+            None => label(r),
+        },
+        None => rest.strip_prefix('+').is_none_or(label),
+    };
+    numbers && tail && v.len() <= 40
+}
+
+/// `>=0.8.0`, `>=0.8.0, <2.0.0`, `<2.0.0`, a bare version (the oldest), or `*`. None when
+/// it isn't a range.
+pub fn parse_range(app: &str, v: &str) -> Option<Compat> {
+    let mut c = Compat { app: app.to_string(), ..Default::default() };
+    for part in v.split(',').map(str::trim) {
+        let (slot, ver) = if let Some(x) = part.strip_prefix(">=") {
+            (&mut c.min, x.trim())
+        } else if let Some(x) = part.strip_prefix('<') {
+            (&mut c.below, x.trim())
+        } else if part == "*" {
+            continue;
+        } else {
+            (&mut c.min, part)
+        };
+        if !slot.is_empty() || !version_ok(ver) {
+            return None;
+        }
+        *slot = ver.to_string();
+    }
+    let ok = c.min.is_empty() || c.below.is_empty() || !crate::store::at_most(&c.below, &c.min);
+    ok.then_some(c)
+}
+
+/// An address a listing can link to: https.
+fn https(v: &str) -> bool {
+    v.starts_with("https://") && v.len() > 8 && !v.contains(char::is_whitespace)
+}
+
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Manifest {
     /// Its folder's name.
     pub id: String,
+    /// The id its plugin.conf gives itself (`id=`), when it does: the same as the folder's, and
+    /// the same for as long as the plugin is listed.
+    pub declared_id: String,
+    /// Who publishes it, as an id (`publisher=rivetsoft`); `author` is the name people read.
+    pub publisher: String,
+    /// Where to read about it, and where its source is (both https).
+    pub homepage: String,
+    pub repository: String,
+    /// A square SVG or PNG in its folder.
+    pub icon: Option<PathBuf>,
+    pub screenshots: Vec<Screenshot>,
+    /// From [CATEGORIES].
+    pub categories: Vec<String>,
+    /// Words people might search for it by.
+    pub tags: Vec<String>,
+    /// The versions of each app it runs on (`app.notes=>=0.8.0`); an app not named: any.
+    pub compat: Vec<Compat>,
     pub dir: PathBuf,
     pub name: String,
     pub description: String,
@@ -218,8 +313,46 @@ impl Manifest {
                 "name" => m.name = v.to_string(),
                 "description" => m.description = v.to_string(),
                 "author" => m.author = v.to_string(),
-                "version" => m.version = v.to_string(),
+                "version" => {
+                    m.version = v.to_string();
+                    if !version_ok(v) {
+                        m.dropped.push(format!("version: {v} isn't a version like 1.2.0"));
+                    }
+                }
                 "license" => m.license = v.to_string(),
+                "id" => {
+                    m.declared_id = v.to_string();
+                    if v != id {
+                        m.dropped.push(format!("id: it says {v}, but it's installed as {id}"));
+                    }
+                }
+                "publisher" if crate::store::valid_id(v) => m.publisher = v.to_string(),
+                "publisher" => m.dropped.push("publisher: small letters, digits, - and _, as an id".into()),
+                "homepage" | "repository" if !https(v) => m.dropped.push(format!("{k}: it isn't an https address")),
+                "homepage" => m.homepage = v.to_string(),
+                "repository" => m.repository = v.to_string(),
+                "icon" => match inside(dir, v).filter(|_| v.ends_with(".svg") || v.ends_with(".png")) {
+                    Some(icon) => m.icon = Some(icon),
+                    None => m.dropped.push("icon: it needs an .svg or .png inside the plugin's folder".into()),
+                },
+                "categories" => {
+                    for c in list(v) {
+                        if !CATEGORIES.contains(&c.as_str()) {
+                            m.dropped.push(format!("categories: {c} isn't one ({})", CATEGORIES.join(", ")));
+                        } else if !m.categories.contains(&c) {
+                            m.categories.push(c);
+                        }
+                    }
+                }
+                "tags" => {
+                    for t in list(v) {
+                        if t.len() > 24 || !t.chars().all(|c| c.is_alphanumeric() || c == '-') {
+                            m.dropped.push(format!("tags: {t} isn't one word of at most 24 letters"));
+                        } else if !m.tags.contains(&t) && m.tags.len() < 8 {
+                            m.tags.push(t);
+                        }
+                    }
+                }
                 "api" => m.api = v.parse().unwrap_or(u32::MAX),
                 "program" => m.program = v.split_whitespace().map(String::from).collect(),
                 "exec" => m.shell = !v.is_empty(),
@@ -253,6 +386,23 @@ impl Manifest {
     fn contribution(&mut self, k: &str, v: &str) {
         let Some((kind, id)) = k.split_once('.') else { return };
         let ok_id = !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+        if kind == "app" {
+            match parse_range(id, v).filter(|_| crate::store::valid_id(id)) {
+                Some(c) if !self.compat.iter().any(|o| o.app == c.app) => self.compat.push(c),
+                Some(_) => self.dropped.push(format!("{k}: the app is named twice")),
+                None => self.dropped.push(format!("{k}: it isn't a range like >=0.8.0, <2.0.0")),
+            }
+            return;
+        }
+        if kind == "screenshot" {
+            let mut parts = v.splitn(2, '|').map(str::trim);
+            let file = parts.next().unwrap_or("");
+            match inside(&self.dir, file).filter(|_| ok_id && [".png", ".jpg", ".jpeg"].iter().any(|e| file.to_lowercase().ends_with(e))) {
+                Some(file) => self.screenshots.push(Screenshot { id: id.to_string(), file, caption: parts.next().unwrap_or("").to_string() }),
+                None => self.dropped.push(format!("{k}: it needs a .png or .jpg inside the plugin's folder")),
+            }
+            return;
+        }
         if kind == "setting" {
             if ok_id {
                 let mut parts = v.splitn(3, '|').map(str::trim);
@@ -310,6 +460,11 @@ impl Manifest {
             _ if a.is_empty() || list(&b).is_empty() => drop(self, "it needs a title and file types"),
             _ => self.actions.push(Action { id, apps, title: a, types: list(&b) }),
         }
+    }
+
+    /// Does it run on this version of this app, by its `app.ID=` range? An app it doesn't name: yes.
+    pub fn runs_on(&self, app: &str, version: &str) -> bool {
+        self.compat.iter().find(|c| c.app == app).is_none_or(|c| c.allows(version))
     }
 
     pub fn can(&self, p: Permission) -> bool {
@@ -442,6 +597,59 @@ mode=stream
     fn newer_api_is_named() {
         let m = Manifest::parse("x", Path::new("/p/x"), "api=9");
         assert_eq!(m.needs().as_deref(), Some("a newer version of this app"));
+    }
+
+    #[test]
+    fn what_a_listing_shows() {
+        let conf = "id=stats
+publisher=rivetsoft
+version=1.2.0-beta.1+b7
+homepage=https://example.org/stats
+repository=http://example.org/stats.git
+icon=icon.svg
+screenshot.peek=shots/peek.png|The panel in Peek
+screenshot.out=../x.png|Outside
+categories=writing, Writing, games
+tags=readability,word count,stats
+app.notes=>=0.8.0, <2.0.0
+app.edit=0.9
+app.files=<1.0.0, <2.0.0
+app.mail=>=2.0.0, <1.0.0
+";
+        let m = Manifest::parse("stats", Path::new("/p/stats"), conf);
+        assert_eq!((m.declared_id.as_str(), m.publisher.as_str(), m.homepage.as_str(), m.repository.as_str()), ("stats", "rivetsoft", "https://example.org/stats", ""));
+        assert_eq!(m.icon.as_deref(), Some(Path::new("/p/stats/icon.svg")));
+        assert_eq!(m.screenshots, [Screenshot { id: "peek".into(), file: "/p/stats/shots/peek.png".into(), caption: "The panel in Peek".into() }]);
+        assert_eq!((m.categories.clone(), m.tags.clone()), (vec!["writing".to_string()], vec!["readability".to_string(), "stats".to_string()]));
+        assert_eq!(m.compat, [Compat { app: "notes".into(), min: "0.8.0".into(), below: "2.0.0".into() }, Compat { app: "edit".into(), min: "0.9".into(), below: String::new() }]);
+        assert!(m.runs_on("notes", "0.8.0") && m.runs_on("notes", "1.9.9") && !m.runs_on("notes", "0.7.9") && !m.runs_on("notes", "2.0.0"));
+        assert!(m.runs_on("edit", "0.10.0") && !m.runs_on("edit", "0.8.5") && m.runs_on("shell", "0.1.0"));
+        // repository, a screenshot outside, a category, a tag of two words, two ranges.
+        assert_eq!(m.dropped.len(), 6, "{:?}", m.dropped);
+        // A plugin that gives itself another id than its folder's says so.
+        assert_eq!(Manifest::parse("other", Path::new("/p/other"), "id=stats").dropped.len(), 1);
+    }
+
+    #[test]
+    fn versions_and_ranges() {
+        for v in ["1", "1.0", "1.2.3", "0.1.1", "1.0.0-alpha.1", "1.0.0+20261224", "1.0.0-rc.1+b2"] {
+            assert!(version_ok(v), "{v}");
+        }
+        for v in ["", "v1.0", "1.0.0.0", "01.2", "1..2", "1.0-", "1.0+", "1.0.0-al pha", "soon"] {
+            assert!(!version_ok(v), "{v}");
+        }
+        assert_eq!(parse_range("x", "*").map(|c| (c.min, c.below)), Some((String::new(), String::new())));
+        assert_eq!(parse_range("x", "<2").map(|c| (c.min, c.below)), Some((String::new(), "2".into())));
+        assert!(parse_range("x", ">=1.0.0, >=1.1.0").is_none() && parse_range("x", "~1.0").is_none() && parse_range("x", ">=2, <2").is_none());
+    }
+
+    #[test]
+    fn plugins_written_before_it_stay_valid() {
+        for conf in [include_str!("../../../apps/rivet-notes/data/plugins/readability/plugin.conf"), include_str!("../../../apps/rivet-edit/data/plugins/formatters/plugin.conf"), include_str!("../../../apps/rivet-files/data/plugins/checksums/plugin.conf")] {
+            let m = Manifest::parse("x", Path::new("/p/x"), conf);
+            assert!(m.dropped.is_empty(), "{:?}", m.dropped);
+            assert!(m.declared_id.is_empty() && m.compat.is_empty());
+        }
     }
 
     #[test]
