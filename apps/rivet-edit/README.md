@@ -16,6 +16,8 @@ same menus, Preferences and quick panel.
 
 ![Rivet Edit with a Rust project open](../../docs/screenshots/edit-editor-wide.png)
 
+![The terminal panel under the editor](../../docs/screenshots/edit-terminal-wide.png)
+
 ## Features
 
 - **Folders and files**: open a folder as the workspace (its files in a tree, skipping `.git`,

@@ -15,6 +15,8 @@ See the [plan and keys](../../docs/rivet-ftp.md).
 
 ![Rivet FTP connected to a server, with finished transfers](../../docs/screenshots/ftp-connected-wide.png)
 
+![Rivet FTP connected to a server over FTPS](../../docs/screenshots/ftp-ftps-wide.png)
+
 ## Features
 
 - **Saved connections** in groups, with tabs for several servers at once; a quick-connect bar for

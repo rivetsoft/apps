@@ -1,1 +1,0 @@
-- In Aged Beige the loupe is the style's own: a square raised in two-tone bevels, the pixels sunk into it, and the code on a band that fades from deep blue to teal, with no shadow.

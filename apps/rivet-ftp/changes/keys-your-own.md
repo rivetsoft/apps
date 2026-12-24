@@ -1,4 +1,0 @@
-- **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus show the keys you chose.
-- **Ctrl+N opens a new window and Ctrl+Shift+N makes a new folder**, as in other file managers. They were the other way around: Ctrl+N made a folder and Ctrl+Shift+N opened a window. The Keyboard page can swap them back.
-- Ctrl+? opens the Keyboard page too, beside F1.
-- Keys with Ctrl no longer fire when Shift is held too, and letters follow your keyboard layout.

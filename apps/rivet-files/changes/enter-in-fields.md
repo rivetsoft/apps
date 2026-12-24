@@ -1,2 +1,0 @@
-- Enter in the location bar opens the place you typed and nothing else. Before, it also opened whatever was selected in the folder you were leaving. The search box and the name field in Properties got the same fix.
-- In Aged Beige, a selected file's name, the Open With button and other selected rows use the selection's own text color, so they stay readable.

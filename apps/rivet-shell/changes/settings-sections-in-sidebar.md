@@ -1,3 +1,0 @@
-- Settings lists the open page's sections under it in the sidebar. The one you're reading is marked as you scroll, and clicking one jumps to it. Appearance groups its cards into Style and colors, Text, Icons, Cursor, Panels and dock, Light and motion, and Windows.
-- Connections moved down the sidebar, just above System.
-- The Softcore panel item's Rows and Columns symbols are drawn as lightly as its Floating one.

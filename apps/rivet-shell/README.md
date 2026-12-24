@@ -100,6 +100,14 @@ Rivet Manager, or download it from the [releases page](https://rivetsoft.org/rel
     <td align="center">The Desktop page</td>
     <td align="center">Dynamic icons</td>
   </tr>
+  <tr>
+    <td width="50%"><img width="100%" src="../../docs/screenshots/shell-title-bars.png" alt="Settings' Title bars section, with Appearance's sections listed in the sidebar"></td>
+    <td width="50%"><img width="100%" src="../../docs/screenshots/shell-beige.jpg" alt="The panel, widgets and dock in Aged Beige"></td>
+  </tr>
+  <tr>
+    <td align="center">Title bars</td>
+    <td align="center">Aged Beige</td>
+  </tr>
 </table>
 
 ## Running it

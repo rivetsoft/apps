@@ -1,1 +1,0 @@
-- The sidebar button in the toolbar no longer stays highlighted while the sidebar is open, so it looks like the other toolbar buttons.

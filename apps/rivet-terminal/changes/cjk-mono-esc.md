@@ -1,2 +1,0 @@
-- **Japanese and Chinese systems get a monospace font again.** Terminal text lines up on its grid, where it could draw in a proportional CJK font before.
-- Esc closes Preferences even when the terminal had the keyboard.

@@ -1,1 +1,0 @@
-- Alt+Enter shows a file's properties beside Ctrl+I, as in the other Rivet apps.

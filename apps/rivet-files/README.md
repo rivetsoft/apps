@@ -106,7 +106,8 @@ Change your wallpaper or scheme and Rivet restyles itself within a second.
 
 ### 👀 Peek
 
-The Peek panel (F11) previews the selected item: pictures, video playback, album art, and text with
+The Peek panel (F11) previews the selected item: pictures, video playback, album art, the first page of PDFs
+and comics (PDFs need PDFium or an installed Rivet Reader), and text with
 syntax highlighting in your theme's colors, followed by the file's details. Drag the grip under the
 preview to change its height.
 
@@ -118,6 +119,14 @@ preview to change its height.
   <tr>
     <td align="center">Code, colored by your theme</td>
     <td align="center">Pictures and details</td>
+  </tr>
+  <tr>
+    <td><img src="../../docs/screenshots/peek-pdf-wide.png" alt="Peek panel showing the first page of a PDF, with PDF thumbnails in the folder"></td>
+    <td></td>
+  </tr>
+  <tr>
+    <td align="center">PDFs, first page first</td>
+    <td></td>
   </tr>
 </table>
 

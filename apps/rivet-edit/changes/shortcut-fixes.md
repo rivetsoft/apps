@@ -1,1 +1,0 @@
-- Ctrl+Shift+Tab goes to the previous tab. Before, it went to the next one.

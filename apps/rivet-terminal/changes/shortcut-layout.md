@@ -1,1 +1,0 @@
-- Ctrl+Shift shortcuts in Rivet Terminal now follow the letter you typed, so on AZERTY and QWERTZ keyboards they run the command on the key instead of the one that sits in that place on a US keyboard. Layouts without Latin letters keep working by key position.

@@ -1,6 +1,7 @@
 #!/bin/sh
-# Regenerate Rivet Shell's README picture (docs/screenshots/shell-wide.jpg): the demo desktop
-# over a wallpaper, in the colors matugen makes from that wallpaper, at two pixels to a point.
+# Regenerate Rivet Shell's README pictures: the demo desktop over a wallpaper
+# (docs/screenshots/shell-wide.jpg, and shell-beige.jpg in Aged Beige), in the colors matugen makes
+# from that wallpaper, at two pixels to a point, then three Settings pages in the Rivet scheme.
 #
 #   utilities/rivet-dev shell-screenshots WALLPAPER
 #
@@ -39,3 +40,23 @@ else
     python3 -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], quality=90, optimize=True)" "$T/shell-wide.png" "$OUT/shell-wide.jpg"
 fi
 echo "Wrote $OUT/shell-wide.jpg"
+# The same desktop in Aged Beige, light.
+XDG_CONFIG_HOME="$T" RIVET_STYLE=beige RIVET_SHELL_THEME=light RIVET_SHELL_WALL="$WALL" RIVET_SHOT_SIZE=1440x810 RIVET_SHOT_SCALE=2 \
+    target/debug/rivet-shell --screenshot "$T/shell-beige.png"
+if command -v magick >/dev/null; then
+    magick "$T/shell-beige.png" -quality 90 "$OUT/shell-beige.jpg"
+else
+    python3 -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], quality=90, optimize=True)" "$T/shell-beige.png" "$OUT/shell-beige.jpg"
+fi
+echo "Wrote $OUT/shell-beige.jpg"
+
+# Settings pages in the Rivet scheme, as the README shows them: the Desktop page, Dynamic icons and
+# Title bars (with Appearance's sections in the sidebar).
+. utilities/lib/shot-palette.sh
+mkdir -p "$T/settings/home"
+shot_palette "$T/settings/config"
+settings() { out=$1; shift; env HOME="$T/settings/home" XDG_CONFIG_HOME="$T/settings/config" XDG_DATA_HOME="$T/settings/data" XDG_CACHE_HOME="$T/settings/cache" "$@" target/debug/rivet-shell settings --screenshot "$OUT/$out"; }
+settings shell-desktop-page.png RIVET_SHELL_PAGE=Desktop
+settings shell-dynamic-icons.png RIVET_SHELL_PAGE=Appearance/Icons RIVET_SHELL_SHOW=dynamic-icons RIVET_SHELL_DYNAMIC_ICONS=1
+settings shell-title-bars.png "RIVET_SHELL_PAGE=Appearance/Title bars"
+echo "Wrote the Settings pictures in $OUT"

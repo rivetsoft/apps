@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.15.0
+
+Plugins, PDF previews and six more languages. Also two new styles, one of them very beige.
+
+- The Keyboard page says what Backspace does: it goes back, like Alt+Left. Alt+Up goes to the parent folder.
+- **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus, Quick Actions and the toolbar's tips show the keys you chose.
+- **Ctrl+N opens a new window and Ctrl+Shift+N makes a new folder**, as in other file managers. They were the other way around: Ctrl+N made a folder and Ctrl+Shift+N opened a window. The Keyboard page can swap them back.
+- **F10 opens the menus on the panel** when Rivet Shell shows them there. It showed or hid the menu bar before; Ctrl+M still does.
+- Ctrl+0 puts the zoom back to its usual size, Ctrl+PgDn and Ctrl+PgUp go to the next and previous tab beside Ctrl+Tab, Ctrl+Shift+PgDn and Ctrl+Shift+PgUp move the tab, and Alt+1 to Alt+9 go to that tab.
+- Ctrl+? opens the Keyboard page too, beside F1, and the page now lists Ctrl+Y for Redo and Ctrl+4 for the column view.
+- Keys with Ctrl no longer fire when Shift or Alt is held too, and letters follow your keyboard layout.
+- The View menu says Menu Bar and Status Bar, as the other apps do.
+- With no icon theme that has folder and file icons (only hicolor, as on a minimal system), Files shows its own icons instead of blank spaces.
+- **Glass** is a third style beside Modern and Retro: the window shows the desktop behind it, blurred, and Clarity, Blur, Tint and Edge adjust it for every Rivet app. Where the desktop can't blur behind windows, Glass stays mostly solid.
+- **Secondary text is easier to read.** Hints, subtitles and other quieter text now reach 4.5 to 1 contrast (WCAG AA) on every surface in Modern and Retro, in light and dark. In dark mode without a desktop color scheme, the main text is brighter too.
+- **Retro buttons are stickers now, and labels stop looking like buttons.** A button sits on a hard shadow and sinks into it as you press it, as on the website, with the main one filled in your accent. Labels such as "Alpha" and "Edge" are soft round tags with no outline.
+- **Glass has a look of its own, not just Modern you can see through.** Buttons are clear capsules edged in light that glow when you point at them, the main one is your accent, as see-through as its words allow, tags are outlined in their own color, and corners are rounder.
+- Preferences and other windows inside Files stay on top of notices and the Zen mode hint, which used to draw over them.
+- **Rivet's own icons are the default.** Folders, files and places use Rivet's set, in your colors. Your desktop's icon theme and any installed theme are still in Preferences, under Appearance, and a theme you picked before stays picked.
+- **A tidier About page.** The extra line under what the app does is gone, so Source code sits right below it.
+- On FreeBSD, Rivet Files lists mounted USB sticks, other drives and network shares in its sidebar.
+- **Rivet Files speaks Spanish, German, French and Brazilian Portuguese.** It follows your system's language (`LANG`), with English for anything not translated yet. The first translations were drafted by machine and are waiting for native speakers to review them.
+- **Dates, times, numbers and sizes are written your language's way.** In US English, dates and times now read the American way ("Mar 5, 2026", "2:05 PM").
+- **Plugins.** Turn them on in Preferences, Plugins. A plugin can add actions to the right-click menu.
+- The Checksums plugin comes with Files and stays off until you turn it on: Copy SHA-256 Checksum in the right-click menu, to check a download against the sum its site gives. It needs Python 3.
+- **Rivet Files speaks Japanese and Simplified Chinese too.** The translations are machine-drafted, not yet reviewed by a native speaker.
+- **Chinese, Japanese and Korean text draws in your system's CJK font** (Noto Sans CJK, for one), in the window and in file names, with Han characters in Japanese or Chinese shapes to match your language.
+- **Plugins run in a sandbox.** A plugin's program sees its own folder and the files it's given, not the rest of your home. With bubblewrap installed, it also gets no network unless its row says Network. Without bubblewrap, the kernel's Landlock keeps it to its files, and on Linux 6.7 or later blocks its TCP connections too. Where neither works, a plugin waits until you let it run without a sandbox.
+- **PDFs and comics (.cbz) show their first page** as thumbnails, in Peek and in Preview, with the page count. PDFs need PDFium on your system or an installed Rivet Reader; without it they keep the plain icon.
+- **Buttons that matter glow when you point at them.** The main button in a dialog glows in your accent and Delete, Remove and Empty Trash glow red, in Modern, Retro and Glass. The glow fades in quickly and then holds still; with reduced motion it's there at once. The Glowing buttons switch on the Appearance page turns it off across the Rivet apps.
+- In Retro, an outlined Delete button no longer shows its shadow through it.
+- **The Flatpak asks for less.** It no longer asks for the computer's system folders on top of your files.
+- **Unmount works in the Flatpak.** It asks the system's disk service directly.
+- **No dead ends in the Flatpak.** Menu items and settings that can't work in the sandbox, such as Open With, Open in Terminal and Connect to Server, are hidden.
+- With its own title bar (decorations off), Files draws its window buttons like the other Rivet title bars: in your style, on the side and with the buttons chosen in Rivet Shell's Appearance.
+- In Glass, text fields, search boxes and path bars are see-through wells in the glass with a thin lit edge, instead of solid boxes, and the field you're typing in gets a ring in your accent.
+- **Aged Beige** is a fourth style beside Modern, Retro and Glass, a nod to late-90s desktops: warm beige windows, beveled buttons that press in, sunken fields, title bars that fade from deep blue to teal and a dotted line around what has the keyboard. Its dark version is charcoal with a soft gloss and an orange accent.
+- Enter in a dialog answers the dialog and nothing else. Before, it could also open the selected file: the one you had just moved to the Trash, say.
+- Under Softcore, Glass's buttons, text fields and tags let more of what's behind the window show through, as clear as the glass around them already was, and their words stay as easy to read.
+- Enter in the location bar opens the place you typed and nothing else. Before, it also opened whatever was selected in the folder you were leaving. The search box and the name field in Properties got the same fix.
+- In Aged Beige, a selected file's name, the Open With button and other selected rows use the selection's own text color, so they stay readable.
+
 ## 0.14.1
 
 A folder copied into itself no longer fills the disk trying. Plus safer renames and bookmarks, two crash fixes and a polish pass.

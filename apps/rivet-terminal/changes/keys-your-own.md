@@ -1,4 +1,0 @@
-- **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus and All Commands show the keys you chose. A key with Ctrl and a letter needs Shift too, so it never takes a key the program in the terminal uses.
-- **Ctrl+Shift+Q closes the window**, as in GNOME Terminal and Konsole. It closed the tab before; Ctrl+Shift+W closes the pane, and the tab with its last pane.
-- **Ctrl+Shift+PgUp and Ctrl+Shift+PgDn move the tab**, as Ctrl+Shift+Comma and Ctrl+Shift+Period do. They scrolled a page before; Shift+PgUp and Shift+PgDn still do.
-- Ctrl+PgUp and Ctrl+PgDn go to the previous and next tab, and Ctrl+Shift+? opens the Keyboard page.

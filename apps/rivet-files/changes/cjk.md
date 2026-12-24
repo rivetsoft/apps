@@ -1,2 +1,0 @@
-- **Rivet Files speaks Japanese and Simplified Chinese too.** The translations are machine-drafted, not yet reviewed by a native speaker.
-- **Chinese, Japanese and Korean text draws in your system's CJK font** (Noto Sans CJK, for one), in the window and in file names, with Han characters in Japanese or Chinese shapes to match your language.

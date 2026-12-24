@@ -1,2 +1,0 @@
-- **Plugins.** Turn them on in Preferences, Plugins. A plugin can add actions to the right-click menu.
-- The Checksums plugin comes with Files and stays off until you turn it on: Copy SHA-256 Checksum in the right-click menu, to check a download against the sum its site gives. It needs Python 3.

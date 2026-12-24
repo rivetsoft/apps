@@ -1,1 +1,0 @@
-- Updating Rivet Reader while it has a PDF open no longer crashes it. The installer puts the new PDFium in beside the one it has loaded and swaps it in, instead of writing over it.

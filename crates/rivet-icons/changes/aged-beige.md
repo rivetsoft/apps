@@ -1,1 +1,0 @@
-- A **Block** shape (square corners) and a **Bevel** finish (light on the top and left, dark on the bottom and right), the defaults for the new Aged Beige style.

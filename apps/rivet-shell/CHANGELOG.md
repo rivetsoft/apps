@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.12.0
+
+Title bars, panels and docks that dress for the style you picked, and Settings you can find your way around.
+
+- Settings lists the open page's sections under it in the sidebar. The one you're reading is marked as you scroll, and clicking one jumps to it. Appearance groups its cards into Style and colors, Text, Icons, Cursor, Panels and dock, Light and motion, and Windows.
+- Connections moved down the sidebar, just above System.
+- The Softcore panel item's Rows and Columns symbols are drawn as lightly as its Floating one.
+- **Dynamic icons that you can actually tell apart.** Apps fill their tiles instead of floating in the middle, Glass shows each app's own colors on see-through tiles, and Tinted keeps enough contrast to read. App icons now come in Full color or Tinted; a saved One color, Gray or Glass choice becomes Full color.
+- **Title bars, in your style.** Appearance has a Title bars section: each style carries its own bars (Retro's beveled boxes and pinstripes, Modern's flat circles, Glass's see-through pill), and you can change the button look (traffic lights and plain symbols too), which side the buttons sit on, which buttons there are, where the title goes, the height, the app icon and how other windows' bars look. Softcore's bars and Rivet apps' own follow it, and GTK and KDE apps take the button side and buttons you choose.
+- **Each style shapes the panel and dock, not only their colors.** Retro sets items on stickers with an ink line and a hard shadow that they sink into while their pop-up is open, gives the launcher, tray and clock stickers of their own, and shows the workspace in view pressed down, in the accent. Aged Beige turns the panel into a late-90s taskbar: square raised buttons that press in, the focused window's button held in, the tray and clock in sunken wells, grips beside the launcher and workspaces, and in its dark version a gloss with a line of the accent. Modern keeps flat capsules with a quiet hover, a soft accent tile for the launcher and an accent tint on the item whose pop-up is open. Glass sets the workspaces, tray and clock on frosted chips with a lit edge, and the workspace in view glows in the accent when glowing buttons are on. Your panel's position, size, corners, opacity and border stay as you set them, except that Aged Beige keeps every corner square.
+- Under Softcore, its settings sit beside the shell's own where they belong: window animations, spring, open and close effects and wobbly windows under Light and motion, which windows get title bars under Title bars, and how windows are placed and the keyboard and touchpad on the Desktop page. Each has Softcore's mark, which takes you to the setting on the Softcore page, and both places change the same settings file. On other compositors none of it shows.
+- In Glass, text fields, search boxes and path bars are see-through wells in the glass with a thin lit edge, instead of solid boxes, and the field you're typing in gets a ring in your accent.
+- **Aged Beige** is a fourth style beside Modern, Retro and Glass, a nod to late-90s desktops: warm beige windows, beveled buttons that press in, sunken fields, title bars that fade from deep blue to teal and a dotted line around what has the keyboard. Its dark version is charcoal with a soft gloss and an orange accent. Pick it on the Appearance page.
+- Dynamic icons have a **Block** shape and a **Bevel** finish, which Aged Beige uses unless you pick others.
+- Under Softcore, Glass's buttons, text fields and tags let more of what's behind the window show through, as clear as the glass around them already was, and their words stay as easy to read.
+- In Aged Beige, text on a selected row or button uses the selection's own color, so it stays readable on the accent.
+
 ## 0.11.0
 
 An overview behind the clock, icons that dress to match, and pop-ups with a choice of bounce.

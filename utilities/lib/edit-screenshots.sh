@@ -19,4 +19,5 @@ shot light RIVET_EDIT_THEME=light RIVET_EDIT_OPEN=src/main.rs,web/app.js
 shot go-to-file RIVET_EDIT_THEME=dark RIVET_EDIT_OPEN=src/main.rs RIVET_EDIT_QUICK=files:wds
 shot commands RIVET_EDIT_THEME=dark RIVET_EDIT_OPEN=src/main.rs RIVET_EDIT_QUICK=commands
 shot preferences RIVET_EDIT_THEME=light RIVET_EDIT_OPEN=src/main.rs RIVET_EDIT_PREFS=1
+shot terminal RIVET_EDIT_THEME=dark RIVET_EDIT_OPEN=src/main.rs RIVET_EDIT_TERMINAL=1
 echo "Saved edit-*-wide.png in $OUT"

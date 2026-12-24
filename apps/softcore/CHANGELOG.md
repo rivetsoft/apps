@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0
+
+Title bars that match the rest of your desktop, including the beige one.
+
+- Title bars are drawn in the Rivet look's own style, as Rivet Shell's Appearance sets them: the button look, side and buttons, the title's place, the height and how unfocused windows' bars look. `title_bar_height` and `title_bar_buttons` now follow the look when they're empty or `auto`, which is the new default.
+- **Aged Beige.** In the desktop's new fourth style, windows have square corners, the focused one edged in its title bar's blue (orange in the dark version) and the rest in beige, and title bars fade from deep blue to teal with square buttons. The pointer is Rivet Beige.
+- In Aged Beige, text on a selected row or button uses the selection's own color, so it stays readable on the accent.
+
 ## 0.7.0
 
 Corners cut clean to the curve, and a choice of spring for your windows.
