@@ -424,6 +424,11 @@ impl SettingsApp {
         {
             search::jump(&_cc.egui_ctx, p.cards()[0]);
         }
+        // Checks: RIVET_SHELL_TRACE=KEY outlines a Softcore setting as its mark does (with
+        // RIVET_SHELL_PAGE=Softcore and RIVET_SHELL_SOFTCORE naming its card).
+        if let Some(key) = std::env::var("RIVET_SHELL_TRACE").ok().filter(|_| shot_mode) {
+            search::reveal(&_cc.egui_ctx, &format!("softcore:{key}"));
+        }
         let mut apps = rivet_xdg::launch::all_apps();
         apps.sort_by_key(|a| a.name.to_lowercase());
         apps.dedup_by(|a, b| a.id == b.id);
@@ -724,6 +729,12 @@ impl eframe::App for SettingsApp {
                     }
                 });
             });
+            // A Softcore setting's mark clicked on a topical card: to it on the Softcore page.
+            if let Some(key) = softcore_page::take_trace(&ctx) {
+                self.page = Page::Softcore;
+                self.home = false;
+                softcore_page::trace(&ctx, &key);
+            }
             if let (Some(k), Some(s)) = (sub, &spy)
                 && let Some(title) = s.targets.get(k)
             {

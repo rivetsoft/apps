@@ -2813,3 +2813,8 @@ settings-title-bars-sample-other = Another window
 settings-title-bars-toolkits = GTK and KDE apps use the button side and buttons you choose here.
 find-title-bars = Title bars
 find-title-bars-words = decorations window buttons close minimize maximize traffic lights left right side height app icon unfocused gtk kde frame
+
+# Softcore's settings on the Shell's topical cards, each with Softcore's mark (its tooltip below), shown only under Softcore.
+section-windows = Windows
+section-keyboard-and-touchpad = Keyboard and touchpad
+set-softcore-page-a-softcore-setting = A Softcore setting. Click to see it on the Softcore page.

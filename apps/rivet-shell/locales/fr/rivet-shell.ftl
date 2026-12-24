@@ -2762,3 +2762,7 @@ settings-title-bars-sample-other = Une autre fenêtre
 settings-title-bars-toolkits = Les apps GTK et KDE prennent le côté et les boutons choisis ici.
 find-title-bars = Barres de titre
 find-title-bars-words = décorations fenêtre boutons fermer réduire agrandir feux gauche droite côté hauteur icône app inactive gtk kde cadre
+
+section-windows = Fenêtres
+section-keyboard-and-touchpad = Clavier et pavé tactile
+set-softcore-page-a-softcore-setting = Un réglage de Softcore. Cliquez pour le voir sur la page Softcore.

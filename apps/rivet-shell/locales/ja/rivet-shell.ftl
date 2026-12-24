@@ -2697,3 +2697,7 @@ settings-title-bars-sample-other = ほかのウィンドウ
 settings-title-bars-toolkits = GTK と KDE のアプリも、ここで選んだボタンの位置とボタンを使います。
 find-title-bars = タイトルバー
 find-title-bars-words = 装飾 ウィンドウ ボタン 閉じる 最小化 最大化 信号 左 右 高さ アイコン 非アクティブ gtk kde 枠 decorations
+
+section-windows = ウィンドウ
+section-keyboard-and-touchpad = キーボードとタッチパッド
+set-softcore-page-a-softcore-setting = Softcore の設定です。クリックすると Softcore のページで表示します。
