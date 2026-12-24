@@ -1,1 +1,0 @@
-- **A Utilities section.** Rivet Icons, Rivet Cursors and Rivet Fetch sit together below the apps, and Rivet Icons and Rivet Cursors can now be installed on their own.

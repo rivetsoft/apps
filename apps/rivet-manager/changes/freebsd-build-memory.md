@@ -1,1 +1,0 @@
-- On FreeBSD, building from source now compiles fewer crates at once on a computer with little memory, as it does on Linux.
