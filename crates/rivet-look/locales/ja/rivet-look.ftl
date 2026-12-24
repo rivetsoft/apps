@@ -36,6 +36,7 @@ palette-matugen-added = matugenにRivetテンプレートを追加しました�
 style-modern = モダン
 style-retro = レトロ
 style-glass = グラス
+style-beige = エイジドベージュ
 strength-calm = 控えめ
 strength-loud = 派手
 style-follow-desktop = デスクトップに従う

@@ -36,6 +36,7 @@ palette-matugen-added = Um modelo do Rivet foi adicionado ao matugen. Na próxim
 style-modern = Moderno
 style-retro = Retrô
 style-glass = Vidro
+style-beige = Bege envelhecido
 strength-calm = Calmo
 strength-loud = Vibrante
 style-follow-desktop = Como a área de trabalho

@@ -262,6 +262,11 @@ impl Painter {
                 s.push_str(&format!("<defs>{}</defs><path d=\"{d}\" fill=\"url(#{id})\"/>", tile::gradient(id, shade(fill, 0.16 * k), shade(fill, -0.12 * k), 1.0, 1.0)));
                 s
             }
+            Finish::Bevel => {
+                // Lit from the top left: a light copy up and left, a dark one down and right.
+                let (o, l) = (2.0 + 2.0 * k, 1.0 + 1.0 * k);
+                format!("<path transform=\"translate({o:.1} {o:.1})\" d=\"{d}\" fill=\"{}\"/><path transform=\"translate(-{l:.1} -{l:.1})\" d=\"{d}\" fill=\"{}\"/><path d=\"{d}\" fill=\"{}\"/>", hex(shade(fill, -0.5)), hex(shade(fill, 0.55)), hex(fill))
+            }
             Finish::Ink => {
                 let o = 3.0 + 4.0 * k;
                 format!("<path transform=\"translate({o:.1} {o:.1})\" d=\"{d}\" fill=\"{ink}\"/><path d=\"{d}\" fill=\"{}\" stroke=\"{ink}\" stroke-width=\"{:.1}\" stroke-linejoin=\"round\"/>", hex(fill), 3.0 + k, ink = hex(ink()))

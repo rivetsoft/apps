@@ -1,0 +1,1 @@
+- **Aged Beige** is a fourth style beside Modern, Retro and Glass, a nod to late-90s desktops: warm beige windows, bevelled buttons that press in, sunken fields, title bars that fade from deep blue to teal and a dotted line round what has the keyboard. Its dark version is charcoal with a soft gloss and an orange accent.

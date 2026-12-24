@@ -162,6 +162,10 @@ What "the same in every app" means in practice is a module of `rivet-look`:
 - `glass`: the Glass look, Modern with see-through surfaces, and its adjustments (the look
   file's `glass=` line). An app's window is see-through through `rivet_kit::glass`
   (`see_through`, `clear`). Text on glass always reads at 4.5 to 1. Design in docs/glass.md.
+- `beige`: the Aged Beige look, an homage to late-1990s desktops: its colors (`colors`, `of`), the
+  bevels (`Bevel`, `stroke`, `paint`, `paint_filled`), title bars (`paint_title`,
+  `paint_title_button`), the dotted focus rectangle and the scroll bars. A frame asks for a bevel
+  with `beige::stroke` and the `Bevels` plugin draws it. Design in docs/aged-beige.md.
 
 Before writing something an app needs, look for it here. Before adding to one app something a
 second app will want (a control, a dialog, a file-type rule, a way to launch things), put it in

@@ -36,6 +36,7 @@ palette-matugen-added = Eine Rivet-Vorlage wurde zu matugen hinzugefügt. Beim n
 style-modern = Modern
 style-retro = Retro
 style-glass = Glas
+style-beige = Vergilbtes Beige
 strength-calm = Ruhig
 strength-loud = Kräftig
 style-follow-desktop = Wie der Desktop

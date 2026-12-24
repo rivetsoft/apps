@@ -36,6 +36,7 @@ palette-matugen-added = 已向 matugen 添加 Rivet 模板。matugen 下次运�
 style-modern = 现代
 style-retro = 复古
 style-glass = 玻璃
+style-beige = 怀旧米色
 strength-calm = 素雅
 strength-loud = 鲜艳
 style-follow-desktop = 跟随桌面

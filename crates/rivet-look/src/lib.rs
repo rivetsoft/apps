@@ -15,6 +15,7 @@ pub use eframe::egui::Color32;
 pub mod a11y;
 pub mod access_surface;
 pub mod app_icon;
+pub mod beige;
 pub mod builtin_icons;
 pub mod chooser;
 pub mod clip;

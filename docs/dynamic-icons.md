@@ -27,14 +27,14 @@ a PNG keeps it as a PNG inside the SVG.
 
 Each choice follows the desktop's style until one is picked ("Match style").
 
-| Choice | Values | Modern | Retro | Glass |
-| --- | --- | --- | --- | --- |
-| Shape (`shape`) | `squircle`, `circle`, `rounded`, `square` | squircle | square | circle |
-| Finish (`finish`) | `flat`, `shaded`, `rim` (a lit edge), `raised` (depth and a soft shadow), `ink` (an ink outline and a hard shadow, as Retro draws) | shaded | ink | rim |
-| Strength (`strength`) | 0 to 1: how strong the finish is | 0.5 | 0.5 | 0.6 |
-| Tile color (`tiles`) | `theme` (the accent), `logo` (the app's own: the plate its picture is drawn on, else a tone of its main color), `ring` (a quiet tile with a ring in the app's color) | theme | theme | theme |
-| App icons (`apps`) | `color` (the picture as it is), `tinted` (in two tones of the tile), `themed` (a one-color glyph), `monochrome` (a glyph on a gray tile), `glass` (a glyph on a see-through tile) | color | color | glass |
-| Folders and files (`folders`) | `standard` (on the tile, with a mark), `color` (folders and pages in color, each file type in its own hue) | color | color | standard |
+| Choice | Values | Modern | Retro | Glass | Aged Beige |
+| --- | --- | --- | --- | --- | --- |
+| Shape (`shape`) | `squircle`, `circle`, `rounded`, `square`, `block` (sharp corners) | squircle | square | circle | block |
+| Finish (`finish`) | `flat`, `shaded`, `rim` (a lit edge), `raised` (depth and a soft shadow), `ink` (an ink outline and a hard shadow, as Retro draws), `bevel` (two-tone edges, light on the top and left, as Aged Beige draws its buttons) | shaded | ink | rim | bevel |
+| Strength (`strength`) | 0 to 1: how strong the finish is | 0.5 | 0.5 | 0.6 | 0.5 |
+| Tile color (`tiles`) | `theme` (the accent), `logo` (the app's own: the plate its picture is drawn on, else a tone of its main color), `ring` (a quiet tile with a ring in the app's color) | theme | theme | theme | theme |
+| App icons (`apps`) | `color` (the picture as it is), `tinted` (in two tones of the tile), `themed` (a one-color glyph), `monochrome` (a glyph on a gray tile), `glass` (a glyph on a see-through tile) | color | color | glass | color |
+| Folders and files (`folders`) | `standard` (on the tile, with a mark), `color` (folders and pages in color, each file type in its own hue) | color | color | standard | color |
 
 A glyph is the app's symbolic icon (`NAME-symbolic`) where it or a theme has one, else its picture
 in one color with the plate it's drawn on taken away.

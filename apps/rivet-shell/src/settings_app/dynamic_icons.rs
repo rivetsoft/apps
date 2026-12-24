@@ -60,6 +60,7 @@ fn shape_word(v: Shape) -> &'static str {
         Shape::Circle => t!("set-dynamic-icons-circle"),
         Shape::Rounded => t!("set-dynamic-icons-rounded"),
         Shape::Square => t!("set-dynamic-icons-square"),
+        Shape::Block => t!("set-dynamic-icons-block"),
     }
 }
 
@@ -70,6 +71,7 @@ fn finish_word(v: Finish) -> &'static str {
         Finish::Rim => t!("set-dynamic-icons-lit-edge"),
         Finish::Raised => t!("set-dynamic-icons-raised"),
         Finish::Ink => t!("set-dynamic-icons-ink"),
+        Finish::Bevel => t!("set-dynamic-icons-bevel"),
     }
 }
 

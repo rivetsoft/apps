@@ -117,7 +117,7 @@ impl SettingsApp {
                 rivet_look::prefs::grid(ui, "lock-simple", |ui| {
                     ui.label(t!("set-idle-lock-layout"));
                     let layout = match style {
-                        rivet_lockscreen::Style::Modern | rivet_lockscreen::Style::Glass => &mut s.lock_modern,
+                        rivet_lockscreen::Style::Modern | rivet_lockscreen::Style::Glass | rivet_lockscreen::Style::Beige => &mut s.lock_modern,
                         rivet_lockscreen::Style::Retro => &mut s.lock_retro,
                     };
                     let choices: Vec<_> = rivet_lockscreen::Layout::for_style(style).iter().map(|l| (*l, l.label())).collect();
@@ -144,7 +144,7 @@ impl SettingsApp {
                 rivet_look::prefs::grid(ui, "lock-layout", |ui| {
                     ui.label(t!("set-idle-lock-layout"));
                     let layout = match style {
-                        rivet_lockscreen::Style::Modern | rivet_lockscreen::Style::Glass => &mut s.lock_modern,
+                        rivet_lockscreen::Style::Modern | rivet_lockscreen::Style::Glass | rivet_lockscreen::Style::Beige => &mut s.lock_modern,
                         rivet_lockscreen::Style::Retro => &mut s.lock_retro,
                     };
                     let choices: Vec<_> = rivet_lockscreen::Layout::for_style(style).iter().map(|l| (*l, l.label())).collect();

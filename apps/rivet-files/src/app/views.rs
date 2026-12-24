@@ -73,6 +73,14 @@ impl RivetApp {
             let v = &ctx.global_style().visuals;
             inner = inner.stroke(v.window_stroke).shadow(egui::Shadow { offset: [5, 5], ..v.window_shadow });
         }
+        // Aged Beige: the files sit in a well sunk into the face.
+        if rivet_look::style::beige(ctx) && !term {
+            let c = rivet_look::beige::of(&ctx.global_style().visuals);
+            inner = inner.stroke(rivet_look::beige::stroke(rivet_look::beige::Bevel::Sunken, &c));
+            if !self.s.zen {
+                outer = outer.inner_margin(egui::Margin { left: 0, top: 0, right: 4, bottom: 4 });
+            }
+        }
         if term {
             if !self.s.zen {
                 outer = outer.inner_margin(egui::Margin { left: 3, right: 3, top: 9, bottom: 5 });
