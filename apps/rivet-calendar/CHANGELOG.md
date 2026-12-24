@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.0
+
+- When Google's or Microsoft's sign-in server is busy, Calendar tries again in 5 minutes instead of asking you to sign in again.
+- **Saving an event leaves its copies in other calendars alone.** An invitation that sits in several calendars is no longer removed from the others when you save one.
+- **Moving a repeating event keeps its history.** Occurrences you deleted or changed stay that way, and moving the series to another calendar takes all of it.
+- **Repeats hold up around clock changes**, and events that list their dates one by one, or use Windows time zone names, now show up.
+- **One event a server refuses no longer stops the whole sync**, and editing an event on a Microsoft calendar leaves its formatted notes alone unless you change them.
+- **Typed times are read more carefully.** "9時" no longer crashes the app, 14pm is refused, and years need four digits.
+- **More keys.** Ctrl+S saves an event, Ctrl+W closes the window, Delete deletes the open event and F5 syncs. A crowded all-day row in the week says how many more there are, and Invite is hidden on Microsoft calendars, since Calendar can't send invitations through Microsoft yet.
+- **Buttons that matter glow when you point at them.** The main button in a dialog glows in your accent and Delete, Remove and Empty Trash glow red, in Modern, Retro and Glass. The glow fades in quickly and then holds still; with reduced motion it's there at once. The Glowing buttons switch on the Appearance page turns it off across the Rivet apps.
+- In Retro, an outlined Delete button no longer shows its shadow through it.
+- **Reminders.** An event's reminders show as notifications, even when Calendar is closed, with Snooze (10 minutes) and Dismiss. Click one to open its event. Each shows once, even when the event is in two calendars or the computer restarts. The editor's new Remind list sets one: when it starts, minutes, an hour or a day before, or for an all-day event, 9:00 on the day or the day before. Microsoft calendars sync it both ways. Turn reminders off on Preferences' General page.
+- **Search.** Ctrl+F, or the magnifier in the toolbar, searches every calendar shown by title, place, notes and who's invited. Upcoming events come first, then earlier ones, each once at its next (or last) time. The arrow keys and Enter, or a click, open one on its day. Esc empties the box, then closes it.
+- **Answer invitations.** An event you're invited to on a Google, Microsoft or CalDAV account shows Going? with Yes, Maybe and No in its details. Your answer is saved to the event and sent with the next sync: Microsoft and Google tell the organizer, as do CalDAV servers that handle invitations, such as Nextcloud, Fastmail and iCloud. For a repeating event, choose This One or Every One; Every One is the default.
+
 ## 0.5.0
 
 The meetings you'd rather skip, now in six more languages.

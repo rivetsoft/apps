@@ -1,6 +1,0 @@
-- **Saving an event leaves its copies in other calendars alone.** An invitation that sits in several calendars is no longer removed from the others when you save one.
-- **Moving a repeating event keeps its history.** Occurrences you deleted or changed stay that way, and moving the series to another calendar takes all of it.
-- **Repeats hold up around clock changes**, and events that list their dates one by one, or use Windows time zone names, now show up.
-- **One event a server refuses no longer stops the whole sync**, and editing an event on a Microsoft calendar leaves its formatted notes alone unless you change them.
-- **Typed times are read more carefully.** "9時" no longer crashes the app, 14pm is refused, and years need four digits.
-- **More keys.** Ctrl+S saves an event, Ctrl+W closes the window, Delete deletes the open event and F5 syncs. A crowded all-day row in the week says how many more there are, and Invite is hidden on Microsoft calendars, since Calendar can't send invitations through Microsoft yet.
