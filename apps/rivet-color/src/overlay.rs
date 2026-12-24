@@ -148,6 +148,11 @@ struct Picker {
 /// Pick with the loupe. `Err` when this desktop can't show it (no layer-shell, no grim), so
 /// another way can be tried.
 pub fn pick() -> Result<Option<Rgb>, String> {
+    // The desktop's High contrast, as the windows follow it (it turns Glass solid), asked on a
+    // thread: the desktop portal answers over the session bus, and a slow one mustn't hold up
+    // the pick.
+    let (said, prefs) = std::sync::mpsc::channel();
+    std::thread::spawn(move || said.send(rivet_xdg::appearance::read()));
     let conn = Connection::connect_to_env().map_err(|e| e.to_string())?;
     let (globals, mut queue) = registry_queue_init::<Picker>(&conn).map_err(|e| e.to_string())?;
     let qh = queue.handle();
@@ -169,7 +174,12 @@ pub fn pick() -> Result<Option<Rgb>, String> {
         at: None,
         nudge: (0, 0),
         zoom: 2,
-        skin: Skin::read(Settings::load().look),
+        skin: {
+            if let Ok(p) = prefs.recv_timeout(std::time::Duration::from_millis(250)) {
+                rivet_look::a11y::set_prefs(p.high_contrast, p.reduced_motion);
+            }
+            Skin::read(Settings::load().look)
+        },
         shift: [false; 2],
         done: None,
     };
