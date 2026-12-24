@@ -1707,7 +1707,7 @@ set-nav-vpn-connections-tailscale-and-zerotier = VPN-Verbindungen, Tailscale und
 set-nav-where-sound-plays-and-records-and-how-loud-each = Wo Ton spielt und aufnimmt und wie laut jede App ist
 set-nav-the-bars-along-the-screens-edges-and-the-items-o = Die Leisten an den Bildschirmrändern und die Elemente darauf
 set-nav-pinned-and-open-apps-along-the-bottom = Angeheftete und offene Apps am unteren Rand
-set-nav-widgets-on-the-desktop-and-the-hud-that-opens-ov = Widgets auf dem Desktop und das HUD, das sich über deinen Fenstern öffnet
+set-nav-widgets-on-the-desktop = Widgets auf dem Desktop
 set-nav-how-the-launcher-looks-and-what-it-answers-as-yo = Wie der App-Starter aussieht und was er beim Tippen beantwortet
 set-nav-notifications-on-screen-volume-and-brightness-an = Benachrichtigungen sowie Lautstärke und Helligkeit auf dem Bildschirm
 set-nav-resolution-scale-rotation-and-arrangement-of-eac = Auflösung, Skalierung, Anordnung und Nachtlicht
@@ -2683,7 +2683,7 @@ cli-help-greeter =
     gemeinsamen Ordner an
 cli-help-msg =
     Der laufenden Shell etwas sagen: launcher, control-center, calendar,
-    power, network, bluetooth, battery, ai, weather, sound, media,
+    power, network, bluetooth, battery, ai, weather, sound, media, overview,
     clipboard (jedes öffnet oder schließt); clipboard N (kopiert die
     N-te Kopie der Liste erneut), clipboard clear; volume up|down|mute|N,
     mic mute, brightness up|down|N, media play-pause|next|previous|raise,
@@ -2710,3 +2710,37 @@ cli-help-after =
     aus dem Hintergrundbild.
 cli-msg-what = msg was? ({ $commands })
 cli-unknown-command = Unbekannter Befehl { $command } (siehe --help)
+
+# The overview, the wallpaper item and the Desktop page.
+item-wallpaper = Hintergrundbild
+item-wallpaper-about = Klicken für die Hintergrundbilder.
+access-overview = Übersicht
+overview-home = Start
+overview-media = Medien
+overview-customize = Anpassen
+overview-done = Fertig
+overview-add = Zur Startseite hinzufügen
+overview-remove = Entfernen
+overview-move-earlier = Nach vorne
+overview-move-later = Nach hinten
+overview-make-wide = Breiter machen
+overview-make-narrow = Schmaler machen
+overview-nothing-here-yet = Noch nichts hier. Wähle Anpassen, um etwas hinzuzufügen.
+overview-turned-off-in-plugins = In den Plugins ausgeschaltet
+wall-pop-wallpaper-settings = Hintergrundbild-Einstellungen
+wall-pop-previous-picture = Vorheriges Bild
+wall-pop-random-picture = Zufälliges Bild
+wall-pop-next-picture = Nächstes Bild
+settings-desktop = Desktop
+set-nav-the-overview-and-the-hud = Die Übersicht und das HUD
+settings-open-the-overview-from-the-clock = Übersicht über die Uhr öffnen
+settings-customize-the-overview = Übersicht anpassen
+settings-reset-the-overview = Übersicht zurücksetzen
+settings-open-the-overview = Übersicht öffnen
+set-item-opts-open-the-overview-when-clicked = Beim Klicken die Übersicht öffnen
+section-overview = Übersicht
+section-overview-tabs = Reiter der Übersicht
+find-overview = Übersicht
+find-overview-words = dashboard uhr klick reiter medien kalender schnelleinstellungen wetter hintergrund
+find-overview-tabs = Reiter der Übersicht
+find-overview-tabs-words = reihenfolge anzeigen ausblenden medien kalender schnelleinstellungen wetter hintergrund

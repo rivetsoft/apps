@@ -1656,7 +1656,7 @@ set-nav-vpn-connections-tailscale-and-zerotier = VPN 连接、Tailscale 和 Zero
 set-nav-where-sound-plays-and-records-and-how-loud-each = 声音在哪里播放和录制，以及每个应用的音量
 set-nav-the-bars-along-the-screens-edges-and-the-items-o = 屏幕边缘的栏以及每个栏上的项目
 set-nav-pinned-and-open-apps-along-the-bottom = 底部已固定和已打开的应用
-set-nav-widgets-on-the-desktop-and-the-hud-that-opens-ov = 桌面上的小组件，以及在窗口上方打开的 HUD
+set-nav-widgets-on-the-desktop = 桌面上的小部件
 set-nav-how-the-launcher-looks-and-what-it-answers-as-yo = 启动器的外观，以及输入时它给出的结果
 set-nav-notifications-on-screen-volume-and-brightness-an = 通知，以及屏幕上的音量和亮度
 set-nav-resolution-scale-rotation-and-arrangement-of-eac = 分辨率、缩放、排列和夜间模式
@@ -2615,7 +2615,7 @@ cli-help-greeter =
     sudo rivet-shell greeter --setup 创建它的共享文件夹
 cli-help-msg =
     向正在运行的 Shell 发送命令：launcher、control-center、calendar、
-    power、network、bluetooth、battery、ai、weather、sound、media、
+    power、network、bluetooth、battery、ai、weather、sound、media、overview、
     clipboard（各自打开或关闭）；clipboard N（再次复制列表中的第 N 项）、
     clipboard clear；volume up|down|mute|N、
     mic mute、brightness up|down|N、media play-pause|next|previous|raise、
@@ -2639,3 +2639,37 @@ cli-help-after =
     labwc、Wayfire 和 COSMIC，不支持 GNOME；从壁纸取色需要 matugen。
 cli-msg-what = msg 缺少命令（{ $commands }）
 cli-unknown-command = 未知命令 { $command }（参见 --help）
+
+# The overview, the wallpaper item and the Desktop page.
+item-wallpaper = 壁纸
+item-wallpaper-about = 点击查看壁纸图片。
+access-overview = 概览
+overview-home = 首页
+overview-media = 媒体
+overview-customize = 自定义
+overview-done = 完成
+overview-add = 添加到首页
+overview-remove = 移除
+overview-move-earlier = 前移
+overview-move-later = 后移
+overview-make-wide = 加宽
+overview-make-narrow = 收窄
+overview-nothing-here-yet = 这里还没有内容。选择“自定义”即可添加。
+overview-turned-off-in-plugins = 已在插件中关闭
+wall-pop-wallpaper-settings = 壁纸设置
+wall-pop-previous-picture = 上一张图片
+wall-pop-random-picture = 随机图片
+wall-pop-next-picture = 下一张图片
+settings-desktop = 桌面
+set-nav-the-overview-and-the-hud = 概览和 HUD
+settings-open-the-overview-from-the-clock = 从时钟打开概览
+settings-customize-the-overview = 自定义概览
+settings-reset-the-overview = 重置概览
+settings-open-the-overview = 打开概览
+set-item-opts-open-the-overview-when-clicked = 点击时打开概览
+section-overview = 概览
+section-overview-tabs = 概览标签页
+find-overview = 概览
+find-overview-words = 仪表板 时钟 点击 标签页 媒体 日历 快速设置 天气 壁纸
+find-overview-tabs = 概览标签页
+find-overview-tabs-words = 顺序 显示 隐藏 媒体 日历 快速设置 天气 壁纸

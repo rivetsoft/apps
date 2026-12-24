@@ -68,6 +68,8 @@ use crate::ui::{self, Act, Extra, Kit, Model, OsdKind, Popup, PopupKind};
 
 /// Messages from other threads (status, IPC, wallpaper loading, matugen).
 pub enum Msg {
+    /// The picture picked from the wallpaper folder for a screen.
+    Picked { output: String, path: String },
     /// A drag's files, read: for the drop (true), or to know their types.
     DragFiles(Vec<PathBuf>, bool),
     /// Downloads or the Trash changed (from the dock's own doing).
@@ -920,7 +922,7 @@ impl Shell {
     /// panel's Now Playing item set to, or the player's popup.
     fn set_viz(&mut self) {
         let playing = self.prev_status.media.as_ref().is_some_and(|m| m.playing);
-        let shown = (0..self.s.panels.len()).any(|i| self.panel_viz(i)) || self.popup.as_ref().is_some_and(|p| p.kind == PopupKind::Media);
+        let shown = (0..self.s.panels.len()).any(|i| self.panel_viz(i)) || self.popup.as_ref().is_some_and(|p| shows_player(&p.kind));
         self.viz.want(playing && shown && !self.locker.running());
     }
 
@@ -1146,7 +1148,15 @@ impl Shell {
             // Opens with the list it has; a fresh one (new installs) follows in a moment.
             self.reload_apps();
         }
-        if matches!(p.kind, PopupKind::Control { .. } | PopupKind::Network { .. } | PopupKind::Bluetooth) {
+        // The overview: quick settings' readings, the month's events, a fresh enough sky.
+        if matches!(p.kind, PopupKind::Overview { .. }) {
+            let (from, to) = ui::calendar_span(0);
+            self.plugins.emit(&crate::plugins::Event::new("month", &[("from", &from.format("%Y-%m-%d").to_string()), ("to", &to.format("%Y-%m-%d").to_string())])); // check-app: allow (the plugin protocol's dates)
+            if chrono::Utc::now().timestamp() - self.weather.get().at > 3600 {
+                self.weather.refresh();
+            }
+        }
+        if matches!(p.kind, PopupKind::Control { .. } | PopupKind::Network { .. } | PopupKind::Bluetooth | PopupKind::Overview { .. }) {
             self.live.refresh(true);
         }
         if p.kind == PopupKind::Ai {
@@ -1289,7 +1299,7 @@ impl Shell {
                 }
             }
             Msg::Viz => {
-                let pop = self.popup.as_ref().is_some_and(|p| p.kind == PopupKind::Media);
+                let pop = self.popup.as_ref().is_some_and(|p| shows_player(&p.kind));
                 let panels: Vec<bool> = (0..self.s.panels.len()).map(|i| self.panel_viz(i)).collect();
                 for s in &mut self.surfs {
                     s.dirty |= match s.kind {
@@ -1355,6 +1365,14 @@ impl Shell {
                             self.open_popup(Popup::at(PopupKind::WidgetEdit, f32::NAN, ""));
                         }
                     }
+                    ("overview", "" | "toggle") => self.open_popup(Popup::overview(false, "")),
+                    ("overview", "edit") => {
+                        if !self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Overview { edit: true, .. })) {
+                            self.close_popup();
+                            self.open_popup(Popup::overview(true, ""));
+                        }
+                    }
+                    ("wallpaper", "") => self.open_popup(Popup::at(PopupKind::Wallpaper, right, "")),
                     ("control-center" | "control" | "quick-settings", _) => self.open_popup(Popup::at(PopupKind::Control { drag: None }, right, "")),
                     ("notifications" | "notification-center", _) => self.open_popup(Popup::at(PopupKind::Notifications, right, "")),
                     ("calendar", _) => self.open_popup(Popup::at(PopupKind::Calendar { month: 0, day: None }, f32::NAN, "")),
@@ -1423,12 +1441,7 @@ impl Shell {
                             None => eprintln!("rivet-shell: no pictures in {} (JPEG, PNG or WebP)", dir.display()),
                         });
                     }
-                    ("wallpaper", _) if !arg.is_empty() => {
-                        self.s.wallpaper = arg.to_string();
-                        self.s.save();
-                        self.s_mtime = crate::config::mtime();
-                        self.wallpaper_changed(true);
-                    }
+                    ("wallpaper", _) => self.set_wallpaper("", arg),
                     ("quit", _) => {
                         self.night.release();
                         let _ = self.conn.flush();
@@ -1437,6 +1450,7 @@ impl Shell {
                     _ => eprintln!("rivet-shell: unknown command {line:?}"),
                 }
             }
+            Msg::Picked { output, path } => self.set_wallpaper(&output, &path),
             Msg::Wall { path, size, pixels } => {
                 self.loading.retain(|(p, s)| !(*p == path && *s == size));
                 if let Some(pixels) = pixels {
@@ -1525,7 +1539,7 @@ impl Shell {
         self.last_minute = minute;
         for s in &mut self.surfs {
             // The clock, and the cards' "5 min ago".
-            let clocked = matches!(s.kind, Kind::Panel | Kind::Cards) || (s.kind == Kind::Background && self.s.widgets.iter().any(|w| w.board == Board::Desktop && matches!(w.kind, WidgetKind::Clock | WidgetKind::Events | WidgetKind::Calendar))) || (s.kind == Kind::Popup && self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Control { .. } | PopupKind::Notifications | PopupKind::Hud { .. } | PopupKind::WidgetEdit)));
+            let clocked = matches!(s.kind, Kind::Panel | Kind::Cards) || (s.kind == Kind::Background && self.s.widgets.iter().any(|w| w.board == Board::Desktop && matches!(w.kind, WidgetKind::Clock | WidgetKind::Events | WidgetKind::Calendar))) || (s.kind == Kind::Popup && self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Control { .. } | PopupKind::Notifications | PopupKind::Hud { .. } | PopupKind::WidgetEdit | PopupKind::Overview { .. })));
             if recolor || (new_minute && clocked) || s.repaint_at.is_some_and(|t| now >= t) {
                 s.dirty = true;
             }
@@ -1661,7 +1675,7 @@ impl Shell {
         let dock_changed = st.running != prev.running;
         // The dock item in a panel shows open apps too.
         let panel_changed = panel_changed || (dock_changed && self.s.panels.iter().any(|p| p.has("dock")));
-        let control_open = self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Control { .. } | PopupKind::Network { .. } | PopupKind::Bluetooth | PopupKind::Battery));
+        let control_open = self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Control { .. } | PopupKind::Network { .. } | PopupKind::Bluetooth | PopupKind::Battery | PopupKind::Overview { .. }));
         let control_changed = st.power != prev.power || st.volume != prev.volume || st.mic != prev.mic || st.brightness != prev.brightness || st.media != prev.media || st.net != prev.net || st.wifi_on != prev.wifi_on || st.bluetooth != prev.bluetooth || st.vpns != prev.vpns || st.profile != prev.profile || st.profiles != prev.profiles;
         // What the widgets show: the system's readings, and what's playing.
         let media_changed = st.media != prev.media || st.media_pos != prev.media_pos;
@@ -1677,7 +1691,7 @@ impl Shell {
                 Kind::Panel => panel_changed || (!s.collapsed && self.s.panels.get(s.idx).is_some_and(|p| p.has("system") && system_changed[p.vertical() as usize])),
                 Kind::Dock => dock_changed,
                 Kind::Background => desktop_changed,
-                Kind::Popup => board_open || (control_open && control_changed) || matches!(self.popup.as_ref().map(|p| &p.kind), Some(PopupKind::DockMenu { .. })) && dock_changed || (self.popup.as_ref().is_some_and(|p| p.kind == PopupKind::Media) && (st.media != prev.media || st.media_pos != prev.media_pos || st.players != prev.players)),
+                Kind::Popup => board_open || (control_open && control_changed) || matches!(self.popup.as_ref().map(|p| &p.kind), Some(PopupKind::DockMenu { .. })) && dock_changed || (self.popup.as_ref().is_some_and(|p| shows_player(&p.kind)) && (st.media != prev.media || st.media_pos != prev.media_pos || st.players != prev.players)),
                 Kind::Cards | Kind::Osd | Kind::Dim | Kind::Corner => false,
             };
             s.dirty |= shows;
@@ -1832,6 +1846,20 @@ impl Shell {
             let (value, muted) = self.prev_status.volume.unwrap_or((50, false));
             self.show_osd(OsdKind::Volume, value, muted);
         }
+    }
+
+    /// A new picture for a screen: its own when it has one, else the one the screens share.
+    fn set_wallpaper(&mut self, output: &str, path: &str) {
+        if !output.is_empty() && self.s.has_own_wallpaper(output) {
+            self.s.set_wallpaper_on(output, path);
+        } else {
+            self.s.wallpaper = path.to_string();
+        }
+        self.s.save();
+        self.s_mtime = crate::config::mtime();
+        self.wallpaper_changed(true);
+        self.event("wallpaper", &[("path", path)]);
+        self.redraw_kinds(&[Kind::Popup]);
     }
 
     /// The wallpaper setting changed (or the shell started): load it, and give matugen the new
@@ -2826,6 +2854,26 @@ impl Shell {
                 self.close_popup();
                 sys::power(self.comp, p);
             }
+            Act::Wallpaper(output, path) => self.set_wallpaper(&output, &path),
+            Act::WallpaperStep(output, how) => {
+                // On a thread: a big folder takes a moment to list.
+                let dir = PathBuf::from(&self.s.wallpaper_dir);
+                let (now, tx) = (PathBuf::from(self.s.wallpaper_on(&output)), self.tx.clone());
+                std::thread::spawn(move || match crate::wall::pick(&dir, &now, how) {
+                    Some(p) => {
+                        let _ = tx.send(Msg::Picked { output, path: p.to_string_lossy().into_owned() });
+                    }
+                    None => eprintln!("rivet-shell: no pictures in {} (JPEG, PNG or WebP)", dir.display()),
+                });
+            }
+            Act::WallpaperDir(dir) => {
+                self.change_settings(|s| s.use_wallpaper_dir(&dir));
+                self.redraw_kinds(&[Kind::Popup]);
+            }
+            Act::OverviewItems(items) => {
+                self.change_settings(|s| s.overview_items = items);
+                self.redraw_kinds(&[Kind::Popup]);
+            }
             Act::Settings => open_settings(None),
             Act::SettingsPage(page) => open_settings(Some(page)),
             Act::Tray(job) => self.tray.run(job),
@@ -3334,4 +3382,9 @@ impl Dispatch<ExtIdleNotificationV1, Stage> for Shell {
             _ => {}
         }
     }
+}
+
+/// Whether a popup has the player in it, so follows what's playing.
+fn shows_player(kind: &PopupKind) -> bool {
+    matches!(kind, PopupKind::Media | PopupKind::Overview { tab: None | Some(crate::config::OverviewTab::Media), .. })
 }

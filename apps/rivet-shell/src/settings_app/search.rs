@@ -166,8 +166,10 @@ pub const INDEX: &[Entry] = &[
     e(Page::Plugins, "Installed", "Plugins", "extensions addons add-ons third-party official panel item install enable"),
     adv(Page::Plugins, "Hooks", "Hooks", "run a command script event on lock unlock idle wallpaper notification workspace media"),
     e(Page::Widgets, "On the desktop", "Edit the desktop's widgets", "widget clock date move resize place add remove display monitor"),
-    e(Page::Widgets, "HUD", "HUD", "overview dashboard hub hot corner key apps grid calendar events music"),
-    e(Page::Widgets, "HUD", "Open the HUD from a corner", "hot corner top left right bottom"),
+    e(Page::Desktop, "HUD", "HUD", "dashboard hub hot corner key apps grid calendar events music"),
+    e(Page::Desktop, "Overview", "Overview", "dashboard clock click tabs media calendar quick settings weather wallpaper"),
+    e(Page::Desktop, "Overview tabs", "Overview tabs", "order show hide media calendar quick settings weather wallpaper"),
+    e(Page::Desktop, "HUD", "Open the HUD from a corner", "hot corner top left right bottom"),
     e(Page::Idle, "Lock screen", "Lock screen layout", "lock screen layout widgets sidebar sticker poster desk modern retro style look"),
     e(Page::Idle, "Lock screen", "What the lock screen shows", "lock screen date picture avatar name battery music media playing player controls"),
     e(Page::Idle, "Lock screen", "Lock screen wallpaper", "lock screen wallpaper blur darken dim background"),
@@ -401,7 +403,7 @@ mod tests {
     #[test]
     fn sections_exist() {
         // Every card an entry points to is one a page draws (checked against the source).
-        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs"), include_str!("default_apps.rs"), include_str!("window_look.rs"), include_str!("cursor_pick.rs"), include_str!("dynamic_icons.rs"), include_str!("night.rs")].concat();
+        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs"), include_str!("default_apps.rs"), include_str!("window_look.rs"), include_str!("cursor_pick.rs"), include_str!("dynamic_icons.rs"), include_str!("night.rs"), include_str!("desktop_page.rs")].concat();
         for en in INDEX.iter().filter(|e| !e.section.is_empty()) {
             assert!(src.contains(&format!("section(ui, \"{}\"", en.section)), "no card titled {}", en.section);
         }

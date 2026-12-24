@@ -128,6 +128,11 @@ pub enum PopupKind {
     TrayMenu { key: String, path: Vec<i32> },
     /// The player: what's playing, with its cover and controls.
     Media,
+    /// The wallpaper chooser, from its panel item.
+    Wallpaper,
+    /// The overview, from the clock: the dashboard or a tab, the calendar's month and day, a
+    /// quick settings slider held, and whether the dashboard is being arranged.
+    Overview { tab: crate::overview::Tab, month: i32, day: Option<NaiveDate>, drag: Option<(u8, u32)>, edit: bool },
     /// The password dialog, when an app needs an administrator's say-so: what's typed, and
     /// the try it was typed for.
     Auth { typed: String, round: u64 },
@@ -172,6 +177,9 @@ impl Popup {
             (_, Some(i)) => Face::Panel(i),
             _ => Face::Base,
         }
+    }
+    pub fn overview(edit: bool, output: &str) -> Popup {
+        Popup::at(PopupKind::Overview { tab: None, month: 0, day: None, drag: None, edit }, f32::NAN, output)
     }
     pub fn launcher(output: &str) -> Popup {
         Popup::at(PopupKind::Launcher { query: String::new(), sel: 0 }, 0.0, output)
@@ -383,6 +391,14 @@ pub enum Act {
     PlacePin(String, usize),
     /// The calendar shows the days from one to the other: plugins that give events are told.
     CalendarSpan(NaiveDate, NaiveDate),
+    /// A picture chosen for this screen's wallpaper (its own when it has one, else the shared one).
+    Wallpaper(String, String),
+    /// The previous, a random or the next picture of the wallpaper folder, on this screen.
+    WallpaperStep(String, &'static str),
+    /// Another wallpaper folder.
+    WallpaperDir(std::path::PathBuf),
+    /// The overview's dashboard, arranged.
+    OverviewItems(Vec<crate::config::DashItem>),
     /// Open the Trash in the file manager.
     OpenTrash,
     /// Open a web address in the browser (an event's meeting).
@@ -486,6 +502,8 @@ pub struct Kit {
     /// The person's picture, once looked for (None inside: they have none).
     avatar: Option<Option<egui::TextureHandle>>,
     covers: crate::cover::Covers,
+    /// The wallpaper popup's folder and thumbnails, once it has been shown.
+    wallpapers: Option<crate::wall_pick::Picker>,
     /// The fade to new colors when the theme changes.
     recolor: Recolor,
 }
@@ -551,8 +569,12 @@ impl Recolor {
 }
 
 impl Kit {
+    pub fn wallpapers(&mut self) -> &mut crate::wall_pick::Picker {
+        self.wallpapers.get_or_insert_default()
+    }
+
     pub fn new(live: bool) -> Kit {
-        Kit { look: LiveLook::new().without_watcher(), icons: IconTheme::new(&rivet_look::icons::detect_system_theme()), icon_key: String::new(), tray_tex: Default::default(), clip_tex: Default::default(), face: Face::Base, live, avatar: None, covers: Default::default(), recolor: Recolor::default() }
+        Kit { look: LiveLook::new().without_watcher(), icons: IconTheme::new(&rivet_look::icons::detect_system_theme()), icon_key: String::new(), tray_tex: Default::default(), clip_tex: Default::default(), face: Face::Base, live, avatar: None, covers: Default::default(), wallpapers: None, recolor: Recolor::default() }
     }
 
     /// The person's picture (as on the lock screen), read the first time it's asked for.
@@ -1605,6 +1627,13 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
     // Esc while a Wi-Fi password is being typed only stops that.
     // Esc with an app's menu open in the launcher only closes the menu.
     let esc = ui.input(|i| i.key_pressed(Key::Escape)) && !matches!(pop.kind, PopupKind::Network { ask: Some(_) }) && !(matches!(pop.kind, PopupKind::Launcher { .. }) && egui::Popup::is_id_open(ui.ctx(), crate::launcher::menu_id()));
+    let esc = match &mut pop.kind {
+        PopupKind::Overview { edit, .. } if esc && *edit => {
+            *edit = false;
+            false
+        }
+        _ => esc,
+    };
     let size = match &pop.kind {
         PopupKind::Launcher { .. } => {
             let size = crate::launcher::size(m.s, full);
@@ -1632,6 +1661,8 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         PopupKind::About => Vec2::new(crate::appmenu_ui::ABOUT_W, crate::appmenu_ui::about_height(m)),
         PopupKind::Auth { .. } => Vec2::new(crate::auth_pop::WIDTH, crate::auth_pop::height(m, ui.ctx())),
         PopupKind::Media => Vec2::new(crate::media_pop::WIDTH, crate::media_pop::height(m)),
+        PopupKind::Wallpaper => Vec2::new(crate::wall_pop::WIDTH, (28.0 + crate::wall_pop::height(kit, crate::wall_pop::WIDTH - 28.0)).min(full.height() - inset - MARGIN - 8.0)),
+        PopupKind::Overview { tab, month, day, edit, .. } => Vec2::new(crate::overview::WIDTH, crate::overview::height(m, kit, ui.ctx(), *tab, *month, *day, *edit).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Battery => Vec2::new(crate::battery_pop::WIDTH, crate::battery_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Hud { .. } | PopupKind::WidgetEdit => Vec2::ZERO,
     };
@@ -1755,6 +1786,8 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         PopupKind::Auth { typed, round } => crate::auth_pop::popup(&mut child, typed, round, m, kit),
         PopupKind::Media => crate::media_pop::popup(&mut child, m, kit),
         PopupKind::Battery => crate::battery_pop::popup(&mut child, m, kit),
+        PopupKind::Wallpaper => crate::wall_pop::popup(&mut child, m, kit),
+        PopupKind::Overview { tab, month, day, drag, edit } => crate::overview::popup(&mut child, tab, month, day, drag, edit, m, kit),
         PopupKind::Hud { .. } | PopupKind::WidgetEdit => {}
     }
 }

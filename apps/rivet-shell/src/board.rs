@@ -28,10 +28,10 @@ const STACK_GAP: f32 = 14.0;
 /// of a widget folded to one line because it has nothing to show.
 const HUD_GAP: f32 = 16.0;
 const HUD_PAD: f32 = 14.0;
-const HEAD: f32 = 26.0;
+pub(crate) const HEAD: f32 = 26.0;
 const FOLDED: f32 = 46.0;
 /// A line saying what to do to fill a widget: room for it on two lines.
-const HINT: f32 = 44.0;
+pub(crate) const HINT: f32 = 44.0;
 /// How long the HUD takes to fade in, in seconds.
 const FADE: f32 = 0.16;
 
@@ -48,7 +48,7 @@ pub fn area(m: &Model, full: Rect, board: Board) -> Rect {
 }
 
 /// The clock's two lines at a size, and the room they take.
-fn clock_lines(p: &egui::Painter, scale: f32, fg: Color32) -> (std::sync::Arc<egui::Galley>, std::sync::Arc<egui::Galley>, Vec2) {
+pub(crate) fn clock_lines(p: &egui::Painter, scale: f32, fg: Color32) -> (std::sync::Arc<egui::Galley>, std::sync::Arc<egui::Galley>, Vec2) {
     let now = Local::now();
     let t = p.layout_no_wrap(now.format("%H:%M").to_string(), ui_font(64.0 * scale), fg); // check-app: allow (the desktop clock is 24-hour in every language)
     let d = p.layout_no_wrap(crate::ui::weekday_month_day(&now), ui_font(17.0 * scale), fg.gamma_multiply(0.88));
@@ -57,7 +57,7 @@ fn clock_lines(p: &egui::Painter, scale: f32, fg: Color32) -> (std::sync::Arc<eg
 }
 
 /// The system card's height: three rows, the last with a bar under it only for the battery.
-fn system_height(m: &Model) -> f32 {
+pub(crate) fn system_height(m: &Model) -> f32 {
     16.0 + 8.0 + 2.0 * 36.0 + if m.status.battery.is_some() { 15.0 } else { 8.0 } + 16.0
 }
 
@@ -150,7 +150,7 @@ fn clock(p: &egui::Painter, r: Rect) {
 }
 
 /// The system's readings. `head`: under a header (on the HUD).
-fn system(p: &egui::Painter, r: Rect, m: &Model, kit: &Kit, v: &egui::Visuals, head: bool) {
+pub(crate) fn system(p: &egui::Painter, r: Rect, m: &Model, kit: &Kit, v: &egui::Visuals, head: bool) {
     let st = m.status;
     // On a light card the palette's paler bars are darkened, so they still show.
     let lift = |c: Color32| if v.dark_mode { c } else { mix(c, v.strong_text_color(), 0.3) };
@@ -191,7 +191,7 @@ fn system(p: &egui::Painter, r: Rect, m: &Model, kit: &Kit, v: &egui::Visuals, h
 }
 
 /// A card's inside as a place to lay things out, cut off at the card's edge.
-fn inside(ui: &mut egui::Ui, r: Rect, pad: f32) -> egui::Ui {
+pub(crate) fn inside(ui: &mut egui::Ui, r: Rect, pad: f32) -> egui::Ui {
     let mut c = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink(pad)).layout(egui::Layout::top_down(egui::Align::Min)));
     c.set_clip_rect(r.shrink(1.0).intersect(ui.clip_rect()));
     c
@@ -205,7 +205,7 @@ fn events(ui: &mut egui::Ui, r: Rect, m: &mut Model, accent: Color32) {
 }
 
 /// The events from today on, soonest first, with the plugin each came from.
-fn coming(m: &Model) -> Vec<(String, crate::plugins::DayEvent)> {
+pub(crate) fn coming(m: &Model) -> Vec<(String, crate::plugins::DayEvent)> {
     let today = Local::now().date_naive();
     let mut list: Vec<(String, crate::plugins::DayEvent)> = m.extra.plugins.iter().flat_map(|(id, it)| it.events.iter().filter(|e| e.day.is_some_and(|d| d >= today)).map(move |e| (id.clone(), e.clone()))).collect();
     list.sort_by(|a, b| (a.1.day, !a.1.time.is_empty(), &a.1.time).cmp(&(b.1.day, !b.1.time.is_empty(), &b.1.time)));
@@ -213,7 +213,7 @@ fn coming(m: &Model) -> Vec<(String, crate::plugins::DayEvent)> {
 }
 
 /// How tall [`upcoming`] draws every event coming up: its header, each day's name and each event.
-fn upcoming_height(m: &Model) -> f32 {
+pub(crate) fn upcoming_height(m: &Model) -> f32 {
     let list = coming(m);
     if list.is_empty() {
         return 26.0 + if crate::ui::has_calendar(m) { 34.0 } else { HINT };
@@ -223,7 +223,7 @@ fn upcoming_height(m: &Model) -> f32 {
 }
 
 /// "Coming Up", then the events from today on under each day's name, as many as fit.
-fn upcoming(c: &mut egui::Ui, m: &mut Model, accent: Color32) {
+pub(crate) fn upcoming(c: &mut egui::Ui, m: &mut Model, accent: Color32) {
     let v = c.visuals().clone();
     c.spacing_mut().item_spacing.y = 0.0;
     let w = c.available_width();
@@ -418,7 +418,7 @@ fn header(p: &egui::Painter, card: Rect, text: &str, v: &egui::Visuals) {
 }
 
 /// A line that says what to do to fill a widget, which does it when clicked. Gives whether it was.
-fn hint(ui: &mut egui::Ui, r: Rect, text: &str, id: &str) -> bool {
+pub(crate) fn hint(ui: &mut egui::Ui, r: Rect, text: &str, id: &str) -> bool {
     let v = ui.visuals().clone();
     let resp = ui.interact(r, ui.unique_id().with(id), Sense::click()).role(Role::Button, text);
     if resp.hovered() {

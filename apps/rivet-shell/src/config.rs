@@ -814,6 +814,122 @@ pub fn default_widgets() -> Vec<Placed> {
     ]
 }
 
+/// A tab of the overview, besides its dashboard, which always comes first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OverviewTab {
+    Media,
+    Calendar,
+    Quick,
+    Weather,
+    Wallpaper,
+}
+
+impl OverviewTab {
+    pub const ALL: [OverviewTab; 5] = [OverviewTab::Media, OverviewTab::Calendar, OverviewTab::Quick, OverviewTab::Weather, OverviewTab::Wallpaper];
+    pub fn name(self) -> &'static str {
+        match self {
+            OverviewTab::Media => "media",
+            OverviewTab::Calendar => "calendar",
+            OverviewTab::Quick => "quick",
+            OverviewTab::Weather => "weather",
+            OverviewTab::Wallpaper => "wallpaper",
+        }
+    }
+    pub fn from(v: &str) -> Option<OverviewTab> {
+        OverviewTab::ALL.into_iter().find(|t| t.name() == v)
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            OverviewTab::Media => t!("overview-media"),
+            OverviewTab::Calendar => t!("config-calendar"),
+            OverviewTab::Quick => t!("access-quick-settings"),
+            OverviewTab::Weather => t!("config-weather"),
+            OverviewTab::Wallpaper => t!("item-wallpaper"),
+        }
+    }
+}
+
+/// The overview's tabs as kept: every one once, in order, each on or off ("media,-weather,…").
+fn parse_tabs(v: &str) -> Vec<(OverviewTab, bool)> {
+    let mut out: Vec<(OverviewTab, bool)> = Vec::new();
+    for word in v.split(',').map(str::trim) {
+        let (name, on) = word.strip_prefix('-').map_or((word, true), |n| (n, false));
+        if let Some(t) = OverviewTab::from(name)
+            && !out.iter().any(|x| x.0 == t)
+        {
+            out.push((t, on));
+        }
+    }
+    // One added since the file was written comes last, on.
+    for t in OverviewTab::ALL {
+        if !out.iter().any(|x| x.0 == t) {
+            out.push((t, true));
+        }
+    }
+    out
+}
+
+/// Something on the overview's dashboard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DashKind {
+    Clock,
+    Events,
+    Media,
+    Weather,
+    /// The quick settings' switches.
+    Toggles,
+    System,
+    /// A plugin, by its id.
+    Plugin(String),
+}
+
+impl DashKind {
+    pub const BUILT_IN: [DashKind; 6] = [DashKind::Clock, DashKind::Events, DashKind::Media, DashKind::Weather, DashKind::Toggles, DashKind::System];
+    pub fn name(&self) -> String {
+        match self {
+            DashKind::Clock => "clock".into(),
+            DashKind::Events => "events".into(),
+            DashKind::Media => "media".into(),
+            DashKind::Weather => "weather".into(),
+            DashKind::Toggles => "toggles".into(),
+            DashKind::System => "system".into(),
+            DashKind::Plugin(id) => format!("plugin:{id}"),
+        }
+    }
+    pub fn from(v: &str) -> Option<DashKind> {
+        match v.strip_prefix("plugin:") {
+            Some(id) => (!id.is_empty()).then(|| DashKind::Plugin(id.to_string())),
+            None => DashKind::BUILT_IN.into_iter().find(|k| k.name() == v),
+        }
+    }
+}
+
+/// A dashboard item and whether it spans both columns.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DashItem {
+    pub kind: DashKind,
+    pub wide: bool,
+}
+
+pub fn default_dash() -> Vec<DashItem> {
+    let item = |kind, wide| DashItem { kind, wide };
+    vec![item(DashKind::Clock, false), item(DashKind::Weather, false), item(DashKind::Events, false), item(DashKind::Media, false), item(DashKind::Toggles, true)]
+}
+
+/// "clock:1,weather:1,toggles:2": each item and how many columns it spans.
+fn parse_dash(v: &str) -> Vec<DashItem> {
+    let mut out: Vec<DashItem> = Vec::new();
+    for word in v.split(',').map(str::trim) {
+        let Some((name, span)) = word.rsplit_once(':') else { continue };
+        if let Some(kind) = DashKind::from(name)
+            && !out.iter().any(|x| x.kind == kind)
+        {
+            out.push(DashItem { kind, wide: span == "2" });
+        }
+    }
+    out
+}
+
 /// A screen corner the pointer opens the HUD from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Corner {
@@ -915,6 +1031,12 @@ pub struct Settings {
     pub panels: Vec<PanelCfg>,
     /// The clock, in strftime form.
     pub clock_format: String,
+    /// Clicking a panel's clock opens the overview rather than the calendar.
+    pub clock_overview: bool,
+    /// The overview's tabs in order, each on or off.
+    pub overview_tabs: Vec<(OverviewTab, bool)>,
+    /// The overview's dashboard, in order.
+    pub overview_items: Vec<DashItem>,
     /// The workspaces item: how it looks, names (when a workspace has one) or numbers, whether
     /// empty workspaces are left out, and whether scrolling over it switches workspaces.
     pub ws_style: WsStyle,
@@ -1184,6 +1306,9 @@ impl Default for Settings {
             scheme_type: "scheme-tonal-spot".into(),
             panels: vec![PanelCfg::default()],
             clock_format: "%a %b %-d  %H:%M".into(),
+            clock_overview: false,
+            overview_tabs: OverviewTab::ALL.into_iter().map(|t| (t, true)).collect(),
+            overview_items: default_dash(),
             ws_style: WsStyle::Pills,
             ws_names: true,
             ws_hide_empty: false,
@@ -1533,6 +1658,9 @@ impl Settings {
                 "show_brightness" => shown("brightness", &mut old),
                 "show_bell" => shown("notifications", &mut old),
                 "clock_format" => self.clock_format = v.to_string(),
+                "clock_overview" => self.clock_overview = b,
+                "overview_tabs" => self.overview_tabs = parse_tabs(v),
+                "overview_items" => self.overview_items = parse_dash(v),
                 "ws_style" => self.ws_style = WsStyle::from(v),
                 "ws_names" => self.ws_names = b,
                 "ws_hide_empty" => self.ws_hide_empty = b,
@@ -1776,6 +1904,12 @@ impl Settings {
         for (i, w) in self.widgets.iter().enumerate() {
             t.push_str(&format!("widget.{i}={}\n", w.text()));
         }
+        t.push_str(&format!(
+            "clock_overview={}\noverview_tabs={}\noverview_items={}\n",
+            self.clock_overview,
+            self.overview_tabs.iter().map(|(t, on)| format!("{}{}", if *on { "" } else { "-" }, t.name())).collect::<Vec<_>>().join(","),
+            self.overview_items.iter().map(|i| format!("{}:{}", i.kind.name(), if i.wide { 2 } else { 1 })).collect::<Vec<_>>().join(",")
+        ));
         t.push_str(&format!("font={}\nlauncher_font={}\n", font_name(&self.font), font_name(&self.launcher_font)));
         t.push_str(&format!("quick_icon={}\n", self.quick_icon.name()));
         t.push_str(&format!("launcher_icon={}\nlauncher_custom={}\n", self.launcher_icon.name(), self.launcher_custom.replace('\n', "")));
@@ -1865,6 +1999,19 @@ impl Settings {
         if !picture.is_empty() {
             self.wallpaper_screens.push((output.to_string(), picture.to_string()));
             self.wallpaper_screens.sort();
+        }
+    }
+
+    /// Use `dir` as the wallpaper folder, and remember it among the recent ones.
+    pub fn use_wallpaper_dir(&mut self, dir: &std::path::Path) {
+        /// Recent folders kept.
+        const RECENT: usize = 6;
+        let d = dir.to_string_lossy().into_owned();
+        self.wallpaper_dir = d.clone();
+        if dir.is_dir() {
+            self.wallpaper_dirs.retain(|x| *x != d);
+            self.wallpaper_dirs.insert(0, d);
+            self.wallpaper_dirs.truncate(RECENT);
         }
     }
 

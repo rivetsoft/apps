@@ -1707,7 +1707,7 @@ set-nav-vpn-connections-tailscale-and-zerotier = Conexões VPN, Tailscale e Zero
 set-nav-where-sound-plays-and-records-and-how-loud-each = Onde o som toca e grava, e o volume de cada app
 set-nav-the-bars-along-the-screens-edges-and-the-items-o = As barras nas bordas da tela e os itens de cada uma
 set-nav-pinned-and-open-apps-along-the-bottom = Apps fixados e abertos na parte de baixo
-set-nav-widgets-on-the-desktop-and-the-hud-that-opens-ov = Widgets na área de trabalho e o HUD que abre sobre suas janelas
+set-nav-widgets-on-the-desktop = Widgets na área de trabalho
 set-nav-how-the-launcher-looks-and-what-it-answers-as-yo = A aparência do inicializador e o que ele responde enquanto você digita
 set-nav-notifications-on-screen-volume-and-brightness-an = Notificações, e volume e brilho na tela
 set-nav-resolution-scale-rotation-and-arrangement-of-eac = Resolução, escala, disposição e luz noturna
@@ -2681,7 +2681,7 @@ cli-help-greeter =
     sudo rivet-shell greeter --setup cria a pasta compartilhada
 cli-help-msg =
     Dar um comando ao shell em execução: launcher, control-center, calendar,
-    power, network, bluetooth, battery, ai, weather, sound, media,
+    power, network, bluetooth, battery, ai, weather, sound, media, overview,
     clipboard (cada um abre ou fecha); clipboard N (copia de novo a
     N-ésima cópia da lista), clipboard clear; volume up|down|mute|N,
     mic mute, brightness up|down|N, media play-pause|next|previous|raise,
@@ -2708,3 +2708,37 @@ cli-help-after =
     de parede.
 cli-msg-what = msg o quê? ({ $commands })
 cli-unknown-command = comando desconhecido: { $command } (veja --help)
+
+# The overview, the wallpaper item and the Desktop page.
+item-wallpaper = Papel de parede
+item-wallpaper-about = Clique para ver as imagens de papel de parede.
+access-overview = Visão geral
+overview-home = Início
+overview-media = Mídia
+overview-customize = Personalizar
+overview-done = Concluir
+overview-add = Adicionar ao início
+overview-remove = Remover
+overview-move-earlier = Mover para antes
+overview-move-later = Mover para depois
+overview-make-wide = Alargar
+overview-make-narrow = Estreitar
+overview-nothing-here-yet = Nada aqui ainda. Escolha Personalizar para adicionar algo.
+overview-turned-off-in-plugins = Desativado em Plugins
+wall-pop-wallpaper-settings = Ajustes do papel de parede
+wall-pop-previous-picture = Imagem anterior
+wall-pop-random-picture = Imagem aleatória
+wall-pop-next-picture = Próxima imagem
+settings-desktop = Área de trabalho
+set-nav-the-overview-and-the-hud = A visão geral e o HUD
+settings-open-the-overview-from-the-clock = Abrir a visão geral pelo relógio
+settings-customize-the-overview = Personalizar a visão geral
+settings-reset-the-overview = Redefinir a visão geral
+settings-open-the-overview = Abrir a visão geral
+set-item-opts-open-the-overview-when-clicked = Abrir a visão geral ao clicar
+section-overview = Visão geral
+section-overview-tabs = Abas da visão geral
+find-overview = Visão geral
+find-overview-words = painel relógio clique abas mídia calendário ajustes rápidos clima papel de parede
+find-overview-tabs = Abas da visão geral
+find-overview-tabs-words = ordem mostrar ocultar mídia calendário ajustes rápidos clima papel de parede

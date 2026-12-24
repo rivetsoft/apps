@@ -258,7 +258,6 @@ fn slider_row(ui: &mut egui::Ui, which: u8, value: u32, muted: bool, draw: &dyn 
 pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut Model, kit: &mut Kit) {
     let v = ui.visuals().clone();
     let accent = kit.accent(m.s);
-    let retro = rivet_look::style::retro(ui.ctx());
     use crate::style::Slot;
     let (toggle, slide, playing) = (kit.tone(m.s, Slot::Toggle), kit.tone(m.s, Slot::Slider), kit.tone(m.s, Slot::Dot));
     let (fg, weak) = (v.text_color(), v.weak_text_color());
@@ -318,99 +317,125 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
                     acts.push(Act::SetBrightness(nv));
                 }
             }
-            Section::Toggles => {
-                let tw = (w - TGAP) / 2.0;
-                for pair in toggles(m).chunks(2) {
-                    let (row, _) = ui.allocate_exact_size(Vec2::new(w, TOGGLE + TGAP), Sense::hover());
-                    for (k, t) in pair.iter().enumerate() {
-                        let r = Rect::from_min_size(Pos2::new(row.left() + k as f32 * (tw + TGAP), row.top()), Vec2::new(tw, TOGGLE));
-                        let resp = ui.interact(r, egui::Id::unique(("quick-toggle", t.title)), Sense::click()).role(Role::Switch, t.title).toggled(t.on).described(t.sub.as_str());
-                        // On: lit like a selected item in the apps; off: a quiet row.
-                        if t.on {
-                            // In the accent as every Rivet app's; in the toggles' own colour when they have one.
-                            let (fill, stroke) = if toggle == accent || retro { selected_tile(&v, v.panel_fill) } else { (mix(v.panel_fill, toggle, rivet_look::theme::lit(&v, 0.2)), Stroke::new(1.0, mix(v.panel_fill, toggle, rivet_look::theme::lit(&v, 0.6).min(1.0)))) };
-                            if retro {
-                                // A solid sticker: an ink outline and a hard shadow.
-                                ui.painter().rect_filled(r.translate(Vec2::splat(3.0)), r_md(), rivet_look::theme::retro_ink(&v));
-                            }
-                            ui.painter().rect_filled(r, r_md(), if resp.hovered() { mix(fill, fg, 0.05) } else { fill });
-                            ui.painter().rect_stroke(r, r_md(), stroke, egui::StrokeKind::Inside);
-                        } else {
-                            ui.painter().rect_filled(r, r_md(), mix(v.panel_fill, fg, if resp.hovered() { 0.09 } else { 0.04 }));
-                        }
-                        let icol = if t.on && retro {
-                            v.strong_text_color()
-                        } else if t.on {
-                            toggle
-                        } else {
-                            weak
-                        };
-                        let at = Pos2::new(r.left() + 22.0, r.center().y);
-                        (t.glyph)(ui.painter(), at, icol, t.on);
-                        let tcol = if t.on { v.strong_text_color() } else { fg };
-                        ui.painter().text(Pos2::new(r.left() + 44.0, r.center().y - 9.0), Align2::LEFT_CENTER, t.title, ui_font(13.0), tcol);
-                        // Wi-Fi and Bluetooth: a › at the right opens their list.
-                        let more = match t.act {
-                            Act::Wifi(_) => Some((PopupKind::Network { ask: None }, t!("quick-networks"))),
-                            Act::Bluetooth(_) => Some((PopupKind::Bluetooth, t!("quick-devices"))),
-                            _ => None,
-                        };
-                        // VPN: its › opens the VPN page in Settings.
-                        let page = matches!(t.act, Act::Vpn(..)).then_some(("VPN", t!("quick-vpn-settings")));
-                        let room = if more.is_some() || page.is_some() { 26.0 } else { 0.0 };
-                        // On Retro's solid tile, the line under the title in the title's color, softened.
-                        let sub_col = if t.on && retro { mix(v.strong_text_color(), selected_tile(&v, v.panel_fill).0, 0.25) } else { weak };
-                        let g = one_line(ui.painter(), &t.sub, ui_font(11.5), sub_col, r.width() - 52.0 - room);
-                        ui.painter().galley(Pos2::new(r.left() + 44.0, r.center().y + 2.0), g, sub_col);
-                        if more.is_some() || page.is_some() {
-                            let tip = more.as_ref().map(|m| m.1).or(page.map(|p| p.1)).unwrap_or_default();
-                            let mr = Rect::from_min_max(Pos2::new(r.right() - room - 2.0, r.top() + 6.0), Pos2::new(r.right() - 6.0, r.bottom() - 6.0));
-                            let mresp = ui.interact(mr, egui::Id::unique(("quick-more", t.title)), Sense::click()).role(Role::Button, tip);
-                            if mresp.hovered() {
-                                ui.painter().rect_filled(mr, r_sm(), mix(v.panel_fill, fg, 0.10));
-                            }
-                            let c = mr.center();
-                            let col = if mresp.hovered() { v.strong_text_color() } else { weak };
-                            ui.painter().add(egui::Shape::line(vec![c + Vec2::new(-2.0, -4.5), c + Vec2::new(2.5, 0.0), c + Vec2::new(-2.0, 4.5)], Stroke::new(1.6, col)));
-                            if mresp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() {
-                                match (more, page) {
-                                    (Some((kind, _)), _) => acts.push(Act::Open(Popup::at(kind, mr.center().x, m.output))),
-                                    (_, Some((page, _))) => acts.extend([Act::Close, Act::SettingsPage(page)]),
-                                    _ => {}
-                                }
-                                continue;
-                            }
-                        }
-                        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                            acts.push(t.act.clone());
-                        }
-                    }
-                }
-            }
+            Section::Toggles => toggle_tiles(ui, m, 2, toggle, accent, &mut acts),
             Section::Media => {
                 let Some(md) = m.status.media.clone() else { continue };
-                let (r, _) = ui.allocate_exact_size(Vec2::new(w, MEDIA), Sense::hover());
-                let p = ui.painter().clone();
-                glyph::play(&p, Pos2::new(r.left() + 16.0, r.center().y), !md.playing, playing);
-                let tw = r.width() - 150.0;
-                let g = one_line(&p, if md.title.is_empty() { t!("quick-playing") } else { &md.title }, ui_font(13.5), v.strong_text_color(), tw);
-                p.galley(Pos2::new(r.left() + 38.0, r.top() + 10.0), g, v.strong_text_color());
-                let sub = if md.artist.is_empty() { md.player.clone() } else { md.artist.clone() };
-                let g = one_line(&p, &sub, ui_font(12.0), weak, tw);
-                p.galley(Pos2::new(r.left() + 38.0, r.top() + 31.0), g, weak);
-                for (k, (cmd, tip)) in [("previous", t!("quick-previous")), ("play-pause", if md.playing { t!("quick-pause") } else { t!("quick-play") }), ("next", t!("quick-next"))].into_iter().enumerate() {
-                    let br = Rect::from_center_size(Pos2::new(r.right() - 92.0 + k as f32 * 36.0, r.center().y), Vec2::new(30.0, 30.0));
-                    let clicked = match k {
-                        1 => tool_button(ui, br, cmd, tip, &|p, c, col| glyph::play(p, c, !md.playing, col)),
-                        _ => tool_button(ui, br, cmd, tip, &|p, c, col| glyph::skip(p, c, k == 2, col)),
-                    };
-                    if clicked {
-                        acts.push(Act::Media([crate::mpris::Cmd::Previous, crate::mpris::Cmd::PlayPause, crate::mpris::Cmd::Next][k].clone()));
-                    }
-                }
+                media_row(ui, &md, playing, &mut acts);
             }
         }
         ui.add_space(8.0);
     }
     m.acts.extend(acts);
+}
+
+/// How tall [`toggle_grid`] draws the switches in `cols` columns.
+pub fn toggles_height(m: &Model, cols: usize) -> f32 {
+    toggles(m).len().div_ceil(cols.max(1)) as f32 * (TOGGLE + TGAP) - TGAP
+}
+
+/// The switches alone, as quick settings has them, in `cols` columns (the overview's card).
+pub fn toggle_grid(ui: &mut egui::Ui, m: &mut Model, cols: usize, tone: Color32, accent: Color32) {
+    let mut acts = Vec::new();
+    toggle_tiles(ui, m, cols, tone, accent, &mut acts);
+    m.acts.extend(acts);
+}
+
+fn toggle_tiles(ui: &mut egui::Ui, m: &Model, cols: usize, toggle: Color32, accent: Color32, acts: &mut Vec<Act>) {
+    let v = ui.visuals().clone();
+    let retro = rivet_look::style::retro(ui.ctx());
+    let (fg, weak) = (v.text_color(), v.weak_text_color());
+    let w = ui.available_width();
+    let tw = (w - (cols as f32 - 1.0) * TGAP) / cols as f32;
+    for pair in toggles(m).chunks(cols.max(1)) {
+        let (row, _) = ui.allocate_exact_size(Vec2::new(w, TOGGLE + TGAP), Sense::hover());
+        for (k, t) in pair.iter().enumerate() {
+            let r = Rect::from_min_size(Pos2::new(row.left() + k as f32 * (tw + TGAP), row.top()), Vec2::new(tw, TOGGLE));
+            let resp = ui.interact(r, egui::Id::unique(("quick-toggle", t.title)), Sense::click()).role(Role::Switch, t.title).toggled(t.on).described(t.sub.as_str());
+            // On: lit like a selected item in the apps; off: a quiet row.
+            if t.on {
+                // In the accent as every Rivet app's; in the toggles' own colour when they have one.
+                let (fill, stroke) = if toggle == accent || retro { selected_tile(&v, v.panel_fill) } else { (mix(v.panel_fill, toggle, rivet_look::theme::lit(&v, 0.2)), Stroke::new(1.0, mix(v.panel_fill, toggle, rivet_look::theme::lit(&v, 0.6).min(1.0)))) };
+                if retro {
+                    // A solid sticker: an ink outline and a hard shadow.
+                    ui.painter().rect_filled(r.translate(Vec2::splat(3.0)), r_md(), rivet_look::theme::retro_ink(&v));
+                }
+                ui.painter().rect_filled(r, r_md(), if resp.hovered() { mix(fill, fg, 0.05) } else { fill });
+                ui.painter().rect_stroke(r, r_md(), stroke, egui::StrokeKind::Inside);
+            } else {
+                ui.painter().rect_filled(r, r_md(), mix(v.panel_fill, fg, if resp.hovered() { 0.09 } else { 0.04 }));
+            }
+            let icol = if t.on && retro {
+                v.strong_text_color()
+            } else if t.on {
+                toggle
+            } else {
+                weak
+            };
+            let at = Pos2::new(r.left() + 22.0, r.center().y);
+            (t.glyph)(ui.painter(), at, icol, t.on);
+            let tcol = if t.on { v.strong_text_color() } else { fg };
+            ui.painter().text(Pos2::new(r.left() + 44.0, r.center().y - 9.0), Align2::LEFT_CENTER, t.title, ui_font(13.0), tcol);
+            // Wi-Fi and Bluetooth: a › at the right opens their list.
+            let more = match t.act {
+                Act::Wifi(_) => Some((PopupKind::Network { ask: None }, t!("quick-networks"))),
+                Act::Bluetooth(_) => Some((PopupKind::Bluetooth, t!("quick-devices"))),
+                _ => None,
+            };
+            // VPN: its › opens the VPN page in Settings.
+            let page = matches!(t.act, Act::Vpn(..)).then_some(("VPN", t!("quick-vpn-settings")));
+            let room = if more.is_some() || page.is_some() { 26.0 } else { 0.0 };
+            // On Retro's solid tile, the line under the title in the title's color, softened.
+            let sub_col = if t.on && retro { mix(v.strong_text_color(), selected_tile(&v, v.panel_fill).0, 0.25) } else { weak };
+            let g = one_line(ui.painter(), &t.sub, ui_font(11.5), sub_col, r.width() - 52.0 - room);
+            ui.painter().galley(Pos2::new(r.left() + 44.0, r.center().y + 2.0), g, sub_col);
+            if more.is_some() || page.is_some() {
+                let tip = more.as_ref().map(|m| m.1).or(page.map(|p| p.1)).unwrap_or_default();
+                let mr = Rect::from_min_max(Pos2::new(r.right() - room - 2.0, r.top() + 6.0), Pos2::new(r.right() - 6.0, r.bottom() - 6.0));
+                let mresp = ui.interact(mr, egui::Id::unique(("quick-more", t.title)), Sense::click()).role(Role::Button, tip);
+                if mresp.hovered() {
+                    ui.painter().rect_filled(mr, r_sm(), mix(v.panel_fill, fg, 0.10));
+                }
+                let c = mr.center();
+                let col = if mresp.hovered() { v.strong_text_color() } else { weak };
+                ui.painter().add(egui::Shape::line(vec![c + Vec2::new(-2.0, -4.5), c + Vec2::new(2.5, 0.0), c + Vec2::new(-2.0, 4.5)], Stroke::new(1.6, col)));
+                if mresp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked() {
+                    match (more, page) {
+                        (Some((kind, _)), _) => acts.push(Act::Open(Popup::at(kind, mr.center().x, m.output))),
+                        (_, Some((page, _))) => acts.extend([Act::Close, Act::SettingsPage(page)]),
+                        _ => {}
+                    }
+                    continue;
+                }
+            }
+            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                acts.push(t.act.clone());
+            }
+        }
+    }
+}
+
+/// What's playing as one row: its title and who it's by, previous, play or pause, and next.
+pub fn media_row(ui: &mut egui::Ui, md: &crate::sys::Media, playing: Color32, acts: &mut Vec<Act>) {
+    let v = ui.visuals().clone();
+    let weak = v.weak_text_color();
+    let w = ui.available_width();
+    let (r, _) = ui.allocate_exact_size(Vec2::new(w, MEDIA), Sense::hover());
+    let p = ui.painter().clone();
+    glyph::play(&p, Pos2::new(r.left() + 16.0, r.center().y), !md.playing, playing);
+    let tw = r.width() - 150.0;
+    let g = one_line(&p, if md.title.is_empty() { t!("quick-playing") } else { &md.title }, ui_font(13.5), v.strong_text_color(), tw);
+    p.galley(Pos2::new(r.left() + 38.0, r.top() + 10.0), g, v.strong_text_color());
+    let sub = if md.artist.is_empty() { md.player.clone() } else { md.artist.clone() };
+    let g = one_line(&p, &sub, ui_font(12.0), weak, tw);
+    p.galley(Pos2::new(r.left() + 38.0, r.top() + 31.0), g, weak);
+    for (k, (cmd, tip)) in [("previous", t!("quick-previous")), ("play-pause", if md.playing { t!("quick-pause") } else { t!("quick-play") }), ("next", t!("quick-next"))].into_iter().enumerate() {
+        let br = Rect::from_center_size(Pos2::new(r.right() - 92.0 + k as f32 * 36.0, r.center().y), Vec2::new(30.0, 30.0));
+        let clicked = match k {
+            1 => tool_button(ui, br, cmd, tip, &|p, c, col| glyph::play(p, c, !md.playing, col)),
+            _ => tool_button(ui, br, cmd, tip, &|p, c, col| glyph::skip(p, c, k == 2, col)),
+        };
+        if clicked {
+            acts.push(Act::Media([crate::mpris::Cmd::Previous, crate::mpris::Cmd::PlayPause, crate::mpris::Cmd::Next][k].clone()));
+        }
+    }
 }

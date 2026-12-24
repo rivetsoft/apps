@@ -1653,7 +1653,7 @@ set-nav-vpn-connections-tailscale-and-zerotier = VPN接続、TailscaleとZeroTie
 set-nav-where-sound-plays-and-records-and-how-loud-each = 音の再生先と録音元、アプリごとの音量
 set-nav-the-bars-along-the-screens-edges-and-the-items-o = 画面の端に沿ったバーと、その項目
 set-nav-pinned-and-open-apps-along-the-bottom = 画面下に並ぶ、ピン留めしたアプリと開いているアプリ
-set-nav-widgets-on-the-desktop-and-the-hud-that-opens-ov = デスクトップのウィジェットと、ウィンドウの上に開くHUD
+set-nav-widgets-on-the-desktop = デスクトップのウィジェット
 set-nav-how-the-launcher-looks-and-what-it-answers-as-yo = ランチャーの見た目と、入力中に返す答え
 set-nav-notifications-on-screen-volume-and-brightness-an = 通知と、画面に表示する音量と明るさ
 set-nav-resolution-scale-rotation-and-arrangement-of-eac = 解像度、拡大率、配置と夜間モード
@@ -2616,7 +2616,7 @@ cli-help-greeter =
     sudo rivet-shell greeter --setupで共有フォルダーを作ります
 cli-help-msg =
     実行中のシェルに指示します：launcher、control-center、calendar、
-    power、network、bluetooth、battery、ai、weather、sound、media、
+    power、network、bluetooth、battery、ai、weather、sound、media、overview、
     clipboard（それぞれ開閉します）、clipboard N（一覧のN番目を
     もう一度コピーします）、clipboard clear、volume up|down|mute|N、
     mic mute、brightness up|down|N、media play-pause|next|previous|raise、
@@ -2643,3 +2643,37 @@ cli-help-after =
     matugenが必要です。
 cli-msg-what = msgの指示がありません（{ $commands }）
 cli-unknown-command = 不明なコマンドです：{ $command }（--helpを参照してください）
+
+# The overview, the wallpaper item and the Desktop page.
+item-wallpaper = 壁紙
+item-wallpaper-about = クリックすると壁紙の画像が表示されます。
+access-overview = 概要
+overview-home = ホーム
+overview-media = メディア
+overview-customize = カスタマイズ
+overview-done = 完了
+overview-add = ホームに追加
+overview-remove = 削除
+overview-move-earlier = 前へ移動
+overview-move-later = 後ろへ移動
+overview-make-wide = 幅を広げる
+overview-make-narrow = 幅を狭める
+overview-nothing-here-yet = まだ何もありません。「カスタマイズ」で追加できます。
+overview-turned-off-in-plugins = プラグインでオフになっています
+wall-pop-wallpaper-settings = 壁紙の設定
+wall-pop-previous-picture = 前の画像
+wall-pop-random-picture = ランダムな画像
+wall-pop-next-picture = 次の画像
+settings-desktop = デスクトップ
+set-nav-the-overview-and-the-hud = 概要と HUD
+settings-open-the-overview-from-the-clock = 時計から概要を開く
+settings-customize-the-overview = 概要をカスタマイズ
+settings-reset-the-overview = 概要をリセット
+settings-open-the-overview = 概要を開く
+set-item-opts-open-the-overview-when-clicked = クリックで概要を開く
+section-overview = 概要
+section-overview-tabs = 概要のタブ
+find-overview = 概要
+find-overview-words = ダッシュボード 時計 クリック タブ メディア カレンダー クイック設定 天気 壁紙
+find-overview-tabs = 概要のタブ
+find-overview-tabs-words = 順番 表示 非表示 メディア カレンダー クイック設定 天気 壁紙
