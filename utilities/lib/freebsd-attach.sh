@@ -33,6 +33,7 @@ EOF
     case "$APP_ID" in
         reader) printf '%s\n\n' "It opens PDFs with FreeBSD's PDFium: \`sudo pkg install pdfium\`." ;;
         cinema) printf '%s\n\n' "It plays with FreeBSD's libmpv: \`sudo pkg install mpv\`." ;;
+        shell) printf '%s\n\n' "Its lock screen checks your password through unix-selfauth-helper (without it, there's no Lock): \`sudo pkg install unix-selfauth-helper\`." ;;
     esac
 }
 

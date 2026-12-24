@@ -136,17 +136,8 @@ fn send(control: &ZwlrGammaControlV1, kelvin: u32, size: u32) -> std::io::Result
 /// Another night light program that is running, which would want the same displays.
 pub fn other_program() -> Option<&'static str> {
     const NAMES: [&str; 4] = ["wlsunset", "gammastep", "hyprsunset", "redshift"];
-    for e in std::fs::read_dir("/proc").ok()?.flatten() {
-        if !e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit()) {
-            continue;
-        }
-        if let Ok(c) = std::fs::read_to_string(e.path().join("comm"))
-            && let Some(name) = NAMES.iter().find(|n| **n == c.trim())
-        {
-            return Some(name);
-        }
-    }
-    None
+    let running = rivet_xdg::system::processes();
+    NAMES.into_iter().find(|n| running.iter().any(|p| p.name == *n))
 }
 
 struct Probe;
@@ -199,7 +190,7 @@ fn holder_in(outputs: &str, me: &str) -> Option<String> {
 }
 
 fn my_name() -> String {
-    std::fs::read_to_string("/proc/self/comm").map(|c| c.trim_end().to_string()).unwrap_or_else(|_| "rivet-shell".into())
+    rivet_xdg::system::process(std::process::id()).map(|p| p.name).filter(|n| !n.is_empty()).unwrap_or_else(|| "rivet-shell".into())
 }
 
 /// Asks Softcore on a thread who holds the ramps, so a frame never waits for it.

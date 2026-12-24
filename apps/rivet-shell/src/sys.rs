@@ -557,7 +557,7 @@ pub fn start(compositor: Compositor, wake: impl Fn() + Send + 'static) -> Live {
 }
 
 /// A command's output, or nothing (missing tools are fine: that part just doesn't show).
-fn output(cmd: &str, args: &[&str]) -> Option<String> {
+pub(crate) fn output(cmd: &str, args: &[&str]) -> Option<String> {
     #[cfg(test)]
     tests::RUNS.fetch_add(1, Ordering::Relaxed);
     let out = std::process::Command::new(cmd).args(args).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok()?;
@@ -688,6 +688,11 @@ fn sway_focused_pid(node: &Value) -> Option<u32> {
 }
 
 fn volume(target: &str) -> Option<(u32, bool)> {
+    // FreeBSD without PipeWire: the base system's mixer.
+    #[cfg(target_os = "freebsd")]
+    if !has("wpctl") {
+        return crate::freebsd::volume(target == "@DEFAULT_AUDIO_SOURCE@");
+    }
     // "Volume: 0.45" or "Volume: 0.45 [MUTED]"
     let t = output("wpctl", &["get-volume", target])?;
     let v: f32 = t.split_whitespace().nth(1)?.parse().ok()?;
@@ -695,6 +700,7 @@ fn volume(target: &str) -> Option<(u32, bool)> {
 }
 
 /// The first backlight's brightness, from the kernel (no tool needed to read it).
+#[cfg(not(target_os = "freebsd"))]
 fn brightness() -> Option<u32> {
     let d = std::fs::read_dir("/sys/class/backlight").ok()?.flatten().next()?.path();
     let get = |f: &str| std::fs::read_to_string(d.join(f)).ok()?.trim().parse::<f32>().ok();
@@ -847,15 +853,17 @@ pub fn bluetooth() -> Option<bool> {
     t.lines().find_map(|l| l.trim().strip_prefix("Powered:").map(|v| v.trim() == "yes"))
 }
 
+#[cfg(not(target_os = "freebsd"))]
 fn read(p: &str) -> Option<String> {
     std::fs::read_to_string(p).ok().map(|s| s.trim().to_string())
 }
 
-/// The battery from the kernel's files, as Rivet Gauge reads it.
+/// The battery from the kernel's files (ACPI's on FreeBSD), as Rivet Gauge reads it.
 fn battery() -> Option<(u32, bool)> {
     rivet_meter::battery().map(|b| (b.percent, b.charging))
 }
 
+#[cfg(not(target_os = "freebsd"))]
 fn network() -> Net {
     let Ok(dir) = std::fs::read_dir("/sys/class/net") else { return Net::None };
     let mut wired = false;
@@ -1075,26 +1083,44 @@ pub fn close_windows(c: Compositor, ids: Vec<String>) {
 }
 
 pub fn change_volume(up: bool) {
+    #[cfg(target_os = "freebsd")]
+    if !has("wpctl") {
+        return crate::freebsd::change_volume(up);
+    }
     spawn("wpctl", &["set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", if up { "5%+" } else { "5%-" }]);
 }
 
 pub fn toggle_mute() {
+    #[cfg(target_os = "freebsd")]
+    if !has("wpctl") {
+        return crate::freebsd::toggle_mute(false);
+    }
     spawn("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
 }
 
 pub fn toggle_mic() {
+    #[cfg(target_os = "freebsd")]
+    if !has("wpctl") {
+        return crate::freebsd::toggle_mute(true);
+    }
     spawn("wpctl", &["set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"]);
 }
 
 pub fn set_volume(pct: u32) {
+    #[cfg(target_os = "freebsd")]
+    if !has("wpctl") {
+        return crate::freebsd::set_volume(pct);
+    }
     spawn("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", &format!("{}%", pct.min(150))]);
 }
 
+#[cfg(not(target_os = "freebsd"))]
 pub fn set_brightness(pct: u32) {
     // Never quite dark: a black screen can't be turned back up by looking at it.
     spawn("brightnessctl", &["-q", "set", &format!("{}%", pct.clamp(1, 100))]);
 }
 
+#[cfg(not(target_os = "freebsd"))]
 pub fn change_brightness(up: bool) {
     spawn("brightnessctl", &["-q", "-n2", "set", if up { "5%+" } else { "5%-" }]);
 }
@@ -1175,11 +1201,43 @@ pub fn uptime() -> u64 {
     rivet_xdg::system::uptime().unwrap_or(0)
 }
 
+// FreeBSD's battery, network and backlight: crate::freebsd.
+#[cfg(target_os = "freebsd")]
+pub use crate::freebsd::{change_brightness, set_brightness};
+#[cfg(target_os = "freebsd")]
+use crate::freebsd::{brightness, network};
+
+/// Whether the power menu offers this here. Everything on Linux; on FreeBSD what this person
+/// may do (crate::freebsd::offers).
+pub fn offers(p: Power, s: &crate::config::Settings) -> bool {
+    #[cfg(target_os = "freebsd")]
+    return crate::freebsd::offers(p, s);
+    #[cfg(not(target_os = "freebsd"))]
+    {
+        let _ = (p, s);
+        true
+    }
+}
+
+/// Put the computer to sleep.
+pub fn suspend() {
+    #[cfg(target_os = "freebsd")]
+    crate::freebsd::suspend();
+    #[cfg(not(target_os = "freebsd"))]
+    spawn("systemctl", &["suspend"]);
+}
+
 pub fn power(c: Compositor, p: Power) {
     match p {
         Power::Lock => spawn("loginctl", &["lock-session"]),
-        Power::Suspend => spawn("systemctl", &["suspend"]),
+        Power::Suspend => suspend(),
+        #[cfg(target_os = "freebsd")]
+        Power::Restart => crate::freebsd::restart(),
+        #[cfg(target_os = "freebsd")]
+        Power::ShutDown => crate::freebsd::shut_down(),
+        #[cfg(not(target_os = "freebsd"))]
         Power::Restart => spawn("systemctl", &["reboot"]),
+        #[cfg(not(target_os = "freebsd"))]
         Power::ShutDown => spawn("systemctl", &["poweroff"]),
         Power::LogOut => match c {
             Compositor::Niri | Compositor::Softcore => spawn(c.msg(), &["msg", "action", "quit", "--skip-confirmation"]),

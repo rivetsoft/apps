@@ -106,8 +106,9 @@ pub fn rivet_rows(m: &Model) -> Vec<MenuItem> {
         rows.push(row(FORCE_QUIT, t!("appmenu-ui-force-quit", name = name.as_str())));
     }
     rows.push(sep(-32));
-    let systemd = on_path("systemctl");
-    for (p, key, _, _) in crate::power_ui::actions() {
+    // Elsewhere than Linux, offered() says what this system can do.
+    let systemd = !cfg!(target_os = "linux") || on_path("systemctl");
+    for (p, key, _, _) in crate::power_ui::offered(m.s) {
         if m.s.power_hide.iter().any(|h| h == key) {
             continue;
         }

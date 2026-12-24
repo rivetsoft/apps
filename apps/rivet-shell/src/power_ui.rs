@@ -25,9 +25,15 @@ const GAP: f32 = 10.0;
 const HEAD: f32 = 30.0;
 const CAPTION: f32 = 24.0;
 
-/// The actions that show (all of them, should every one be hidden).
+/// The actions this system offers (crate::sys::offers).
+pub fn offered(s: &Settings) -> Vec<(Power, &'static str, &'static str, bool)> {
+    actions().into_iter().filter(|a| crate::sys::offers(a.0, s)).collect()
+}
+
+/// The actions that show (all that are offered, should every one be hidden).
 fn shown(s: &Settings) -> Vec<(Power, &'static str, bool)> {
-    let all = |hide: &[String]| actions().iter().filter(|a| !hide.iter().any(|h| h == a.1)).map(|a| (a.0, a.2, a.3)).collect::<Vec<_>>();
+    let offered = offered(s);
+    let all = |hide: &[String]| offered.iter().filter(|a| !hide.iter().any(|h| h == a.1)).map(|a| (a.0, a.2, a.3)).collect::<Vec<_>>();
     let v = all(&s.power_hide);
     if v.is_empty() { all(&[]) } else { v }
 }

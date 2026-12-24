@@ -82,8 +82,7 @@ the notes. No tag or version is made. `utilities/lib/freebsd-backfill.sh` lists 
 
 An app with `freebsd = false` in its Cargo.toml's release table (`NO_FREEBSD=1` in
 `utilities/lib/apps.sh`, which a test holds to it) has none, and so does one whose `runs-on`
-leaves out FreeBSD: Rivet Shell (its lock screen doesn't check passwords on FreeBSD yet),
-Rivet Recap (it doesn't build there) and Rivet
+leaves out FreeBSD: Rivet Recap (it doesn't build there) and Rivet
 Greeter (its setup doesn't find FreeBSD's greetd). Softcore has one from after 0.8.0, installed
 for everyone by its own `install.sh` like its Linux download, though Rivet Manager and rivetctl
 don't list it on FreeBSD (`freebsd = true` with only Linux in its `runs-on`). Edge builds are Linux only, and so is a

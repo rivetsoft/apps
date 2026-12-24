@@ -11,10 +11,13 @@
 //! Most numbers are rates, so they take two readings: a [Meter] keeps the last one and gives each
 //! [Reading] against it. [Watch] reads on a thread of its own at a chosen rate, so a window never
 //! waits for /proc. Linux reads /proc and /sys; on FreeBSD the processor, memory, uptime and the
-//! process list come from `rivet_xdg::system` and the rest is empty, so readouts hide themselves.
+//! process list come from `rivet_xdg::system`, the battery from ACPI's sysctls, and the rest is
+//! empty, so readouts hide themselves.
 
 mod act;
 mod history;
+#[cfg(target_os = "freebsd")]
+mod freebsd;
 #[cfg(target_os = "linux")]
 mod linux;
 mod tree;
@@ -312,7 +315,11 @@ pub fn battery() -> Option<Battery> {
     {
         linux::battery()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "freebsd")]
+    {
+        freebsd::battery()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
     {
         None
     }
