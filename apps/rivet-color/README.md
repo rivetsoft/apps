@@ -38,7 +38,8 @@ is linked against glibc 2.31, so it doesn't need a recent system.
 
 Where the screen can be captured (niri, Hyprland, Sway and other compositors with layer-shell,
 with `grim` installed), Rivet Color shows its own picker: the screen held still, with a loupe
-beside the pointer showing the pixels around it enlarged and the color's code under them.
+beside the pointer showing the pixels around it enlarged and the color's code under them, in
+your desktop's style: Modern, Retro or Glass.
 Click or Enter picks; Escape or a right-click stops; the wheel zooms; arrow keys move one
 pixel, ten with Shift.
 

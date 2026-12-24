@@ -239,6 +239,9 @@ pub struct Extra {
     pub plugins: crate::plugins::Items,
     /// A popup joined to a panel: the panel, and where along it (screen points).
     pub join: Option<(usize, f32, f32)>,
+    /// The popup open from a panel: the panel, and where along it it opens from (its item's
+    /// middle), so that item shows as open.
+    pub opened: Option<(usize, f32)>,
     /// The sound's levels, low notes first, while something shows the visualizer (None:
     /// this computer can't listen).
     pub viz: Option<Vec<f32>>,
@@ -941,6 +944,7 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
             if let Some(g) = glass.filter(|_| alpha > 0.0) {
                 rivet_look::glass::paint_light(p, r, radius, &g, v.dark_mode);
             }
+            crate::chrome::finish(p, r, radius, v, alpha, border);
             if border {
                 p.rect_stroke(r, radius, stroke, egui::StrokeKind::Inside);
             }
@@ -1266,8 +1270,13 @@ pub fn dock(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     let (body, slots, lines) = dock_layout(m.s, m.apps, &m.status.running, full);
     surface(ui.painter(), body, &v, look.opacity, crate::style::radius(&look), outline(ui.ctx(), m.s.border_panels, look.border));
     let p = ui.painter().clone();
+    let kind = crate::chrome::of(ui.ctx());
     for sx in lines {
-        p.line_segment([Pos2::new(sx, body.top() + 12.0), Pos2::new(sx, body.bottom() - 12.0)], Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.2)));
+        if kind == crate::chrome::Kind::Retro {
+            crate::chrome::etch(&p, sx.round(), body.top() + 10.0, body.bottom() - 10.0, false, &v);
+        } else {
+            p.line_segment([Pos2::new(sx, body.top() + 12.0), Pos2::new(sx, body.bottom() - 12.0)], Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.2)));
+        }
     }
     let mut label: Option<(String, f32)> = None;
     // Files dragged over it: the slots that can't take them fade, and the one under the
@@ -1355,7 +1364,8 @@ pub fn dock(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
             }
             None => (if held.is_some() { carried } else { resp.hovered() }, false),
         };
-        let lift = if lit { -4.0 } else { 0.0 };
+        // Lifted under the pointer; in Retro, raised as a button instead.
+        let lift = if lit && kind != crate::chrome::Kind::Retro { -4.0 } else { 0.0 };
         let r2 = r.translate(Vec2::new(0.0, lift));
         let name = match slot {
             DockSlot::App(a, _) => a.name.clone(),
@@ -1363,7 +1373,7 @@ pub fn dock(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
             DockSlot::Trash => t!("ui-trash").into(),
         };
         if lit {
-            p.rect_filled(r.expand(3.0), hover_r, mix(v.panel_fill, v.text_color(), 0.08));
+            crate::chrome::item_in(&p, r.expand(3.0), hover_r, &v, accent, kind, crate::chrome::State::Hover);
             if !carried {
                 label = Some((name.clone(), r.center().x));
             }
@@ -1390,7 +1400,7 @@ pub fn dock(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
             DockSlot::App(a, pinned) => {
                 // Open: a dot under it.
                 if m.s.dock_running && (!pinned || is_running(a, &m.status.running)) {
-                    p.circle_filled(Pos2::new(r.center().x, body.bottom() - 4.0), 2.5, dot);
+                    crate::chrome::running(&p, Pos2::new(r.center().x, body.bottom() - 4.0), dot, kind, &v);
                 }
                 if resp.secondary_clicked() {
                     m.acts.push(Act::Open(Popup::at(PopupKind::DockMenu { app: a.id.trim_end_matches(".desktop").to_string(), pinned: *pinned }, at, m.output)));
