@@ -12,6 +12,9 @@ pub type Wanted<'a> = (&'a str, &'a [&'a str]);
 const SOLID: u8 = 128;
 /// The size an SVG cursor is drawn at to measure it.
 const MEASURE: u32 = 192;
+/// How high an arrow is for its nominal size in most themes (Adwaita, Bibata, Breeze, DMZ): what
+/// a theme with no arrow is sized by.
+const ARROW_SHARE: f32 = 0.8;
 
 impl Theme {
     /// The first frame of each wanted cursor, to be drawn one pixel to one of the display's: the
@@ -35,7 +38,7 @@ fn svg_previews(wanted: &[Wanted], arrow: u32, max: u32, crisp: bool, frames: im
     let find = |w: Wanted| names(w).find_map(&frames).and_then(|(svgs, hot, _)| Some((svgs.into_iter().next()?, hot)));
     let measure = |svg: &str, hot: (f32, f32)| crate::render(svg, hot, MEASURE, crisp).and_then(|i| ink(&i)).map(|b| (b.width() as f32 / MEASURE as f32, b.height() as f32 / MEASURE as f32));
     // Pixels of the SVG's square for the arrow to come out `arrow` high.
-    let side = find(("default", &["left_ptr"])).and_then(|(svg, hot)| measure(&svg, hot)).map_or(arrow as f32, |(_, h)| arrow as f32 / h);
+    let side = find(("default", &["left_ptr"])).and_then(|(svg, hot)| measure(&svg, hot)).map_or(arrow as f32 / ARROW_SHARE, |(_, h)| arrow as f32 / h);
     wanted
         .iter()
         .map(|&w| {
@@ -64,15 +67,22 @@ fn xcursor_previews(wanted: &[Wanted], arrow: u32, max: u32, file: impl Fn(&str)
     }
     // The smallest size with an arrow at least as high as asked, else the biggest there is, and
     // what takes its arrow to that height. A theme with no arrow goes by its nominal size.
-    let (nominal, factor) = sizes.iter().find(|s| s.1 >= arrow).or(sizes.last()).map_or((arrow, None), |&(n, h)| (n, Some(arrow as f32 / h as f32)));
+    let (nominal, arrow_at) = sizes.iter().find(|s| s.1 >= arrow).or(sizes.last()).map_or(((arrow as f32 / ARROW_SHARE).round() as u32, None), |&(n, h)| (n, Some(h)));
+    // Pixels of the preview to one of a picture `size` nominally.
+    let factor = |size: u32| match arrow_at {
+        Some(h) => arrow as f32 * nominal as f32 / (h * size.max(1)) as f32,
+        None => arrow as f32 / (ARROW_SHARE * size.max(1) as f32),
+    };
     wanted
         .iter()
         .map(|&w| {
             let images = load(w)?;
-            let img = images.iter().min_by_key(|i| i.size.abs_diff(nominal))?;
+            // The next size up, made smaller, else the biggest there is; of an animated cursor,
+            // its first frame.
+            let img = images.iter().filter(|i| i.size >= nominal).min_by_key(|i| i.size).or_else(|| images.iter().min_by_key(|i| std::cmp::Reverse(i.size)))?;
             let full = picture(img);
             let b = ink(&full)?;
-            let factor = factor.map_or(arrow as f32 * 1.2 / img.size.max(1) as f32, |f| f * nominal as f32 / img.size.max(1) as f32);
+            let factor = factor(img.size);
             let factor = factor.min(max as f32 / b.width().max(b.height()) as f32);
             Some(centered(&resample(&full, factor), arrow))
         })
@@ -208,6 +218,17 @@ mod tests {
             assert_eq!(high(got[0].as_ref().unwrap()), 30, "{name}");
             assert!(got[1].is_none(), "{name}");
         }
+    }
+
+    #[test]
+    fn no_arrow_and_animated() {
+        // No arrow: sized by the nominal size. A turning cursor: its first frame.
+        let (first, second) = (block(24, 8, 16), block(24, 16, 16));
+        let bytes = crate::export::xcursor(&[(24, &first, 50), (24, &second, 50)]);
+        let got = xcursor_previews(&WANTED, 24, 36, |n| (n == "watch").then(|| bytes.clone()));
+        assert!(got[0].is_none());
+        let b = ink(got[2].as_ref().unwrap()).unwrap();
+        assert_eq!((b.width(), b.height()), (10, 20));
     }
 
     #[test]

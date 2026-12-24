@@ -3,8 +3,8 @@
 //! size. A choice is written to Softcore's settings, which it watches, so the pointer changes at
 //! once; the size is written when the slider is let go.
 
-use std::collections::HashMap;
-use std::sync::mpsc::{Receiver, channel};
+use std::collections::{HashMap, HashSet};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{LazyLock, Mutex};
 
 use eframe::egui::{self, Color32, Sense, Stroke, StrokeKind, Vec2};
@@ -26,17 +26,51 @@ const CARD: Vec2 = Vec2::new(168.0, 116.0);
 const WELL: f32 = 46.0;
 const SIZES: std::ops::RangeInclusive<u32> = 16..=96;
 
+/// A theme's pictures are kept by its id, the accent and the window's scale in hundredths.
+type Key = (String, [u8; 3], u32);
+/// Softcore's `cursor_theme` and `cursor_size`, and the themes there are, read on a thread.
+type Read = (Option<(String, u32)>, Option<Vec<Entry>>);
+
 #[derive(Default)]
 struct Pick {
     /// Softcore's `cursor_theme` and `cursor_size`, once read.
     now: Option<(String, u32)>,
     entries: Vec<Entry>,
-    read: Option<Receiver<Option<(String, u32)>>>,
+    read: Option<Receiver<Read>>,
     /// When the settings and the themes were last read.
     read_at: f64,
-    /// Each theme's [SHOWN] pictures, by theme, accent and the window's scale in hundredths.
-    #[allow(clippy::type_complexity)]
-    textures: HashMap<(String, [u8; 3], u32), Vec<Option<egui::TextureHandle>>>,
+    /// Each theme's [SHOWN] pictures, once made.
+    textures: HashMap<Key, Vec<Option<egui::TextureHandle>>>,
+    /// Themes whose pictures are being made, on [Previews]' thread.
+    asked: HashSet<Key>,
+    previews: Option<Previews>,
+}
+
+/// The thread that makes the cards' pictures: reading a theme's files and measuring its cursors
+/// takes a while, and there may be dozens of themes. It takes them in the order they're asked
+/// for, so the cards in view come first.
+struct Previews {
+    ask: Sender<(Key, egui::Context)>,
+    made: Receiver<(Key, Vec<Option<egui::ColorImage>>)>,
+}
+
+impl Previews {
+    fn start() -> Previews {
+        let (ask, asked) = channel::<(Key, egui::Context)>();
+        let (tx, made) = channel();
+        std::thread::spawn(move || {
+            for (key, ctx) in asked {
+                let ppp = key.2 as f32 / 100.0;
+                let images = Theme::open(&key.0, key.1).map(|t| t.previews(&SHOWN, (ARROW * ppp).round() as u32, (MOST * ppp).round() as u32)).unwrap_or_default();
+                let images = images.into_iter().map(|img| img.map(|img| egui::ColorImage::from_rgba_premultiplied([img.width as usize, img.height as usize], &img.pixels.chunks(4).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect::<Vec<u8>>()))).collect();
+                if tx.send((key, images)).is_err() {
+                    return;
+                }
+                ctx.request_repaint();
+            }
+        });
+        Previews { ask, made }
+    }
 }
 
 static PICK: LazyLock<Mutex<Pick>> = LazyLock::new(Mutex::default);
@@ -59,11 +93,21 @@ impl Pick {
     fn refresh(&mut self, ctx: &egui::Context) {
         let now = ctx.input(|i| i.time);
         if let Some(rx) = &self.read
-            && let Ok(got) = rx.try_recv()
+            && let Ok((got, entries)) = rx.try_recv()
         {
             self.read = None;
             if got.is_some() {
                 self.now = got;
+            }
+            if let Some(e) = entries {
+                self.entries = e;
+            }
+        }
+        if let Some(p) = &self.previews {
+            for (key, images) in p.made.try_iter() {
+                let textures = images.into_iter().enumerate().map(|(n, img)| Some(ctx.load_texture(format!("cursor-{}-{n}-{}", key.0, key.2), img?, egui::TextureOptions::LINEAR))).collect();
+                self.asked.remove(&key);
+                self.textures.insert(key, textures);
             }
         }
         if checking() {
@@ -80,7 +124,6 @@ impl Pick {
             return;
         }
         self.read_at = now;
-        self.entries = rivet_cursor::installed();
         let (tx, rx) = channel();
         self.read = Some(rx);
         let ctx = ctx.clone();
@@ -89,34 +132,28 @@ impl Pick {
                 let v = |k: &str| s.values.get(k).map(|n| n.text.clone()).unwrap_or_default();
                 (v("cursor_theme"), v("cursor_size").parse().unwrap_or(24))
             });
-            let _ = tx.send(got);
+            let _ = tx.send((got, Some(rivet_cursor::installed())));
             ctx.request_repaint();
         });
     }
 
+    /// A theme's pictures, or none while they're being made.
     fn pictures(&mut self, ctx: &egui::Context, id: &str, accent: [u8; 3]) -> Vec<Option<egui::TextureHandle>> {
-        let ppp = ctx.pixels_per_point();
-        let scale = (ppp * 100.0).round() as u32;
+        let scale = (ctx.pixels_per_point() * 100.0).round() as u32;
         // Match style is the style's own theme, so its pictures are kept under that theme's id
         // and a new style shows its cursors.
         let id = if id.is_empty() { rivet_cursor::rivet_id(current_look()) } else { id.to_string() };
-        self.textures
-            .entry((id.clone(), accent, scale))
-            .or_insert_with(|| {
-                let Some(theme) = Theme::open(&id, accent) else { return Vec::new() };
-                let images = theme.previews(&SHOWN, (ARROW * ppp).round() as u32, (MOST * ppp).round() as u32);
-                images
-                    .into_iter()
-                    .enumerate()
-                    .map(|(n, img)| {
-                        let img = img?;
-                        let rgba: Vec<u8> = img.pixels.chunks(4).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect();
-                        let image = egui::ColorImage::from_rgba_premultiplied([img.width as usize, img.height as usize], &rgba);
-                        Some(ctx.load_texture(format!("cursor-{id}-{n}-{scale}"), image, egui::TextureOptions::LINEAR))
-                    })
-                    .collect()
-            })
-            .clone()
+        let key = (id, accent, scale);
+        if let Some(t) = self.textures.get(&key) {
+            return t.clone();
+        }
+        if !self.asked.contains(&key) {
+            let previews = self.previews.get_or_insert_with(Previews::start);
+            if previews.ask.send((key.clone(), ctx.clone())).is_ok() {
+                self.asked.insert(key);
+            }
+        }
+        Vec::new()
     }
 
     /// Writes a setting on a thread; None takes its line out, back to the default.
@@ -135,7 +172,7 @@ impl Pick {
             if let Err(e) = done {
                 eprintln!("rivet-shell: Softcore's {key}: {e}");
             }
-            let _ = tx.send(None);
+            let _ = tx.send((None, None));
         });
     }
 }
