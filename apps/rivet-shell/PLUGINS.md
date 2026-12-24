@@ -111,6 +111,21 @@ with events, one for each color, and lists the chosen day's under the month; cli
 the plugin `open` with its `id`. Each list replaces the one before. `hidden` keeps a plugin that
 only gives events off the panel. Rivet Calendar's plugin is one (`rivet-calendar shell-plugin`).
 
+## On the overview
+
+The overview (the clock opens it when Settings, Desktop says so) has a dashboard of cards, and
+any plugin that's on can be one of them: Customize, then add it. There's nothing extra to say in
+`plugin.conf` or in the plugin's answers. The card is made from what the item already says:
+
+| Card | From |
+| --- | --- |
+| Title | `icon`, the plugin's `name` and `text` |
+| Rows | The first 4 rows of `menu` that have a `label` |
+
+Clicking the title tells the plugin `click` with `button` `left`. Clicking a row tells it `menu`
+with the row's `id`; a row with a `menu` of its own opens the item's menu instead. A plugin that
+is `hidden` has no card. The plugin doesn't need to be on a panel.
+
 ## Settings of its own
 
 A plugin asks for settings in its `plugin.conf`; they show under it in Settings, Plugins, while

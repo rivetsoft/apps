@@ -1675,7 +1675,7 @@ set-nav-vpn-connections-tailscale-and-zerotier = Les connexions VPN, Tailscale e
 set-nav-where-sound-plays-and-records-and-how-loud-each = Où le son est lu et enregistré, et le volume de chaque app
 set-nav-the-bars-along-the-screens-edges-and-the-items-o = Les barres le long des bords de l’écran et leurs éléments
 set-nav-pinned-and-open-apps-along-the-bottom = Les apps épinglées et ouvertes en bas de l’écran
-set-nav-widgets-on-the-desktop-and-the-hud-that-opens-ov = Les widgets du bureau, et le HUD qui s’ouvre par-dessus vos fenêtres
+set-nav-widgets-on-the-desktop = Widgets sur le bureau
 set-nav-how-the-launcher-looks-and-what-it-answers-as-yo = L’aspect du lanceur et ce qu’il répond pendant que vous saisissez
 set-nav-notifications-on-screen-volume-and-brightness-an = Notifications, et volume et luminosité à l’écran
 set-nav-resolution-scale-rotation-and-arrangement-of-eac = Résolution, échelle, disposition et éclairage nocturne
@@ -2646,7 +2646,7 @@ cli-help-greeter =
     sudo rivet-shell greeter --setup crée son dossier partagé
 cli-help-msg =
     Parler au shell en cours : launcher, control-center, calendar,
-    power, network, bluetooth, battery, ai, weather, sound, media,
+    power, network, bluetooth, battery, ai, weather, sound, media, overview,
     clipboard (chacun s’ouvre ou se ferme) ; clipboard N (recopie la
     Ne copie de sa liste), clipboard clear ; volume up|down|mute|N,
     mic mute, brightness up|down|N, media play-pause|next|previous|raise,
@@ -2673,3 +2673,37 @@ cli-help-after =
     tirer les couleurs du fond d’écran.
 cli-msg-what = msg quoi ? ({ $commands })
 cli-unknown-command = commande inconnue : { $command } (voir --help)
+
+# The overview, the wallpaper item and the Desktop page.
+item-wallpaper = Fond d’écran
+item-wallpaper-about = Cliquez pour voir les images de fond d’écran.
+access-overview = Vue d’ensemble
+overview-home = Accueil
+overview-media = Médias
+overview-customize = Personnaliser
+overview-done = Terminé
+overview-add = Ajouter à l’accueil
+overview-remove = Retirer
+overview-move-earlier = Avancer
+overview-move-later = Reculer
+overview-make-wide = Élargir
+overview-make-narrow = Rétrécir
+overview-nothing-here-yet = Rien ici pour l’instant. Choisissez Personnaliser pour ajouter un élément.
+overview-turned-off-in-plugins = Désactivé dans les extensions
+wall-pop-wallpaper-settings = Réglages du fond d’écran
+wall-pop-previous-picture = Image précédente
+wall-pop-random-picture = Image au hasard
+wall-pop-next-picture = Image suivante
+settings-desktop = Bureau
+set-nav-the-overview-and-the-hud = La vue d’ensemble et le HUD
+settings-open-the-overview-from-the-clock = Ouvrir la vue d’ensemble depuis l’horloge
+settings-customize-the-overview = Personnaliser la vue d’ensemble
+settings-reset-the-overview = Réinitialiser la vue d’ensemble
+settings-open-the-overview = Ouvrir la vue d’ensemble
+set-item-opts-open-the-overview-when-clicked = Ouvrir la vue d’ensemble au clic
+section-overview = Vue d’ensemble
+section-overview-tabs = Onglets de la vue d’ensemble
+find-overview = Vue d’ensemble
+find-overview-words = tableau de bord horloge clic onglets médias agenda réglages rapides météo fond
+find-overview-tabs = Onglets de la vue d’ensemble
+find-overview-tabs-words = ordre afficher masquer médias agenda réglages rapides météo fond

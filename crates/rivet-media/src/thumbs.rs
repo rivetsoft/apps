@@ -104,6 +104,11 @@ impl Thumbnailer {
         self.done.bytes()
     }
 
+    /// Whether a thumbnail asked for is still being made.
+    pub fn busy(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
     /// The thumbnail of `path` for showing `px` physical pixels wide, when it's ready.
     pub fn get(&mut self, path: &Path, size: u64, mime: &str, mtime: Option<SystemTime>, px: u32) -> Option<egui::TextureHandle> {
         let key = path.to_path_buf();

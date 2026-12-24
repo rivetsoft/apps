@@ -1705,7 +1705,7 @@ set-nav-vpn-connections-tailscale-and-zerotier = VPN connections, Tailscale and 
 set-nav-where-sound-plays-and-records-and-how-loud-each = Where sound plays and records, and how loud each app is
 set-nav-the-bars-along-the-screens-edges-and-the-items-o = The bars along the screen's edges and the items on each
 set-nav-pinned-and-open-apps-along-the-bottom = Pinned and open apps along the bottom
-set-nav-widgets-on-the-desktop-and-the-hud-that-opens-ov = Widgets on the desktop, and the HUD that opens over your windows
+set-nav-widgets-on-the-desktop = Widgets on the desktop
 set-nav-how-the-launcher-looks-and-what-it-answers-as-yo = How the launcher looks and what it answers as you type
 set-nav-notifications-on-screen-volume-and-brightness-an = Notifications, and on-screen volume and brightness
 set-nav-resolution-scale-rotation-and-arrangement-of-eac = Resolution, scale, arrangement and Night Light
@@ -2583,7 +2583,7 @@ find-hooks-words = run a command script event on lock unlock idle wallpaper noti
 find-edit-the-desktop-s-widgets = Edit the desktop's widgets
 find-edit-the-desktop-s-widgets-words = widget clock date move resize place add remove display monitor
 find-hud = HUD
-find-hud-words = overview dashboard hub hot corner key apps grid calendar events music
+find-hud-words = dashboard hub hot corner key apps grid calendar events music
 find-open-the-hud-from-a-corner = Open the HUD from a corner
 find-open-the-hud-from-a-corner-words = hot corner top left right bottom
 find-lock-screen-layout = Lock screen layout
@@ -2695,7 +2695,7 @@ cli-help-greeter =
 # The words after "shell:" are commands, typed as they are: translate only the explanations in parentheses and around them.
 cli-help-msg =
     Tell the running shell: launcher, control-center, calendar,
-    power, network, bluetooth, battery, ai, weather, sound, media,
+    power, network, bluetooth, battery, ai, weather, sound, media, overview,
     clipboard (each opens or closes it); clipboard N (copies
     the Nth copy in its list again), clipboard clear; volume up|down|mute|N,
     mic mute, brightness up|down|N, media play-pause|next|previous|raise,
@@ -2722,3 +2722,37 @@ cli-help-after =
 cli-msg-what = msg what? ({ $commands })
 # A word after rivet-shell that isn't a command.
 cli-unknown-command = unknown command { $command } (see --help)
+
+# The overview, the wallpaper item and the Desktop page.
+item-wallpaper = Wallpaper
+item-wallpaper-about = Click for the wallpaper's pictures.
+access-overview = Overview
+overview-home = Home
+overview-media = Media
+overview-customize = Customize
+overview-done = Done
+overview-add = Add to the dashboard
+overview-remove = Remove
+overview-move-earlier = Move earlier
+overview-move-later = Move later
+overview-make-wide = Make wide
+overview-make-narrow = Make narrow
+overview-nothing-here-yet = Nothing here yet. Choose Customize to add something.
+overview-turned-off-in-plugins = Turned off in Plugins
+wall-pop-wallpaper-settings = Wallpaper settings
+wall-pop-previous-picture = Previous picture
+wall-pop-random-picture = Random picture
+wall-pop-next-picture = Next picture
+settings-desktop = Desktop
+set-nav-the-overview-and-the-hud = The overview and the HUD
+settings-open-the-overview-from-the-clock = Open the overview from the clock
+settings-customize-the-overview = Customize the Overview
+settings-reset-the-overview = Reset the Overview
+settings-open-the-overview = Open the overview
+set-item-opts-open-the-overview-when-clicked = Open the overview when clicked
+section-overview = Overview
+section-overview-tabs = Overview tabs
+find-overview = Overview
+find-overview-words = dashboard clock click tabs media calendar quick settings weather wallpaper
+find-overview-tabs = Overview tabs
+find-overview-tabs-words = order show hide media calendar quick settings weather wallpaper

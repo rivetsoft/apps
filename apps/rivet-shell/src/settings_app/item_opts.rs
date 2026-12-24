@@ -9,6 +9,7 @@ use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
 use rivet_look::theme::{r_lg, r_md, r_sm, selected_tile};
 
+use super::controls;
 use super::panel_editor::segmented;
 use crate::config::{PowerStyle, Settings, Show, TrayColor, WsStyle};
 use crate::glyph;
@@ -369,6 +370,7 @@ fn clock(ui: &mut egui::Ui, s: &mut Settings) {
     let v = ui.visuals().clone();
     let accent = v.selection.bg_fill;
     let now = chrono::Local::now();
+    controls::switch(ui, &mut s.clock_overview, t!("set-item-opts-open-the-overview-when-clicked"));
     section(ui, t!("set-item-opts-format"));
     for f in crate::config::CLOCK_PRESETS {
         let (r, resp) = ui.allocate_exact_size(Vec2::new(WIDTH, 30.0), Sense::click());

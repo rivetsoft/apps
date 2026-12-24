@@ -89,19 +89,8 @@ impl Picker {
                 }
             });
         });
-        // Other folders, a click away: the recent ones, then the usual places.
-        let recent: Vec<PathBuf> = recent.iter().map(PathBuf::from).filter(|d| d.is_dir() && d != dir).collect();
-        let usual: Vec<PathBuf> = wall::suggested_dirs().into_iter().filter(|d| d != dir && !recent.contains(d)).collect();
-        if !recent.is_empty() || !usual.is_empty() {
-            ui.add_space(2.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
-                for (d, tip) in recent.iter().map(|d| (d, t!("wall-pick-a-folder-used-before"))).chain(usual.iter().map(|d| (d, t!("wall-pick-a-usual-place-for-wallpapers")))).take(6) {
-                    if ui.add(egui::Button::new(egui::RichText::new(rivet_xdg::text::tidy_path(d)).small())).on_hover_text(tip).clicked() {
-                        out.dir = Some(d.clone());
-                    }
-                }
-            });
+        if let Some(d) = self.folders(ui, dir, recent) {
+            out.dir = Some(d);
         }
         ui.add_space(6.0);
         // What's in the folder.
@@ -139,14 +128,47 @@ impl Picker {
         out
     }
 
-    fn grid(&mut self, ui: &mut egui::Ui, now: &str, accent: Color32) -> Option<PathBuf> {
+    /// Other folders, a click away: the recent ones, then the usual places.
+    pub fn folders(&self, ui: &mut egui::Ui, dir: &Path, recent: &[String]) -> Option<PathBuf> {
+        let mut out = None;
+        let recent: Vec<PathBuf> = recent.iter().map(PathBuf::from).filter(|d| d.is_dir() && d != dir).collect();
+        let usual: Vec<PathBuf> = wall::suggested_dirs().into_iter().filter(|d| d != dir && !recent.contains(d)).collect();
+        if !recent.is_empty() || !usual.is_empty() {
+            ui.add_space(2.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::new(6.0, 6.0);
+                for (d, tip) in recent.iter().map(|d| (d, t!("wall-pick-a-folder-used-before"))).chain(usual.iter().map(|d| (d, t!("wall-pick-a-usual-place-for-wallpapers")))).take(6) {
+                    if ui.add(egui::Button::new(egui::RichText::new(rivet_xdg::text::tidy_path(d)).small())).on_hover_text(tip).clicked() {
+                        out = Some(d.clone());
+                    }
+                }
+            });
+        }
+        out
+    }
+
+    /// Still reading the folder or its thumbnails.
+    pub fn busy(&self) -> bool {
+        self.gallery.busy()
+    }
+
+    /// How many pictures the folder has.
+    pub fn count(&self) -> usize {
+        self.gallery.pictures().len()
+    }
+
+    pub fn loading(&self) -> bool {
+        self.gallery.loading()
+    }
+
+    pub fn grid(&mut self, ui: &mut egui::Ui, now: &str, accent: Color32) -> Option<PathBuf> {
         let filter = self.filter.trim().to_lowercase();
         let shown: Vec<Picture> = self.gallery.pictures().iter().filter(|p| filter.is_empty() || p.name().to_lowercase().contains(&filter)).cloned().collect();
         if shown.is_empty() {
             return None;
         }
         let w = ui.available_width() - 8.0;
-        let cols = ((w + 10.0) / 170.0).floor().max(1.0) as usize;
+        let cols = ((w + 10.0) / if w < 460.0 { 130.0 } else { 170.0 }).floor().max(1.0) as usize;
         let tw = (w - (cols as f32 - 1.0) * 10.0) / cols as f32;
         let th = tw * 0.62;
         let mut pick = None;

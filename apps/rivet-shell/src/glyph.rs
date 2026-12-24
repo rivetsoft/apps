@@ -400,6 +400,7 @@ pub fn item(p: &egui::Painter, id: &str, c: Pos2, col: Color32, accent: Color32,
         "battery" => battery(p, c, BATTERY, 70, false, col),
         "notifications" => bell(p, c, col, false),
         "clipboard" => clipboard(p, c, col),
+        "wallpaper" => picture(p, c, col),
         "quick-settings" => quick(p, c, col, quick_icon),
         "power" => power(p, c, col),
         "tray" => tray(p, c, col, accent),
@@ -414,6 +415,15 @@ pub fn item(p: &egui::Painter, id: &str, c: Pos2, col: Color32, accent: Color32,
         }
         _ => plugin(p, c, col),
     }
+}
+
+/// A framed picture: the sun over two hills.
+pub fn picture(p: &egui::Painter, c: Pos2, col: Color32) {
+    let s = Stroke::new(1.5, col);
+    let r = Rect::from_center_size(c, Vec2::new(16.0, 13.0));
+    p.rect_stroke(r, 2.0, s, egui::StrokeKind::Middle); // check-app: allow (the frame of a symbol)
+    p.circle_filled(c + Vec2::new(-3.5, -2.5), 1.6, col);
+    p.add(Shape::line(vec![c + Vec2::new(-7.0, 5.0), c + Vec2::new(-2.0, 0.5), c + Vec2::new(1.0, 3.0), c + Vec2::new(4.0, 0.0), c + Vec2::new(7.5, 3.5)], s));
 }
 
 /// A package: a box seen from above a corner, `r` from its middle to a point.

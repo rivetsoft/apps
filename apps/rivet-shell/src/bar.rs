@@ -137,6 +137,11 @@ impl Bar<'_, '_> {
     }
 }
 
+/// What a click on the clock opens.
+fn clock_opens(s: &crate::config::Settings) -> PopupKind {
+    if s.clock_overview { PopupKind::Overview { tab: None, month: 0, day: None, drag: None, edit: false } } else { PopupKind::Calendar { month: 0, day: None } }
+}
+
 /// How wide an item wants to be, and whether it can be squeezed (None: nothing to show).
 fn want(b: &Bar, id: &str) -> Option<(f32, bool)> {
     let st = b.m.status;
@@ -156,7 +161,7 @@ fn want(b: &Bar, id: &str) -> Option<(f32, bool)> {
         return want_down(b, id);
     }
     Some(match id {
-        "launcher" | "network" | "quick-settings" | "power" | "user" => (SLOT, false),
+        "launcher" | "network" | "quick-settings" | "power" | "user" | "wallpaper" => (SLOT, false),
         "app-menu" => (app_menu_parts(b).iter().map(|p| p.1).sum::<f32>().min(s.appmenu_width as f32).max(SLOT), true),
         "bluetooth" => (if st.bluetooth.is_some() { SLOT } else { return None }, false),
         "ai" => {
@@ -216,7 +221,7 @@ fn want_down(b: &Bar, id: &str) -> Option<(f32, bool)> {
     let st = b.m.status;
     let s = b.m.s;
     Some(match id {
-        "launcher" | "network" | "quick-settings" | "power" | "user" | "app-menu" => (SLOT, false),
+        "launcher" | "network" | "quick-settings" | "power" | "user" | "wallpaper" | "app-menu" => (SLOT, false),
         "bluetooth" => (if st.bluetooth.is_some() { SLOT } else { return None }, false),
         "notifications" => (if b.m.extra.notifying { SLOT } else { return None }, false),
         "clipboard" => (if b.m.extra.clip.is_some() { SLOT } else { return None }, false),
@@ -1657,7 +1662,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             let g = clock_galley(&p, &crate::ui::clock_text(&now, &b.m.s.clock_format), fg, r.width() - 22.0);
             p.galley(r.center() - g.size() / 2.0, g, fg);
             if resp.on_hover_text(rivet_i18n::fmt::date_long(&now)).clicked() {
-                let a = b.popup(PopupKind::Calendar { month: 0, day: None }, b.at(r));
+                let a = b.popup(clock_opens(b.m.s), b.at(r));
                 b.acts.push(a);
             }
         }
@@ -1927,6 +1932,14 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
                 b.acts.push(a);
             }
         }
+        "wallpaper" => {
+            let resp = b.button(ui, r, id);
+            glyph::picture(&p, r.center(), fg);
+            if resp.on_hover_text(t!("item-wallpaper")).clicked() {
+                let a = b.popup(PopupKind::Wallpaper, b.at(r));
+                b.acts.push(a);
+            }
+        }
         "power" => {
             let resp = b.button(ui, r, id);
             glyph::power(&p, r.center(), fg);
@@ -1961,7 +1974,7 @@ fn draw_down(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) -> bool {
                 small(&p, Pos2::new(c.x, top + (k as f32 + 0.5) * CLOCK_LINE), line, 13.0, fg);
             }
             if resp.on_hover_text(rivet_i18n::fmt::date_long(&now)).clicked() {
-                let a = b.popup(PopupKind::Calendar { month: 0, day: None }, b.at(r));
+                let a = b.popup(clock_opens(b.m.s), b.at(r));
                 b.acts.push(a);
             }
         }

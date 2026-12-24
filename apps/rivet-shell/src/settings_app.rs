@@ -26,6 +26,7 @@ mod night;
 mod controls;
 mod cursor_pick;
 mod default_apps;
+mod desktop_page;
 mod look_opts;
 mod font_pick;
 mod wallpaper;
@@ -77,6 +78,8 @@ enum Page {
     Panel,
     Dock,
     Widgets,
+    /// The overview and the HUD.
+    Desktop,
     Launcher,
     Notifications,
     /// The clipboard history.
@@ -92,7 +95,7 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 23] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Panel, Page::Dock, Page::Widgets, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
+    const ALL: [Page; 24] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
     /// The pages in the sidebar's order, as shown there.
     fn in_order() -> Vec<Page> {
         nav::GROUPS.iter().flat_map(|(_, pages)| pages.iter().copied()).filter(|p| p.shown()).collect()
@@ -137,6 +140,7 @@ impl Page {
             Page::Panel => Ok("settings-panels"),
             Page::Dock => Ok("settings-dock"),
             Page::Widgets => Ok("settings-widgets"),
+            Page::Desktop => Ok("settings-desktop"),
             Page::Launcher => Ok("settings-launcher"),
             Page::Notifications => Ok("settings-notifications"),
             Page::Clipboard => Ok("settings-clipboard"),
@@ -259,19 +263,7 @@ impl SettingsApp {
             }
             let d = std::env::temp_dir().join(format!("rivet-shell-demo-{}", std::process::id()));
             let _ = std::fs::create_dir_all(&d);
-            if let Some(p) = crate::wall::demo_png(&d) {
-                // A few pictures, tinted differently.
-                for (k, tint) in [(1, [1.0, 0.7, 0.6]), (2, [0.6, 1.0, 0.8]), (3, [0.7, 0.8, 1.2]), (4, [1.2, 1.0, 0.6]), (5, [0.9, 0.6, 1.1])] {
-                    if let Ok(img) = image::open(&p) {
-                        let mut img = img.to_rgba8();
-                        for px in img.pixels_mut() {
-                            for c in 0..3 {
-                                px[c] = (px[c] as f32 * tint[c]).min(255.0) as u8;
-                            }
-                        }
-                        let _ = img.save(d.join(format!("demo-{k}.png")));
-                    }
-                }
+            if let Some(p) = crate::wall::demo_folder(&d) {
                 s.wallpaper = p.to_string_lossy().into_owned();
             }
             s.wallpaper_dir = d.to_string_lossy().into_owned();
@@ -694,6 +686,7 @@ impl eframe::App for SettingsApp {
                     Page::Panel => self.panel_page(ui),
                     Page::Dock => self.dock_page(ui),
                     Page::Widgets => self.widgets_page(ui),
+                    Page::Desktop => self.desktop_page(ui),
                     Page::Launcher => self.launcher_page(ui),
                     Page::Notifications => self.notifications_page(ui),
                     Page::Clipboard => self.clipboard_page(ui),
@@ -1327,20 +1320,22 @@ impl SettingsApp {
         }
     }
 
-    fn widgets_page(&mut self, ui: &mut egui::Ui) {
-        let names = |s: &Settings, board: Board| {
-            let mut out: Vec<&str> = Vec::new();
-            for w in s.widgets.iter().filter(|w| w.board == board) {
-                if !out.contains(&w.kind.label()) {
-                    out.push(w.kind.label());
-                }
+    /// The widgets on a board, by name.
+    fn widget_names(&self, board: Board) -> String {
+        let mut out: Vec<&str> = Vec::new();
+        for w in self.s.widgets.iter().filter(|w| w.board == board) {
+            if !out.contains(&w.kind.label()) {
+                out.push(w.kind.label());
             }
-            if out.is_empty() { t!("settings-none-yet").to_string() } else { out.join(", ") }
-        };
+        }
+        if out.is_empty() { t!("settings-none-yet").to_string() } else { out.join(", ") }
+    }
+
+    fn widgets_page(&mut self, ui: &mut egui::Ui) {
         section(ui, "On the desktop", &mut |ui| {
             rivet_look::prefs::grid(ui, "shell-widgets", |ui| {
                 ui.label(t!("settings-widgets"));
-                ui.label(names(&self.s, Board::Desktop));
+                ui.label(self.widget_names(Board::Desktop));
                 ui.end_row();
                 ui.label(t!("settings-side"));
                 panel_editor::segmented(ui, &mut self.s.widget_side, &[(Side::Left, t!("settings-left")), (Side::Right, t!("settings-right"))]);
@@ -1360,35 +1355,6 @@ impl SettingsApp {
                     }
                 }
             });
-        });
-        section(ui, "HUD", &mut |ui| {
-            hint(ui, t!("settings-a-screen-of-widgets-that-opens-over-your-windows"));
-            ui.add_space(8.0);
-            rivet_look::prefs::grid(ui, "shell-hud", |ui| {
-                ui.label(t!("settings-widgets"));
-                ui.label(names(&self.s, Board::Hud));
-                ui.end_row();
-                ui.label(t!("settings-open-from-a-corner"));
-                use crate::config::Corner;
-                panel_editor::segmented(ui, &mut self.s.hud_corner, &[(Corner::Off, t!("settings-off")), (Corner::TopLeft, t!("settings-top-left")), (Corner::TopRight, t!("settings-top-right")), (Corner::BottomLeft, t!("settings-bottom-left")), (Corner::BottomRight, t!("settings-bottom-right"))]);
-                ui.end_row();
-            });
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if controls::button(ui, controls::Icon::Out, t!("settings-edit-the-hud")).clicked() {
-                    self.board_ask = Some("hud edit");
-                }
-                if self.s.widgets.iter().filter(|w| w.board == Board::Hud).ne(crate::config::default_widgets().iter().filter(|w| w.board == Board::Hud))
-                    && controls::button(ui, controls::Icon::Reset, t!("settings-reset-the-hud")).on_hover_text(t!("settings-puts-back-the-widgets-a-new-setup-has-where-it-h")).clicked()
-                {
-                    self.s.widgets.retain(|w| w.board != Board::Hud);
-                    self.s.widgets.extend(crate::config::default_widgets().into_iter().filter(|w| w.board == Board::Hud));
-                }
-            });
-            ui.add_space(10.0);
-            hint(ui, t!("settings-to-open-it-with-a-key-bind-this-in-your-composit"));
-            ui.add_space(6.0);
-            controls::command(ui, t!("settings-open-the-hud"), "rivet-shell msg hud");
         });
         // The weather's place and units are the person's, on the System User page.
         if self.s.shows_weather() {

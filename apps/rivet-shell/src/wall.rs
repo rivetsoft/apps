@@ -329,6 +329,24 @@ pub fn demo_png(dir: &Path) -> Option<PathBuf> {
     rivet_lockscreen::demo_wallpaper(dir)
 }
 
+/// A folder of demo pictures, tinted differently, for screenshots of the choosers. Gives the
+/// first one.
+pub fn demo_folder(dir: &Path) -> Option<PathBuf> {
+    let p = demo_png(dir)?;
+    for (k, tint) in [(1, [1.0, 0.7, 0.6]), (2, [0.6, 1.0, 0.8]), (3, [0.7, 0.8, 1.2]), (4, [1.2, 1.0, 0.6]), (5, [0.9, 0.6, 1.1])] {
+        if let Ok(img) = image::open(&p) {
+            let mut img = img.to_rgba8();
+            for px in img.pixels_mut() {
+                for c in 0..3 {
+                    px[c] = (px[c] as f32 * tint[c]).min(255.0) as u8;
+                }
+            }
+            let _ = img.save(dir.join(format!("demo-{k}.png")));
+        }
+    }
+    Some(p)
+}
+
 // ------------------------------------------------------------------ choosing a picture
 
 /// A picture folder's pictures, listed on a thread and listed again only when the folder (or a
@@ -467,6 +485,11 @@ impl Gallery {
     /// Still reading the folder for the first time.
     pub fn loading(&self) -> bool {
         !self.listed
+    }
+
+    /// Still listing the folder or making thumbnails: draw again soon to show them.
+    pub fn busy(&self) -> bool {
+        self.listing.is_some() || self.thumbs.as_ref().is_some_and(|t| t.busy())
     }
 
     /// A picture's thumbnail, once it's ready.

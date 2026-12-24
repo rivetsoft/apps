@@ -11,19 +11,10 @@ use rivet_look::theme::{r_lg, r_md};
 use super::{SettingsApp, hint, section};
 use rivet_look::chooser::{Ask, Filter};
 
-/// Recent folders kept.
-const RECENT: usize = 6;
-
 impl SettingsApp {
     /// Use `dir` as the wallpaper folder (and remember it).
     pub(super) fn set_wall_dir(&mut self, dir: &Path) {
-        let d = dir.to_string_lossy().into_owned();
-        self.s.wallpaper_dir = d.clone();
-        if dir.is_dir() {
-            self.s.wallpaper_dirs.retain(|x| *x != d);
-            self.s.wallpaper_dirs.insert(0, d);
-            self.s.wallpaper_dirs.truncate(RECENT);
-        }
+        self.s.use_wallpaper_dir(dir);
     }
 
     /// Opens the desktop's picker for a picture, or with `folder` the wallpaper folder.

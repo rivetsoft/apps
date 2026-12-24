@@ -42,6 +42,8 @@ pub fn popup_name(kind: &PopupKind) -> &'static str {
         PopupKind::AppMenu { .. } => t!("access-menu"),
         PopupKind::About => t!("access-about-this-computer"),
         PopupKind::Media => t!("access-now-playing"),
+        PopupKind::Wallpaper => t!("item-wallpaper"),
+        PopupKind::Overview { .. } => t!("access-overview"),
         PopupKind::Auth { .. } => t!("access-authentication"),
         PopupKind::Clipboard { .. } => t!("access-clipboard-history"),
     }

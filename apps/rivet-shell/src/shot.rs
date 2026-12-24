@@ -538,6 +538,17 @@ impl ShotApp {
         let wall_img = own.or_else(|| crate::wall::demo_png(&dir).and_then(|p| crate::wall::thumbnail(&p, 1100)));
         let _ = cc;
         let _ = std::fs::remove_dir_all(&dir);
+        // The wallpaper chooser's folder: demo pictures, never the person's.
+        rivet_media::thumbs::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
+        let walls = std::env::temp_dir().join("rivet-shell-shot-walls");
+        let _ = std::fs::create_dir_all(&walls);
+        if let Some(p) = crate::wall::demo_folder(&walls) {
+            (s.wallpaper, s.wallpaper_dir) = (p.to_string_lossy().into_owned(), walls.to_string_lossy().into_owned());
+        }
+        // RIVET_SHELL_DASH=clock:1,plugin:disk:1: the overview's dashboard.
+        if let Ok(d) = std::env::var("RIVET_SHELL_DASH") {
+            s.overview_items = crate::config::Settings::from_text(&format!("overview_items={d}")).overview_items;
+        }
         let query = std::env::var("RIVET_SHELL_QUERY").unwrap_or_default();
         let query_clip = query.trim_start().starts_with("@clip");
         crate::launcher::SHOT_MENU.store(std::env::var("RIVET_SHELL_APP_MENU").is_ok(), std::sync::atomic::Ordering::Relaxed);
@@ -558,6 +569,18 @@ impl ShotApp {
             Ok("weather") => Some(Popup { kind: PopupKind::Weather, anchor_x: 900.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             Ok("sound") => Some(Popup { kind: PopupKind::Sound { drag: None }, anchor_x: 1000.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             Ok("battery") => Some(Popup { kind: PopupKind::Battery, anchor_x: 1010.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            // RIVET_SHELL_POPUP=wallpaper: the wallpaper item's chooser. overview (with
+            // -media, -calendar, -quick, -weather, -wallpaper for a tab, -edit arranging it).
+            Ok("wallpaper") => Some(Popup { kind: PopupKind::Wallpaper, anchor_x: 900.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok(p) if p.starts_with("overview") => {
+                let rest = p.trim_start_matches("overview").trim_start_matches('-');
+                let mut pop = Popup::overview(rest == "edit", "");
+                if let PopupKind::Overview { tab, .. } = &mut pop.kind {
+                    *tab = crate::config::OverviewTab::from(rest);
+                }
+                (pop.anchor_x, pop.focus) = (640.0, false);
+                Some(pop)
+            }
             Ok("media") => Some(Popup { kind: PopupKind::Media, anchor_x: 760.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             Ok("auth") => Some(Popup { kind: PopupKind::Auth { typed: "secret".into(), round: 1 }, anchor_x: 0.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             Ok("plugin") => Some(Popup { kind: PopupKind::Plugin { id: if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("bookmarks") { "bookmarks".into() } else { "disk".into() } }, anchor_x: 640.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),

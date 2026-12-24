@@ -37,6 +37,7 @@ mod lock;
 mod media_pop;
 mod mpris;
 mod night;
+mod overview;
 mod upower;
 mod notes;
 mod notes_pop;
@@ -65,6 +66,7 @@ mod viz;
 mod wall;
 mod wall_pick;
 mod wl;
+mod wall_pop;
 mod weather;
 mod weather_ui;
 

@@ -1675,7 +1675,7 @@ set-nav-vpn-connections-tailscale-and-zerotier = Conexiones VPN, Tailscale y Zer
 set-nav-where-sound-plays-and-records-and-how-loud-each = Dónde suena y graba el sonido, y el volumen de cada app
 set-nav-the-bars-along-the-screens-edges-and-the-items-o = Las barras de los bordes de la pantalla y los elementos de cada una
 set-nav-pinned-and-open-apps-along-the-bottom = Apps fijadas y abiertas en la parte inferior
-set-nav-widgets-on-the-desktop-and-the-hud-that-opens-ov = Widgets en el escritorio y el HUD que se abre sobre tus ventanas
+set-nav-widgets-on-the-desktop = Widgets en el escritorio
 set-nav-how-the-launcher-looks-and-what-it-answers-as-yo = Cómo se ve el lanzador y qué responde mientras escribes
 set-nav-notifications-on-screen-volume-and-brightness-an = Notificaciones, y volumen y brillo en pantalla
 set-nav-resolution-scale-rotation-and-arrangement-of-eac = Resolución, escala, disposición y luz nocturna
@@ -2647,7 +2647,7 @@ cli-help-greeter =
     crea su carpeta compartida
 cli-help-msg =
     Dar una orden al shell en marcha: launcher, control-center, calendar,
-    power, network, bluetooth, battery, ai, weather, sound, media,
+    power, network, bluetooth, battery, ai, weather, sound, media, overview,
     clipboard (cada uno se abre o se cierra); clipboard N (vuelve a copiar
     la copia número N de su lista), clipboard clear; volume up|down|mute|N,
     mic mute, brightness up|down|N, media play-pause|next|previous|raise,
@@ -2674,3 +2674,37 @@ cli-help-after =
     de pantalla.
 cli-msg-what = ¿msg qué? ({ $commands })
 cli-unknown-command = orden desconocida: { $command } (consulta --help)
+
+# The overview, the wallpaper item and the Desktop page.
+item-wallpaper = Fondo de pantalla
+item-wallpaper-about = Haz clic para ver las imágenes de fondo.
+access-overview = Resumen
+overview-home = Inicio
+overview-media = Multimedia
+overview-customize = Personalizar
+overview-done = Listo
+overview-add = Añadir al panel de inicio
+overview-remove = Quitar
+overview-move-earlier = Mover antes
+overview-move-later = Mover después
+overview-make-wide = Ensanchar
+overview-make-narrow = Estrechar
+overview-nothing-here-yet = Aún no hay nada. Elige Personalizar para añadir algo.
+overview-turned-off-in-plugins = Desactivado en Complementos
+wall-pop-wallpaper-settings = Ajustes del fondo de pantalla
+wall-pop-previous-picture = Imagen anterior
+wall-pop-random-picture = Imagen al azar
+wall-pop-next-picture = Imagen siguiente
+settings-desktop = Escritorio
+set-nav-the-overview-and-the-hud = El resumen y el HUD
+settings-open-the-overview-from-the-clock = Abrir el resumen desde el reloj
+settings-customize-the-overview = Personalizar el resumen
+settings-reset-the-overview = Restablecer el resumen
+settings-open-the-overview = Abrir el resumen
+set-item-opts-open-the-overview-when-clicked = Abrir el resumen al hacer clic
+section-overview = Resumen
+section-overview-tabs = Pestañas del resumen
+find-overview = Resumen
+find-overview-words = panel reloj clic pestañas multimedia calendario ajustes rápidos tiempo fondo
+find-overview-tabs = Pestañas del resumen
+find-overview-tabs-words = orden mostrar ocultar multimedia calendario ajustes rápidos tiempo fondo

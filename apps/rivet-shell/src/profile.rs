@@ -76,7 +76,7 @@ pub const AREAS: &[(&str, &[&str])] = &[
         ],
     ),
     ("Dock", &["dock", "dock_apps", "dock_icon", "dock_reserve", "dock_running", "dock_open_apps", "dock_places", "dock_hide", "dock_look"]),
-    ("Widgets", &["widget_count", "widget.", "widget_side", "hud_corner", "hud_grid", "desktop_grid", "weather_place", "weather_at", "weather_units"]),
+    ("Widgets", &["widget_count", "widget.", "widget_side", "clock_overview", "overview_tabs", "overview_items", "hud_corner", "hud_grid", "desktop_grid", "weather_place", "weather_at", "weather_units"]),
     ("Launcher", &["launch_view", "launch_place", "launch_size", "launch_icon", "launch_rows", "launch_cols", "launch_calc", "launch_dim", "launch_favorites", "launch_favorite_apps", "launch_hidden_apps", "launch_source", "launcher_font"]),
     (
         "Look",

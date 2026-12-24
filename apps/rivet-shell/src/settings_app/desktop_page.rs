@@ -1,0 +1,79 @@
+//! Settings' Desktop page: the overview the clock can open (its tabs and dashboard), and the HUD.
+
+use eframe::egui::{self, Vec2};
+use rivet_i18n::t;
+
+use super::panel_editor::segmented;
+use super::{SettingsApp, controls, hint, section};
+use crate::config::{Board, Corner, OverviewTab, default_dash, default_widgets};
+
+impl SettingsApp {
+    pub(super) fn desktop_page(&mut self, ui: &mut egui::Ui) {
+        section(ui, "Overview", &mut |ui| {
+            controls::switch(ui, &mut self.s.clock_overview, t!("settings-open-the-overview-from-the-clock"));
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if controls::button(ui, controls::Icon::Out, t!("settings-customize-the-overview")).clicked() {
+                    self.board_ask = Some("overview edit");
+                }
+                let changed = self.s.overview_items != default_dash() || self.s.overview_tabs != OverviewTab::ALL.map(|t| (t, true));
+                if changed && controls::button(ui, controls::Icon::Reset, t!("settings-reset-the-overview")).clicked() {
+                    self.s.overview_items = default_dash();
+                    self.s.overview_tabs = OverviewTab::ALL.into_iter().map(|t| (t, true)).collect();
+                }
+            });
+            ui.add_space(10.0);
+            controls::command(ui, t!("settings-open-the-overview"), "rivet-shell msg overview");
+        });
+        section(ui, "Overview tabs", &mut |ui| {
+            let n = self.s.overview_tabs.len();
+            let mut swap = None;
+            for (i, (tab, on)) in self.s.overview_tabs.iter_mut().enumerate() {
+                let tab = *tab;
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
+                    let up = ui.add_enabled(i > 0, egui::Button::new("↑").small()).accessible_name(t!("overview-move-earlier"));
+                    let down = ui.add_enabled(i + 1 < n, egui::Button::new("↓").small()).accessible_name(t!("overview-move-later"));
+                    if up.on_hover_text(t!("overview-move-earlier")).clicked() {
+                        swap = Some((i - 1, i));
+                    }
+                    if down.on_hover_text(t!("overview-move-later")).clicked() {
+                        swap = Some((i, i + 1));
+                    }
+                    controls::switch(ui, on, tab.label());
+                });
+            }
+            if let Some((a, b)) = swap {
+                self.s.overview_tabs.swap(a, b);
+            }
+        });
+        section(ui, "HUD", &mut |ui| {
+            hint(ui, t!("settings-a-screen-of-widgets-that-opens-over-your-windows"));
+            ui.add_space(8.0);
+            rivet_look::prefs::grid(ui, "shell-hud", |ui| {
+                ui.label(t!("settings-widgets"));
+                ui.label(self.widget_names(Board::Hud));
+                ui.end_row();
+                ui.label(t!("settings-open-from-a-corner"));
+                segmented(ui, &mut self.s.hud_corner, &[(Corner::Off, t!("settings-off")), (Corner::TopLeft, t!("settings-top-left")), (Corner::TopRight, t!("settings-top-right")), (Corner::BottomLeft, t!("settings-bottom-left")), (Corner::BottomRight, t!("settings-bottom-right"))]);
+                ui.end_row();
+            });
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if controls::button(ui, controls::Icon::Out, t!("settings-edit-the-hud")).clicked() {
+                    self.board_ask = Some("hud edit");
+                }
+                if self.s.widgets.iter().filter(|w| w.board == Board::Hud).ne(default_widgets().iter().filter(|w| w.board == Board::Hud))
+                    && controls::button(ui, controls::Icon::Reset, t!("settings-reset-the-hud")).on_hover_text(t!("settings-puts-back-the-widgets-a-new-setup-has-where-it-h")).clicked()
+                {
+                    self.s.widgets.retain(|w| w.board != Board::Hud);
+                    self.s.widgets.extend(default_widgets().into_iter().filter(|w| w.board == Board::Hud));
+                }
+            });
+            ui.add_space(10.0);
+            hint(ui, t!("settings-to-open-it-with-a-key-bind-this-in-your-composit"));
+            ui.add_space(6.0);
+            controls::command(ui, t!("settings-open-the-hud"), "rivet-shell msg hud");
+        });
+    }
+}
