@@ -111,7 +111,7 @@ impl Pick {
             }
         }
         if checking() {
-            // Checks show Rivet's three and Match style chosen, whatever this computer has.
+            // Checks show Rivet's four and Match style chosen, whatever this computer has.
             // RIVET_SHELL_CURSORS=all shows the themes XCURSOR_PATH and the plugins have too.
             if self.entries.is_empty() {
                 let all = std::env::var("RIVET_SHELL_CURSORS").as_deref() == Ok("all");
