@@ -6,8 +6,12 @@
 //! output. Commands start with `-` so a failure is reported rather than ending the session.
 
 use std::io::{BufRead, BufReader, Write};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use rivet_connections::Connection;
 use rivet_i18n::t;
@@ -43,13 +47,17 @@ pub fn askpass_main() -> bool {
     }
 }
 
-/// Start `sftp` and log in; the server and its starting folder.
-pub fn open(conn: &Connection, secret: Option<&Secret>, speed_limit_kbit: u32) -> Result<(Box<dyn Server>, String), OpenError> {
+/// How often a session looks whether it was stopped.
+const STEP: Duration = Duration::from_millis(100);
+
+/// Start `sftp` and log in; the server and its starting folder. Setting `stop` ends `sftp`
+/// (and the ssh under it) at once, even mid-copy, leaving the part that got there.
+pub fn open(conn: &Connection, secret: Option<&Secret>, speed_limit_kbit: u32, stop: Arc<AtomicBool>) -> Result<(Box<dyn Server>, String), OpenError> {
     // The demo server's folder stands for the server's "/" (paths never leave it).
     let root = std::env::var("RIVET_FTP_DEMO_SERVER").ok().filter(|d| Path::new(d).is_dir()).map(|d| d.trim_end_matches('/').to_string());
     // The demo server's files belong to whoever runs it; show the connection's user instead.
     let demo_user = root.as_ref().map(|_| conn.user.clone().unwrap_or_else(|| "me".into()));
-    let mut proc = Proc::start(conn, secret, speed_limit_kbit).map_err(OpenError::Failed)?;
+    let mut proc = Proc::start(conn, secret, speed_limit_kbit, stop).map_err(OpenError::Failed)?;
     let home = match proc.run(&["pwd".into()]) {
         Ok(out) => out.iter().find_map(|l| l.strip_prefix("Remote working directory: ").map(str::to_string)).unwrap_or_else(|| "/".into()),
         Err(e) => {
@@ -89,6 +97,16 @@ impl Sftp {
         }
     }
 
+    /// A copy can carry on: one file, part of which is already where it's going (`have` bytes
+    /// of `want`).
+    fn can_resume(have: Option<u64>, want: Option<u64>) -> bool {
+        matches!((have, want), (Some(h), Some(w)) if h > 0 && h < w)
+    }
+
+    fn remote_size(&mut self, p: &str) -> Option<u64> {
+        self.proc.stat(p).ok().flatten().map(|e| e.size)
+    }
+
     fn own(&self, e: &mut Entry) {
         if let Some(u) = &self.demo_user {
             e.owner = u.clone();
@@ -122,15 +140,20 @@ impl Server for Sftp {
         self.proc.remove(&p, dir)
     }
 
-    // sftp's batch mode doesn't say when a copy begins, so a retry always sends the whole file.
-    fn get(&mut self, remote: &str, local: &Path, dir: bool, _resume: bool, _started: &mut dyn FnMut()) -> Result<(), String> {
+    // A file carries on (`-a`) only when part of it is there and smaller than the whole;
+    // anything else, and folders, are sent whole.
+    fn get(&mut self, remote: &str, local: &Path, dir: bool, resume: bool, started: &mut dyn FnMut()) -> Result<(), String> {
         let p = self.to_server(remote);
-        self.proc.simple(&format!("-get{} -p {} {}", if dir { " -r" } else { "" }, q(&p), q(&local.to_string_lossy())))
+        let resume = resume && !dir && Self::can_resume(std::fs::metadata(local).ok().map(|m| m.len()), self.remote_size(&p));
+        let flag = if dir { " -r" } else if resume { " -a" } else { "" };
+        self.proc.copy(&format!("-get{flag} -p {} {}", q(&p), q(&local.to_string_lossy())), started)
     }
 
-    fn put(&mut self, local: &Path, remote: &str, dir: bool, _resume: bool, _started: &mut dyn FnMut()) -> Result<(), String> {
+    fn put(&mut self, local: &Path, remote: &str, dir: bool, resume: bool, started: &mut dyn FnMut()) -> Result<(), String> {
         let p = self.to_server(remote);
-        self.proc.simple(&format!("-put{} -p {} {}", if dir { " -r" } else { "" }, q(&local.to_string_lossy()), q(&p)))
+        let resume = resume && !dir && Self::can_resume(self.remote_size(&p), std::fs::metadata(local).ok().map(|m| m.len()));
+        let flag = if dir { " -r" } else if resume { " -a" } else { "" };
+        self.proc.copy(&format!("-put{flag} -p {} {}", q(&local.to_string_lossy()), q(&p)), started)
     }
 
     fn stat(&mut self, path: &str) -> Result<Option<Entry>, String> {
@@ -157,13 +180,22 @@ impl Server for Sftp {
 }
 
 struct Proc {
-    child: Child,
+    /// Shared with the thread that ends it when the session is stopped.
+    child: Arc<Mutex<Child>>,
     stdin: ChildStdin,
     out: BufReader<std::io::PipeReader>,
+    /// Set once this is over, so that thread stops looking.
+    done: Arc<AtomicBool>,
+}
+
+impl Drop for Proc {
+    fn drop(&mut self) {
+        self.done.store(true, Ordering::Relaxed);
+    }
 }
 
 impl Proc {
-    fn start(conn: &Connection, secret: Option<&Secret>, speed_limit_kbit: u32) -> Result<Proc, String> {
+    fn start(conn: &Connection, secret: Option<&Secret>, speed_limit_kbit: u32, stop: Arc<AtomicBool>) -> Result<Proc, String> {
         // Log in without a remote folder; folders are always given in full.
         let mut c = conn.clone();
         c.remote = None;
@@ -191,13 +223,17 @@ impl Proc {
                 .into_iter()
                 .find(|p| std::path::Path::new(p).exists())
                 .ok_or("no sftp-server program for the demo server")?;
-            args = vec!["-b".into(), "-".into(), "-D".into(), server.into()];
+            args = vec!["-b".into(), "-".into()];
+            args.extend(speed_limit_args(speed_limit_kbit));
+            args.extend(["-D".into(), server.into()]);
         }
         let (reader, writer) = std::io::pipe().map_err(|e| e.to_string())?;
         let mut cmd = Command::new("sftp");
         if let Some(d) = &demo {
             cmd.current_dir(d);
         }
+        // A group of its own, so stopping ends ssh too, which holds the connection.
+        cmd.process_group(0);
         cmd.args(&args).stdin(Stdio::piped()).stdout(writer.try_clone().map_err(|e| e.to_string())?).stderr(writer);
         if let Some(sec) = secret {
             let me = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -214,15 +250,37 @@ impl Proc {
         let mut child = cmd.spawn().map_err(|e| t!("sftp-cant-start", error = e.to_string()))?;
         drop(cmd); // closes our copies of the write end, so a dead sftp ends the reads
         let stdin = child.stdin.take().ok_or("no stdin")?;
-        Ok(Proc { child, stdin, out: BufReader::new(reader) })
+        let child = Arc::new(Mutex::new(child));
+        let done = Arc::new(AtomicBool::new(false));
+        let (watched, finished) = (child.clone(), done.clone());
+        std::thread::spawn(move || {
+            while !finished.load(Ordering::Relaxed) {
+                if stop.load(Ordering::Relaxed) {
+                    let mut c = watched.lock().unwrap_or_else(|e| e.into_inner());
+                    // Only while it hasn't been waited for, so its group can't be someone else's.
+                    if matches!(c.try_wait(), Ok(None)) {
+                        // SAFETY: kill(2) with a negative pid signals that process group.
+                        unsafe { libc::kill(-(c.id() as libc::pid_t), libc::SIGKILL) };
+                    }
+                    return;
+                }
+                std::thread::sleep(STEP);
+            }
+        });
+        Ok(Proc { child, stdin, out: BufReader::new(reader), done })
     }
 
     fn dead(&mut self) -> bool {
-        !matches!(self.child.try_wait(), Ok(None))
+        !matches!(self.child.lock().unwrap_or_else(|e| e.into_inner()).try_wait(), Ok(None))
     }
 
     /// Run commands; their output lines (without the echoed commands).
     fn run(&mut self, cmds: &[String]) -> Result<Vec<String>, String> {
+        self.run_seeing(cmds, &mut |_| {})
+    }
+
+    /// The same, showing `seen` each line as it comes, echoed commands included.
+    fn run_seeing(&mut self, cmds: &[String], seen: &mut dyn FnMut(&str)) -> Result<Vec<String>, String> {
         let mut script = String::new();
         for c in cmds {
             script.push_str(c);
@@ -242,6 +300,7 @@ impl Proc {
             if l == MARK {
                 return Ok(lines);
             }
+            seen(l);
             if l.starts_with("sftp> ") || l.starts_with("Warning: Permanently added") {
                 continue;
             }
@@ -251,7 +310,7 @@ impl Proc {
 
     /// The session ended: say why, in words.
     fn ended(&mut self, lines: Vec<String>) -> String {
-        let _ = self.child.wait();
+        let _ = self.child.lock().unwrap_or_else(|e| e.into_inner()).wait();
         let text = lines.join("\n");
         if text.contains("Permission denied") {
             format!("{AUTH}{}", t!("sftp-refused-login"))
@@ -272,7 +331,17 @@ impl Proc {
 
     /// A command whose only output, if any, is an error (or progress words we ignore).
     fn simple(&mut self, cmd: &str) -> Result<(), String> {
-        let out = self.run(&[cmd.to_string()])?;
+        self.copy(cmd, &mut || {})
+    }
+
+    /// The same for a copy: `started` is called when sftp takes it up. Batch mode says nothing
+    /// more, but sftp echoes each command as it begins it (line by line, so straight away).
+    fn copy(&mut self, cmd: &str, started: &mut dyn FnMut()) -> Result<(), String> {
+        let out = self.run_seeing(&[cmd.to_string()], &mut |l| {
+            if l.starts_with("sftp> -get") || l.starts_with("sftp> -put") {
+                started();
+            }
+        })?;
         let errors: Vec<&String> = out
             .iter()
             .filter(|l| !l.trim().is_empty())
@@ -347,7 +416,7 @@ impl Proc {
 
     fn quit(mut self) {
         let _ = self.stdin.write_all(b"bye\n");
-        let _ = self.child.wait();
+        let _ = self.child.lock().unwrap_or_else(|e| e.into_inner()).wait();
     }
 }
 
@@ -380,6 +449,65 @@ mod tests {
     fn speed_limit_arguments() {
         assert_eq!(speed_limit_args(0), Vec::<String>::new());
         assert_eq!(speed_limit_args(512), vec!["-l".to_string(), "512".to_string()]);
+    }
+
+    /// Stopping (the window disconnecting) ends an upload within moments, leaves the part that
+    /// got there, and sending it again carries on from there. Downloads carry on too.
+    #[test]
+    fn a_stopped_upload_ends_quickly_and_resumes() {
+        if !["/usr/libexec/openssh/sftp-server", "/usr/lib/openssh/sftp-server", "/usr/lib/ssh/sftp-server", "/usr/libexec/sftp-server"].iter().any(|p| Path::new(p).exists()) {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("rivet-ftp-sftp-stop-{}", std::process::id()));
+        let (srv, local) = (dir.join("srv"), dir.join("local"));
+        std::fs::create_dir_all(&srv).unwrap();
+        std::fs::create_dir_all(&local).unwrap();
+        let data: Vec<u8> = (0..6_000_000usize).map(|i| (i * 31 + i / 7) as u8).collect();
+        std::fs::write(local.join("big"), &data).unwrap();
+        // SAFETY: no other test in this program reads or writes this variable.
+        unsafe { std::env::set_var("RIVET_FTP_DEMO_SERVER", &srv) };
+        let conn = Connection::from_url("demo", "sftp://me@localhost").unwrap();
+        let login = |kbit, stop| match open(&conn, None, kbit, stop) {
+            Ok((s, _)) => s,
+            Err(e) => panic!("{e:?}"),
+        };
+        // 8000 Kbit/s: about 6 seconds for the whole file.
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut sftp = login(8000, stop.clone());
+        let stopper = stop.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(1500));
+            stopper.store(true, Ordering::Relaxed);
+        });
+        let began = std::time::Instant::now();
+        let mut started = false;
+        assert!(sftp.put(&local.join("big"), "/big", false, false, &mut || started = true).is_err());
+        assert!(began.elapsed() < Duration::from_secs(4), "took {:?}", began.elapsed());
+        assert!(started, "sftp said it was sending");
+        assert!(sftp.dead());
+        let part = std::fs::metadata(srv.join("big")).unwrap().len();
+        assert!(part > 0 && part < data.len() as u64, "{part}");
+        // A marked first byte shows the part that was there is kept, not sent again.
+        let marked = |p: &Path| {
+            let mut b = std::fs::read(p).unwrap();
+            b[0] ^= 0xff;
+            std::fs::write(p, &b).unwrap();
+        };
+        let carried_on = |b: Vec<u8>| b.len() == data.len() && b[0] == data[0] ^ 0xff && b[1..] == data[1..];
+        marked(&srv.join("big"));
+        let mut again = login(0, Arc::new(AtomicBool::new(false)));
+        again.put(&local.join("big"), "/big", false, true, &mut || {}).unwrap();
+        assert!(carried_on(std::fs::read(srv.join("big")).unwrap()), "the upload carried on");
+        std::fs::write(local.join("big"), &data[..1_000_000]).unwrap();
+        marked(&local.join("big"));
+        again.get("/big", &local.join("big"), false, true, &mut || {}).unwrap();
+        assert!(carried_on(std::fs::read(local.join("big")).unwrap()), "the download carried on");
+        // Without resume, a file is sent whole.
+        marked(&local.join("big"));
+        again.get("/big", &local.join("big"), false, false, &mut || {}).unwrap();
+        assert_eq!(std::fs::read(local.join("big")).unwrap(), std::fs::read(srv.join("big")).unwrap());
+        again.quit();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

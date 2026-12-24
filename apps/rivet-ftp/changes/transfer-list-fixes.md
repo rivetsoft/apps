@@ -1,0 +1,4 @@
+- Clear Finished clears the finished transfers instead of crashing Rivet FTP.
+- After you disconnect and reconnect, each transfer's progress and result show on its own row, not on a row from the last connection.
+- Disconnecting stops an SFTP transfer that's under way, instead of letting it run on behind a row that says Disconnected, and Retry carries on from where it stopped.
+- Retry stays off while you're connected to a different server, so a failed transfer never goes to the wrong one.

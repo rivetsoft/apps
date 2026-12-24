@@ -694,6 +694,7 @@ impl FtpApp {
         let n = self.queue.len();
         let waiting = self.queue.iter().filter(|j| j.state == JobState::Waiting).count();
         let failed = self.queue.iter().filter(|j| matches!(j.state, JobState::Failed(_))).count();
+        let retryable = self.queue.iter().filter(|j| matches!(j.state, JobState::Failed(_)) && self.retry_here(j) == Some(true)).count();
         let done = n - waiting - failed;
         let running = self.queue.iter().find(|j| j.state == JobState::Waiting).map(|j| j.id);
 
@@ -742,11 +743,13 @@ impl FtpApp {
                 if waiting < n && ui.add(flat(t!("queue-clear"))).clicked() {
                     self.queue.retain(|j| j.state == JobState::Waiting);
                 }
-                if failed > 0 && self.transfer.is_some() && ui.add(flat(t!("queue-retry-failed"))).clicked() {
+                if retryable > 0 && ui.add(flat(t!("queue-retry-failed"))).clicked() {
                     retry_failed = true;
                 }
             });
         });
+        // Clear Finished may just have shortened the list.
+        let n = self.queue.len();
         // A line under the heading, which fills as the batch goes.
         if waiting > 0 {
             ui.add_space(2.0);
@@ -823,10 +826,12 @@ impl FtpApp {
                     }
                     JobState::Failed(e) => {
                         mark_icon(p, &bad, mark, st.danger);
-                        if self.transfer.is_some() {
+                        if let Some(here) = self.retry_here(j) {
                             let b = Rect::from_min_max(Pos2::new(text_right - 76.0, rect.top() + 3.0), Pos2::new(text_right, rect.bottom() - 3.0));
                             // In a child of its own, so the button doesn't move the next row. Wide enough that Retry stays one word.
-                            if ui.new_child(egui::UiBuilder::new().max_rect(b)).add(egui::Button::new(t!("job-retry")).wrap_mode(egui::TextWrapMode::Extend).corner_radius(r_button())).clicked() {
+                            let button = ui.new_child(egui::UiBuilder::new().max_rect(b)).add_enabled(here, egui::Button::new(t!("job-retry")).wrap_mode(egui::TextWrapMode::Extend).corner_radius(r_button()));
+                            let server = j.server.as_ref().map(|s| s.target()).unwrap_or_default();
+                            if button.on_disabled_hover_text(t!("job-retry-elsewhere", server = server)).clicked() {
                                 retry = Some(idx);
                             }
                             text_right = b.left() - 8.0;
@@ -880,7 +885,7 @@ impl FtpApp {
                 };
                 let resp = resp.role(Role::ListBoxOption, if j.dir == Dir::Up { t!("job-upload-name", name = j.name.as_str(), status = status_text) } else { t!("job-download-name", name = j.name.as_str(), status = status_text) });
                 let finished = j.state != JobState::Waiting;
-                let can_retry = matches!(j.state, JobState::Failed(_)) && self.transfer.is_some();
+                let can_retry = matches!(j.state, JobState::Failed(_)) && self.retry_here(j) == Some(true);
                 let resp = resp.on_hover_text(tip);
                 if finished {
                     rivet_menu::context(&resp, |m| {
@@ -895,6 +900,7 @@ impl FtpApp {
             }
         });
         if retry_failed {
+            // Only those for the server connected now (retry_job checks).
             for i in 0..self.queue.len() {
                 if matches!(self.queue[i].state, JobState::Failed(_)) {
                     self.retry_job(i);
