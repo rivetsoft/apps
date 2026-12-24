@@ -190,12 +190,10 @@ impl Compare {
 mod tests {
     use super::*;
 
-    /// The Trash is found through the environment, so one test at a time has it.
-    static TRASH: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
     /// A vault of the test's own, with the Trash beside it.
     fn vault(name: &str, files: &[(&str, &str)]) -> (PathBuf, std::sync::MutexGuard<'static, ()>) {
-        let guard = TRASH.lock().unwrap_or_else(|e| e.into_inner());
+        // The Trash is found through the environment.
+        let guard = crate::env_lock();
         let tmp = std::env::temp_dir().join(format!("rivet-notes-conflicts-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         unsafe {

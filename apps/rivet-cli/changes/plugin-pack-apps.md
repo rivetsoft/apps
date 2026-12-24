@@ -1,0 +1,1 @@
+- **`rivet plugin pack` packs plugins for the apps too.** A plugin for Rivet Notes, Edit, Files or Softcore's cursors (with `program=`, or only templates, formatters or cursor themes) packs the same way a Rivet Shell plugin does. The archive's SHA-256 now also lands beside it as `ID-VERSION.tar.gz.sha256`, and a plugin.conf whose `id=` doesn't match its folder is refused.

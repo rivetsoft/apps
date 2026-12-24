@@ -1043,6 +1043,7 @@ mod tests {
         let (Ok(url), Ok(token)) = (std::env::var("BURROW_BUBBLE_E2E_URL"), std::env::var("BURROW_BUBBLE_E2E_TOKEN")) else { return };
         let tmp = std::env::temp_dir().join(format!("rivet-notes-e2e-{}", std::process::id()));
         // The Trash and the connection in a folder of the test's own.
+        let _env = crate::env_lock();
         unsafe {
             std::env::set_var("XDG_DATA_HOME", tmp.join("data"));
             std::env::set_var("XDG_CONFIG_HOME", tmp.join("config"));
@@ -1149,6 +1150,7 @@ mod tests {
     fn computers_that_were_apart_come_back_without_needless_copies() {
         let (Ok(url), Ok(token)) = (std::env::var("BURROW_BUBBLE_E2E_URL"), std::env::var("BURROW_BUBBLE_E2E_TOKEN")) else { return };
         let tmp = std::env::temp_dir().join(format!("rivet-notes-e2e-apart-{}", std::process::id()));
+        let _env = crate::env_lock();
         unsafe {
             std::env::set_var("XDG_DATA_HOME", tmp.join("data"));
             std::env::set_var("XDG_CONFIG_HOME", tmp.join("config"));
@@ -1249,6 +1251,7 @@ mod tests {
     fn a_vault_shared_to_read_takes_changes_and_sends_none() {
         let (Ok(url), Ok(token)) = (std::env::var("BURROW_BUBBLE_E2E_URL"), std::env::var("BURROW_BUBBLE_E2E_TOKEN")) else { return };
         let tmp = std::env::temp_dir().join(format!("rivet-notes-e2e-shared-{}", std::process::id()));
+        let _env = crate::env_lock();
         unsafe {
             std::env::set_var("XDG_DATA_HOME", tmp.join("data"));
             std::env::set_var("XDG_CONFIG_HOME", tmp.join("config"));
@@ -1328,6 +1331,7 @@ mod tests {
 
     #[test]
     fn rivet_memories_dont_sync_as_a_vault_of_their_own() {
+        let _env = crate::env_lock();
         let server = Server::with_token("https://cloud.example.com", "").unwrap();
         let err = turn_on(&crate::vault::rivet_memories(), &server).unwrap_err();
         assert!(err.contains("Move My Rivets"), "{err}");
@@ -1342,6 +1346,7 @@ mod tests {
     fn an_agents_edit_reaches_the_vault() {
         let (Ok(url), Ok(token), Ok(agent)) = (std::env::var("BURROW_BUBBLE_E2E_URL"), std::env::var("BURROW_BUBBLE_E2E_TOKEN"), std::env::var("BURROW_BUBBLE_E2E_AGENT")) else { return };
         let tmp = std::env::temp_dir().join(format!("rivet-notes-agent-{}", std::process::id()));
+        let _env = crate::env_lock();
         unsafe {
             std::env::set_var("XDG_DATA_HOME", tmp.join("data"));
         }

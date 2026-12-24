@@ -50,7 +50,7 @@ In a repository of one app, the name can be left out.
                            The catalog of apps Rivet Manager and rivetctl fetch, from the apps'
                            metadata (rivet catalog --help)
   plugin pack [DIR] [--download URL] [--min-version VERSION]
-                           A Rivet Shell plugin's folder as ID-VERSION.tar.gz, with its SHA-256
+                           A plugin's folder as ID-VERSION.tar.gz, with its SHA-256
                            and the release to add to its listing in rivetsoft/plugins
   help [COMMAND]           This, or the steps of release
 

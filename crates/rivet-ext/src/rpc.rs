@@ -66,6 +66,19 @@ impl Ticket {
     }
 }
 
+/// A message the plugin sent on its own: a notification, or a request (with its id) the app
+/// answers with [Process::respond].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Message {
+    pub method: String,
+    pub params: Value,
+    pub id: Option<Value>,
+}
+
+/// Called from the reading thread whenever the plugin sends something, so a window can draw
+/// again (egui's `request_repaint`) rather than look every frame.
+pub type Waker = std::sync::Arc<dyn Fn() + Send + Sync>;
+
 /// The calls waiting for an answer; None once the program stopped, so no call waits on it.
 type Waiting = Arc<Mutex<Option<HashMap<u64, Sender<Answer>>>>>;
 
@@ -75,7 +88,9 @@ pub struct Process {
     stdin: ChildStdin,
     waiting: Waiting,
     next: u64,
-    notes: Receiver<(String, Value)>,
+    notes: Receiver<Message>,
+    /// The answer to `initialize`, until it's taken.
+    init: Option<Ticket>,
 }
 
 impl Process {
@@ -84,21 +99,27 @@ impl Process {
         let path = resolve(argv, dir)?;
         let mut c = Command::new(&path);
         c.args(&argv[1..]).current_dir(dir).envs(env.iter().cloned());
-        Process::spawn(c, &argv[0], init)
+        Process::spawn(c, &argv[0], init, None)
     }
 
     /// Starts `c`, the command for the program `prog`, and sends it `initialize` with `init`.
-    pub fn spawn(mut c: Command, prog: &str, init: Value) -> Result<Process, String> {
+    /// `wake` is called whenever the program sends something.
+    pub fn spawn(mut c: Command, prog: &str, init: Value, wake: Option<Waker>) -> Result<Process, String> {
         let mut child = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().map_err(|e| t!("cant-start", program = prog, error = e.to_string()))?;
         let stdin = child.stdin.take().ok_or(t!("no-pipe"))?;
         let stdout = child.stdout.take().ok_or(t!("no-pipe"))?;
         let waiting: Waiting = Arc::new(Mutex::new(Some(HashMap::new())));
         let (note_tx, notes) = channel();
         let w = waiting.clone();
-        std::thread::Builder::new().name("rivet-ext plugin".into()).spawn(move || read(stdout, &w, &note_tx)).map_err(|e| e.to_string())?;
-        let mut p = Process { child, stdin, waiting, next: 0, notes };
-        drop(p.call("initialize", init, Duration::from_secs(10)));
+        std::thread::Builder::new().name("rivet-ext plugin".into()).spawn(move || read(stdout, &w, &note_tx, wake)).map_err(|e| e.to_string())?;
+        let mut p = Process { child, stdin, waiting, next: 0, notes, init: None };
+        p.init = Some(p.call("initialize", init, Duration::from_secs(10)));
         Ok(p)
+    }
+
+    /// The answer to `initialize`, once: what the plugin will speak (API 2).
+    pub fn initialized(&mut self) -> Ticket {
+        self.init.take().unwrap_or_else(|| Ticket::ready(Ok(Value::Null)))
     }
 
     /// True while its program runs.
@@ -129,9 +150,18 @@ impl Process {
         let _ = writeln!(self.stdin, "{}", json!({"jsonrpc": "2.0", "method": method, "params": params})).and_then(|_| self.stdin.flush());
     }
 
-    /// Notifications the plugin sent: (method, params).
-    pub fn notes(&self) -> Vec<(String, Value)> {
+    /// What the plugin sent on its own since the last look: notifications and requests.
+    pub fn notes(&self) -> Vec<Message> {
         self.notes.try_iter().collect()
+    }
+
+    /// Answers one of the plugin's requests.
+    pub fn respond(&mut self, id: Value, answer: Answer) {
+        let msg = match answer {
+            Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
+            Err(message) => json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32000, "message": message}}),
+        };
+        let _ = writeln!(self.stdin, "{msg}").and_then(|_| self.stdin.flush());
     }
 }
 
@@ -153,7 +183,12 @@ pub fn resolve(argv: &[String], dir: &Path) -> Result<std::path::PathBuf, String
 
 /// Reads what the plugin prints: answers go to the calls waiting for them, notifications to
 /// `notes`. When it stops, every call still waiting fails.
-fn read(stdout: std::process::ChildStdout, waiting: &Waiting, notes: &Sender<(String, Value)>) {
+fn read(stdout: std::process::ChildStdout, waiting: &Waiting, notes: &Sender<Message>, wake: Option<Waker>) {
+    let wake = || {
+        if let Some(w) = &wake {
+            w();
+        }
+    };
     let mut r = BufReader::new(stdout);
     let mut buf = Vec::new();
     loop {
@@ -171,7 +206,12 @@ fn read(stdout: std::process::ChildStdout, waiting: &Waiting, notes: &Sender<(St
             continue;
         }
         let Ok(v) = serde_json::from_slice::<Value>(&buf) else { continue };
+        wake();
         let method = v.get("method").and_then(Value::as_str);
+        if let (Some(m), Some(id)) = (method, v.get("id").filter(|i| i.is_u64() || i.is_string())) {
+            let _ = notes.send(Message { method: m.to_string(), params: v.get("params").cloned().unwrap_or(Value::Null), id: Some(id.clone()) });
+            continue;
+        }
         match (v.get("id").and_then(Value::as_u64), method) {
             (Some(id), None) => {
                 let Some(tx) = waiting.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|w| w.remove(&id)) else { continue };
@@ -183,12 +223,13 @@ fn read(stdout: std::process::ChildStdout, waiting: &Waiting, notes: &Sender<(St
                 let _ = tx.send(a);
             }
             (None, Some(m)) => {
-                let _ = notes.send((m.to_string(), v.get("params").cloned().unwrap_or(Value::Null)));
+                let _ = notes.send(Message { method: m.to_string(), params: v.get("params").cloned().unwrap_or(Value::Null), id: None });
             }
             _ => {}
         }
     }
     *waiting.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    wake();
 }
 
 /// When a plugin was last started, to stop one that keeps crashing.

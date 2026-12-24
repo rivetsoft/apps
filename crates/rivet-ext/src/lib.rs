@@ -22,14 +22,17 @@ pub mod store;
 #[cfg(feature = "ui")]
 pub mod ui;
 
-pub use host::{Context, Host, Outcome, Plugin, Row};
+pub use host::{Context, Host, Outcome, Plugin, Request, Row};
 pub use manifest::{Manifest, Permission};
 pub use places::Included;
+/// The API's messages, versions and capabilities (docs/extensions-api.md), shared with plugins.
+pub use rivet_ext_protocol as protocol;
 pub use rpc::Ticket;
 
-/// The version of the plugin API this crate speaks: `api=` in a `plugin.conf`, and `api` in
-/// `initialize`. A plugin that asks for a newer one is listed with what it needs, and not run.
-pub const API: u32 = 1;
+/// The newest version of the plugin API this crate speaks: `api=` in a `plugin.conf`, and `api`
+/// in `initialize`. A plugin that asks for a newer one is listed with what it needs, and not run.
+/// It speaks every one back to [protocol::API_MIN].
+pub const API: u32 = protocol::API;
 
 #[cfg(test)]
 mod tests {

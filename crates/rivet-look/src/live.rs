@@ -189,8 +189,8 @@ impl LiveLook {
         self.font_key = Some(key);
         self.fonts_set = true;
         let mut defs = egui::FontDefinitions::default();
-        let mut load = |name: &str, path: Option<std::path::PathBuf>| -> bool {
-            match path.and_then(|p| fonts::data(&p)) {
+        let mut load = |name: &str, font: Option<fonts::FontFile>| -> bool {
+            match font.and_then(|f| fonts::data(&f)) {
                 Some(data) => {
                     defs.font_data.insert(name.into(), data);
                     true
@@ -199,9 +199,9 @@ impl LiveLook {
             }
         };
         let ui = fonts::resolve(ui_font);
-        let ui_ok = load("ui-font", ui.as_ref().map(|(_, p)| p.clone()));
+        let ui_ok = load("ui-font", ui.as_ref().map(|(_, f)| f.clone()));
         let ed_ok = !editor_font.is_empty() && load("editor-font", fonts::file_for(editor_font));
-        let mono_ok = load("mono-font", fonts::resolve_mono(mono_font).map(|(_, p)| p));
+        let mono_ok = load("mono-font", fonts::resolve_mono(mono_font).map(|(_, f)| f));
         let base: Vec<String> = defs.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
         if ui_ok {
             defs.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "ui-font".into());
@@ -325,8 +325,8 @@ impl LiveLook {
             self.fonts_set = true;
             let mut defs = egui::FontDefinitions::default();
             let mut ui = None;
-            if let Some((family, path)) = fonts::resolve("")
-                && let Some(data) = fonts::data(&path)
+            if let Some((family, font)) = fonts::resolve("")
+                && let Some(data) = fonts::data(&font)
             {
                 defs.font_data.insert("ui-font".into(), data.clone());
                 defs.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "ui-font".into());

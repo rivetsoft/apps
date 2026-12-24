@@ -124,10 +124,29 @@ pub fn families() -> Vec<String> {
     v
 }
 
-/// A font file ready for egui, shared by the whole process: every egui context that loads the
+/// One face in a font file, as fontconfig names it: a collection (`.ttc`) holds several, and
+/// the top half of `index` is the named instance of a variable font.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FontFile {
+    pub path: PathBuf,
+    pub index: u32,
+}
+
+impl FontFile {
+    /// From fontconfig's `%{index}` and `%{file}`; None when the file isn't there.
+    fn found(index: &str, file: &str) -> Option<FontFile> {
+        let path = PathBuf::from(file.trim());
+        path.is_file().then(|| FontFile { path, index: index.trim().parse().unwrap_or(0) })
+    }
+}
+
+/// A font's face ready for egui, shared by the whole process: every egui context that loads the
 /// same file (Rivet Shell has one per surface) uses the one copy of its bytes.
-pub fn data(path: &Path) -> Option<Arc<eframe::egui::FontData>> {
-    Some(Arc::new(eframe::egui::FontData::from_blob(blob(path)?, 0)))
+pub fn data(font: &FontFile) -> Option<Arc<eframe::egui::FontData>> {
+    let data = eframe::egui::FontData::from_blob(blob(&font.path)?, font.index & 0xffff);
+    // A named instance of a variable font, at its regular weight.
+    let data = if font.index >> 16 != 0 { at_wght(data.clone(), 400.0).unwrap_or(data) } else { data };
+    Some(Arc::new(data))
 }
 
 /// A font file's bytes, once per process: mapped where it can be (`rivet_mem::mapped_file`),
@@ -143,8 +162,8 @@ fn blob(path: &Path) -> Option<eframe::egui::epaint::text::Blob> {
 /// fontconfig's answers, kept for the life of the process: every egui context asks the same
 /// questions, and each answer is a program run. Only finds are kept, so a font installed while
 /// the app runs is still found.
-fn remembered(question: String, ask: impl FnOnce() -> Option<(String, PathBuf)>) -> Option<(String, PathBuf)> {
-    static ANSWERS: Mutex<Option<HashMap<String, (String, PathBuf)>>> = Mutex::new(None);
+fn remembered(question: String, ask: impl FnOnce() -> Option<(String, FontFile)>) -> Option<(String, FontFile)> {
+    static ANSWERS: Mutex<Option<HashMap<String, (String, FontFile)>>> = Mutex::new(None);
     if let Some(a) = ANSWERS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).get(&question) {
         return Some(a.clone());
     }
@@ -153,21 +172,27 @@ fn remembered(question: String, ask: impl FnOnce() -> Option<(String, PathBuf)>)
     Some(a)
 }
 
-/// The file for a family's regular face.
-pub fn file_for(family: &str) -> Option<PathBuf> {
-    remembered(format!("regular:{family}"), || Some((String::new(), ask_file_for(family)?))).map(|(_, p)| p)
+/// A family's regular face.
+pub fn file_for(family: &str) -> Option<FontFile> {
+    regular(family).map(|(_, f)| f)
 }
 
-fn ask_file_for(family: &str) -> Option<PathBuf> {
-    let pattern = format!("{family}:style=Regular");
-    let out = run("fc-match", &["-f", "%{family[0]}|%{file}", &pattern])?;
-    let (got, file) = out.split_once('|')?;
-    // fc-match always answers; only accept it when it really found this family.
-    if !got.eq_ignore_ascii_case(family) && family != "sans-serif" {
-        return None;
-    }
-    let p = PathBuf::from(file.trim());
-    if p.is_file() { Some(p) } else { None }
+/// A family's regular face, with the family name fontconfig gives it.
+fn regular(family: &str) -> Option<(String, FontFile)> {
+    remembered(format!("regular:{family}"), || {
+        let pattern = format!("{family}:style=Regular");
+        let out = run("fc-match", &["-f", "%{family[0]}|%{index}|%{file}", &pattern])?;
+        let (got, font) = matched(&out)?;
+        // fc-match always answers; only accept it when it really found this family.
+        (got.eq_ignore_ascii_case(family) || family == "sans-serif").then_some((got, font))
+    })
+}
+
+/// fontconfig's `%{family[0]}|%{index}|%{file}` answer.
+fn matched(out: &str) -> Option<(String, FontFile)> {
+    let mut it = out.splitn(3, '|');
+    let (family, index, file) = (it.next()?, it.next()?, it.next()?);
+    Some((family.to_string(), FontFile::found(index, file)?))
 }
 
 /// A weight of the interface font other than its regular one. egui has no weight axis, so
@@ -242,11 +267,10 @@ fn face_for_style(family: &str, weight: Weight) -> Option<Arc<eframe::egui::Font
         if !got.eq_ignore_ascii_case(family) || !got_style.replace([' ', '-'], "").eq_ignore_ascii_case(style) {
             return None;
         }
-        let p = PathBuf::from(file.trim());
-        p.is_file().then(|| (index.trim().to_string(), p))
+        Some((got.to_string(), FontFile::found(index, file)?))
     })?;
-    let (index, path) = (found.0.parse::<u32>().unwrap_or(0), found.1);
-    let data = eframe::egui::FontData::from_blob(blob(&path)?, index & 0xffff);
+    let index = found.1.index;
+    let data = eframe::egui::FontData::from_blob(blob(&found.1.path)?, index & 0xffff);
     // A named instance (fontconfig puts its number in the top half): the same file at a weight.
     let data = if index >> 16 != 0 { at_weight(data, weight)? } else { data };
     Some(Arc::new(data))
@@ -326,19 +350,14 @@ pub fn system_mono_name() -> String {
     NAME.get_or_init(|| resolve_mono("").map(|(f, _)| f).unwrap_or_else(|| "Monospace".into())).clone()
 }
 
-/// The monospace font file: the chosen family, else the system's "monospace".
-pub fn resolve_mono(choice: &str) -> Option<(String, PathBuf)> {
+/// The monospace font: the chosen family, else the system's "monospace".
+pub fn resolve_mono(choice: &str) -> Option<(String, FontFile)> {
     if !choice.is_empty()
-        && let Some(p) = file_for(choice)
+        && let Some(f) = file_for(choice)
     {
-        return Some((choice.to_string(), p));
+        return Some((choice.to_string(), f));
     }
-    remembered("system monospace".into(), || {
-        let out = run("fc-match", &["-f", "%{family[0]}|%{file}", "monospace:style=Regular"])?;
-        let (fam, file) = out.split_once('|')?;
-        let p = PathBuf::from(file.trim());
-        p.is_file().then(|| (fam.to_string(), p))
-    })
+    remembered("system monospace".into(), || matched(&run("fc-match", &["-f", "%{family[0]}|%{index}|%{file}", "monospace:style=Regular"])?))
 }
 
 /// Fallback when fontconfig's tools are missing: look for a few common files.
@@ -361,23 +380,25 @@ fn common_sans() -> Option<PathBuf> {
     None
 }
 
-/// Resolve the font file to use: the chosen family, else the desktop's, else a common sans.
-pub fn resolve(choice: &str) -> Option<(String, PathBuf)> {
+/// Resolve the font to use: the chosen family, else the desktop's, else a common sans.
+pub fn resolve(choice: &str) -> Option<(String, FontFile)> {
     if !choice.is_empty()
-        && let Some(p) = file_for(choice)
+        && let Some(f) = file_for(choice)
     {
-        return Some((choice.to_string(), p));
+        return Some((choice.to_string(), f));
     }
     if let Some((fam, _)) = desktop_font_cached()
-        && let Some(p) = file_for(&fam)
+        && let Some(f) = file_for(&fam)
     {
-        return Some((fam, p));
+        return Some((fam, f));
     }
-    remembered("system sans".into(), || {
-        let p = file_for("sans-serif").or_else(common_sans)?;
-        // Its family name (as fontconfig knows it), so its bold face can be found too.
-        let name = run("fc-scan", &["-f", "%{family[0]}", &p.to_string_lossy()]).map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "Sans".into()));
-        Some((name, p))
+    // Its family name (as fontconfig knows it) comes with it, so its bold face can be found too.
+    regular("sans-serif").or_else(|| {
+        remembered("common sans".into(), || {
+            let path = common_sans()?;
+            let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "Sans".into());
+            Some((name, FontFile { path, index: 0 }))
+        })
     })
 }
 
@@ -415,18 +436,16 @@ pub fn cjk_face(lang: &str, weight: Option<Weight>) -> Option<Arc<eframe::egui::
         return Some(d.clone());
     }
     let style = weight.map_or("Regular", Weight::style);
-    let (index, path) = remembered(format!("cjk {lang} {style}"), || {
+    let (_, font) = remembered(format!("cjk {lang} {style}"), || {
         let out = run("fc-match", &["-f", "%{family[0]}\n%{style[0]}\n%{index}\n%{file}\n%{lang}", &format!("sans-serif:lang={lang}:style={style}")])?;
         let mut it = out.split('\n');
-        let (_family, _style, index, file, langs) = (it.next()?, it.next()?, it.next()?, it.next()?, it.next()?);
+        let (family, _style, index, file, langs) = (it.next()?, it.next()?, it.next()?, it.next()?, it.next()?);
         if !langs.split('|').any(|l| l.eq_ignore_ascii_case(lang)) {
             return None;
         }
-        let p = PathBuf::from(file.trim());
-        p.is_file().then(|| (index.trim().to_string(), p))
+        Some((family.to_string(), FontFile::found(index, file)?))
     })?;
-    let index: u32 = index.parse().unwrap_or(0);
-    let data = eframe::egui::FontData::from_blob(blob(&path)?, index & 0xffff);
+    let data = eframe::egui::FontData::from_blob(blob(&font.path)?, font.index & 0xffff);
     // A variable font (Noto Sans CJK's -VF files) is set to the weight, regular at 400.
     let data = at_wght(data.clone(), weight.map_or(400.0, Weight::value)).unwrap_or(data);
     let data = Arc::new(data);
@@ -586,6 +605,17 @@ mod tests {
         assert!(Arc::ptr_eq(&regular, &cjk_face("ja", None).unwrap()), "every context shares one face");
         add_cjk_for(&mut defs, "ja");
         assert_eq!(defs.families[&FontFamily::Proportional].iter().filter(|k| *k == "cjk").count(), 1);
+    }
+
+    #[test]
+    fn a_face_inside_a_collection_is_the_one_loaded() {
+        // fontconfig's answer under Japanese: the monospace face of a .ttc, not its first.
+        let file = std::env::current_exe().unwrap();
+        let (family, font) = matched(&format!("Noto Sans Mono CJK KR|6|{}", file.display())).unwrap();
+        assert_eq!((family.as_str(), font.index), ("Noto Sans Mono CJK KR", 6));
+        assert_eq!(data(&font).unwrap().index, 6);
+        // A variable font's named instance, in the top half, isn't a face number.
+        assert_eq!(data(&FontFile { index: (2 << 16) | 3, ..font }).unwrap().index, 3);
     }
 
     #[test]

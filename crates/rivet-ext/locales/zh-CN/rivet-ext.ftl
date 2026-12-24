@@ -19,6 +19,8 @@ newer-app = 此应用的更新版本
 
 plugin-off = 该插件已关闭
 keeps-stopping = { $name } 反复停止，已暂停一分钟
+plugin-api-newer = { $name } 需要更新版本的此应用
+plugin-api-mismatch = { $name } 无法在此版本的应用中使用
 plugin-stopped = 插件已停止
 plugin-too-long = 插件用时超过 { $seconds } 秒
 plugin-no-program = 插件没有程序

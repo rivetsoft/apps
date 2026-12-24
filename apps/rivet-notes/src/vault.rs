@@ -606,6 +606,7 @@ mod tests {
 
     #[test]
     fn rivet_memories_have_their_own_name() {
+        let _env = crate::env_lock();
         assert_eq!(vault_name(&rivet_memories()), RIVET_MEMORIES);
         assert_eq!(vault_name(&rivet_memories_synced()), RIVET_MEMORIES);
         assert!(is_rivet_memories(&rivet_memories_synced()) && !is_local_rivet_memories(&rivet_memories_synced()));

@@ -1,6 +1,7 @@
-//! `rivet plugin pack [DIR]`: a Rivet Shell plugin's folder as the archive its listing pins in
-//! rivetsoft/plugins, with the release entry to put at the top of the listing's `releases`. It
-//! runs anywhere, with no workspace: a plugin lives in its author's own repository.
+//! `rivet plugin pack [DIR]`: a plugin's folder (Rivet Shell's, or the apps') as the archive its
+//! listing pins in rivetsoft/plugins, its checksum beside it, and the release entry to put at the
+//! top of the listing's `releases`. It runs anywhere, with no workspace: a plugin lives in its
+//! author's own repository. The package's form is in docs/extensions.md, Packages.
 
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -10,9 +11,10 @@ use crate::Result;
 pub const HELP: &str = "\
 rivet plugin pack [DIR] [--download URL] [--min-version VERSION]
 
-Packs a Rivet Shell plugin's folder (DIR, or this one) as ID-VERSION.tar.gz in the current folder,
-where ID is the folder's name and VERSION is version= in its plugin.conf. Prints the archive's
-SHA-256 and the release to put at the top of the listing's releases in rivetsoft/plugins.
+Packs a plugin's folder (DIR, or this one) as ID-VERSION.tar.gz in the current folder, with its
+SHA-256 in ID-VERSION.tar.gz.sha256 beside it. ID is the folder's name (and id= in its plugin.conf,
+when it has one) and VERSION is version=. Prints the release to put at the top of the listing's
+releases in rivetsoft/plugins.
 
   --download URL         The address the archive will be at (else a placeholder to fill in)
   --min-version VERSION  The oldest Rivet Shell it runs on, such as 0.7.0
@@ -60,7 +62,8 @@ fn pack_command(args: &[String]) -> Result<ExitCode> {
     if download.is_none() {
         println!("Upload the archive, then put its https address in \"download\".");
     }
-    println!("Put this at the top of \"releases\" in the {} listing (shell/registry.json in rivetsoft/plugins):", p.id);
+    let list = if p.shell { "shell/registry.json" } else { "apps/registry.json" };
+    println!("Put this at the top of \"releases\" in the {} listing ({list} in rivetsoft/plugins):", p.id);
     println!("{entry}");
     Ok(ExitCode::SUCCESS)
 }
@@ -73,6 +76,8 @@ pub struct Packed {
     pub archive: PathBuf,
     pub sha256: String,
     pub bytes: u64,
+    /// A Rivet Shell plugin (it has `exec=`), listed in `shell/registry.json`; else the apps'.
+    pub shell: bool,
 }
 
 /// An id is a folder name and part of a setting's key: small letters, digits, `-` and `_` (the
@@ -101,8 +106,13 @@ pub fn pack(dir: &Path, out_dir: &Path) -> Result<Packed> {
     if version.contains(['/', '\0']) {
         return Err(format!("version={version} can't be part of a file name"));
     }
-    if conf_value(&conf, "exec").is_empty() {
-        return Err("plugin.conf needs exec=, the program the shell runs".into());
+    let declared = conf_value(&conf, "id");
+    if !declared.is_empty() && declared != id {
+        return Err(format!("plugin.conf says id={declared}, but the folder is {id}: a plugin keeps one id, so rename one to match"));
+    }
+    let shell = !conf_value(&conf, "exec").is_empty();
+    if !shell && conf_value(&conf, "program").is_empty() && !adds_without_a_program(&conf) {
+        return Err("plugin.conf needs exec= (the program Rivet Shell runs), program= (the apps') or a template, formatter or cursor theme".into());
     }
     let name = format!("{id}-{version}.tar.gz");
     let archive = out_dir.canonicalize().map_err(|e| format!("{}: {e}", out_dir.display()))?.join(&name);
@@ -123,7 +133,14 @@ pub fn pack(dir: &Path, out_dir: &Path) -> Result<Packed> {
     }
     std::fs::rename(&tmp, &archive).map_err(|e| format!("couldn't write {}: {e}", archive.display()))?;
     let sha256 = sha256(&archive)?;
-    Ok(Packed { id, version, archive, sha256, bytes })
+    let sidecar = archive.with_file_name(format!("{name}.sha256"));
+    std::fs::write(&sidecar, format!("{sha256}  {name}\n")).map_err(|e| format!("couldn't write {}: {e}", sidecar.display()))?;
+    Ok(Packed { id, version, archive, sha256, bytes, shell })
+}
+
+/// A contribution that needs no program of its own: a template, a formatter's filter or a cursor theme.
+fn adds_without_a_program(conf: &str) -> bool {
+    conf.lines().filter(|l| !l.trim_start().starts_with('#')).filter_map(|l| l.split_once('=')).any(|(k, _)| ["template.", "formatter.", "cursor."].iter().any(|p| k.trim().starts_with(p)))
 }
 
 /// Everything in the folder is a file, a folder or a link that stays inside it, as the shell
@@ -134,7 +151,7 @@ fn check_tree(root: &Path, dir: &Path, itself: Option<&Path>) -> Result<()> {
     for e in entries {
         let path = e.path();
         let rel = path.strip_prefix(root).unwrap_or(&path);
-        if (dir == root && SKIPPED.contains(&e.file_name().to_string_lossy().as_ref())) || Some(rel) == itself {
+        if (dir == root && SKIPPED.contains(&e.file_name().to_string_lossy().as_ref())) || itself.is_some_and(|i| rel == i || *rel == *format!("{}.sha256", i.display())) {
             continue;
         }
         let kind = e.file_type().map_err(|e| e.to_string())?;
@@ -162,6 +179,7 @@ fn write_archive(parent: &Path, id: &str, itself: Option<&Path>, to: &Path) -> R
     }
     if let Some(i) = itself {
         tar.arg(format!("--exclude={id}/{}", i.display()));
+        tar.arg(format!("--exclude={id}/{}.sha256", i.display()));
     }
     tar.args(["-cf", "-", id]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut tar = tar.spawn().map_err(|e| format!("couldn't run tar: {e}"))?;
@@ -252,12 +270,16 @@ mod tests {
         assert_eq!(p.archive, root.canonicalize().unwrap().join("weather-1.2.tar.gz"));
         assert_eq!(names(&p.archive), ["weather/", "weather/icons", "weather/lib/", "weather/lib/icons.txt", "weather/plugin.conf", "weather/weather.sh"]);
         assert_eq!(p.sha256.len(), 64);
+        assert!(p.shell);
+        assert_eq!(std::fs::read_to_string(root.join("weather-1.2.tar.gz.sha256")).unwrap(), format!("{}  weather-1.2.tar.gz\n", p.sha256));
         // The same files make the same archive.
         let again = pack(&dir, &root).unwrap();
         assert_eq!(again.sha256, p.sha256);
         // Written inside the plugin's own folder, it leaves itself out.
         let inside = pack(&dir, &dir).unwrap();
-        assert!(!names(&inside.archive).iter().any(|n| n.ends_with(".tar.gz")));
+        let again = pack(&dir, &dir).unwrap();
+        assert_eq!(inside.sha256, again.sha256);
+        assert!(!names(&again.archive).iter().any(|n| n.ends_with(".tar.gz") || n.ends_with(".sha256")));
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -268,6 +290,10 @@ mod tests {
         assert!(pack(&dir, &root).unwrap_err().contains("version="));
         std::fs::write(dir.join("plugin.conf"), "version=1\n").unwrap();
         assert!(pack(&dir, &root).unwrap_err().contains("exec="));
+        std::fs::write(dir.join("plugin.conf"), "version=1\nid=forecast\nexec=./weather.sh\n").unwrap();
+        assert!(pack(&dir, &root).unwrap_err().contains("id=forecast"));
+        std::fs::write(dir.join("plugin.conf"), "version=1\nid=weather\ntemplate.day=notes|Day|day.md\n").unwrap();
+        assert!(!pack(&dir, &root).unwrap().shell);
         std::fs::write(dir.join("plugin.conf"), "version=1\nexec=./weather.sh\n").unwrap();
         std::os::unix::fs::symlink("/etc/passwd", dir.join("lib/out")).unwrap();
         assert!(pack(&dir, &root).unwrap_err().contains("outside"));
@@ -288,7 +314,7 @@ mod tests {
 
     #[test]
     fn the_release_entry() {
-        let p = Packed { id: "weather".into(), version: "1.2".into(), archive: PathBuf::from("/x/weather-1.2.tar.gz"), sha256: "a".repeat(64), bytes: 10 };
+        let p = Packed { id: "weather".into(), version: "1.2".into(), archive: PathBuf::from("/x/weather-1.2.tar.gz"), sha256: "a".repeat(64), bytes: 10, shell: true };
         let sum = "a".repeat(64);
         assert_eq!(release_entry(&p, None, None).unwrap(), format!(r#"{{ "version": "1.2", "download": "https://…/weather-1.2.tar.gz", "sha256": "{sum}" }},"#));
         let url = "https://github.com/you/w/releases/download/v1.2/weather-1.2.tar.gz";

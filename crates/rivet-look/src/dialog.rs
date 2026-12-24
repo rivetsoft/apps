@@ -161,7 +161,7 @@ pub fn ask_secret(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, q: &Ques
 /// which loses something and is drawn as a danger button ("Don't Save"), and `q.no`, which keeps
 /// things as they are (Esc, a click outside).
 pub fn choose(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, q: &Question, lose: &str) -> Option<Choice> {
-    let ret = crate::widgets::return_default(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+    let ret = crate::widgets::return_default(ctx);
     let mut choice = ret.then_some(Choice::Yes);
     let shown = egui::Modal::new(egui::Id::unique(id)).frame(frame(ctx)).show(ctx, |ui| {
         ui.set_width(width(ui));
@@ -183,13 +183,15 @@ pub fn choose(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, q: &Question
     if choice.is_none() && shown.should_close() {
         choice = Some(Choice::Keep);
     }
+    // A Return on a focused button has been seen by it; nothing under the dialog gets it.
+    crate::widgets::spend_return(ctx);
     choice
 }
 
 /// Facts about something (a file's properties, a video's details) with one Close button: a
 /// title, then `body`. True in the frame it's closed (Close, Return, Esc or a click outside).
 pub fn info(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, title: &str, body: impl FnOnce(&mut egui::Ui)) -> bool {
-    let ret = crate::widgets::return_default(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+    let ret = crate::widgets::return_default(ctx);
     let mut closed = ret;
     let shown = egui::Modal::new(egui::Id::unique(id)).frame(frame(ctx)).show(ctx, |ui| {
         ui.set_width(width(ui));
@@ -204,12 +206,13 @@ pub fn info(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, title: &str, b
             }
         });
     });
+    crate::widgets::spend_return(ctx);
     closed || shown.should_close()
 }
 
 /// A dialog the app lays out itself (a form, a list with choices), raised over the window in
 /// `frame`. The app draws its own buttons; the response's `should_close` is Esc or a click
-/// outside.
+/// outside. An app with its own keys for Return takes it afterwards (`widgets::spend_return`).
 pub fn modal<R>(ctx: &egui::Context, id: impl Hash + std::fmt::Debug, body: impl FnOnce(&mut egui::Ui) -> R) -> egui::ModalResponse<R> {
     egui::Modal::new(egui::Id::unique(id)).frame(frame(ctx)).show(ctx, body)
 }
@@ -242,7 +245,7 @@ fn ask_field(ctx: &egui::Context, id: egui::Id, q: &Question, text: &mut String,
 }
 
 /// True in the first frame a dialog is shown (it wasn't shown the frame before).
-fn opening(ctx: &egui::Context, id: egui::Id) -> bool {
+pub(crate) fn opening(ctx: &egui::Context, id: egui::Id) -> bool {
     let pass = ctx.cumulative_pass_nr();
     let key = id.with("rivet-dialog-shown");
     let last = ctx.data_mut(|d| {
@@ -257,7 +260,7 @@ fn opening(ctx: &egui::Context, id: egui::Id) -> bool {
 /// the action can be taken yet.
 fn show(ctx: &egui::Context, id: egui::Id, q: &Question, ready: bool, body: impl FnOnce(&mut egui::Ui) -> bool) -> Option<Answer> {
     // Return with no control holding the keyboard: the action, or Keep It when it's destructive.
-    let ret = crate::widgets::return_default(ctx) && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+    let ret = crate::widgets::return_default(ctx);
     let mut answer = match (ret, q.danger) {
         (true, true) => Some(Answer::No),
         (true, false) if ready => Some(Answer::Yes),
@@ -293,6 +296,8 @@ fn show(ctx: &egui::Context, id: egui::Id, q: &Question, ready: bool, body: impl
     if answer.is_none() && shown.should_close() {
         answer = Some(Answer::No);
     }
+    // A Return in the field or on a focused button stops at the dialog.
+    crate::widgets::spend_return(ctx);
     answer
 }
 
@@ -380,6 +385,35 @@ mod tests {
         assert_eq!(frame(&ctx, vec![key(Key::Enter)], create), None);
         frame(&ctx, vec![], create);
         assert_eq!(frame(&ctx, vec![key(Key::Enter)], create), Some(Answer::Yes));
+    }
+
+    #[test]
+    fn a_return_the_dialog_had_reaches_nothing_under_it() {
+        // Whether Return is still there for what draws after the dialog.
+        let left = |ctx: &egui::Context, events: Vec<Event>, show: &mut dyn FnMut(&egui::Context)| {
+            frame(ctx, events, |ctx| {
+                show(ctx);
+                Some(ctx.input(|i| i.key_pressed(Key::Enter)))
+            })
+        };
+        let ctx = egui::Context::default();
+        let mut name = String::from("notes.txt");
+        let mut field = |ctx: &egui::Context| {
+            ask(ctx, "rename", &Question::new("Rename", "Rename"), &mut name, "Name");
+        };
+        left(&ctx, vec![], &mut field);
+        left(&ctx, vec![], &mut field);
+        assert_eq!(left(&ctx, vec![key(Key::Enter)], &mut field), Some(false), "typed in the field");
+        // Tab puts the keyboard on a button, which answers to Return itself.
+        let ctx = egui::Context::default();
+        let mut buttons = |ctx: &egui::Context| {
+            delete(ctx);
+        };
+        left(&ctx, vec![], &mut buttons);
+        left(&ctx, vec![key(Key::Tab)], &mut buttons);
+        left(&ctx, vec![], &mut buttons);
+        assert!(ctx.memory(|m| m.focused()).is_some());
+        assert_eq!(left(&ctx, vec![key(Key::Enter)], &mut buttons), Some(false), "on a button");
     }
 
     #[test]

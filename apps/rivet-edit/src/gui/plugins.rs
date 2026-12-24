@@ -1,18 +1,36 @@
 //! Plugins (docs/extensions.md, through rivet-ext): their formatters for Format Document and
-//! Format on Save, and their commands in Quick Actions. Every call goes to the plugin's own
-//! program or filter and comes back on a later frame.
+//! Format on Save, their commands in Quick Actions and on their own keys, and (API 2,
+//! docs/extensions-api.md) the events they listen for, their status bar items, their diagnostics
+//! beside the language server's, and reading and changing the open file. Every call goes to the
+//! plugin's own program or filter and comes back on a later frame.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use eframe::egui;
 use rivet_ext::host::formatted;
+use rivet_ext::host::{Ask, Incoming};
+use rivet_ext::protocol::{self, Applied, EventKind, caps};
 use rivet_ext::{Context, Host, Outcome, Ticket};
 
 use super::*;
 
 /// The plugins Edit comes with, written out where every app finds them.
 const INCLUDED: &[rivet_ext::Included] = &[rivet_ext::Included { id: "formatters", files: &[("plugin.conf", include_str!("../../data/plugins/formatters/plugin.conf"))] }];
+
+/// What Edit can do for plugins (API 2).
+const CAPABILITIES: &[&str] = &[caps::PANELS, caps::EVENTS, caps::DOCUMENT_READ, caps::DOCUMENT_EDIT, caps::COMMAND_KEYS, caps::STATUS_BAR, caps::DIAGNOSTICS];
+
+/// What the plugins were last told about: the file shown and its edit number, when it was last
+/// saved, the folder, and whether the window had the keyboard.
+#[derive(Default, PartialEq)]
+struct Told {
+    file: Option<PathBuf>,
+    generation: u64,
+    disk: Option<std::time::SystemTime>,
+    root: Option<PathBuf>,
+    focused: Option<bool>,
+}
 
 /// A plugin's formatting on its way: the file and its edit number when asked, and whether the
 /// file is saved once it's in.
@@ -27,26 +45,36 @@ pub(crate) struct Plugins {
     pub(crate) host: Host,
     calls: Vec<(String, Ticket)>,
     format: Option<Formatting>,
+    told: Told,
 }
 
 impl Plugins {
     /// The live plugins; for a screenshot, the ones Edit comes with in a folder of their own,
     /// with RIVET_EDIT_PLUGINS=on turning them on.
-    pub(crate) fn new(checking: bool) -> Plugins {
+    pub(crate) fn new(checking: bool, ctx: Option<egui::Context>) -> Plugins {
         let host = if checking {
             let dir = std::env::temp_dir().join(format!("rivet-edit-plugins-{}", std::process::id()));
             rivet_ext::places::write_included(&dir, INCLUDED);
-            let mut h = Host::with("edit", env!("CARGO_PKG_VERSION"), vec![dir], None);
+            // A folder of plugins being written (RIVET_PLUGINS) is shown beside them.
+            let dirs = std::env::var_os("RIVET_PLUGINS").map(PathBuf::from).into_iter().chain([dir]).collect();
+            let mut h = Host::with("edit", env!("CARGO_PKG_VERSION"), dirs, None);
             if std::env::var("RIVET_EDIT_PLUGINS").as_deref() == Ok("on") {
-                for inc in INCLUDED {
-                    h.set_on(inc.id, true);
+                let ids: Vec<String> = h.plugins().iter().map(|p| p.manifest.id.clone()).collect();
+                for id in ids {
+                    h.set_on(&id, true);
+                    h.allow_unsandboxed(&id, true);
                 }
             }
             h
         } else {
             Host::new("edit", env!("CARGO_PKG_VERSION"), INCLUDED)
         };
-        Plugins { host, calls: Vec::new(), format: None }
+        let mut host = host;
+        host.set_capabilities(CAPABILITIES);
+        if let Some(ctx) = ctx {
+            host.set_waker(move || ctx.request_repaint());
+        }
+        Plugins { host, calls: Vec::new(), format: None, told: Told::default() }
     }
 }
 
@@ -63,7 +91,85 @@ impl EditApp {
     fn plugin_context(&self, ctx: &egui::Context) -> Context {
         let Some(t) = self.tabs.get(self.active) else { return Context { folder: self.root.clone(), ..Default::default() } };
         let selection = egui::TextEdit::load_state(ctx, egui::Id::unique(("edit-body", t.path.clone()))).and_then(|s| s.cursor.char_range()).map(|r| (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0)));
-        Context { file: t.path.clone(), folder: self.root.clone(), text: Some(t.text.to_string()), selection, language: Some(language_id(t)) }
+        Context { file: t.path.clone(), folder: self.root.clone(), text: Some(t.text.to_string()), selection, language: Some(language_id(t)), version: t.text.generation() }
+    }
+
+    /// Tells the plugins listening what happened since the last frame (API 2): a file shown,
+    /// changed, saved or put away, a folder opened, the window gaining or losing the keyboard.
+    fn plugin_events(&mut self, ctx: &egui::Context) {
+        let t = self.tabs.get(self.active);
+        let now = Told { file: t.and_then(|t| t.path.clone()), generation: t.map_or(0, |t| t.text.generation()), disk: t.and_then(|t| t.disk), root: self.root.clone(), focused: Some(ctx.input(|i| i.focused)) };
+        if now == self.plugins.told {
+            return;
+        }
+        let was = std::mem::take(&mut self.plugins.told);
+        if now.root != was.root && now.root.is_some() {
+            let c = self.plugin_context(ctx);
+            self.plugins.host.event(EventKind::Folder, &c);
+        }
+        if now.file != was.file {
+            if let Some(old) = &was.file {
+                let c = Context { file: Some(old.clone()), folder: was.root.clone(), version: was.generation, ..Default::default() };
+                self.plugins.host.event(EventKind::Close, &c);
+            }
+            if now.file.is_some() {
+                let c = self.plugin_context(ctx);
+                self.plugins.host.event(EventKind::Open, &c);
+            }
+        } else if now.generation != was.generation {
+            let c = self.plugin_context(ctx);
+            self.plugins.host.event(EventKind::Change, &c);
+        }
+        if now.file.is_some() && now.file == was.file && now.disk != was.disk && now.disk.is_some() {
+            let c = self.plugin_context(ctx);
+            self.plugins.host.event(EventKind::Save, &c);
+        }
+        if now.focused != was.focused && was.focused.is_some() {
+            let c = self.plugin_context(ctx);
+            self.plugins.host.focus(now.focused == Some(true), &c);
+        }
+        self.plugins.told = now;
+    }
+
+    /// A plugin's change to the open file (API 2): all its edits as one step, which one undo
+    /// takes back, made only to the version it read.
+    fn plugin_edit(&mut self, ctx: &egui::Context, e: &protocol::EditRequest) -> Applied {
+        let Some(t) = self.tabs.get_mut(self.active) else { return Applied { applied: false, version: 0, reason: Some("no file is open".into()) } };
+        let version = t.text.generation();
+        if e.version != version {
+            return Applied { applied: false, version, reason: Some("the file changed since that version".into()) };
+        }
+        let new = match protocol::apply(&t.text, &e.edits) {
+            Ok(n) => n,
+            Err(why) => return Applied { applied: false, version, reason: Some(format!("{why:?}")) },
+        };
+        let id = egui::Id::unique(("edit-body", t.path.clone()));
+        let cursor = egui::TextEdit::load_state(ctx, id).and_then(|s| s.cursor.char_range()).map(|r| r.primary.index.0).unwrap_or(0);
+        let to = e.selections.as_ref().and_then(|s| s.first()).map(|s| s.1).unwrap_or_else(|| protocol::shift(cursor, &e.edits));
+        t.hist.command();
+        t.text.set(new);
+        t.sels.clear();
+        let mut st = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
+        st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(to))));
+        st.store(ctx, id);
+        Applied { applied: true, version: t.text.generation(), reason: None }
+    }
+
+    /// The problems plugins found in the open file, as the editor draws the language server's:
+    /// (start, end, severity from 1 error to 4 hint, message), in characters.
+    pub(crate) fn plugin_diags(&self) -> Vec<super::complete::DiagRange> {
+        let Some(t) = self.tabs.get(self.active) else { return Vec::new() };
+        let Some(path) = &t.path else { return Vec::new() };
+        let len = t.text.chars().count();
+        self.plugins.host.diagnostics(path).into_iter().map(|(name, d)| (d.start.min(len), d.end.min(len), d.severity.lsp(), format!("{} ({name})", d.message))).collect()
+    }
+
+    /// The plugins' status bar items, in the status bar; a click runs the item's command.
+    pub(crate) fn plugin_status(&mut self, ui: &mut egui::Ui) {
+        if let Some((id, command)) = rivet_ext::ui::status_items(ui, &self.plugins.host) {
+            let ctx = ui.ctx().clone();
+            self.plugin_command(&ctx, &id, &command);
+        }
     }
 
     /// Formats the open file with a plugin's formatter for its language, when one is on, and
@@ -96,6 +202,30 @@ impl EditApp {
     /// Once a frame: notices plugins turned on elsewhere, and takes the answers that came.
     pub(crate) fn plugins_tick(&mut self, ctx: &egui::Context) {
         self.plugins.host.refresh();
+        self.plugin_events(ctx);
+        for (id, command) in rivet_ext::ui::take_keys(ctx, &self.plugins.host, &self.s.keys) {
+            self.plugin_command(ctx, &id, &command);
+        }
+        for i in self.plugins.host.poll() {
+            match i {
+                Incoming::Refresh { .. } => {}
+                Incoming::Message { text, error, .. } => self.note = Some((text, error)),
+                Incoming::Request(r) => match &r.ask {
+                    Ask::Read => {
+                        let c = self.plugin_context(ctx);
+                        self.plugins.host.answer_read(&r, &c);
+                    }
+                    Ask::Edit(e) => {
+                        let done = self.plugin_edit(ctx, e);
+                        self.plugins.host.answer(&r, Ok(done.to_json()));
+                    }
+                },
+                Incoming::Shown => ctx.request_repaint(),
+            }
+        }
+        if let Some(d) = self.plugins.host.next_look() {
+            ctx.request_repaint_after(d);
+        }
         let mut waiting = false;
         if let Some(f) = self.plugins.format.as_mut() {
             match f.ticket.take() {
@@ -201,8 +331,8 @@ impl EditApp {
         self.plugins.calls.push((id.to_string(), t));
     }
 
-    /// The plugins' commands for Quick Actions: (plugin, command, title).
-    pub(crate) fn plugin_commands(&self) -> Vec<(String, String, String)> {
-        self.plugins.host.commands().into_iter().map(|(m, c)| (m.id.clone(), c.id.clone(), c.title.clone())).collect()
+    /// The plugins' commands for Quick Actions: (plugin, command, title, keys).
+    pub(crate) fn plugin_commands(&self) -> Vec<(String, String, String, String)> {
+        self.plugins.host.commands().into_iter().map(|(m, c)| (m.id.clone(), c.id.clone(), c.title.clone(), rivet_ext::ui::usable_keys(&c.keys, &self.s.keys))).collect()
     }
 }

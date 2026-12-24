@@ -1,0 +1,1 @@
+- **Plugins can follow along.** A plugin can now know when a file opens, changes, saves or closes. It can mark problems in the code, drawn and counted with the language server's, put its words in the status bar, run its commands on keys of its own (shown in Quick Actions), and change the open file as one step that Undo takes back. Your own keys always win over a plugin's.

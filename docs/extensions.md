@@ -5,6 +5,10 @@ Rivet Edit and Rivet Files' right-click menu, are in; Manager, rivetctl and the 
 designed here and still to build (Phases, at the end). Rivet Shell's plugins (`apps/rivet-shell/PLUGINS.md`) keep working as
 they are, and the way they join this is below.
 
+This page is API 1 and everything around it: the manifest, the runtime, the sandbox and
+installing. API 2, the extensions API (events, reading and changing the open document, status
+bar items, diagnostics, keys for commands), is in docs/extensions-api.md.
+
 Rivet Shell already has plugins: a folder with a `plugin.conf` and a program that speaks JSON
 lines. This is the same idea for the rest of the apps, so one plugin format, one list in
 rivetsoft/plugins and one install reach Notes, Edit, Files and the shell.
@@ -63,11 +67,21 @@ a valid manifest (with nothing for the apps), and a plugin for the apps can be a
 well by having `exec=` too.
 
 ```ini
+id=readability
 name=Readability
 description=How easy the open note is to read, its long sentences and the words it leans on
 author=Rivetsoft
-version=1.0
+publisher=rivetsoft
+version=1.1.0
 license=MIT OR Apache-2.0
+homepage=https://github.com/rivetsoft/apps/tree/main/apps/rivet-notes/data/plugins/readability
+repository=https://github.com/rivetsoft/apps
+icon=icon.svg
+screenshot.peek=shots/peek.png|The Readability card in Peek
+categories=writing
+tags=readability,style
+# the versions of each app it runs on; an app not named: any
+app.notes=>=0.8.0, <2.0.0
 # the plugin API it was written for; 1 when left out
 api=1
 # the apps' program, from the plugin's folder or on the PATH, with its arguments
@@ -82,8 +96,18 @@ command.copy-report=notes|Copy Readability Report
 
 | Key | What |
 | --- | --- |
-| `name`, `description`, `author`, `version`, `license` | As in Rivet Shell. `license` is an SPDX expression; the list needs one. |
-| `api` | The plugin API it was written for. An app that speaks an older one lists the plugin as needing a newer version of the app, and doesn't run it. |
+| `id` | Its id: the folder it's installed as, its key in the settings file, its name in every list. Small letters, digits, `-` and `_`, at most 40, starting with a letter or digit. Optional, since the folder's name is the id without it; with it, an archive installs under that id whatever it's called, and a listing under another id is refused. Never changes once the plugin is listed. |
+| `name`, `description`, `author` | As in Rivet Shell: its display name, one line saying what it does, and who made it as people read it. |
+| `publisher` | Who publishes it, as an id (`rivetsoft`, `ulinaaron`): the account a marketplace ties its releases to. `author` stays the name people read. |
+| `version` | Its own version, as semver: `MAJOR.MINOR.PATCH`, with `-prerelease` and `+build` allowed. One or two numbers, as plugins written before it have (`1.0`), are read with the rest as 0. |
+| `license` | An SPDX expression; the list needs one. |
+| `homepage`, `repository` | https addresses: where to read about it, and where its source is. |
+| `icon` | A square SVG or PNG in its folder. Without one, the app draws its initial. |
+| `screenshot.ID` | `FILE\|Caption`: a PNG or JPEG in its folder, for a list's or a marketplace's page. |
+| `categories` | One or more of `writing`, `code`, `files`, `appearance`, `productivity`, `integrations`, `utilities`. |
+| `tags` | Up to 8 words people might search for it by. |
+| `app.ID` | The versions of that app it runs on: `>=0.8.0`, `<2.0.0`, both (`>=0.8.0, <2.0.0`), or `*`. An app it doesn't name: any version. |
+| `api` | The plugin API it was written for (its api_version). An app that speaks an older one lists the plugin as needing a newer version of the app, and doesn't run it. |
 | `program` | The apps' program. Rivet Shell's is `exec=`, which speaks the shell's JSON lines; the two may name the same script with different arguments. |
 | `requires` | `program\|Name`, as in Rivet Shell. |
 | `permissions` | `read`, `write`, `network`, comma-separated. |
@@ -95,6 +119,13 @@ already this, the apps already parse it, and keys a reader doesn't know are skip
 is one flat line (`panel.ID=…`) rather than a `[section]`, because Rivet Shell 0.7 and earlier read
 `plugin.conf` without sections: a `name=` inside a section would rename the plugin there. Flat
 lines are skipped by every shell that exists, so one file serves both with no change to the shell.
+
+Every key from `id` to `app.ID` is optional, and an app or a shell that doesn't know one skips it, so a
+`plugin.conf` written before them is still a whole manifest and one written after them still loads
+on Rivet Shell 0.7. They are what a list or a marketplace shows before anything is installed;
+`rivet_ext::manifest` reads them, and a value it can't use (a `repository` that isn't https, an icon
+outside the folder, a category not in the list, a range it can't read) is left out and named in
+`Manifest::dropped`, like a contribution.
 
 A contribution that can't work as written is left out and the rest of the plugin still loads: one
 that names no app, a panel or command with no `program=` to answer it, a template whose file isn't
@@ -228,9 +259,17 @@ revoked (`revoked.json`), which turns it off where it's installed and keeps it o
   new methods, new optional keys, new contribution kinds. An app skips what it doesn't know, and a
   plugin ignores keys it doesn't know in what it's sent. A change that breaks a plugin is `api=2`,
   and an app keeps speaking 1 for a year after.
-- **`version=`** is the plugin's own, as in Rivet Shell: the same text as the release in the list.
-- **The list** pins each release to the apps it runs on: `min_versions: {"notes": "0.8.0"}`, like
-  Rivet Shell's `min_version`, and an app installs the newest release it can run.
+- **`version=`** is the plugin's own, as semver (`1.2.0`), and the same text as the release in the
+  list. The older one- and two-number versions still read, as `1.0.0` and `1.2.0`, so no listed plugin
+  needs a new release for it; the next release of each moves to three numbers.
+- **`app.ID=`** in `plugin.conf` is the range of each app's versions it runs on, from the oldest it
+  runs on (`>=`) to the first it doesn't (`<`). The list carries the same per release:
+  `min_versions: {"notes": "0.8.0"}` (as now, like Rivet Shell's `min_version`) and
+  `below_versions: {"notes": "2.0.0"}` (Rivet Shell's list: `below_version`). An app installs the
+  newest release whose range takes it.
+- **The list's `api`** per release is the plugin API its `plugin.conf` asks for (1 when left out), so
+  an app passes over a release for a newer API without downloading it and installs the newest one it
+  speaks.
 - **`initialize`** tells the plugin the app and its version, for a plugin that does more on newer
   apps.
 
@@ -286,6 +325,40 @@ Built in phase 2, on what Rivet Shell already does:
 - **The website** gets a page per plugin, made from the lists as the Plugins page is now: what it
   adds in each app, its permissions, its source and license, and a screenshot from the listing.
 
+## Packages
+
+A plugin travels as one file, the same for Rivet Shell's list, the apps' and a marketplace:
+
+- **`ID-VERSION.tar.gz`**: a gzipped tar holding the folder `ID/` with `plugin.conf` at its top, at
+  most 32 MB. Every name stays inside the folder: no absolute paths, no `..`, no links reaching out,
+  nothing but files, folders and links. `rivet plugin pack` makes it the same way every time (names
+  in order, no owners or times), so the same files give the same checksum.
+- **`ID-VERSION.tar.gz.sha256`** beside it: the archive's SHA-256, as `sha256sum` prints it, as the
+  apps' own releases have. `rivet plugin pack` writes it. The list pins the same sum in the release's
+  `sha256`, and an app refuses a download that doesn't match; that one sum covers every file inside,
+  so the package needs no list of its own.
+- **`ID-VERSION.tar.gz.sig`**, later: a detached Ed25519 signature over the archive's bytes. The list's release has
+  room for it now, `signature` (its https address), which apps read and keep but don't check yet.
+  When releases are signed, the archive and its checksum stay as they are, so every package made
+  before then is still a package.
+
+What a list or a marketplace shows is read from the package's `plugin.conf` and copied into the
+listing, so nothing has to be downloaded to show it: a listing has `id`, `name`, `description`,
+`author`, `homepage`, `license`, `requires` and (the apps') `apps` as now, and may have
+
+| Field | What |
+| --- | --- |
+| `publisher` | `publisher=` |
+| `repository` | `repository=` |
+| `icon` | its `icon=` at an https address |
+| `screenshots` | `[{"url": "https://…", "caption": "…"}]`, its `screenshot.ID=` lines at https addresses |
+| `categories`, `tags` | `categories=` and `tags=`, as lists |
+| `permissions` | `permissions=`, as a list: what's shown before it's installed |
+
+and each release may have `api`, `below_versions` (`below_version` in Rivet Shell's list) and
+`signature`. `rivet_ext::store` reads them all, and an older app or shell skips them. The checks in
+rivetsoft/plugins hold each to the archive's `plugin.conf`.
+
 ## Rivet Shell: keeping its plugins, and the way in
 
 Nothing changes for Shell plugins in phase 1: the shell reads `plugin.conf` and speaks JSON lines
@@ -301,6 +374,48 @@ as before, and the apps' keys are skipped by it. The way they meet:
    copied over once, and `shell/registry.json` and `apps/registry.json` become one list with
    `apps: ["shell"]` for Shell-only plugins. The old list is kept frozen for older shells, as
    `plugins/registry.json` in this repository is for 0.6.
+
+## Marketplace readiness
+
+The pieces a marketplace needs from a plugin are in place: a stable `id` and a `publisher`, semver
+versions, the plugin API and each app's range per release, a display name, description, icon,
+screenshots, categories, tags, license, homepage and repository, the permissions to show before
+installing, and a package with a pinned checksum and a slot for a signature. The marketplace itself
+isn't built. What it still needs:
+
+- **One index.** `shell/registry.json` and `apps/registry.json` become one list (Phase 3, below),
+  with `apps: ["shell"]` for Shell-only plugins, made from each release's `plugin.conf` rather than
+  written by hand: an author submits a package, and the listing's fields are copied from it. The
+  index is served as one signed file with the icons and screenshots beside it, as Rivet Manager's
+  app catalog is (docs/catalog.md), so Manager, rivetctl and the apps fetch one file and check it.
+  The two lists stay frozen for older apps and shells, as `shell/v1` is now.
+- **Ids that stay put.** One namespace: an id is taken by the first listing that has it and is never
+  given to another plugin, even after it's taken out of the list. The index keeps the retired ids.
+- **Publishers.** A publisher id tied to the GitHub account (later a Burrow Bubble or website
+  account) that submits it, checked on every release, so an update comes only from the account that
+  published the plugin. `rivetsoft` is held for Rivetsoft's own plugins, and Official stays what it
+  is now: a listing from rivetsoft/plugins' own folders.
+- **Signing.** A key per publisher, Ed25519 as the app catalog's signature is (docs/catalog.md), so
+  the same code checks both. Its public half goes in the index, and the release's `.sig` is checked
+  before installing, on top of the checksum. The index is signed by Rivetsoft's key, which the apps
+  carry, as `catalog.json` is.
+  Revocation keeps working as now, and a publisher's key can be revoked too.
+- **A review flow.** Submissions stay pull requests while there are few, with the check and a
+  person's review (CONTRIBUTING.md in rivetsoft/plugins). Later, a submission form that opens the pull
+  request, a diff of what changed since the last release for the reviewer, and a closer look for a
+  release that asks for a new permission. Every listing and update is still reviewed before it's
+  offered.
+- **Update checks in Manager and rivetctl.** Manager and `rivetctl plugin update` already update from
+  the list. They need to check on a schedule (as Rivet Shell checks `revoked.json` every six hours),
+  show which plugins have an update with its changes, say when an update asks for a permission the
+  installed release didn't have and wait for the person to agree, and pass over a release whose
+  `app.ID` range or `api` doesn't fit (`store` already does). The apps' Host should hold an
+  installed plugin to its `app.ID` range too, and say why it isn't run.
+- **Showing it.** Manager's Plugins view, Get Plugins in the apps and the website's plugin pages show
+  the icon, screenshots, categories, tags and the permissions before Install, and let people search
+  by tag and browse by category. The website already builds its Plugins page from the list.
+- **Packing the rest.** `rivet plugin pack` makes apps plugins' packages and their checksums; it
+  should also print the whole listing from `plugin.conf` and take `--min-versions` for the apps' list.
 
 ## Phases
 
@@ -319,6 +434,12 @@ Quick Actions; Edit's language servers and side panel; menu items; theme packs; 
 apps; the site's pages; the shell reading the shared folders.
 
 **Phase 3.** File-type handlers; one list; the shell's switches in the shared file.
+
+**Marketplace groundwork (built).** The manifest's listing keys (`id`, `publisher`, semver `version`,
+`homepage`, `repository`, `icon`, `screenshot.ID`, `categories`, `tags`, `app.ID`), the listing's
+fields for them and each release's `api`, `below_versions` and `signature`, read by
+`rivet_ext::manifest` and `rivet_ext::store`; packages with their `.sha256`; and the checks in
+rivetsoft/plugins taking them. What's left is in Marketplace readiness, above.
 
 ## Writing one
 
