@@ -944,8 +944,8 @@ pub fn surface_open(p: &egui::Painter, r: Rect, v: &egui::Visuals, alpha: f32, r
             if let Some(g) = glass.filter(|_| alpha > 0.0) {
                 rivet_look::glass::paint_light(p, r, radius, &g, v.dark_mode);
             }
-            crate::chrome::finish(p, r, radius, v, alpha, border);
-            if border {
+            let edged = crate::chrome::finish(p, r, radius, v, alpha);
+            if border && !edged {
                 p.rect_stroke(r, radius, stroke, egui::StrokeKind::Inside);
             }
         }
@@ -1272,8 +1272,8 @@ pub fn dock(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     let p = ui.painter().clone();
     let kind = crate::chrome::of(ui.ctx());
     for sx in lines {
-        if kind == crate::chrome::Kind::Retro {
-            crate::chrome::etch(&p, sx.round(), body.top() + 10.0, body.bottom() - 10.0, false, &v);
+        if kind == crate::chrome::Kind::Beige {
+            crate::chrome::grip(&p, sx.round(), body.top() + 10.0, body.bottom() - 10.0, false, &v);
         } else {
             p.line_segment([Pos2::new(sx, body.top() + 12.0), Pos2::new(sx, body.bottom() - 12.0)], Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.2)));
         }
@@ -1364,8 +1364,8 @@ pub fn dock(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
             }
             None => (if held.is_some() { carried } else { resp.hovered() }, false),
         };
-        // Lifted under the pointer; in Retro, raised as a button instead.
-        let lift = if lit && kind != crate::chrome::Kind::Retro { -4.0 } else { 0.0 };
+        // Lifted under the pointer; in Retro and Aged Beige, raised as a button instead.
+        let lift = if lit && !matches!(kind, crate::chrome::Kind::Retro | crate::chrome::Kind::Beige) { -4.0 } else { 0.0 };
         let r2 = r.translate(Vec2::new(0.0, lift));
         let name = match slot {
             DockSlot::App(a, _) => a.name.clone(),

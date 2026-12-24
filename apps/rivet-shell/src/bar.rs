@@ -762,6 +762,17 @@ pub fn panel(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit, idx: usize) {
     // As islands, the panel has no bar: each island is drawn as its items are laid out.
     if !cfg.islands {
         crate::ui::surface_open(&ui.painter().with_clip_rect(clip), bar, &v, look.opacity, radius, border, open);
+        // Aged Beige's dark look: a line of the accent along the side facing the screen, as
+        // under its title bars.
+        if chrome::of(ui.ctx()) == Kind::Beige && v.dark_mode && look.opacity >= 0.9 {
+            let line = match cfg.edge {
+                Edge::Top => Rect::from_min_max(Pos2::new(bar.left(), bar.bottom() - 2.0), bar.max),
+                Edge::Bottom => Rect::from_min_max(bar.min, Pos2::new(bar.right(), bar.top() + 2.0)),
+                Edge::Left => Rect::from_min_max(Pos2::new(bar.right() - 2.0, bar.top()), bar.max),
+                Edge::Right => Rect::from_min_max(bar.min, Pos2::new(bar.left() + 2.0, bar.bottom())),
+            };
+            ui.painter().with_clip_rect(clip).rect_filled(line, egui::CornerRadius::ZERO, rivet_look::beige::of(&v).accent);
+        }
     }
     let light = crate::barlight::Light::new(ui.ctx(), idx, bar, m.s.bar_light, m.extra.sweep, m.extra.light_moves);
     if let Some(l) = light.filter(|_| !cfg.islands) {
@@ -872,14 +883,14 @@ fn layout(ui: &mut egui::Ui, b: &mut Bar, cfg: &PanelCfg, bar: Rect) -> f32 {
     let mut isles = Vec::new();
     for (zone, from) in zones.iter().zip(froms) {
         let cells = place(cfg, zone, from, gap, th, vert, &cell);
-        // Retro: etched lines either side of the launcher, the app menu and the workspaces.
-        if b.kind == Kind::Retro && !cfg.islands {
+        // Aged Beige: grips either side of the launcher, the app menu and the workspaces.
+        if b.kind == Kind::Beige && !cfg.islands {
             for w in cells.windows(2) {
                 let ((a, ra, ga), (z, rz, gz)) = (&w[0], &w[1]);
                 if ga.is_none() && gz.is_none() && [*a, *z].iter().any(|id| matches!(*id, "launcher" | "app-menu" | "workspaces")) {
                     let at = if vert { (ra.bottom() + rz.top()) / 2.0 } else { (ra.right() + rz.left()) / 2.0 };
                     let across = if vert { cx } else { cy };
-                    chrome::etch(&b.p, at.round(), across - th * 0.32, across + th * 0.32, vert, &b.v);
+                    chrome::grip(&b.p, at.round(), across - th * 0.4, across + th * 0.4, vert, &b.v);
                 }
             }
         }
@@ -1683,17 +1694,30 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             }
         }
         "window-title" => {
-            let g = one_line(&p, &st.window, ui_font(12.5), weak, r.width() - PAD * 2.0);
-            p.galley(Pos2::new(r.left() + PAD, cy - g.size().y / 2.0), g, weak);
+            // Aged Beige: the focused window's taskbar button, held in.
+            let (col, nudge) = if b.kind == Kind::Beige {
+                let c = rivet_look::beige::of(&b.v);
+                rivet_look::beige::paint_filled(&p, r.shrink2(Vec2::new(0.0, 1.0)), c.light, rivet_look::beige::Bevel::Pressed, &c);
+                (c.text, Vec2::splat(1.0))
+            } else {
+                (weak, Vec2::ZERO)
+            };
+            let g = one_line(&p, &st.window, ui_font(12.5), col, r.width() - PAD * 2.0);
+            p.galley(Pos2::new(r.left() + PAD, cy - g.size().y / 2.0) + nudge, g, col);
         }
         "clock" => {
             let now = now();
-            // In a sunken well in Retro, as on a classic panel; on a frosted chip in Glass.
-            let resp = if b.kind == Kind::Retro {
+            // On a sticker of its own in Retro; on a frosted chip in Glass; in Aged Beige, in a
+            // thin sunken well, as the tray's.
+            let resp = if b.kind == Kind::Beige {
                 let resp = b.sense(ui, r, id);
-                chrome::well(&p, r.shrink2(Vec2::new(0.0, 1.0)), &b.v);
+                chrome::tray_well(&p, r.shrink2(Vec2::new(0.0, 1.0)), &b.v);
+                resp
+            } else if b.kind == Kind::Retro {
+                let resp = b.sense(ui, r, id);
+                let face = chrome::tag(&p, r.shrink2(Vec2::new(0.0, 1.0)), &b.v);
                 if resp.hovered() || b.is_open(r) {
-                    p.rect_filled(r.shrink(2.0), rivet_look::theme::r_xs(), fg.gamma_multiply(0.06));
+                    p.rect_filled(face.shrink(2.0), rivet_look::theme::r_xs(), fg.gamma_multiply(0.08));
                 }
                 resp
             } else if b.kind == Kind::Glass && !b.vert {
@@ -1920,11 +1944,14 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
                 Act::Open(p)
             };
             let mut acts = Vec::new();
-            // In a sunken well in Retro, on a frosted chip in Glass.
+            // On a sticker in Retro, on a frosted chip in Glass, in a thin sunken well in Aged Beige.
             if !b.vert {
                 match b.kind {
-                    Kind::Retro => chrome::well(&p, r.shrink2(Vec2::new(0.0, 1.0)), &b.v),
+                    Kind::Retro => {
+                        chrome::tag(&p, r.shrink2(Vec2::new(0.0, 1.0)), &b.v);
+                    }
                     Kind::Glass => chrome::chip(&p, r.shrink2(Vec2::new(0.0, 1.0)), &b.v),
+                    Kind::Beige => chrome::tray_well(&p, r.shrink2(Vec2::new(0.0, 1.0)), &b.v),
                     Kind::Modern => {}
                 }
             }

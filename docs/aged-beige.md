@@ -77,8 +77,17 @@ use them, and so does the title bar every Rivet bar shares (`decor`): Aged Beige
 band inside a rim of the face, the title bold at the left beside the app's icon, and its buttons are
 `decor::Look::Bevels` (`bar_look=bevels`), square raised buttons a little wider than tall that press
 in. That's Softcore's bar and an app's own. Softcore's borders are square, the focused window's in
-the title bar's color and the others' in the face's. Rivet Shell's panel draws Modern's chrome under
-Aged Beige until it has its own (APPS-443).
+the title bar's color and the others' in the face's.
+
+## Rivet Shell's panel and dock
+
+Rivet Shell draws its panel as a taskbar of the era (`apps/rivet-shell/src/chrome.rs`): the bar and
+the dock stand on the window bevel, square whatever corner radius the panel's look asks for. The
+launcher is a raised button that presses in, the workspaces are taskbar buttons with the one in
+view held in on the light face, and the focused window's title is its own button, held in. The tray
+and the clock sit in thin sunken wells, and grips stand beside the launcher and the workspaces.
+Under the pointer an item rises a pixel; while its pop-up is open it is pressed in. The dark look
+adds the gloss to raised buttons and a line of the accent along the panel's side facing the screen.
 
 ## Elsewhere
 
@@ -97,6 +106,6 @@ and `paint_title_button` for title bars, `paint_focus`, `paint_check` and `paint
 
 - A bitmap-style font: the style uses the system's UI font, half a point smaller. A free font
   could be bundled later, with its license in every package.
-- Rivet Shell's panel, dock and launcher, and its settings pages, keep Modern's drawing until
-  they take these hooks.
+- Rivet Shell's launcher pop-up and its settings pages keep Modern's drawing until they take
+  these hooks.
 - Softcore's window borders are one color, not bevels.
