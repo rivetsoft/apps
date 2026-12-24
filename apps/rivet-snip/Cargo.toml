@@ -13,7 +13,7 @@ name = "rivet-snip"
 path = "src/main.rs"
 
 [dependencies]
-rivet-kit = { path = "../../crates/rivet-kit" }
+rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
 rivet-look = { path = "../../crates/rivet-look" }
 # Its words in the person's language (locales/).
 rivet-i18n = { path = "../../crates/rivet-i18n" }
@@ -24,7 +24,9 @@ rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
 # Reading the picture handed over (a compositor's PNG, or any picture opened with it).
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
-# The local time, for a saved picture's name.
+# Sound in a screen recording, through PipeWire's own tools.
+rivet-capture = { path = "../../crates/rivet-capture" }
+# The local time, for a saved file's name.
 libc = "0.2.191"
 
 # What the rivet command knows about this app (docs/cli.md).
