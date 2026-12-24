@@ -1027,7 +1027,7 @@ mod tests {
         assert_eq!(entry_of("shell").open_args, ["settings"]);
         assert_eq!(entry_of("manager").was.as_deref(), Some("rivet-welcome"));
         assert_eq!(entry_of("files").bin_was.as_deref(), Some("rivet"));
-        assert_eq!(entry_of("softcore").os, ["linux"]);
+        assert_eq!(entry_of("softcore").os, ["linux", "freebsd"]);
     }
 
     /// A newer program reads an older catalog: only the names are needed, the rest has defaults.

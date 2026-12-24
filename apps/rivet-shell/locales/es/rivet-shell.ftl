@@ -1721,6 +1721,7 @@ set-nav-the-apps-that-open-links-folders-and-each-kind-o = Las apps que abren en
 set-nav-plugins-that-add-to-the-shell-and-commands-that = Plugins que amplían el shell y comandos que se ejecutan con eventos
 set-nav-the-compositors-windows-columns-keyboard-pointer = Las ventanas, columnas, teclado, puntero y atajos del compositor
 set-nav-settings = Ajustes
+settings-window-title = Ajustes de Rivet Shell
 
 ## Settings: palettes
 

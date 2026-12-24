@@ -7,8 +7,11 @@
 
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+#[cfg(target_os = "linux")]
 use std::os::linux::net::SocketAddrExt;
-use std::os::unix::net::{SocketAddr, UnixListener};
+#[cfg(target_os = "linux")]
+use std::os::unix::net::SocketAddr;
+use std::os::unix::net::UnixListener;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -25,9 +28,9 @@ pub struct X11 {
     pub display: u32,
     lock: PathBuf,
     socket: PathBuf,
-    /// The one in the file system, and the abstract one older programs look for.
-    listeners: [UnixListener; 2],
-    watching: [Option<RegistrationToken>; 2],
+    /// The one in the file system, and on Linux the abstract one older programs look for.
+    listeners: Vec<UnixListener>,
+    watching: Vec<Option<RegistrationToken>>,
     started: Instant,
     /// Times in a row satellite stopped as soon as it started.
     failed: u32,
@@ -78,12 +81,18 @@ fn open() -> Option<X11> {
         let Some(lock) = take_lock(display) else { continue };
         let socket = PathBuf::from(format!("{DIR}/X{display}"));
         let _ = std::fs::remove_file(&socket);
+        #[cfg(target_os = "linux")]
         let both = UnixListener::bind(&socket).and_then(|file| {
             let name = SocketAddr::from_abstract_name(socket.as_os_str().as_encoded_bytes())?;
-            Ok([file, UnixListener::bind_addr(&name)?])
+            Ok(vec![file, UnixListener::bind_addr(&name)?])
         });
+        #[cfg(not(target_os = "linux"))]
+        let both = UnixListener::bind(&socket).map(|file| vec![file]);
         match both {
-            Ok(listeners) => return Some(X11 { display, lock, socket, listeners, watching: [None, None], started: Instant::now(), failed: 0 }),
+            Ok(listeners) => {
+                let watching = vec![None; listeners.len()];
+                return Some(X11 { display, lock, socket, listeners, watching, started: Instant::now(), failed: 0 });
+            }
             Err(_) => {
                 let _ = std::fs::remove_file(&socket);
                 let _ = std::fs::remove_file(&lock);
@@ -113,14 +122,14 @@ pub fn start(state: &mut State) {
 fn watch(state: &mut State) {
     let handle = state.handle.clone();
     let Some(x11) = state.x11.as_mut() else { return };
-    for i in 0..2 {
+    for i in 0..x11.listeners.len() {
         let Ok(copy) = x11.listeners[i].try_clone() else { continue };
         x11.watching[i] = handle
             .insert_source(Generic::new(copy, Interest::READ, Mode::Level), move |_, _, state| {
                 // This one goes by what it returns, the other by hand.
                 if let Some(x11) = state.x11.as_mut() {
                     x11.watching[i] = None;
-                    if let Some(other) = x11.watching[1 - i].take() {
+                    for other in x11.watching.iter_mut().filter_map(Option::take) {
                         state.handle.remove(other);
                     }
                 }
@@ -135,10 +144,10 @@ fn watch(state: &mut State) {
 fn run(state: &mut State) {
     let cursor = state.cursor_env();
     let Some(x11) = state.x11.as_mut() else { return };
-    let fds = [x11.listeners[0].as_raw_fd(), x11.listeners[1].as_raw_fd()];
+    let fds: Vec<i32> = x11.listeners.iter().map(|l| l.as_raw_fd()).collect();
     let mut c = std::process::Command::new(PROGRAM);
     c.arg(format!(":{}", x11.display));
-    for fd in fds {
+    for fd in &fds {
         c.arg("-listenfd").arg(fd.to_string());
     }
     c.env("WAYLAND_DISPLAY", &state.socket).env_remove("DISPLAY").stdin(std::process::Stdio::null());
@@ -149,7 +158,7 @@ fn run(state: &mut State) {
         c.pre_exec(move || {
             // Softcore doesn't wait for what it starts; satellite waits for Xwayland.
             libc::signal(libc::SIGCHLD, libc::SIG_DFL);
-            for fd in fds {
+            for &fd in &fds {
                 if libc::fcntl(fd, libc::F_SETFD, 0) < 0 {
                     return Err(io::Error::last_os_error());
                 }
@@ -167,15 +176,13 @@ fn run(state: &mut State) {
     x11.started = Instant::now();
     tracing::info!("an X11 program asked for display :{}: started {PROGRAM}", x11.display);
 
-    // Softcore's children are reaped for it, so there is nothing to wait on: a pidfd says
-    // when this one has gone.
-    let pidfd = unsafe { libc::syscall(libc::SYS_pidfd_open, child.id() as libc::pid_t, 0) };
-    if pidfd < 0 {
+    // Softcore's children are reaped for it, so there is nothing to wait on: a pidfd (a
+    // kqueue on FreeBSD) says when this one has gone.
+    let Some(gone) = exit_watch(child.id() as libc::pid_t) else {
         tracing::warn!("can't tell when {PROGRAM} stops: it won't be started again");
         return;
-    }
-    let pidfd = unsafe { OwnedFd::from_raw_fd(pidfd as i32) };
-    let added = state.handle.insert_source(Generic::new(pidfd, Interest::READ, Mode::Level), |_, _, state| {
+    };
+    let added = state.handle.insert_source(Generic::new(gone, Interest::READ, Mode::Level), |_, _, state| {
         if let Some(x11) = state.x11.as_mut() {
             x11.failed = if x11.started.elapsed().as_secs() < 2 { x11.failed + 1 } else { 0 };
             if x11.failed >= 3 {
@@ -189,4 +196,40 @@ fn run(state: &mut State) {
     if added.is_err() {
         tracing::warn!("can't tell when {PROGRAM} stops: it won't be started again");
     }
+}
+
+/// A file that becomes readable once the process has gone.
+#[cfg(target_os = "linux")]
+fn exit_watch(pid: libc::pid_t) -> Option<OwnedFd> {
+    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
+    (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd as i32) })
+}
+
+/// A file that becomes readable once the process has gone: a kqueue told of its exit. One
+/// that has already gone is a kqueue with an event waiting.
+#[cfg(target_os = "freebsd")]
+fn exit_watch(pid: libc::pid_t) -> Option<OwnedFd> {
+    let kq = unsafe { libc::kqueue() };
+    if kq < 0 {
+        return None;
+    }
+    let kq = unsafe { OwnedFd::from_raw_fd(kq) };
+    let mut ev: libc::kevent = unsafe { std::mem::zeroed() };
+    ev.ident = pid as libc::uintptr_t;
+    ev.filter = libc::EVFILT_PROC;
+    ev.flags = libc::EV_ADD | libc::EV_ONESHOT;
+    ev.fflags = libc::NOTE_EXIT;
+    let added = unsafe { libc::kevent(kq.as_raw_fd(), &ev, 1, std::ptr::null_mut(), 0, std::ptr::null()) };
+    if added == 0 {
+        return Some(kq);
+    }
+    if io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH) {
+        return None;
+    }
+    // Already gone: a user event, triggered at once, says so.
+    ev.ident = 0;
+    ev.filter = libc::EVFILT_USER;
+    ev.flags = libc::EV_ADD | libc::EV_ONESHOT;
+    ev.fflags = libc::NOTE_TRIGGER;
+    (unsafe { libc::kevent(kq.as_raw_fd(), &ev, 1, std::ptr::null_mut(), 0, std::ptr::null()) } == 0).then_some(kq)
 }

@@ -1,0 +1,4 @@
+- In a narrow window, the Panels page in Settings now fits: the panel's choices wrap, and the three item columns go one under another when their names don't fit side by side.
+- Long page names on the Settings home tiles wrap onto a second line instead of running into the next tile.
+- The Settings window's title is in your language.
+- The panel's app menu shows the app's whole name, moving menus under » before shortening it.

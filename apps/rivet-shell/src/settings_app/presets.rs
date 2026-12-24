@@ -5,7 +5,7 @@
 use rivet_i18n::t;
 use eframe::egui;
 
-use super::panel_editor::segmented;
+use super::panel_editor::segmented_rows;
 use crate::config::{Along, Settings};
 use crate::panels::PanelCfg;
 use crate::style::{BASE, Resolved, Role, Style};
@@ -13,12 +13,17 @@ use crate::style::{BASE, Resolved, Role, Style};
 /// A row of named choices, with Custom after them while the values match none of them.
 /// Gives the choice picked, which the caller then writes.
 pub(super) fn row(ui: &mut egui::Ui, names: &[&str], matched: Option<usize>) -> Option<usize> {
+    row_within(ui, names, matched, f32::INFINITY)
+}
+
+/// [`row`] going on to further rows rather than past `width`.
+pub(super) fn row_within(ui: &mut egui::Ui, names: &[&str], matched: Option<usize>, width: f32) -> Option<usize> {
     let mut choices: Vec<(Option<usize>, &str)> = names.iter().enumerate().map(|(i, n)| (Some(i), words(n))).collect();
     if matched.is_none() {
         choices.push((None, t!("set-presets-custom")));
     }
     let mut picked = matched;
-    let r = segmented(ui, &mut picked, &choices);
+    let r = segmented_rows(ui, &mut picked, &choices, width);
     if matched.is_none() {
         r.on_hover_text(t!("set-presets-changed-in-advanced-pick-one-to-use-it-instead"));
     }

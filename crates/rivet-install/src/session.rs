@@ -41,6 +41,13 @@ echo "softcore-session: Softcore isn't installed for $(id -un); install it with 
 exit 1
 "#;
 
+/// Whether Rivet Manager puts Softcore on the login screen here: on Linux. On FreeBSD it installs
+/// Softcore and leaves the login screen to Softcore's own install.sh, since login managers there
+/// read /usr/local/share and this step writes /usr/share.
+pub fn supported() -> bool {
+    cfg!(target_os = "linux")
+}
+
 /// Whether the login screen lists Softcore.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {

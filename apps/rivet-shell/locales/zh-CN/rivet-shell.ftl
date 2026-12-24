@@ -1670,6 +1670,7 @@ set-nav-the-apps-that-open-links-folders-and-each-kind-o = 打开链接、文件
 set-nav-plugins-that-add-to-the-shell-and-commands-that = 扩展 Shell 的插件，以及在事件发生时运行的命令
 set-nav-the-compositors-windows-columns-keyboard-pointer = 合成器的窗口、列、键盘、指针和按键绑定
 set-nav-settings = 设置
+settings-window-title = Rivet Shell 设置
 
 ## Settings: palettes
 

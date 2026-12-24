@@ -72,6 +72,8 @@ on dark, then the rings), with the colors from `beige::of(ui.visuals())`.
   the selection's own colors (4.5 to 1 for text, 3 to 1 for symbols). Colored marks and full-color
   pictures stay as they are. Code that knows better uses `theme::selected_text`, `selected_weak`
   and `weak_on` itself.
+- A selected file in Files, on dark: its icon sits in a small sunken well, so an icon tinted in the
+  accent still reads on the solid selection.
 - Corners are square everywhere (`theme::r_*` give 0), and words are set half a point smaller.
 
 ## Title bars

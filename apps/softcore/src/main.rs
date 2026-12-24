@@ -8,6 +8,10 @@ mod capture;
 mod chord;
 mod clip;
 mod color;
+#[cfg(target_os = "linux")]
+mod cast;
+#[cfg(not(target_os = "linux"))]
+#[path = "cast_none.rs"]
 mod cast;
 mod config;
 mod cursor;

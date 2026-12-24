@@ -11,6 +11,28 @@ use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
 
 use crate::state::State;
 
+#[cfg(target_os = "linux")]
+use libc::{IN_CLOEXEC, IN_CLOSE_WRITE, IN_CREATE, IN_DELETE, IN_MODIFY, IN_MOVED_TO, IN_NONBLOCK, inotify_add_watch, inotify_init1};
+
+/// FreeBSD has had inotify since 15.0, with Linux's flags, in its libc but not yet in the libc
+/// crate.
+#[cfg(target_os = "freebsd")]
+mod freebsd {
+    pub const IN_NONBLOCK: libc::c_int = libc::O_NONBLOCK;
+    pub const IN_CLOEXEC: libc::c_int = libc::O_CLOEXEC;
+    pub const IN_MODIFY: u32 = 0x2;
+    pub const IN_CLOSE_WRITE: u32 = 0x8;
+    pub const IN_MOVED_TO: u32 = 0x80;
+    pub const IN_CREATE: u32 = 0x100;
+    pub const IN_DELETE: u32 = 0x200;
+    unsafe extern "C" {
+        pub fn inotify_init1(flags: libc::c_int) -> libc::c_int;
+        pub fn inotify_add_watch(fd: libc::c_int, path: *const libc::c_char, mask: u32) -> libc::c_int;
+    }
+}
+#[cfg(target_os = "freebsd")]
+use freebsd::*;
+
 pub struct Watch {
     fd: i32,
 }
@@ -41,18 +63,18 @@ fn folders(state: &State) -> Vec<PathBuf> {
 impl Watch {
     /// Watch the folders that matter now (again after every change: a file may name others).
     pub fn update(&self, state: &State) {
-        let mask = libc::IN_CLOSE_WRITE | libc::IN_MOVED_TO | libc::IN_CREATE | libc::IN_DELETE | libc::IN_MODIFY;
+        let mask = IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE | IN_DELETE | IN_MODIFY;
         for dir in folders(state) {
             if let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_encoded_bytes()) {
                 // Watching a folder twice is the same watch.
-                unsafe { libc::inotify_add_watch(self.fd, c.as_ptr(), mask) };
+                unsafe { inotify_add_watch(self.fd, c.as_ptr(), mask) };
             }
         }
     }
 }
 
 pub fn start(handle: &LoopHandle<'static, State>, state: &mut State) {
-    let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
+    let fd = unsafe { inotify_init1(IN_NONBLOCK | IN_CLOEXEC) };
     if fd < 0 {
         tracing::warn!("files can't be watched; changes are noticed within two seconds instead");
         return;
