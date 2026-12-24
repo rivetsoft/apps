@@ -1,1 +1,0 @@
-- The cloud icon is gone from the tab bar. Settings sync works as before, and how it's going is on the Burrow Bubble page of Preferences. When a sync fails, a note says so, with a button that opens that page.

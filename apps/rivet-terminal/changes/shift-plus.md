@@ -1,1 +1,0 @@
-- **Shortcuts on your layout.** Ctrl+Shift with a symbol key now does what the symbol on the key says: Ctrl+Shift with the German layout's + key makes text bigger, the Russian layout's . key moves the tab right, and Dvorak's , key moves it left instead of closing the pane.

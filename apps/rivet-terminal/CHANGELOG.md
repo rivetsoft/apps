@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.6.0
+
+- Rivet Terminal opens in the folder it was started from, even when it's already running, so Rivet Files' Open Terminal Here and custom actions that run in a terminal land in the right folder instead of your home folder.
+- The cloud icon is gone from the tab bar. Settings sync works as before, and how it's going is on the Burrow Bubble page of Preferences. When a sync fails, a note says so, with a button that opens that page.
+- Ctrl+Shift shortcuts in Rivet Terminal now follow the letter you typed, so on AZERTY and QWERTZ keyboards they run the command on the key instead of the one that sits in that place on a US keyboard. Layouts without Latin letters keep working by key position.
+- On X11 without libxkbcommon-x11, the app stops at start with the command that installs it, instead of crashing.
+- **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus and All Commands show the keys you chose. A key with Ctrl and a letter needs Shift too, so it never takes a key the program in the terminal uses.
+- **Ctrl+Shift+Q closes the window**, as in GNOME Terminal and Konsole. It closed the tab before; Ctrl+Shift+W closes the pane, and the tab with its last pane.
+- **Ctrl+Shift+PgUp and Ctrl+Shift+PgDn move the tab**, as Ctrl+Shift+Comma and Ctrl+Shift+Period do. They scrolled a page before; Shift+PgUp and Shift+PgDn still do.
+- Ctrl+PgUp and Ctrl+PgDn go to the previous and next tab, and Ctrl+Shift+? opens the Keyboard page.
+- **Glass** is a third style beside Modern and Retro: the window shows the desktop behind it, blurred, and Clarity, Blur, Tint and Edge adjust it for every Rivet app. Where the desktop can't blur behind windows, Glass stays mostly solid.
+- **Works with xdg-terminal-exec.** Apps that open a terminal through it now run their command in Rivet Terminal, in the right folder.
+- **Secondary text is easier to read.** Hints, subtitles and other quieter text now reach 4.5 to 1 contrast (WCAG AA) on every surface in Modern and Retro, in light and dark. In dark mode without a desktop color scheme, the main text is brighter too.
+- **Retro buttons are stickers now, and labels stop looking like buttons.** A button sits on a hard shadow and sinks into it as you press it, as on the website, with the main one filled in your accent. Labels such as "Alpha" and "Edge" are soft round tags with no outline.
+- **Glass has a look of its own, not just Modern you can see through.** Buttons are clear capsules edged in light that glow when you point at them, the main one is your accent, as see-through as its words allow, tags are outlined in their own color, and corners are rounder.
+- Preferences stays on top of notices, the find bar and the drop highlight, which used to draw over it.
+- **A tidier About page.** The extra line under what the app does is gone, so Source code sits right below it.
+- On FreeBSD, a tab is named for the program running in it, a new tab or pane opens in the folder you were in, and closing one that's busy asks first, as on Linux.
+- **Tab completes without a frame.** Pressing Tab or Shift+Tab in the terminal no longer draws a big rounded outline across the text. The keys still go to your shell, so completion works as before.
+- **Rivet Terminal speaks Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese.** It follows your system's language (`LANG`), with English for anything not translated yet. The first translations were drafted by machine and are waiting for native speakers to review them.
+- **Shortcuts on your layout.** Ctrl+Shift with a symbol key now does what the symbol on the key says: Ctrl+Shift with the German layout's + key makes text bigger, the Russian layout's . key moves the tab right, and Dvorak's , key moves it left instead of closing the pane.
+- **Buttons that matter glow when you point at them.** The main button in a dialog glows in your accent and Delete, Remove and Empty Trash glow red, in Modern, Retro and Glass. The glow fades in quickly and then holds still; with reduced motion it's there at once. The Glowing buttons switch on the Appearance page turns it off across the Rivet apps.
+- In Retro, an outlined Delete button no longer shows its shadow through it.
+- **Y or N.** When closing something would stop a running program, Y now closes it and N keeps it, as well as Tab, Enter and Esc as before.
+- In Glass, text fields, search boxes and path bars are see-through wells in the glass with a thin lit edge, instead of solid boxes, and the field you're typing in gets a ring in your accent.
+- **Aged Beige** is a fourth style beside Modern, Retro and Glass, a nod to late-90s desktops: warm beige windows, beveled buttons that press in, sunken fields, title bars that fade from deep blue to teal and a dotted line around what has the keyboard. Its dark version is charcoal with a soft gloss and an orange accent.
+- **Japanese and Chinese systems get a monospace font again.** Terminal text lines up on its grid, where it could draw in a proportional CJK font before.
+- Esc closes Preferences even when the terminal had the keyboard.
+- Under Softcore, Glass's buttons, text fields and tags let more of what's behind the window show through, as clear as the glass around them already was, and their words stay as easy to read.
+
 ## 0.5.0
 
 Pictures in the terminal: `kitten icat` finally shows you the cat.

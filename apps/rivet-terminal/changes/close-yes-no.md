@@ -1,1 +1,0 @@
-- **Y or N.** When closing something would stop a running program, Y now closes it and N keeps it, as well as Tab, Enter and Esc as before.

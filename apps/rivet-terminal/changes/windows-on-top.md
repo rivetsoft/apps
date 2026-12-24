@@ -1,1 +1,0 @@
-- Preferences stays on top of notices, the find bar and the drop highlight, which used to draw over it.
