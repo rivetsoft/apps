@@ -81,7 +81,13 @@ impl RivetApp {
             .frame(egui::Frame::NONE.fill(fill).inner_margin(egui::Margin::symmetric(6, if csd { 4 } else { 2 })))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
+                    // The window's buttons sit where every Rivet title bar has them (rivet-look's decor).
+                    let left = csd && rivet_look::decor::current().side == rivet_look::decor::Side::Left;
+                    if left {
+                        self.window_buttons(ui, ctx);
+                    }
                     if csd
+                        && rivet_look::decor::current().icon
                         && let Some(t) = self.app_icon_texture(ctx) {
                             ui.add(egui::Image::from_texture(&t).fit_to_exact_size(Vec2::splat(18.0)));
                         }
@@ -105,7 +111,7 @@ impl RivetApp {
                     }
                     if csd {
                         // The remaining space is the drag handle, with the title centred.
-                        let btn_w = 3.0 * 32.0;
+                        let btn_w = if left { 0.0 } else { buttons_width() };
                         let avail = ui.available_width() - btn_w;
                         let (rect, resp) = ui.allocate_exact_size(Vec2::new(avail.max(10.0), 24.0), Sense::CLICK | Sense::DRAG);
                         let resp = resp.role(Role::TitleBar, self.last_title.as_str());
@@ -124,59 +130,36 @@ impl RivetApp {
                             let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
                             ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
                         }
-                        self.window_buttons(ui, ctx);
+                        if !left {
+                            self.window_buttons(ui, ctx);
+                        }
                     }
                 });
             });
     }
 
-    fn window_buttons(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    /// The window's own buttons, drawn and placed as every Rivet title bar's (rivet-look's decor).
+    fn window_buttons(&mut self, ui: &mut egui::Ui, _ctx: &egui::Context) {
+        use rivet_look::decor::{self, Button};
+        let bar = decor::current();
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(buttons_width(), 24.0), Sense::hover());
+        let ctx = ui.ctx().clone();
         let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
-        let restore: &[&str] = &["window-restore-symbolic", "window-restore"];
-        let maximize: &[&str] = &["window-maximize-symbolic", "window-maximize"];
-        let items: [(&[&str], u8); 3] = [
-            (&["window-minimize-symbolic", "window-minimize"], 0),
-            (if max { restore } else { maximize }, 1),
-            (&["window-close-symbolic", "window-close"], 2),
-        ];
-        for (names, kind) in items {
-            let (rect, resp) = ui.allocate_exact_size(Vec2::new(28.0, 24.0), Sense::click());
-            let resp = resp.role(Role::Button, match kind {
-                0 => t!("window-minimize"),
-                1 if max => t!("window-restore"),
-                1 => t!("window-maximize"),
-                _ => t!("window-close"),
-            });
-            let hovered = resp.hovered();
-            let fg = ui.visuals().text_color();
-            if hovered {
-                let c = if kind == 2 { super::status(ctx).danger } else { ui.visuals().widgets.hovered.bg_fill };
-                ui.painter().circle_filled(rect.center(), 11.0, c);
-            }
-            let tint = if hovered && kind == 2 { rivet_look::theme::on(super::status(ctx).danger) } else { fg };
-            if let Some(t) = self.icon(ctx, names, 16.0) {
-                paint_tex(ui.painter(), &t, Rect::from_center_size(rect.center(), Vec2::splat(16.0)), tint);
-            } else {
-                let c = rect.center();
-                let s = Stroke::new(1.5, tint);
-                match kind {
-                    0 => {
-                        ui.painter().line_segment([c + Vec2::new(-5.0, 4.0), c + Vec2::new(5.0, 4.0)], s);
-                    }
-                    1 => {
-                        ui.painter().rect_stroke(Rect::from_center_size(c, Vec2::splat(10.0)), 1.0, s, StrokeKind::Middle);
-                    }
-                    _ => {
-                        ui.painter().line_segment([c + Vec2::new(-5.0, -5.0), c + Vec2::new(5.0, 5.0)], s);
-                        ui.painter().line_segment([c + Vec2::new(5.0, -5.0), c + Vec2::new(-5.0, 5.0)], s);
-                    }
-                }
-            }
-            if resp.clicked() {
-                match kind {
-                    0 => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
-                    1 => ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max)),
-                    _ => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+        let active = ctx.input(|i| i.viewport().focused.unwrap_or(true));
+        let places = decor::layout(rect, &bar, Button::Minimize);
+        let pointer = ctx.input(|i| i.pointer.hover_pos());
+        let hover = pointer.and_then(|p| places.iter().find(|(_, r)| r.expand(2.0).contains(p)).map(|(b, _)| *b));
+        let over = pointer.is_some_and(|p| rect.expand(4.0).contains(p));
+        let pressed = ctx.input(|i| i.pointer.primary_down());
+        let state = decor::State { title: "", active, hover, over_buttons: over, pressed, maximized: max, floating: false, icon: None, minimize_is: Button::Minimize, fill: None, ink: None };
+        decor::paint_buttons(ui.painter(), rect, &bar, &state, ctx.global_style().visuals.panel_fill);
+        for (b, r) in places {
+            let resp = ui.interact(r, ui.scope_id().with(("window-button", b as u8)), Sense::click()).role(Role::Button, decor::button_label(b, max, false));
+            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                match b {
+                    Button::Minimize | Button::Float => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
+                    Button::Maximize => ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max)),
+                    Button::Close => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
                 }
             }
         }
@@ -1538,6 +1521,12 @@ impl RivetApp {
 pub(super) use rivet_look::quick::fuzzy_score;
 
 /// The painted glyph standing in for a toolbar button's fallback text, where there is one.
+/// The room the window's buttons take on the 24-point bar.
+fn buttons_width() -> f32 {
+    let bar = rivet_look::decor::current();
+    rivet_look::decor::buttons_width(Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 24.0)), &bar) + 4.0
+}
+
 fn painted_stand_in(fallback: &str) -> Option<rivet_look::glyphs::Glyph> {
     use rivet_look::glyphs::Glyph;
     Some(match fallback {

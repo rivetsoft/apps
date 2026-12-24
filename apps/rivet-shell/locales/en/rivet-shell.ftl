@@ -2791,3 +2791,22 @@ find-overview = Overview
 find-overview-words = dashboard clock click tabs media calendar quick settings weather wallpaper
 find-overview-tabs = Overview tabs
 find-overview-tabs-words = order show hide media calendar quick settings weather wallpaper
+
+# Appearance > Title bars: how every Rivet title bar looks. "Match style" keeps what the chosen style (Modern, Retro, Glass) has.
+section-title-bars = Title bars
+settings-title-bars-look = Button look
+settings-title-bars-side = Button side
+settings-title-bars-buttons = Buttons
+settings-title-bars-title = Title
+settings-title-bars-height = Height
+settings-title-bars-icon = App icon
+settings-title-bars-unfocused = Other windows
+settings-title-bars-match = Match style
+settings-title-bars-match-is = Match style ({ $name })
+settings-title-bars-show = Show
+settings-title-bars-hide = Hide
+settings-title-bars-sample-focused = Focused window
+settings-title-bars-sample-other = Another window
+settings-title-bars-toolkits = GTK and KDE apps use the button side and buttons you choose here.
+find-title-bars = Title bars
+find-title-bars-words = decorations window buttons close minimize maximize traffic lights left right side height app icon unfocused gtk kde frame

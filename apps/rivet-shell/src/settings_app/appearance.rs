@@ -50,7 +50,7 @@ impl Part {
             Part::Cursor => &["Cursor"],
             Part::Panels => &["Panels and dock", "Borders"],
             Part::Motion => &["Light and motion"],
-            Part::Windows => &["Window Look"],
+            Part::Windows => &["Title bars", "Window Look"],
         }
     }
 
@@ -89,6 +89,7 @@ mod tests {
         assert_eq!(Part::named("icons"), Some(Part::Icons));
         assert_eq!(Part::named("Style and colors"), Some(Part::Style));
         assert_eq!(Part::named("Window Look"), Some(Part::Windows));
+        assert_eq!(Part::named("Title bars"), Some(Part::Windows));
         assert_eq!(Part::named("Borders"), Some(Part::Panels));
         assert_eq!(Part::named("nope"), None);
     }

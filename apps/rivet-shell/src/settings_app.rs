@@ -25,6 +25,7 @@ mod nav;
 mod night;
 mod controls;
 mod appearance;
+mod title_bars;
 mod cursor_pick;
 mod default_apps;
 mod desktop_page;
@@ -235,6 +236,8 @@ pub struct SettingsApp {
     note_panel: Option<String>,
     /// The section last picked in the sidebar, marked there until the page is scrolled.
     section_pin: Option<(Page, String)>,
+    /// Screenshots: the title bar choices made in the window, which they never save.
+    decor: Option<rivet_look::decor::Choice>,
 }
 
 impl SettingsApp {
@@ -472,6 +475,7 @@ impl SettingsApp {
             open_item: None,
             note_panel: None,
             section_pin: None,
+            decor: None,
             disp: Default::default(),
         }
     }
@@ -929,6 +933,7 @@ impl SettingsApp {
         self.look_section(ui);
         self.borders_section(ui);
         self.motion_section(ui);
+        self.title_bars_section(ui);
         self.window_look_section(ui);
     }
 

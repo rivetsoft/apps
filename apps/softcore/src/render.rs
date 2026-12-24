@@ -982,7 +982,8 @@ fn bar_element(state: &mut State, renderer: &mut GlesRenderer, win: &mut crate::
         hover: state.bars.hover.filter(|(id, _)| *id == t.id).map(|(_, p)| p),
         floating: t.floating,
         maximized: if t.floating { state.layout.float(t.id).before.is_some() } else { state.layout.column_maximized(t.id) },
-        left: state.config.title_bar_buttons_left,
+        bar: crate::titlebar::bar(&state.config),
+        over_buttons: state.bars.hover.is_some_and(|(id, _)| id == t.id),
         look: state.ui.look_count,
     };
     if win.bar.as_ref().is_none_or(|(v, _)| *v != view) {
