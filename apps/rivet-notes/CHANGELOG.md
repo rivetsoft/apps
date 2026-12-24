@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0
+
+- **Plugins.** Turn them on in Preferences, Plugins. A plugin can add a card to Peek, commands to Quick Actions, and templates to New from Template and Insert Template.
+- The Readability plugin comes with Notes and stays off until you turn it on: a card in Peek with how easy the open note is to read, its long sentences and the words it leans on. It needs Python 3.
+- **Rivet Notes speaks Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese**, picked from the system's language: the window, menus, Preferences, the Todos page, the shell plugin and the command line. The first translations were drafted by machine and are waiting for native speakers to review them. Your notes, and the names of the folders Notes makes for them, stay as they are.
+- **Plugins run in a sandbox.** A plugin's program sees its own folder and the files it's given, not the rest of your home. With bubblewrap installed, it also gets no network unless its row says Network. Without bubblewrap, the kernel's Landlock keeps it to its files, and on Linux 6.7 or later blocks its TCP connections too. Where neither works, a plugin waits until you let it run without a sandbox.
+- **Buttons that matter glow when you point at them.** The main button in a dialog glows in your accent and Delete, Remove and Empty Trash glow red, in Modern, Retro and Glass. The glow fades in quickly and then holds still; with reduced motion it's there at once. The Glowing buttons switch on the Appearance page turns it off across the Rivet apps.
+- In Retro, an outlined Delete button no longer shows its shadow through it.
+- In Glass, text fields, search boxes and path bars are see-through wells in the glass with a thin lit edge, instead of solid boxes, and the field you're typing in gets a ring in your accent.
+- **Aged Beige** is a fourth style beside Modern, Retro and Glass, a nod to late-90s desktops: warm beige windows, beveled buttons that press in, sunken fields, title bars that fade from deep blue to teal and a dotted line around what has the keyboard. Its dark version is charcoal with a soft gloss and an orange accent.
+- **Plugins can follow along.** A plugin can now know when a note opens, changes, saves or closes. It can put its words in the status bar, run its commands on keys of its own (shown in Quick Actions), and read and change the open note, with each change one step that Undo takes back. Your own keys always win over a plugin's.
+- Under Softcore, Glass's buttons, text fields and tags let more of what's behind the window show through, as clear as the glass around them already was, and their words stay as easy to read.
+- In Aged Beige, text on a selected row or button uses the selection's own color, so it stays readable on the accent.
+
 ## 0.8.0
 
 Notes catches your typos now, and the graph stops wobbling when you poke it. Plus keys you can change, and Glass.

@@ -1,1 +1,0 @@
-- **Plugins can follow along.** A plugin can now know when a note opens, changes, saves or closes. It can put its words in the status bar, run its commands on keys of its own (shown in Quick Actions), and read and change the open note, with each change one step that Undo takes back. Your own keys always win over a plugin's.
