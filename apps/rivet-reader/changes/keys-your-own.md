@@ -1,5 +1,0 @@
-- **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus, the toolbar's tips and Quick Actions show the keys you chose.
-- **F11 fills the screen**, and **F3 and Shift+F3 go to the next and previous match**, beside Enter and Shift+Enter in the find box, as in Evince and Okular.
-- F1 or Ctrl+? opens the Keyboard page, and Quick Actions lists every action, Select the Page's Text and Find Next among them.
-- Keys with Ctrl no longer fire when Shift is held too, and letters follow your keyboard layout.
-- Preferences' headings in the Retro style show their letters again, where they showed boxes.
