@@ -23,8 +23,8 @@ use std::time::SystemTime;
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Stroke};
 
 use crate::palette::mix;
-use rivet_i18n::t;
 use crate::theme::contrast;
+use rivet_i18n::t;
 
 /// What tints the glass.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -346,6 +346,88 @@ pub(crate) fn apply(v: &mut egui::Visuals, g: &Glass, accent: Color32, dark: boo
     at[2].store(lit(mix(accent, Color32::BLACK, 0.15), (Color32::WHITE, 0.0)), Ordering::Relaxed);
     let shade = |y: i8, blur: u8, alpha: u8| egui::Shadow { offset: [0, y], blur, spread: 0, color: Color32::from_black_alpha(alpha) };
     (v.window_shadow, v.popup_shadow) = if dark { (shade(14, 44, 150), shade(6, 22, 110)) } else { (shade(12, 40, 56), shade(5, 18, 36)) };
+    // Text fields are wells in the glass, not solid boxes on it.
+    v.text_edit_bg_color = Some(well(v).fill);
+}
+
+/// A text field, search box, path bar or choice on glass: a well in the surface, see-through a
+/// step darker (dark glass) or lighter (light glass) than it, with a thin lit edge, and a ring
+/// in the accent while it has the keyboard.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Well {
+    pub fill: Color32,
+    /// Under the pointer.
+    pub hover: Color32,
+    pub edge: Stroke,
+    /// Its edge while it has the keyboard.
+    pub focus: Stroke,
+    /// A soft ring of the accent drawn outside the edge while it has the keyboard.
+    pub halo: Stroke,
+}
+
+/// How clear a well wants to be, before its text has its say.
+const WELL_CLEAR: [f32; 2] = [0.45, 0.35];
+
+/// The well for fields on a surface of these visuals. Its text, and its hint, read at 4.5 to 1
+/// over the lightest and the darkest backdrop the surface can have: where nothing behind the
+/// window is blurred the surface is nearly solid already, and the well with it.
+pub fn well(v: &egui::Visuals) -> Well {
+    let dark = v.dark_mode;
+    let panel = v.panel_fill;
+    let solid = with_alpha(panel, 1.0);
+    let (fg, hint) = (v.text_color(), v.weak_text_color());
+    let clear = |c: Color32| {
+        let under = unders(panel, (Color32::WHITE, 0.0));
+        with_alpha(c, WELL_CLEAR[dark as usize].max(least(c, fg, &under)).max(least(c, hint, &under)))
+    };
+    let (rest, hover) = if dark { (mix(solid, Color32::BLACK, 0.3), mix(solid, Color32::BLACK, 0.2)) } else { (mix(solid, Color32::WHITE, 0.6), mix(solid, Color32::WHITE, 0.8)) };
+    let accent = with_alpha(v.selection.bg_fill, 1.0);
+    let edge = if dark { with_alpha(Color32::WHITE, 0.16) } else { with_alpha(Color32::BLACK, 0.14) };
+    Well { fill: clear(rest), hover: clear(hover), edge: Stroke::new(1.0, edge), focus: Stroke::new(2.0, accent), halo: Stroke::new(3.0, with_alpha(accent, 0.3)) }
+}
+
+/// A well painted at `rect`, filled with `fill` (the well's own when None).
+pub fn well_shapes(v: &egui::Visuals, rect: Rect, radius: impl Into<CornerRadius>, fill: Option<Color32>, hovered: bool, focused: bool) -> Vec<egui::Shape> {
+    use egui::epaint::RectShape;
+    let w = well(v);
+    let radius = radius.into();
+    // A clear field set in a well of its own (a search in a path bar) draws no edge at rest.
+    let inside = fill == Some(Color32::TRANSPARENT);
+    let edge = if focused {
+        w.focus
+    } else if inside && !hovered {
+        Stroke::NONE
+    } else {
+        w.edge
+    };
+    let fill = fill.unwrap_or(if hovered && !focused { w.hover } else { w.fill });
+    let mut shapes = vec![egui::Shape::Rect(RectShape::new(rect, radius, fill, edge, egui::StrokeKind::Inside))];
+    if focused {
+        shapes.push(egui::Shape::Rect(RectShape::stroke(rect, radius, w.halo, egui::StrokeKind::Outside)));
+    } else if !v.dark_mode && !inside {
+        // Light glass: a lit line along the bottom, where the well's far wall catches the light.
+        let r = rect.shrink2(egui::vec2(radius.sw as f32, 0.0));
+        shapes.push(egui::Shape::line_segment([r.left_bottom() + egui::vec2(0.0, 0.5), r.right_bottom() + egui::vec2(0.0, 0.5)], Stroke::new(1.0, with_alpha(Color32::WHITE, 0.9))));
+    }
+    shapes
+}
+
+/// Glass's text fields: the well, its edge brighter under the pointer, and the accent ring in
+/// focus, with the margin made up for the edge so focus doesn't shift the text.
+pub(crate) fn field(s: &mut egui::widget_style::TextEditStyle, args: &egui::widget_style::StyleArgs<'_>) {
+    use egui::widget_style::WidgetState as W;
+    let w = well(&args.style.visuals);
+    let f = &mut s.atom_layout.frame;
+    let was = f.stroke.width;
+    let (fill, stroke) = match args.state {
+        W::Active => (w.fill, w.focus),
+        W::Hovered => (w.hover, Stroke::new(1.0, w.edge.color.gamma_multiply(1.8))),
+        _ => (w.fill, w.edge),
+    };
+    f.fill = fill;
+    f.stroke = stroke;
+    f.shadow = egui::Shadow::NONE;
+    f.inner_margin = f.inner_margin + egui::Margin::same(was.round() as i8) - egui::Margin::same(stroke.width.round() as i8);
 }
 
 /// How see-through a primary button would be, if its words allowed.
@@ -635,6 +717,36 @@ mod tests {
                 }
             });
             out.textures_delta.clear();
+        }
+    }
+
+    /// A field is a see-through well on blurred glass, and its text and hint read at 4.5 to 1
+    /// over the lightest and darkest backdrop; with nothing blurred it is as solid as its surface.
+    #[test]
+    fn wells_are_clear_and_their_text_reads() {
+        for blurred in [true, false] {
+            set_blurs(blurred);
+            for dark in [true, false] {
+                let accent = Color32::from_rgb(0xd5, 0x3f, 0x8c);
+                let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+                v.selection.bg_fill = accent;
+                apply(&mut v, &DEFAULT, accent, dark);
+                let w = well(&v);
+                eprintln!("blurred {blurred} dark {dark}: panel {} well {} hover {}", v.panel_fill.a(), w.fill.a(), w.hover.a());
+                assert_eq!(v.text_edit_bg_color, Some(w.fill));
+                if blurred {
+                    assert!(w.fill.a() < 255, "dark {dark}: the well is see-through");
+                }
+                for fill in [w.fill, w.hover] {
+                    for u in unders(v.panel_fill, (Color32::WHITE, 0.0)) {
+                        let shown = over(fill, fill.a() as f32 / 255.0, u);
+                        for text in [v.text_color(), v.weak_text_color()] {
+                            assert!(contrast(text, shown) >= 4.45, "blurred {blurred} dark {dark}: {:.2}", contrast(text, shown));
+                        }
+                    }
+                }
+                assert!(contrast(w.focus.color, with_alpha(v.panel_fill, 1.0)) >= 2.0 && w.focus.width > w.edge.width);
+            }
         }
     }
 

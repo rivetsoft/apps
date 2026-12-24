@@ -640,6 +640,10 @@ impl egui::theme::StyleProvider<egui::widget_style::TextEditStyle> for Fields {
         let mut s = egui::theme::StyleProvider::<egui::widget_style::TextEditStyle>::style(&mut egui::theme::DefaultStyle, args);
         let frame = &mut s.atom_layout.frame;
         frame.corner_radius = field_corners(frame.corner_radius);
+        if GLASS.load(Ordering::Relaxed) && frame.fill != Color32::TRANSPARENT {
+            crate::glass::field(&mut s, args);
+            return s;
+        }
         if frame.stroke.width > 0.0 || frame.fill == Color32::TRANSPARENT {
             return s;
         }

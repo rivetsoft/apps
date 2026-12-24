@@ -1,0 +1,1 @@
+- In Glass, text fields, search boxes and path bars are see-through wells in the glass with a thin lit edge, instead of solid boxes, and the field you're typing in gets a clearer ring in the accent.
