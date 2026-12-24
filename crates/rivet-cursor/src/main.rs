@@ -10,7 +10,7 @@ use rivet_cursor::{Entry, Kind, Theme};
 const USAGE: &str = "Rivet's cursors as ordinary cursor themes, for other desktops and apps.
 
 Usage:
-  rivet-cursors install [THEME...]   Install cursor themes (Rivet's three if none are named)
+  rivet-cursors install [THEME...]   Install cursor themes (Rivet's own if none are named)
   rivet-cursors remove [THEME...]    Remove cursor themes installed here
   rivet-cursors list                 List the themes and where they're installed
   rivet-cursors --version            Print the version
@@ -74,7 +74,7 @@ fn hex(v: &str) -> Option<[u8; 3]> {
     Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
 }
 
-/// The themes named, from those that can be written: Rivet's three and the plugins'.
+/// The themes named, from those that can be written: Rivet's own and the plugins'.
 fn chosen(names: &[String], all: &[Entry]) -> Result<Vec<Entry>, String> {
     if names.is_empty() {
         return Ok(all.iter().filter(|e| matches!(e.kind, Kind::Rivet(_))).cloned().collect());

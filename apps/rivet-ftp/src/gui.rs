@@ -149,8 +149,17 @@ struct Job {
     samples: std::collections::VecDeque<(std::time::Instant, u64)>,
     /// Part of it got there, so sending it again carries on.
     resumable: bool,
+    /// Bytes that were already there when this go started, so weren't sent.
+    there: u64,
     /// The server it goes to or comes from: it's only sent again there.
     server: Option<Connection>,
+}
+
+impl Job {
+    /// Bytes a second over a finished transfer, counting only what was sent.
+    fn average_speed(&self, took: std::time::Duration) -> u64 {
+        (self.size.saturating_sub(self.there) as f64 / took.as_secs_f64()) as u64
+    }
 }
 
 /// Items waiting for "replace?" before they're sent.
@@ -619,6 +628,16 @@ mod tests {
         app.conn = Some(Connection { name: "renamed".into(), ..first });
         app.retry_job(0);
         assert!(app.queue[0].state == JobState::Waiting && app.queue[0].id != id);
+    }
+
+    #[test]
+    fn a_resumed_transfers_speed_counts_only_what_was_sent() {
+        let ctx = egui::Context::default();
+        let mut app = app(&ctx);
+        app.sample_queue();
+        let job = &mut app.queue[0];
+        (job.size, job.there) = (10_000, 8_000);
+        assert_eq!(job.average_speed(std::time::Duration::from_secs(2)), 1_000);
     }
 
     #[test]

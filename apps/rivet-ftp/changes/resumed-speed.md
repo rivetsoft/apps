@@ -1,0 +1,1 @@
+- The speed shown for a resumed transfer counts only what was sent after it resumed, not the whole file.

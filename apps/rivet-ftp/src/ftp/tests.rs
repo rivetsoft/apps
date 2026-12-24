@@ -191,7 +191,7 @@ fn round_trip(s: &TestServer, conn: &Connection) {
     let mut ftp = s.login(conn).map_err(|e| format!("{e:?}")).unwrap();
     assert_eq!(ftp.home().unwrap(), s.home);
     let (root, local) = (&s.root, &s.local);
-    let mut nothing = || {};
+    let mut nothing = |_: u64| {};
 
     ftp.mkdir(&s.at("dir with space")).unwrap();
     let data = payload(3 * 1024 * 1024);
@@ -228,11 +228,14 @@ fn round_trip(s: &TestServer, conn: &Connection) {
     let mut part = data[..1000].to_vec();
     part[0] ^= 0xff;
     std::fs::write(&back, &part).unwrap();
-    ftp.get(&remote, &back, false, true, &mut nothing).unwrap();
+    let mut there = 0;
+    ftp.get(&remote, &back, false, true, &mut |n| there = n).unwrap();
+    assert_eq!(there, 1000, "a resumed download says what was already there");
     let got = std::fs::read(&back).unwrap();
     assert!(got.len() == data.len() && got[0] == part[0] && got[1..] == data[1..], "resumed download");
     std::fs::write(root.join("part.bin"), &part).unwrap();
-    ftp.put(&local.join(name), &s.at("part.bin"), false, true, &mut nothing).unwrap();
+    ftp.put(&local.join(name), &s.at("part.bin"), false, true, &mut |n| there = n).unwrap();
+    assert_eq!(there, 1000, "and so does a resumed upload");
     let got = std::fs::read(root.join("part.bin")).unwrap();
     assert!(got.len() == data.len() && got[0] == part[0] && got[1..] == data[1..], "resumed upload");
     // Without resume it's sent whole.
@@ -424,12 +427,12 @@ fn a_stopped_download_ends_quickly_and_resumes() {
     });
     let started = Instant::now();
     let to = s.local.join("big");
-    assert!(ftp.get("/big", &to, false, false, &mut || {}).is_err());
+    assert!(ftp.get("/big", &to, false, false, &mut |_| {}).is_err());
     assert!(started.elapsed() < Duration::from_secs(4), "took {:?}", started.elapsed());
     let part = std::fs::metadata(&to).unwrap().len();
     assert!(part > 0 && part < data.len() as u64, "{part}");
     let mut again = s.login(&c).ok().unwrap();
-    again.get("/big", &to, false, true, &mut || {}).unwrap();
+    again.get("/big", &to, false, true, &mut |_| {}).unwrap();
     assert_eq!(std::fs::read(&to).unwrap(), data);
 }
 
@@ -457,7 +460,7 @@ fn through_a_session() {
     assert!(matches!(next(&session), Reply::Done(_, None)));
     let to = s.local.join("hello.txt");
     let id = session.send(Request::Get("/hello.txt".into(), to.clone(), false, false));
-    assert!(matches!(next(&session), Reply::Started(i) if i == id));
+    assert!(matches!(next(&session), Reply::Started(i, 0) if i == id));
     assert!(matches!(next(&session), Reply::Done(i, None) if i == id));
     assert_eq!(std::fs::read_to_string(to).unwrap(), "hello");
     session.send(Request::Remove("/missing".into(), false));
@@ -479,7 +482,7 @@ fn a_disconnected_session_starts_nothing() {
     std::fs::write(s.local.join("file"), "mine").unwrap();
     let mut ftp = s.login(&s.connection(Protocol::Ftp)).ok().unwrap();
     ftp.stop.store(true, Ordering::Relaxed);
-    assert!(ftp.get("/file", &s.local.join("file"), false, false, &mut || {}).is_err());
+    assert!(ftp.get("/file", &s.local.join("file"), false, false, &mut |_| {}).is_err());
     assert_eq!(std::fs::read_to_string(s.local.join("file")).unwrap(), "mine");
 }
 

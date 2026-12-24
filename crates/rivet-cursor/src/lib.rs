@@ -184,7 +184,7 @@ pub struct Entry {
     pub kind: Kind,
 }
 
-/// Every theme that can be chosen: Rivet's three, then the plugins', then the system's.
+/// Every theme that can be chosen: Rivet's own, then the plugins', then the system's.
 pub fn installed() -> Vec<Entry> {
     let mut out: Vec<Entry> = Look::ALL.into_iter().map(|l| Entry { id: rivet_id(l), name: rivet_name(l), kind: Kind::Rivet(l) }).collect();
     out.extend(folder::plugins().into_iter().map(|p| Entry { id: p.id, name: p.name, kind: Kind::Plugin(p.plugin) }));

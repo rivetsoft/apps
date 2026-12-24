@@ -256,7 +256,7 @@ impl Ftp {
         Ok((r.code == 213).then(|| r.lines.first().and_then(|l| listing::utc_time(l.trim()))).flatten())
     }
 
-    fn get_file(&mut self, remote: &str, local: &Path, resume: bool, started: &mut dyn FnMut()) -> Result<(), String> {
+    fn get_file(&mut self, remote: &str, local: &Path, resume: bool, started: &mut dyn FnMut(u64)) -> Result<(), String> {
         self.ready()?;
         let size = self.size(remote)?;
         let have = std::fs::metadata(local).map(|m| m.len()).unwrap_or(0);
@@ -271,7 +271,7 @@ impl Ftp {
                 return Err(local_error(local, e));
             }
         };
-        started();
+        started(from);
         let mut data = data;
         // Short reads, so a stop is noticed within a second even while the server is quiet.
         let _ = data.tcp().set_read_timeout(Some(STEP));
@@ -303,7 +303,7 @@ impl Ftp {
         Ok(())
     }
 
-    fn put_file(&mut self, local: &Path, remote: &str, resume: bool, started: &mut dyn FnMut()) -> Result<(), String> {
+    fn put_file(&mut self, local: &Path, remote: &str, resume: bool, started: &mut dyn FnMut(u64)) -> Result<(), String> {
         self.ready()?;
         let mut file = File::open(local).map_err(|e| local_error(local, e))?;
         let meta = file.metadata().map_err(|e| local_error(local, e))?;
@@ -314,7 +314,7 @@ impl Ftp {
         file.seek(SeekFrom::Start(from)).map_err(|e| local_error(local, e))?;
         let verb = if from > 0 { "APPE" } else { "STOR" };
         let mut data = self.control.data(&format!("{verb} {remote}"), 0)?;
-        started();
+        started(from);
         let (count, copied) = self.pace().copy(&mut file, &mut data);
         if let Err(e) = copied {
             self.control.broken = true;
@@ -355,7 +355,7 @@ impl Ftp {
                 return Err(t!("job-disconnected").into());
             }
             let (from, to) = (join(remote, &e.name), local.join(&e.name));
-            let result = if e.is_dir && !e.is_link { self.get_tree(&from, &to, depth + 1, failed) } else { self.get_file(&from, &to, false, &mut || {}) };
+            let result = if e.is_dir && !e.is_link { self.get_tree(&from, &to, depth + 1, failed) } else { self.get_file(&from, &to, false, &mut |_| {}) };
             if let Err(error) = result {
                 failed.push(error);
             }
@@ -382,7 +382,7 @@ impl Ftp {
             let result = if kind.is_dir() {
                 self.put_tree(&from, &to, depth + 1, failed)
             } else if from.is_file() {
-                self.put_file(&from, &to, false, &mut || {})
+                self.put_file(&from, &to, false, &mut |_| {})
             } else {
                 // A link to a folder (followed, it could loop) or a socket.
                 Ok(())
@@ -470,7 +470,7 @@ impl Server for Ftp {
         if dir { self.remove_tree(path, 0) } else { self.control.expect(&format!("DELE {path}")).map(drop) }
     }
 
-    fn get(&mut self, remote: &str, local: &Path, dir: bool, resume: bool, started: &mut dyn FnMut()) -> Result<(), String> {
+    fn get(&mut self, remote: &str, local: &Path, dir: bool, resume: bool, started: &mut dyn FnMut(u64)) -> Result<(), String> {
         if !dir {
             return self.get_file(remote, local, resume, started);
         }
@@ -479,7 +479,7 @@ impl Server for Ftp {
         first(failed)
     }
 
-    fn put(&mut self, local: &Path, remote: &str, dir: bool, resume: bool, started: &mut dyn FnMut()) -> Result<(), String> {
+    fn put(&mut self, local: &Path, remote: &str, dir: bool, resume: bool, started: &mut dyn FnMut(u64)) -> Result<(), String> {
         if !dir {
             return self.put_file(local, remote, resume, started);
         }

@@ -58,7 +58,7 @@ pub enum Reply {
     /// before when it changed.
     Certificate(String, Option<String>),
     /// The request has begun writing where it's going, so a retry may carry on from there.
-    Started(u64),
+    Started(u64, u64),
     /// The session ended (could not log in, or the connection dropped).
     Closed(String),
 }
@@ -81,11 +81,12 @@ pub trait Server {
     fn rename(&mut self, from: &str, to: &str) -> Result<(), String>;
     /// A file, or a folder with everything in it.
     fn remove(&mut self, path: &str, dir: bool) -> Result<(), String>;
-    /// Download. `resume` carries on a part-written copy; `started` is called once the copy is
+    /// Download. `resume` carries on a part-written copy; `started` is called, with the bytes already there and not sent again,
+    /// once the copy is
     /// being written, by protocols that can carry on.
-    fn get(&mut self, remote: &str, local: &Path, dir: bool, resume: bool, started: &mut dyn FnMut()) -> Result<(), String>;
+    fn get(&mut self, remote: &str, local: &Path, dir: bool, resume: bool, started: &mut dyn FnMut(u64)) -> Result<(), String>;
     /// Upload, the same way.
-    fn put(&mut self, local: &Path, remote: &str, dir: bool, resume: bool, started: &mut dyn FnMut()) -> Result<(), String>;
+    fn put(&mut self, local: &Path, remote: &str, dir: bool, resume: bool, started: &mut dyn FnMut(u64)) -> Result<(), String>;
     /// One file's details, or None when it isn't there.
     fn stat(&mut self, path: &str) -> Result<Option<Entry>, String>;
     fn chmod(&mut self, path: &str, mode: u32, recursive: bool) -> Result<(), String>;
@@ -165,7 +166,7 @@ fn serve(mut server: Box<dyn Server>, requests: Receiver<(u64, Request)>, send: 
             }
             Err(RecvTimeoutError::Disconnected) => break,
         };
-        let mut started = || send(Reply::Started(id));
+        let mut started = |there| send(Reply::Started(id, there));
         let result = match req {
             Request::List(path) => server.list(&path).map(|entries| send(Reply::Listing(path, entries))),
             Request::Mkdir(p) => server.mkdir(&p),

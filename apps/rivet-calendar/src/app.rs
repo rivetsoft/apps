@@ -2631,9 +2631,8 @@ impl CalendarApp {
                     if o.all_day { day } else { format!("{day}, {}", clock(o.start.time(), self.s.clock_24)) }
                 })
                 .collect();
-            // The titles start past the longest date, so no date is cut short, nor half the row.
             let widest = whens.iter().map(|w| ui.painter().layout_no_wrap(w.clone(), ui_font(12.0), v.weak_text_color()).size().x).fold(0.0, f32::max);
-            let title_at = (widest.ceil() + 34.0).clamp(220.0, (ui.available_width() / 2.0).max(220.0));
+            let title_at = title_column(widest, ui.available_width());
             let mut last: Option<bool> = None;
             for (i, o) in found.iter().enumerate() {
                 let upcoming = o.end > today || o.start >= today;
@@ -3319,10 +3318,24 @@ fn side_by_side<'a>(evs: &[&'a Occurrence], lo: NaiveDateTime, hi: NaiveDateTime
     out
 }
 
+/// Where titles start in search results: past the longest date, so none is cut short, giving
+/// way only when there'd be too little left for a title.
+fn title_column(widest: f32, row: f32) -> f32 {
+    (widest.ceil() + 34.0).clamp(220.0, (row - 120.0).max(220.0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use chrono::Weekday;
+
+    #[test]
+    fn search_results_keep_a_long_date_whole_in_a_narrow_window() {
+        // The smallest window's results are about 400 wide; a Portuguese date and time is about 230.
+        let title_at = title_column(230.0, 398.0);
+        assert!(title_at - 30.0 >= 230.0, "the date is cut: {title_at}");
+        assert_eq!(title_column(100.0, 760.0), 220.0);
+    }
 
     #[test]
     fn times_read_as_people_type_them() {
