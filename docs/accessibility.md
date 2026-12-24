@@ -5,6 +5,45 @@ widgets to AccessKit, which reaches AT-SPI on Linux, so Orca can read a Rivet wi
 reads a GTK one. That only works when the apps say what their controls are, and most of Rivet's
 controls are drawn by hand. This page is the rule each of them follows, and what is shared.
 
+## Where Rivet stands
+
+An audit of December 2026: what Rivet Shell, Softcore and the apps already do for each need,
+and what's missing. The first round of work takes the gaps in the order they're listed under
+each heading; the on-screen keyboard waits for a later round.
+
+| Need | Rivet Shell | Softcore | The apps |
+| --- | --- | --- | --- |
+| Screen reader | Every layer surface has its own AccessKit adapter (`access_surface`); Settings uses eframe's. | Draws its own title bars, tabs, switcher and overview, which no screen reader sees. | AccessKit on in every app with a window; the shared controls are named and checked (`rivet-kit/tests/access.rs`). Hand-drawn controls are named app by app, unevenly. |
+| High contrast | Follows the desktop's wish through `rivet-look`. No switch of its own. | Tells GTK, Qt and Firefox through its portal, but only when the GTK theme's name says high contrast. Glass turns solid. | `theme::apply` draws every edge and strengthens text, in every style; backgrounds and the accent stay as they were. |
+| Text size | Its own Small, Medium, Large for the shell only. | Title bars follow the look. | Each app follows the desktop font's size (GTK settings or gsettings) or its own Text size. Nothing makes every app bigger at once. |
+| Reduce motion | Its pop-ups and slides stop when the desktop asks. | Stops sliding when `gtk-enable-animations` is off; its own Animations switch turns everything off. Its portal doesn't say `reduced-motion`. | egui's animations, smooth scrolling and Rivet's own slides stop when the desktop asks. |
+| Cursor size | Appearance, Cursor: a size slider. | `cursor_size`, and `XCURSOR_SIZE` for what it starts. | Follow the compositor. |
+| Keyboard | Launcher, pop-ups and Settings work from the keyboard. Panels and the dock can't be reached without a pointer. | Every window action has a key; default keys are listed in its manual. | Tab, arrows, Enter, Esc and Shift+F10 everywhere, with a focus ring (below). |
+| Sticky, slow and bounce keys | None. | None: xkbcommon doesn't do them, so the compositor has to. | Follow the compositor. |
+| Magnifier | None. | None. | Some apps zoom their own content (Reader, Long Shot, Terminal); nothing zooms the screen. |
+| On-screen keyboard | None of its own. | Takes `zwp_virtual_keyboard_v1` and input methods, so wvkbd or squeekboard work. | Follow the compositor. |
+
+### Gaps, and the first round
+
+- **Screen reader.** Run the apps under a real AT-SPI bus and fix what reads as "unknown" or
+  nameless, starting with Rivet Files, Rivet Shell's Settings and Rivet Manager. Later: the
+  rest of the apps, Softcore's own surfaces (switcher, overview, title bar tabs), and a check
+  per app like `rivet-kit/tests/access.rs`.
+- **Magnifier.** A Softcore zoom that follows the pointer and the focused window, with
+  `rivet-shell msg zoom` bound to keys like the other defaults (Super+Alt+8, Super+Alt+=,
+  Super+Alt+-), and the same command on Hyprland.
+- **High contrast and text size.** One switch and one text scale for the whole desktop, in
+  Rivet Shell's Settings, kept in the look file every app already watches so they change live,
+  and told to other apps through Softcore's portal. High contrast also makes backgrounds plain
+  and the accent readable on them.
+- **Reduce motion.** One switch in the same place that `rivet-look`, Rivet Shell and Softcore's
+  springs, slides and window effects all follow, also told through the portal.
+- **Sticky, slow and bounce keys.** In Softcore's keyboard handling, with their settings in
+  Softcore's settings and in the same Settings page.
+- **Later.** Reaching panels and the dock from the keyboard (a key that moves focus to the
+  panel), Softcore's own surfaces in the accessibility tree, and an on-screen keyboard of
+  Rivet's own. Until then, wvkbd or squeekboard work under Softcore.
+
 ## Turned on everywhere
 
 Each app builds eframe with the `accesskit` feature (the apps turn eframe's default features
