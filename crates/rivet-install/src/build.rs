@@ -148,8 +148,20 @@ pub fn jobs() -> usize {
         return n;
     }
     let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let memory = std::fs::read_to_string("/proc/meminfo").ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("MemTotal:")?.trim().strip_suffix(" kB")?.parse::<u64>().ok()));
-    jobs_for(cpus, memory)
+    jobs_for(cpus, memory_kb())
+}
+
+#[cfg(not(target_os = "freebsd"))]
+fn memory_kb() -> Option<u64> {
+    std::fs::read_to_string("/proc/meminfo").ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("MemTotal:")?.trim().strip_suffix(" kB")?.parse::<u64>().ok()))
+}
+
+/// FreeBSD has no /proc/meminfo.
+#[cfg(target_os = "freebsd")]
+fn memory_kb() -> Option<u64> {
+    // SAFETY: sysconf only reads a system value.
+    let (pages, size) = unsafe { (libc::sysconf(libc::_SC_PHYS_PAGES), libc::sysconf(libc::_SC_PAGESIZE)) };
+    (pages > 0 && size > 0).then(|| pages as u64 * (size as u64 / 1024))
 }
 
 fn jobs_for(cpus: usize, memory_kb: Option<u64>) -> usize {
@@ -258,11 +270,17 @@ fn lines(r: impl std::io::Read, mut each: impl FnMut(String)) {
 /// started it ends, however it ends: a window closed by force or a killed rivetctl doesn't
 /// leave cargo compiling, or an installer copying, on its own.
 fn end_with_parent(cmd: &mut Command) {
-    // SAFETY: prctl and getppid are async-signal-safe, so fine between fork and exec.
+    // SAFETY: prctl, procctl and getppid are system calls, so fine between fork and exec.
     let parent = unsafe { libc::getpid() };
     unsafe {
         std::os::unix::process::CommandExt::pre_exec(cmd, move || {
+            #[cfg(target_os = "linux")]
             libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM as libc::c_ulong, 0, 0, 0);
+            #[cfg(target_os = "freebsd")]
+            {
+                let mut signal: libc::c_int = libc::SIGTERM;
+                libc::procctl(libc::P_PID, 0, libc::PROC_PDEATHSIG_CTL, (&raw mut signal).cast());
+            }
             // The parent ended before that took effect.
             if libc::getppid() != parent {
                 libc::raise(libc::SIGTERM);
