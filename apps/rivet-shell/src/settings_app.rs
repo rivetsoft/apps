@@ -946,7 +946,7 @@ impl SettingsApp {
                     rivet_look::glass::adjustments(ui, live, true);
                 }
             } else if rivet_look::style::desktop() == rivet_look::style::Style::Beige {
-                hint(ui, t!("settings-aged-beige-draws-the-shell-and-every-rivet-app"));
+                hint(ui, t!("settings-warm-beige-with-beveled-buttons-and-title-bars"));
             } else {
                 hint(ui, match rivet_look::style::strength() {
                     rivet_look::style::Strength::Calm => t!("settings-retro-draws-the-shell-and-every-rivet-app-with-q"),

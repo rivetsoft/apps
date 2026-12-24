@@ -25,7 +25,7 @@ fn count(shapes: &[epaint::ClippedShape], f: impl Fn(&Shape) -> bool + Copy) -> 
 }
 
 #[test]
-fn buttons_and_fields_come_out_bevelled_with_no_marked_edge_left() {
+fn buttons_and_fields_come_out_beveled_with_no_marked_edge_left() {
     let ctx = egui::Context::default();
     rivet_look::theme::apply(&ctx, &rivet_look::theme::Look { mode: rivet_look::theme::Mode::Light, accent: STOCK, palette: None, terminal: false, style: rivet_look::style::Style::Beige });
     let mut text = String::from("hello");

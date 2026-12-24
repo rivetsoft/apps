@@ -274,7 +274,7 @@ pub fn paint_title_button(p: &egui::Painter, r: Rect, c: &Colors, down: bool) {
     paint_filled(p, r, c.face, if down { Bevel::Pressed } else { Bevel::Raised }, c);
 }
 
-/// The dotted rectangle round what has the keyboard, inside `r`.
+/// The dotted rectangle around what has the keyboard, inside `r`.
 pub fn paint_focus(p: &egui::Painter, r: Rect, color: Color32) {
     let r = Rect::from_min_max(r.min.round() + Vec2::splat(0.5), r.max.round() - Vec2::splat(0.5));
     let pts = vec![r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];

@@ -78,7 +78,7 @@ choice!(
         Raised = "raised",
         /// An ink outline and a hard shadow, as Retro draws everything.
         Ink = "ink",
-        /// Two-tone bevelled edges, light on the top and left and dark on the bottom and right,
+        /// Two-tone beveled edges, light on the top and left and dark on the bottom and right,
         /// as Aged Beige draws its buttons.
         Bevel = "bevel",
     }
@@ -156,7 +156,7 @@ pub struct Resolved {
 
 impl Resolved {
     /// What each style draws when nothing is chosen: Modern's soft squircles, Retro's inked
-    /// stickers, Glass's lit bubbles, Aged Beige's bevelled blocks.
+    /// stickers, Glass's lit bubbles, Aged Beige's beveled blocks.
     pub fn of_style(style: Style) -> Resolved {
         match style {
             Style::Modern => Resolved { style, shape: Shape::Squircle, finish: Finish::Shaded, strength: 0.5, tiles: Tiles::Theme, apps: AppStyle::Color, folders: Folders::Color },
