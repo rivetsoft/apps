@@ -1,9 +1,13 @@
 //! Rivet's icon set (icons/): one `Icon` per source in icons/symbolic, listed in icons/index.tsv,
 //! with its name, group, label and the built-in keys it replaces. Every source must be listed and
 //! every listed name must have a source.
+//!
+//! This folder is read from the environment when the script runs, never with `env!`: Cargo can run
+//! a script another checkout compiled into the same target folder, and it would list that
+//! checkout's icons.
 
 use std::fmt::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// A line of the index: name, group, label, aliases and flags.
 type Row = (String, String, String, Vec<String>, Vec<String>);
@@ -13,8 +17,11 @@ fn camel(name: &str) -> String {
 }
 
 fn main() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("icons");
+    let dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("icons");
+    // The folder catches an icon added or changed. Each listed icon is named as well, so one this
+    // checkout lacks reruns the script even when the folder is older than its last run.
     println!("cargo:rerun-if-changed=icons");
+    println!("cargo:rerun-if-changed=icons/index.tsv");
     let index = std::fs::read_to_string(dir.join("index.tsv")).expect("icons/index.tsv");
     let mut rows: Vec<Row> = Vec::new();
     for line in index.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
@@ -22,6 +29,7 @@ fn main() {
         assert!(f.len() >= 3, "icons/index.tsv: {line:?} needs a name, a group and a label");
         let aliases: Vec<&str> = f.get(3).map(|a| a.split(',').map(str::trim).filter(|a| !a.is_empty()).collect()).unwrap_or_default();
         assert!(dir.join("symbolic").join(format!("{}.svg", f[0])).is_file(), "icons/index.tsv lists {}, which has no icons/symbolic/{}.svg", f[0], f[0]);
+        println!("cargo:rerun-if-changed=icons/symbolic/{}.svg", f[0]);
         let flags: Vec<String> = f.get(4).map(|a| a.split(',').map(str::trim).filter(|a| !a.is_empty()).map(str::to_string).collect()).unwrap_or_default();
         for flag in &flags {
             assert!(flag == "dense" || flag == "fine", "icons/index.tsv: {} has the unknown flag {flag:?}", f[0]);
