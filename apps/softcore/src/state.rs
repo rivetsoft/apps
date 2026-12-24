@@ -96,8 +96,6 @@ pub struct Win {
     pub rule: crate::config::WindowRule,
     /// Opening (or coming back from the scratchpad) with an effect past the usual fade.
     pub appear: Option<crate::effects::Playing>,
-    /// The icon it sent for itself.
-    pub icon: crate::winicon::Sent,
     /// Its title bar as last painted.
     pub bar: Option<(crate::titlebar::View, smithay::backend::renderer::element::memory::MemoryRenderBuffer)>,
     /// When it last rang the bell (xdg-system-bell) without the focus: urgent until it gets it.
@@ -715,7 +713,7 @@ impl State {
         // A dialog or a window of one size floats wherever it is; the rest go as their rule,
         // else their workspace, says.
         let floating = rule.floating.or_else(|| Self::wants_floating(&window).then_some(true));
-        self.wins.insert(id, Win { window, foreign, output: None, windowed: false, deco: Default::default(), tab: None, shown: if self.config.animations { 0.0 } else { 1.0 }, picture: None, before: None, focused_at: self.start.elapsed(), rule: rule.clone(), icon: Default::default(), bar: None, appear: None, bell_at: None });
+        self.wins.insert(id, Win { window, foreign, output: None, windowed: false, deco: Default::default(), tab: None, shown: if self.config.animations { 0.0 } else { 1.0 }, picture: None, before: None, focused_at: self.start.elapsed(), rule: rule.clone(), bar: None, appear: None, bell_at: None });
         let effect = crate::effects::chosen(self, &rule, crate::effects::Moment::Open);
         if effect != crate::config::WindowEffect::Default && let Some(w) = self.wins.get_mut(&id) {
             w.appear = Some(crate::effects::Playing::new(effect, id));
@@ -1001,6 +999,7 @@ impl State {
         }
         if self.ui.check_look(self.config.animations) {
             self.update_cursors();
+            self.icons.forget();
             // A title bar as tall as the look's follows it.
             self.layout.set_options(Self::layout_options(&self.config, self.still));
             self.queue_redraw();

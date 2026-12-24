@@ -976,7 +976,8 @@ fn bar_element(state: &mut State, renderer: &mut GlesRenderer, win: &mut crate::
     let (title, app_id) = State::title_and_app_id(&win.window);
     let bar = crate::titlebar::bar(&state.config);
     // As large as decor draws it, in the display's pixels.
-    let icon = if bar.icon { crate::winicon::of(state, win, &app_id, (t.bar as f32 * 0.55).round() as u32 * scale.x.ceil() as u32) } else { None };
+    let px = (t.bar as f32 * 0.55).round() as u32 * scale.x.ceil() as u32;
+    let icon = win.window.toplevel().map(|top| top.wl_surface().clone()).filter(|_| bar.icon).and_then(|s| crate::winicon::of(state, &s, &app_id, px));
     let view = crate::titlebar::View {
         title: if title.is_empty() { app_id } else { title },
         icon,
