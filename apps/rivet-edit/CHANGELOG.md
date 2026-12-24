@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0
+
+- Plugins can add completions, listed after the language server's, and words to the hover card under the server's.
+- A plugin's settings can be a drop-down or a number in a range, and plugins written for this version take a changed setting without restarting. Each plugin gets a folder of its own for its files.
+- In Aged Beige, whatever is chosen, held in or lit in the accent (tabs, sidebar items, list choices, menu items, toggle buttons) now draws its text and symbols in the selection's own color, so it stays readable on the accent.
+- In Aged Beige, the chosen part of a segmented switch is held in and filled in the accent, so it stands out from the others.
+- Emoji show in color, in file names and in the editor, drawn from the system's emoji font.
+- In the Retro style, a long page description in Preferences wraps onto a second line instead of running off the page's title.
+
 ## 0.6.0
 
 A terminal under your code, plugins that can follow along, and six more languages to leave TODOs in.
