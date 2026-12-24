@@ -1,2 +1,1 @@
-- The processor and memory item on a panel, and the System widget on the desktop and the HUD, open Rivet Gauge when it's installed.
-- The processor, memory and battery readings come from the same code as Rivet Gauge's, so the numbers match.
+- The processor, memory and battery readings on the panel and in the System widget come from shared code, so they match other Rivet tools.

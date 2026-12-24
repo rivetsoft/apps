@@ -59,9 +59,23 @@ about 145 processes, while two other builds ran:
 
 Gauge reads every 2 seconds by default, and only what the page showing needs: the processes on
 Processes (and while Properties is open), sensors and graphics on Resources, file systems on File
-Systems. At 2 seconds that's under 0.4% of one core for the readings on Processes, and about 0.03%
-on the other pages. The window draws a frame when a reading arrives and when it's used, not
-continuously.
+Systems. The window draws a frame when a reading arrives and when it's used, not continuously.
+
+Gauge itself, measured: the release build set to read every second, left on each page for 60
+seconds in a headless Softcore (`softcore --headless --greeter rivet-gauge`), its processor time
+taken from `/proc/PID/stat`. Frames there are drawn by Mesa in software, so on a desktop whose
+graphics card draws them it costs less.
+
+| Page | Processor, share of one core | Memory (RSS) |
+| --- | --- | --- |
+| Processes | 1.9% | about 103 MB |
+| Resources | 2.3% | about 104 MB |
+| File Systems | 2.4% | about 105 MB |
+| Startup Apps | 2.3% | about 105 MB |
+
+Most of that is drawing a frame each second; the readings are about 0.75% of a core on
+Processes and 0.05% on the others. At the default of 2 seconds, measured the same way, it was
+1.1% on Processes and 0.8% on Resources.
 
 ## A terminal front end, later
 
