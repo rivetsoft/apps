@@ -1419,9 +1419,6 @@ set-dynamic-icons-apps-own-color = Couleur propre de l’app
 set-dynamic-icons-ring = Anneau
 set-dynamic-icons-full-color = En couleurs
 set-dynamic-icons-tinted = Teinté
-set-dynamic-icons-one-color = Une couleur
-set-dynamic-icons-gray = Gris
-set-dynamic-icons-glass = Verre
 set-dynamic-icons-on-tiles = Sur tuiles
 set-dynamic-icons-in-color = En couleur
 

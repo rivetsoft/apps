@@ -85,9 +85,6 @@ fn apps_word(v: AppStyle) -> &'static str {
     match v {
         AppStyle::Color => t!("set-dynamic-icons-full-color"),
         AppStyle::Tinted => t!("set-dynamic-icons-tinted"),
-        AppStyle::Themed => t!("set-dynamic-icons-one-color"),
-        AppStyle::Monochrome => t!("set-dynamic-icons-gray"),
-        AppStyle::Glass => t!("set-dynamic-icons-glass"),
     }
 }
 
