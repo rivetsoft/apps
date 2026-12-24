@@ -157,11 +157,15 @@ pub fn popup(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
             };
             glyph::profile(&p, Pos2::new(t.center().x, t.top() + 18.0), fg, mode);
             let g = crate::ui::wrapped(&p, name, ui_font(12.0), fg, t.width() - 8.0, 2);
-            // Each row centered; the last sits where a single one does.
-            let top = t.bottom() - 3.0 - g.size().y;
-            for row in &g.rows {
-                let words: String = row.glyphs.iter().map(|c| c.chr).collect();
-                p.text(Pos2::new(t.center().x, top + row.rect().center().y), Align2::CENTER_CENTER, words.trim(), ui_font(12.0), fg);
+            if g.rows.len() == 1 {
+                p.galley(Pos2::new(t.center().x - g.size().x / 2.0, t.bottom() - 10.0 - g.size().y / 2.0), g, fg);
+            } else {
+                // Each row centered, the last where a single one sits.
+                let top = t.bottom() - 10.0 - g.rows[0].rect().height() / 2.0 - (g.size().y - g.rows[0].rect().height());
+                for row in &g.rows {
+                    let words: String = row.glyphs.iter().map(|c| c.chr).collect();
+                    p.text(Pos2::new(t.center().x, top + row.rect().center().y), Align2::CENTER_CENTER, words.trim(), ui_font(12.0), fg);
+                }
             }
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !on {
                 acts.push(Act::Profile(mode.clone()));

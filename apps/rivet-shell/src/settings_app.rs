@@ -1466,7 +1466,7 @@ impl SettingsApp {
 
 /// A search box as wide as its hint needs, and never narrower than usual.
 fn hint_width(ui: &egui::Ui, hint: &str) -> f32 {
-    200f32.max(ui.painter().layout_no_wrap(hint.to_string(), rivet_look::fonts::ui_font(13.5), egui::Color32::WHITE).size().x + 56.0)
+    200f32.max(ui.painter().layout_no_wrap(hint.to_string(), rivet_look::fonts::ui_font(13.5), egui::Color32::WHITE).size().x + 48.0)
 }
 
 #[cfg(test)]

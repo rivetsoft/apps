@@ -381,7 +381,8 @@ fn section_row(ui: &mut egui::Ui, name: &str, on: bool, side: Color32, id: egui:
     let mut job = egui::text::LayoutJob::simple(name.to_string(), ui_font(12.5), Color32::PLACEHOLDER, room);
     job.wrap.max_rows = 2;
     let g = ui.painter().layout_job(job);
-    let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), (g.size().y + 10.0).max(26.0)), Sense::hover());
+    let extra = g.size().y - g.rows.first().map_or(0.0, |r| r.rect().height());
+    let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 26.0 + extra), Sense::hover());
     let resp = ui.interact(r, id, Sense::click()).role(Role::Link, name).selected(on);
     if resp.gained_focus() {
         resp.scroll_to_me(None);
@@ -471,8 +472,15 @@ fn title(ui: &mut egui::Ui, tab: &Tab, index: usize) {
         if tab.about.is_empty() {
             p.text(Pos2::new(x, card.center().y), egui::Align2::LEFT_CENTER, tab.label, crate::ink::heavy(22.0), on);
         } else {
-            p.text(Pos2::new(x, card.center().y - 11.0), egui::Align2::LEFT_CENTER, tab.label, crate::ink::heavy(22.0), on);
-            p.text(Pos2::new(x, card.center().y + 13.0), egui::Align2::LEFT_CENTER, tab.about, ui_font(12.5), on);
+            // What the page is for, on a second row where it's longer than the sticker is wide;
+            // the title moves up to keep both centered.
+            let mut job = egui::text::LayoutJob::simple(tab.about.to_string(), ui_font(12.5), on, card.right() - x - 20.0);
+            job.wrap.max_rows = 2;
+            let about = p.layout_job(job);
+            let lift = if about.rows.len() > 1 { about.rows[0].rect().height() / 2.0 } else { 0.0 };
+            p.text(Pos2::new(x, card.center().y - 11.0 - lift), egui::Align2::LEFT_CENTER, tab.label, crate::ink::heavy(22.0), on);
+            let first = about.rows[0].rect().height() / 2.0;
+            p.galley(Pos2::new(x, card.center().y + 13.0 - lift - first), about, on);
         }
         ui.add_space(18.0);
         return;

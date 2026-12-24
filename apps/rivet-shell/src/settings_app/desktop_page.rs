@@ -93,7 +93,7 @@ impl SettingsApp {
 fn corners(ui: &mut egui::Ui, value: &mut Corner) {
     let choices = [(Corner::Off, t!("settings-off")), (Corner::TopLeft, t!("settings-top-left")), (Corner::TopRight, t!("settings-top-right")), (Corner::BottomLeft, t!("settings-bottom-left")), (Corner::BottomRight, t!("settings-bottom-right"))];
     let wide: f32 = choices.iter().map(|(_, w)| ui.painter().layout_no_wrap(w.to_string(), rivet_look::fonts::ui_font(13.0), egui::Color32::WHITE).size().x + 24.0).sum::<f32>() + 4.0;
-    if ui.cursor().left() + wide <= ui.ctx().content_rect().right() - 36.0 {
+    if ui.cursor().left() + wide <= ui.clip_rect().right() - 8.0 {
         segmented(ui, value, &choices);
     } else {
         ui.vertical(|ui| {

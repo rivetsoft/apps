@@ -1663,7 +1663,7 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         PopupKind::Clipboard { .. } => Vec2::new(crate::clip_pop::WIDTH, crate::clip_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Sound { .. } => Vec2::new(360.0, crate::sound_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Plugin { id } => Vec2::new(PLUGIN_W, plugin_menu_height(ui.ctx(), m, id).min(full.height() - inset - MARGIN - 8.0)),
-        PopupKind::TrayMenu { path, .. } => Vec2::new(260.0, crate::tray_ui::menu_height(m, path).min(full.height() - inset - MARGIN - 8.0)),
+        PopupKind::TrayMenu { path, .. } => Vec2::new(crate::tray_ui::menu_width(ui.ctx(), m, path), crate::tray_ui::menu_height(m, path).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::AppMenu { menu, path, .. } => {
             let s = crate::appmenu_ui::size(ui.ctx(), m, *menu, path);
             Vec2::new(s.x, s.y.min(full.height() - inset - MARGIN - 8.0))

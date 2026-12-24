@@ -209,11 +209,16 @@ fn pill(ui: &mut egui::Ui, r: Rect, text: &str, on: bool, id: egui::Id) -> egui:
     }
     let col = if on { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else { v.text_color() };
     let g = crate::ui::wrapped(ui.painter(), text, ui_font(12.5), col, r.width() - 6.0, 2);
-    // Each row centered in the pill.
-    let top = r.center().y - g.size().y / 2.0;
-    for row in &g.rows {
-        let words: String = row.glyphs.iter().map(|c| c.chr).collect();
-        ui.painter().text(Pos2::new(r.center().x, top + row.rect().center().y), egui::Align2::CENTER_CENTER, words.trim(), ui_font(12.5), col);
+    if g.rows.len() == 1 {
+        let g = one_line(ui.painter(), text, ui_font(12.5), col, r.width() - 8.0);
+        ui.painter().galley(r.center() - g.size() / 2.0, g, col);
+    } else {
+        // Each row centered in the pill.
+        let top = r.center().y - g.size().y / 2.0;
+        for row in &g.rows {
+            let words: String = row.glyphs.iter().map(|c| c.chr).collect();
+            ui.painter().text(Pos2::new(r.center().x, top + row.rect().center().y), egui::Align2::CENTER_CENTER, words.trim(), ui_font(12.5), col);
+        }
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -241,13 +246,18 @@ fn tab_bar(ui: &mut egui::Ui, tab: &mut Tab, edit: &mut bool, m: &Model) {
     let end = if arrange.is_empty() { 0.0 } else { chip_width(ui.ctx(), arrange) - 8.0 };
     // Each as wide as its name; when they don't all fit, the widest give way first.
     let names: Vec<&str> = list.iter().map(|t| t.map_or(t!("overview-home"), OverviewTab::label)).collect();
-    let wants: Vec<f32> = names.iter().map(|n| chip_width(ui.ctx(), n) - 18.0).collect();
+    let wants: Vec<f32> = names.iter().map(|n| chip_width(ui.ctx(), n) - 10.0).collect();
     let gaps = 4.0 * list.len().saturating_sub(1) as f32;
     let room = r.width() - end - 8.0 - gaps;
-    let cap = widest_that_fits(&wants, room);
+    // First all of them narrowed alike, while each still holds its name on one row; past that,
+    // the widest give way and their names take two rows, the pills growing into the bar's margin.
+    let fit = (room / wants.iter().sum::<f32>()).min(1.0);
+    let held = wants.iter().all(|w| w * fit - 8.0 >= w - 24.0);
+    let widths: Vec<f32> = if held { wants.iter().map(|w| w * fit).collect() } else { wants.iter().map(|w| w.min(widest_that_fits(&wants, room))).collect() };
+    let (top, tall) = if held { (r.top() + 2.0, TABS - 6.0) } else { (r.top(), TABS - 2.0) };
     let mut x = r.left();
     for (k, t) in list.iter().enumerate() {
-        let br = Rect::from_min_size(Pos2::new(x, r.top()), Vec2::new(wants[k].min(cap), TABS - 2.0));
+        let br = Rect::from_min_size(Pos2::new(x, top), Vec2::new(widths[k], tall));
         x = br.right() + 4.0;
         if pill(ui, br, names[k], *tab == *t, egui::Id::unique(("overview-tab", k))).clicked() {
             *tab = *t;
@@ -255,7 +265,7 @@ fn tab_bar(ui: &mut egui::Ui, tab: &mut Tab, edit: &mut bool, m: &Model) {
         }
     }
     if !arrange.is_empty() {
-        let br = Rect::from_min_size(Pos2::new(r.right() - end, r.top() + 2.0), Vec2::new(end, TABS - 6.0));
+        let br = Rect::from_min_size(Pos2::new(r.right() - end, top), Vec2::new(end, tall));
         if pill(ui, br, arrange, *edit, egui::Id::unique("overview-arrange")).clicked() {
             *edit = !*edit;
         }
