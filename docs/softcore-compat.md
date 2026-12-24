@@ -156,6 +156,12 @@ the GTK 3 portal imported it with v1, and its file chooser opened floating, focu
 app's window as its parent (`parent_id` in `softcore msg windows`). A VR headset lease needs a
 headset, so wp-drm-lease wasn't exercised.
 
+On a real display (Intel HD 520 at 60 Hz), vkcube and vkgears in FIFO then ran at 45 to 50 fps:
+Softcore let a timed frame go a refresh after the one it was timed for. It now releases a waiting
+frame in time to reach the screen at the refresh it was timed for, and a test that times frames as Mesa does holds it to
+600 frames in 600 refreshes. Headless, vkcube drew 600 frames in 10.06 s after the fix. Not yet
+re-checked on a real display.
+
 ## Gaps
 
 What the others offer and Softcore doesn't yet, with what it holds back:

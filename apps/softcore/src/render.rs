@@ -1195,7 +1195,7 @@ pub fn elements(state: &mut State, renderer: &mut GlesRenderer, output: &Output,
     }
     let mut under = Vec::new();
     closing_elements(state, renderer, output, scale, &mut under);
-    for t in tiles.iter().rev().filter(|t| !t.fullscreen) {
+    for t in tiles.iter().rev().filter(|t| !t.fullscreen && !t.above) {
         window_elements(state, renderer, t, scale, behind.wall.as_mut().zip(programs.as_ref()), &mut under);
     }
     crate::overview::backdrop(state, output, scale, &mut under);
@@ -1208,7 +1208,7 @@ pub fn elements(state: &mut State, renderer: &mut GlesRenderer, output: &Output,
     }
     let mut n = 0;
     layer_elements(state, renderer, output, Layer::Overlay, scale, behind.scene.as_mut().zip(programs.as_ref()).map(|(b, p)| (b, p, wanted.as_slice(), &mut n)), &mut out);
-    for t in tiles.iter().rev().filter(|t| t.fullscreen) {
+    for t in tiles.iter().rev().filter(|t| t.fullscreen || t.above) {
         window_elements(state, renderer, t, scale, None, &mut out);
     }
     layer_elements(state, renderer, output, Layer::Top, scale, behind.scene.as_mut().zip(programs.as_ref()).map(|(b, p)| (b, p, wanted.as_slice(), &mut n)), &mut out);
@@ -1228,10 +1228,13 @@ pub fn elements(state: &mut State, renderer: &mut GlesRenderer, output: &Output,
 }
 
 /// After a frame is shown: tell clients they may draw the next one. Windows out of sight are
-/// told once a second, so they keep working without drawing at full speed.
-pub fn frame_done(state: &State, output: &Output) {
+/// told once a second, so they keep working without drawing at full speed: so are the
+/// windows a window with the whole display covers, and every window while the session is
+/// locked or the display is off. `lands`: when a frame drawn after this one reaches the screen at the soonest, on
+/// CLOCK_MONOTONIC, where the display knows (else a refresh from now).
+pub fn frame_done(state: &State, output: &Output, lands: Option<Duration>) {
     let time = state.start.elapsed();
-    let visible: Vec<_> = state.tiles(output).iter().filter(|t| !t.hidden).map(|t| t.id).collect();
+    let visible = shown(state, output);
     let to = |_: &WlSurface, _: &smithay::wayland::compositor::SurfaceData| Some(output.clone());
     let mut held = false;
     for (id, win) in &state.wins {
@@ -1245,8 +1248,12 @@ pub fn frame_done(state: &State, output: &Output) {
             held = true;
             continue;
         }
-        let throttle = if visible.contains(id) { Duration::ZERO } else { Duration::from_millis(995) };
-        win.window.send_frame(output, time, Some(throttle), to);
+        if visible.contains(id) {
+            win.window.send_frame(output, time, Some(Duration::ZERO), to);
+        } else {
+            // Shown on no display: Smithay then sends only once the throttle is up.
+            win.window.send_frame(output, time, Some(crate::pacing::HIDDEN), |_, _| None);
+        }
     }
     // A held callback goes out with a frame drawn after it is due, even if nothing else
     // asks for one.
@@ -1272,7 +1279,18 @@ pub fn frame_done(state: &State, output: &Output) {
     if let CursorImageStatus::Surface(s) = &state.cursor_status {
         send_frames_surface_tree(s, output, time, Some(Duration::ZERO), to);
     }
-    crate::pacing::frame_done(state, output, &visible);
+    crate::pacing::frame_done(state, output, &visible, lands);
+}
+
+/// The windows in sight on a display.
+fn shown(state: &State, output: &Output) -> Vec<crate::layout::WinId> {
+    if state.lock.locked || !state.display_on(output) {
+        return Vec::new();
+    }
+    let tiles = state.tiles(output);
+    let screen = state.layout.monitor(&output.name()).map(|m| state.layout.mons[m].size).map(|(w, h)| crate::layout::Rect::new(0, 0, w, h));
+    let covered = tiles.iter().any(|t| t.fullscreen && !t.hidden && !t.moving && Some(t.rect) == screen);
+    tiles.iter().filter(|t| !t.hidden && (!covered || t.fullscreen || t.above)).map(|t| t.id).collect()
 }
 
 #[cfg(test)]

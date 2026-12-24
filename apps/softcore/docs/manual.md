@@ -370,7 +370,7 @@ Mod+Shift+F (`fullscreen-window`) gives the focused window the whole display, ov
 shell's panels, and a program can ask for the same (and for a display by name, which it then
 moves to). It grows from where the window stood and shrinks back there. Only one window on a
 workspace can be full screen at a time, and full screen ends when the focus goes to another
-window, by a key or a click, or when the same program opens a new window on that workspace:
+window (other than a dialog for it), by a key or a click, or when the same program opens a new window on that workspace:
 the focus is never on something out of sight. Another program's new window, other than a dialog
 for it, opens behind it without the focus, so a game keeps the display, unless that window's rule says `focus=true`.
 Notifications and the launcher never end it.
@@ -398,8 +398,9 @@ What a game gets, without anything to set up:
   display itself, for games and video players that pace themselves.
 - **Vsync without frame callbacks** (wp-fifo and wp-commit-timing). Mesa's Vulkan uses them
   for FIFO: each frame waits for the one before to have reached a refresh, or for the time it's
-  meant for. A window out of sight, or on a display that is off, goes on at about a frame a
-  second, as its frame callbacks do, instead of stopping.
+  meant for. A window out of sight (behind a full-screen window or the lock screen), or on a
+  display that is off, goes on at about a frame a second, as its frame callbacks do, instead of
+  stopping.
 - **Every key.** A game, a remote desktop or a virtual machine can ask for the keys Softcore
   would take (keyboard-shortcuts-inhibit). It gets them all while it has the keyboard, except
   Ctrl+Alt+F1 to F12 and the binding for `toggle-keyboard-shortcuts-inhibit`, which takes them
@@ -735,7 +736,8 @@ A window shown from the scratchpad is a floating window, and all of this goes fo
 A dialog is a window its program opened over another (xdg_toplevel's parent), or another
 program's window put over it: a portal's file chooser or sharing question opens over the app that
 asked, through xdg-foreign (versions 1 and 2, so GTK 3, GTK 4 and Qt apps all work). It opens
-with the focus, even over a full-screen window. A modal dialog (xdg-dialog) keeps the keyboard
+with the focus, even over a full-screen window, which stays full screen with the dialog floating
+on top. A modal dialog (xdg-dialog) keeps the keyboard
 while it's open: focusing its parent focuses the dialog.
 
 ### Wobbly windows

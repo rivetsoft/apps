@@ -3,7 +3,8 @@
 //! (xdg-dialog); a tag naming what kind of window it is (xdg-toplevel-tag), which window
 //! rules can match; and that it rang the bell (xdg-system-bell).
 //!
-//! A dialog floats over the columns. While a modal dialog is open, its parent doesn't take
+//! A dialog floats over the columns, and over its parent when that has the whole display.
+//! While a modal dialog is open, its parent doesn't take
 //! the keyboard: focusing the parent focuses the dialog. A window that rings the bell while
 //! it doesn't have the focus is marked urgent, as is its workspace, until it gets the focus.
 
@@ -39,15 +40,24 @@ fn is_modal(surface: &WlSurface) -> bool {
 
 impl State {
     /// A window became another's dialog, or stopped being one. One already in a column
-    /// floats over it then, unless its window rule says it doesn't float.
+    /// floats over it then, unless its window rule says it doesn't float. The dialog of a
+    /// window with the whole display floats over that window, which stays full screen.
     pub fn parent_changed(&mut self, surface: &WlSurface) {
         let Some(id) = self.win_for_surface(surface) else { return };
-        if parent(surface).is_none() || self.layout.is_floating(id) || self.wins[&id].rule.floating == Some(false) {
-            return;
+        let Some(parent) = parent(surface) else { return };
+        let floated = !self.layout.is_floating(id) && self.wins[&id].rule.floating != Some(false);
+        if floated {
+            self.layout.toggle_floating(id);
         }
-        self.layout.toggle_floating(id);
-        self.layout.focus_window(id);
-        self.queue_redraw();
+        let full = self.win_for_surface(&parent).filter(|p| self.layout.is_fullscreen(*p));
+        if let Some(p) = full {
+            self.layout.put_over_fullscreen(id, p);
+        }
+        let over = self.layout.find(id).is_some_and(|(mi, wi)| self.layout.mons[mi].wss[wi].is_over(id));
+        if floated || over {
+            self.layout.focus_window(id);
+            self.queue_redraw();
+        }
     }
 
     /// The modal dialog open over a window, which takes the keyboard in its place: the one

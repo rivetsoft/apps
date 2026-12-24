@@ -719,7 +719,11 @@ impl State {
         // Another program's window doesn't take the focus, or the whole display, from a window
         // that has it (a game): it opens behind, unless its rule says `focus=true`.
         // A dialog over it is its own, even from another program (a portal's file chooser).
-        let focus = rule.focus.unwrap_or_else(|| self.layout.fullscreen_where(rule.output.as_deref(), rule.workspace.as_ref()).and_then(|f| self.wins.get(&f)).zip(self.wins.get(&id)).is_none_or(|(f, new)| Self::same_app(&f.window, &new.window) || Self::is_dialog_of(&new.window, &f.window)));
+        let full = self.layout.fullscreen_where(rule.output.as_deref(), rule.workspace.as_ref()).and_then(|f| self.wins.get(&f)).zip(self.wins.get(&id));
+        let focus = rule.focus.unwrap_or_else(|| full.is_none_or(|(f, new)| Self::same_app(&f.window, &new.window) || Self::is_dialog_of(&new.window, &f.window)));
+        // A dialog of the window with the whole display floats over it, which stays full
+        // screen.
+        let over = full.is_some_and(|(f, new)| Self::is_dialog_of(&new.window, &f.window));
         if let Some(name) = &rule.scratchpad {
             // Put away as it opens; shown at once when it is what the scratchpad key is
             // waiting for.
@@ -730,7 +734,7 @@ impl State {
             }
         } else {
             self.layout.set_bar_rule(id, rule.title_bar);
-            let open = crate::layout::Open { floating, output: rule.output.as_deref(), workspace: rule.workspace.as_ref(), width: rule.width, maximized: rule.maximized == Some(true), focus };
+            let open = crate::layout::Open { floating, output: rule.output.as_deref(), workspace: rule.workspace.as_ref(), width: rule.width, maximized: rule.maximized == Some(true), focus, over };
             self.layout.open_window(id, open);
             if focus && (rule.fullscreen == Some(true) || asked_fullscreen) {
                 self.layout.set_fullscreen(id, Some(true));
@@ -1341,7 +1345,7 @@ impl State {
         // A window's surface at the point, or Some(None) where Softcore's title bar over a
         // window is, which keeps the pointer from whatever is beneath.
         let window_under = |fullscreen: bool| {
-            tiles.iter().rev().filter(|t| t.fullscreen == fullscreen && !t.hidden).find_map(|t| {
+            tiles.iter().rev().filter(|t| (t.fullscreen || t.above) == fullscreen && !t.hidden).find_map(|t| {
                 let on_bar = t.bar > 0 && local.x >= t.rect.x as f64 && local.x < (t.rect.x + t.rect.w) as f64 && local.y >= (t.rect.y - t.bar) as f64 && local.y < t.rect.y as f64;
                 if on_bar {
                     return Some(None);

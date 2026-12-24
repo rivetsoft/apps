@@ -66,6 +66,9 @@ pub struct Workspace {
     /// The floating window that has the focus, when one does.
     pub float_focus: Option<WinId>,
     pub fullscreen: Option<WinId>,
+    /// Floating windows drawn over the full-screen window, which stays full screen while
+    /// they are open: its dialogs.
+    pub over: Vec<WinId>,
     /// The display it belongs on, by that display's identity (`Monitor::ident`): where it
     /// goes back to when that display returns after being away. An empty workspace belongs
     /// wherever it is.
@@ -89,7 +92,7 @@ pub struct Workspace {
 
 impl Workspace {
     fn new(id: u64) -> Workspace {
-        Workspace { id, cols: Vec::new(), active: 0, view: 0.0, view_to: 0.0, view_speed: 0.0, floating: Vec::new(), float_focus: None, fullscreen: None, home: String::new(), rank: 0, scroll: None, name: None, named_scroll: None, layout: None, named_layout: None }
+        Workspace { id, cols: Vec::new(), active: 0, view: 0.0, view_to: 0.0, view_speed: 0.0, floating: Vec::new(), float_focus: None, fullscreen: None, over: Vec::new(), home: String::new(), rank: 0, scroll: None, name: None, named_scroll: None, layout: None, named_layout: None }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -98,12 +101,17 @@ impl Workspace {
 
     pub fn active_window(&self) -> Option<WinId> {
         if let Some(f) = self.fullscreen {
-            return Some(f);
+            return Some(self.float_focus.filter(|d| self.is_over(*d)).unwrap_or(f));
         }
         if let Some(f) = self.float_focus {
             return Some(f);
         }
         self.cols.get(self.active).and_then(|c| c.wins.get(c.active)).copied()
+    }
+
+    /// Whether a window is drawn over the full-screen window, as its dialog.
+    pub fn is_over(&self, id: WinId) -> bool {
+        self.fullscreen.is_some_and(|f| f != id) && self.over.contains(&id) && self.floating.contains(&id)
     }
 
     pub fn windows(&self) -> impl Iterator<Item = WinId> + '_ {
@@ -157,6 +165,7 @@ impl Workspace {
         if self.fullscreen == Some(id) {
             self.fullscreen = None;
         }
+        self.over.retain(|w| *w != id);
         if let Some(i) = self.floating.iter().position(|w| *w == id) {
             self.floating.remove(i);
             if self.float_focus == Some(id) {
@@ -268,6 +277,8 @@ pub struct Tile {
     pub active: bool,
     pub floating: bool,
     pub fullscreen: bool,
+    /// A dialog drawn over the window with the whole screen.
+    pub above: bool,
     /// On its way to its place: drawn at this size whatever size the window itself has.
     pub moving: bool,
     /// Changing size on the way.
@@ -384,11 +395,14 @@ pub struct Open<'a> {
     pub maximized: bool,
     /// False: it opens where it is told and the focus stays where it was.
     pub focus: bool,
+    /// A floating dialog of the window with the whole screen: it opens over that window,
+    /// which stays full screen.
+    pub over: bool,
 }
 
 impl Default for Open<'_> {
     fn default() -> Self {
-        Open { floating: None, output: None, workspace: None, width: None, maximized: false, focus: true }
+        Open { floating: None, output: None, workspace: None, width: None, maximized: false, focus: true, over: false }
     }
 }
 
@@ -816,13 +830,17 @@ impl Layout {
         let width = open.width.unwrap_or(self.opts.default_width);
         let ws = &mut self.mons[mi].wss[wi];
         let was = (ws.active, ws.float_focus, ws.cols.is_empty() && ws.floating.is_empty());
-        if open.focus {
+        let over = open.over && floating && ws.fullscreen.is_some();
+        if open.focus && !over {
             // It is not to open out of sight behind a window that has the whole screen.
             ws.fullscreen = None;
         }
         if floating {
             ws.floating.push(id);
             ws.float_focus = Some(id);
+            if over {
+                ws.over.push(id);
+            }
         } else {
             ws.insert_column(Column { wins: vec![id], active: 0, width, maximized: open.maximized, tabbed: false });
         }
@@ -1014,10 +1032,20 @@ impl Layout {
                 }
             }
         }
-        if ws.fullscreen.is_some_and(|f| f != id) {
+        if ws.fullscreen.is_some_and(|f| f != id) && !ws.is_over(id) {
             ws.fullscreen = None;
         }
         self.settle();
+    }
+
+    /// A floating window became the dialog of `parent`, which has the whole screen on its
+    /// workspace: it is drawn over that window, which stays full screen.
+    pub fn put_over_fullscreen(&mut self, id: WinId, parent: WinId) {
+        let Some((mi, wi)) = self.find(id) else { return };
+        let ws = &mut self.mons[mi].wss[wi];
+        if id != parent && ws.fullscreen == Some(parent) && ws.floating.contains(&id) && !ws.over.contains(&id) {
+            ws.over.push(id);
+        }
     }
 
     // ---- moving the focus ----
@@ -2047,15 +2075,18 @@ impl Layout {
                     rect = Rect::new(rect.x + o[0].round() as i32, rect.y + o[1].round() as i32, (rect.w + o[2].round() as i32).max(1), (rect.h + o[3].round() as i32).max(1));
                 }
                 if ws.fullscreen != Some(*id) {
-                    out.push(Tile { id: *id, rect, border: b > 0, active, floating: false, fullscreen: false, moving: off.is_some(), resizing: off.is_some_and(|o| o[2] != 0.0 || o[3] != 0.0), zoom: 1.0, tab, bar, hidden: col.tabbed && ri != col.active });
+                    out.push(Tile { id: *id, rect, border: b > 0, active, floating: false, fullscreen: false, above: false, moving: off.is_some(), resizing: off.is_some_and(|o| o[2] != 0.0 || o[3] != 0.0), zoom: 1.0, tab, bar, hidden: col.tabbed && ri != col.active });
                 }
             }
         }
+        let float = |id: WinId, above: bool| {
+            let bar = self.bar_for(id, true);
+            let rect = self.float_rect(id, &m.area, float_size(id), bar);
+            Tile { id, rect, border: b > 0, active: focused && ws.float_focus == Some(id), floating: true, fullscreen: false, above, moving: false, resizing: false, zoom: 1.0, tab: None, bar, hidden: false }
+        };
         for id in &ws.floating {
-            let bar = self.bar_for(*id, true);
-            let rect = self.float_rect(*id, &m.area, float_size(*id), bar);
-            if ws.fullscreen != Some(*id) {
-                out.push(Tile { id: *id, rect, border: b > 0, active: focused && ws.float_focus == Some(*id), floating: true, fullscreen: false, moving: false, resizing: false, zoom: 1.0, tab: None, bar, hidden: false });
+            if ws.fullscreen != Some(*id) && !ws.is_over(*id) {
+                out.push(float(*id, false));
             }
         }
         if let Some(id) = ws.fullscreen {
@@ -2067,7 +2098,10 @@ impl Layout {
             if let Some(o) = off {
                 rect = Rect::new(rect.x + o[0].round() as i32, rect.y + o[1].round() as i32, (rect.w + o[2].round() as i32).max(1), (rect.h + o[3].round() as i32).max(1));
             }
-            out.push(Tile { id, rect, border: false, active: focused, floating: false, fullscreen: true, moving: off.is_some(), resizing: off.is_some(), zoom: 1.0, tab: None, bar: 0, hidden: false });
+            out.push(Tile { id, rect, border: false, active: focused && !ws.float_focus.is_some_and(|d| ws.is_over(d)), floating: false, fullscreen: true, above: false, moving: off.is_some(), resizing: off.is_some(), zoom: 1.0, tab: None, bar: 0, hidden: false });
+            for d in ws.floating.iter().filter(|d| ws.is_over(**d)) {
+                out.push(float(*d, true));
+            }
         }
     }
 
@@ -3133,6 +3167,37 @@ mod tests {
         l.set_float(60, Float { pos: Some((10, 10)), size: Some((250, 150)), ..Default::default() });
         l.add_monitor_as("DP-5", "Dell U2720Q AAA", (1600, 900));
         assert_eq!(l.float(60).pos, Some((10, 10)));
+    }
+
+    #[test]
+    fn a_dialog_floats_over_a_full_screen_window_which_stays_full_screen() {
+        let mut l = layout();
+        l.add_window(1, false, None);
+        l.set_fullscreen(1, Some(true));
+        // Opened as its dialog: drawn over it, with the keyboard, and it stays full screen.
+        l.open_window(2, Open { floating: Some(true), over: true, ..Default::default() });
+        assert!(l.is_fullscreen(1));
+        assert_eq!(l.active_window(), Some(2));
+        let tiles = l.tiles(0, &fs);
+        assert_eq!(tiles.iter().map(|t| (t.id, t.fullscreen, t.above)).collect::<Vec<_>>(), vec![(1, true, false), (2, false, true)]);
+        // Back to the window and to the dialog, full screen all along.
+        l.focus_window(1);
+        assert_eq!((l.active_window(), l.is_fullscreen(1)), (Some(1), true));
+        l.focus_window(2);
+        assert_eq!((l.active_window(), l.is_fullscreen(1)), (Some(2), true));
+        // Closed: the window has the keyboard again, still full screen.
+        l.remove_window(2);
+        assert_eq!((l.active_window(), l.is_fullscreen(1)), (Some(1), true));
+        // Made a dialog once open (xdg-foreign, a portal's chooser), the same.
+        l.open_window(3, Open { floating: Some(true), focus: false, ..Default::default() });
+        assert_eq!(l.active_window(), Some(1));
+        l.put_over_fullscreen(3, 1);
+        l.focus_window(3);
+        assert_eq!((l.active_window(), l.is_fullscreen(1)), (Some(3), true));
+        // Another window opening takes full screen away, as before.
+        l.open_window(4, Open { floating: Some(true), ..Default::default() });
+        assert!(!l.is_fullscreen(1));
+        assert!(l.tiles(0, &fs).iter().all(|t| !t.above));
     }
 
     #[test]
