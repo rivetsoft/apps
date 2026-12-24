@@ -17,6 +17,8 @@ keeps its settings, the versions you kept and the tray; `rivet-welcome` still st
   with what's installed, what's out, and Install, Update, Open or Remove. An app
   released after this version (a tag like `rivet-something-v0.1.0` with a Linux archive) shows
   up too, so nothing waits for Rivet Manager to learn its name.
+- **Utilities, together.** Rivet Icons, Rivet Cursors and Rivet Fetch have their own section
+  below the apps.
 - **Installs the way the archives do.** It downloads the release archive for this computer,
   checks it against the `.sha256` published with it, and runs the `install.sh` inside: the
   program goes in `~/.local/bin` and the app in your launcher. No password. Removing takes the
@@ -51,6 +53,8 @@ keeps its settings, the versions you kept and the tray; `rivet-welcome` still st
 - **Online Accounts.** Settings → Online Accounts lists the accounts every Rivet app shares, which apps use
   each one, and adds or removes one for all of them at once
   ([docs/accounts.md](../../docs/accounts.md)).
+
+![Rivet Manager's installed apps, with the Utilities section below them: Rivet Fetch, Rivet Icons and Rivet Cursors](../../docs/screenshots/welcome-utilities-wide.png)
 
 ![Rivet Manager's Settings on the Updates page: the tray, notifications, which versions to install and how often to look](../../docs/screenshots/welcome-settings-wide.png)
 

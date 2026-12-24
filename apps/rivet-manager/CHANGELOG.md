@@ -2,8 +2,10 @@
 
 ## 0.8.0
 
-- On FreeBSD, building from source now compiles fewer crates at once on a computer with little memory, as it does on Linux.
+The little tools get a shelf of their own.
+
 - **A Utilities section.** Rivet Icons, Rivet Cursors and Rivet Fetch sit together below the apps, and Rivet Icons and Rivet Cursors can now be installed on their own.
+- On FreeBSD, building from source now compiles fewer crates at once on a computer with little memory, as it does on Linux.
 
 ## 0.7.0
 

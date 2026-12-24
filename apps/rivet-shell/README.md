@@ -31,6 +31,9 @@ Rivet Manager, or download it from the [releases page](https://rivetsoft.org/rel
   refresh rate (a new resolution goes back after 15 seconds unless you keep it). It changes the
   same settings as the Softcore and Displays pages of Settings, so both always agree.
   `rivet-shell msg softcore` opens it from a key.
+- **Overview**: a dashboard you can arrange, with tabs for media, the calendar, quick settings,
+  the weather and the wallpaper. Turn it on for the clock on Settings' Desktop page, or open it
+  with `rivet-shell msg overview`.
 - **Quick settings**: volume and brightness sliders; Wi-Fi, Bluetooth, Night Light, Do Not
   Disturb, Keep Awake, power mode, microphone and dark style; what's playing with its buttons;
   and the notification history.
@@ -64,6 +67,11 @@ Rivet Manager, or download it from the [releases page](https://rivetsoft.org/rel
 - **Wallpaper and colors**: choose a picture in Settings; the shell shows it on every screen and
   runs [matugen](https://github.com/InioX/matugen) on it, so the desktop's colors (and every
   Rivet app's, which follow matugen live) come from the picture.
+- **Wallpaper item**: a panel item that shows the pictures in your wallpaper folder, with
+  previous, random and next. Add it on Settings' Panels page.
+- **Dynamic icons**: your apps' icons on matching tiles, with folders and file types drawn to
+  match, in your colors. They become the icon theme for GTK, Qt and Rivet apps. Turn them on
+  from Settings' Appearance page.
 - **Settings** (`rivet-shell settings`): wallpaper, colors, panels, dock, widgets and notifications, like the
   other apps' Preferences. Changes apply to the running shell at once.
   Simple, at its top right, folds groups of fine controls into a few named choices; Advanced
@@ -75,6 +83,25 @@ Rivet Manager, or download it from the [releases page](https://rivetsoft.org/rel
   Import / Export). You see what a profile changes before applying it, and Undo puts your setup back.
   Screens, network and idle times stay with each computer ([what goes in](../../docs/shell-profiles.md)).
 
+<table>
+  <tr>
+    <td width="50%"><img width="100%" src="../../docs/screenshots/shell-overview.jpg" alt="The overview open on its dashboard: the clock, the weather, what's playing and the toggles"></td>
+    <td width="50%"><img width="100%" src="../../docs/screenshots/shell-wallpaper.jpg" alt="The wallpaper item's pop-up, with a grid of pictures and previous, random and next buttons"></td>
+  </tr>
+  <tr>
+    <td align="center">The overview</td>
+    <td align="center">The wallpaper item</td>
+  </tr>
+  <tr>
+    <td width="50%"><img width="100%" src="../../docs/screenshots/shell-desktop-page.png" alt="Settings' Desktop page, with the overview's switch and tabs"></td>
+    <td width="50%"><img width="100%" src="../../docs/screenshots/shell-dynamic-icons.png" alt="The Dynamic icons card on Settings' Appearance page, with choices of tile shape and finish"></td>
+  </tr>
+  <tr>
+    <td align="center">The Desktop page</td>
+    <td align="center">Dynamic icons</td>
+  </tr>
+</table>
+
 ## Running it
 
 ```sh
@@ -85,6 +112,7 @@ cargo build --release -p rivet-shell
 ./target/release/rivet-shell msg control-center    # quick settings
 ./target/release/rivet-shell msg softcore          # the Softcore item's popover (Softcore only)
 ./target/release/rivet-shell msg hud               # open (or close) the HUD; hud edit arranges it
+./target/release/rivet-shell msg overview          # open (or close) the overview
 ./target/release/rivet-shell msg volume up         # also down, mute; brightness up|down; media next…
 ./target/release/rivet-shell msg wallpaper random  # also next, previous, or a picture's path
 ./target/release/rivet-shell msg subpanel Shortcuts # open (or close) the sub panel with that name
