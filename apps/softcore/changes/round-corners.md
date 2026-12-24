@@ -1,0 +1,1 @@
+- **Round corners all the way.** A window's corners are cut to the curve of its border at any display scale, so no square corner shows past it. That covers its title bar, its subsurfaces and menus inside it, and the corners of a shadow the app draws itself. Full-screen windows stay square, and so, for now, do windows shown in HDR or another color space.

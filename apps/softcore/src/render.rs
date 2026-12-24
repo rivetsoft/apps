@@ -12,7 +12,7 @@ use smithay::backend::renderer::{Bind, Offscreen, Renderer, Texture};
 use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
 use smithay::backend::renderer::element::surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree};
 use smithay::backend::renderer::gles::element::PixelShaderElement;
-use smithay::backend::renderer::gles::{GlesPixelProgram, GlesRenderer, GlesTexture, Uniform, UniformName, UniformType};
+use smithay::backend::renderer::gles::{GlesPixelProgram, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType};
 use smithay::desktop::utils::send_frames_surface_tree;
 use smithay::desktop::{PopupManager, layer_map_for_output};
 use smithay::input::pointer::{CursorImageStatus, CursorImageSurfaceData};
@@ -40,6 +40,7 @@ smithay::backend::renderer::element::render_elements! {
     Color=crate::color::render::ColorElement,
     Encode=crate::color::render::Encode,
     Mesh=crate::mesh::MeshElement,
+    Clipped=crate::clip::Clipped,
 }
 
 /// A ring with round outer corners, and inner corners rounded by the same centre: drawn over
@@ -219,6 +220,8 @@ pub struct Shaders {
     hard: Option<GlesPixelProgram>,
     /// The border with eye candy, when it compiled: else borders are plain.
     fancy: Option<GlesPixelProgram>,
+    /// What cuts a window's corners round, when it compiled.
+    clip: Option<GlesTexProgram>,
 }
 
 impl Shaders {
@@ -246,8 +249,9 @@ impl Shaders {
                 .collect::<Vec<_>>(),
         );
         let fancy = fancy.map_err(|e| tracing::warn!("the border styles' shader didn't compile ({e:?}): borders are plain")).ok();
+        let clip = crate::clip::compile(renderer);
         match (border, shadow) {
-            (Ok(border), Ok(shadow)) => Some(Shaders { border, shadow, hard, fancy }),
+            (Ok(border), Ok(shadow)) => Some(Shaders { border, shadow, hard, fancy, clip }),
             (b, s) => {
                 tracing::warn!("the border and shadow shaders didn't compile ({:?} {:?}): windows are drawn without them", b.err(), s.err());
                 None
@@ -321,7 +325,7 @@ fn layer_elements(state: &mut State, renderer: &mut GlesRenderer, output: &Outpu
         // A shadow under it, where its line in the settings asks for one.
         if rule.shadow == Some(true) {
             let deco = l.user_data().get_or_insert(|| std::cell::RefCell::new(Deco::default()));
-            let edges = Edges { border: false, shadow: true, color: [0; 3], color2: [0; 3], radius: look.radius, alpha: rule.opacity.unwrap_or(1.0), zoom: 1.0, ink: None, fx: Default::default() };
+            let edges = Edges { border: false, shadow: true, round: false, color: [0; 3], color2: [0; 3], radius: look.radius, alpha: rule.opacity.unwrap_or(1.0), zoom: 1.0, ink: None, fx: Default::default() };
             out.extend(edges.shadow(state, &mut deco.borrow_mut(), Rect::new(g.loc.x, g.loc.y, g.size.w, g.size.h)));
         }
         if let Some((behind, programs, wanted, n)) = &mut blur {
@@ -570,6 +574,8 @@ impl Deco {
 struct Edges {
     border: bool,
     shadow: bool,
+    /// Its corners are cut round: all but a window with the whole display.
+    round: bool,
     color: [u8; 3],
     color2: [u8; 3],
     radius: i32,
@@ -600,6 +606,24 @@ impl Edges {
             out.extend(deco.outline(shaders, BorderKey { rect: around, color: ink.line, color2: ink.line, angle: 0, width: line, radius: radius + line, alpha: self.alpha }));
         }
         out
+    }
+
+    /// The rounded box the window inside `rect` is cut to: the border's inner edge, or with
+    /// no border its shadow's.
+    fn shape(&self, state: &State, rect: Rect, scale: Scale<f64>) -> Option<(crate::clip::Shape, GlesTexProgram)> {
+        let program = state.shaders.as_ref()?.clip.clone()?;
+        if !self.round {
+            return None;
+        }
+        let (width, radius) = self.ring_size(state);
+        Some((crate::clip::Shape::new(rect, width, radius, scale)?, program))
+    }
+
+    /// The border's width and its outer corners' radius as drawn (0 wide with no border).
+    fn ring_size(&self, state: &State) -> (i32, i32) {
+        let small = |v: i32| if v > 0 { ((v as f64 * self.zoom).round() as i32).max(1) } else { 0 };
+        let drawn = self.border && state.shaders.is_some();
+        (if drawn { small(state.config.layout.border) } else { 0 }, small(self.radius))
     }
 
     fn shadow(&self, state: &State, deco: &mut Deco, rect: Rect) -> Vec<Elem> {
@@ -761,6 +785,7 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
         let edges = Edges {
             border: t.border && !t.fullscreen && win.rule.border != Some(false),
             shadow: !t.fullscreen && win.rule.shadow != Some(false),
+            round: !t.fullscreen,
             color: colors.0,
             color2: colors.1,
             radius: if state.config.layout.border > 0 { look.window_radius() } else { 0 },
@@ -777,13 +802,19 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
         // shrinking wipes across how it looked before.
         let grow = ((size != 1.0 || t.zoom != 1.0) && t.rect.w > 0).then(|| Scale::from(t.zoom * rect.w as f64 / t.rect.w as f64));
         let at = Point::<i32, Logical>::from((rect.x, rect.y));
-        if grow.is_none() {
-            popup_elements(renderer, &surface, at, scale, out);
-        }
         // The title bar goes above the window, as small as the window is drawn, and the border
         // and shadow go round both.
         let bar = if t.rect.w > 0 { (t.bar as f64 * t.zoom * rect.w as f64 / t.rect.w as f64).round() as i32 } else { 0 };
         let outer = Rect::new(rect.x, rect.y - bar, rect.w, rect.h + bar);
+        let cut = edges.shape(state, outer, scale);
+        if grow.is_none() {
+            let from = out.len();
+            popup_elements(renderer, &surface, at, scale, out);
+            if let Some((shape, program)) = &cut {
+                let window = logical(outer).to_physical_precise_round(scale);
+                cut_from(out, from, |e| shape.cut_inside(program, e, scale, window));
+            }
+        }
         // Opening with an effect: drawn into a picture with its border, bar and shadow, and
         // that drawn on a mesh, backwards from gone to whole.
         if effect && let Some(mut fx) = win.appear.take() {
@@ -822,6 +853,7 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
             }
         }
         out.extend(edges.border(state, &mut win.deco, outer));
+        let from = out.len();
         if bar > 0 {
             bar_element(state, renderer, &mut win, t, Rect::new(rect.x, rect.y - bar, rect.w, bar), scale, alpha, out);
         }
@@ -849,12 +881,20 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
             // game's own frame on the screen, a frame sooner and with nothing spent on it.
             None => surface_elements_as(renderer, &surface, at - geo.loc, scale, alpha, if t.fullscreen { Kind::ScanoutCandidate } else { Kind::Unspecified }, out),
         }
+        if let Some((shape, program)) = &cut {
+            cut_from(out, from, |e| shape.cut(program, e, scale));
+        }
         // What shows through it, blurred: the wallpaper, since tiled windows have nothing else
         // behind them (a floating one shows the wallpaper too, not the windows under it). Where
         // the window asked for it, or all of it when it didn't say; with its corners rounded.
         if let Some((wall, programs)) = wall.filter(|_| !t.fullscreen && win.rule.blur != Some(false)) {
             let asked = with_states(&surface, |s| s.cached_state.get::<BackgroundEffectSurfaceCachedState>().current().blur_region.clone());
-            let round = Some((outer, look.window_radius()));
+            // Round as the window is cut, inside its border.
+            let inside = match edges.ring_size(state) {
+                (width, radius) if radius > 0 => (radius - width).max(0),
+                _ => look.window_radius(),
+            };
+            let round = Some((outer, inside));
             // Under Glass the title bar is glass too.
             if bar > 0 && state.ui.glass.is_some() {
                 out.extend(wall.piece(renderer, programs, For::Window(t.id, u32::MAX), Rect::new(rect.x, rect.y - bar, rect.w, bar), shown as f32, round));
@@ -879,6 +919,12 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
     state.wins.insert(t.id, win);
 }
 
+/// The elements from `from` on, each put through `f`.
+fn cut_from(out: &mut Vec<Elem>, from: usize, f: impl Fn(Elem) -> Elem) {
+    let tail: Vec<Elem> = out.drain(from..).collect();
+    out.extend(tail.into_iter().map(f));
+}
+
 /// A window bending as it's dragged: it, its border, title bar and shadow drawn into a
 /// picture, with room round them for a glow, and the picture on the jelly's mesh.
 #[allow(clippy::too_many_arguments)]
@@ -887,11 +933,15 @@ fn window_picture(state: &mut State, renderer: &mut GlesRenderer, win: &mut crat
     let local = |r: Rect| Rect::new(r.x - pic.x, r.y - pic.y, r.w, r.h);
     let mut parts = Vec::new();
     parts.extend(edges.border(state, &mut win.deco, local(outer)));
+    let from = parts.len();
     if bar > 0 {
         bar_element(state, renderer, win, t, local(Rect::new(rect.x, rect.y - bar, rect.w, bar)), scale, alpha, &mut parts);
     }
     let geo = win.window.geometry();
     surface_elements(renderer, surface, Point::<i32, Logical>::from((rect.x - pic.x, rect.y - pic.y)) - geo.loc, scale, alpha, &mut parts);
+    if let Some((shape, program)) = edges.shape(state, local(outer), scale) {
+        cut_from(&mut parts, from, |e| shape.cut(&program, e, scale));
+    }
     parts.extend(edges.shadow(state, &mut win.deco, local(outer)));
     Some((render_picture(renderer, &parts, pic, scale, slot)?, pic))
 }
@@ -976,6 +1026,7 @@ pub fn start_closing(state: &mut State, id: WinId, moment: crate::effects::Momen
     let edges = Edges {
         border: t.border && !t.fullscreen && rule.border != Some(false),
         shadow: !t.fullscreen && rule.shadow != Some(false),
+        round: !t.fullscreen,
         color: colors.0,
         color2: colors.1,
         radius: if state.config.layout.border > 0 { look.window_radius() } else { 0 },
@@ -1066,7 +1117,11 @@ fn closing_elements(state: &mut State, renderer: &mut GlesRenderer, output: &Out
                 let local = Rect::new(c.rect.x - pic.x, c.rect.y - pic.y, c.rect.w, c.rect.h);
                 let mut parts = c.edges.border(state, &mut c.deco, local);
                 let loc = Point::<i32, Logical>::from((local.x, local.y)).to_f64().to_physical(scale);
-                parts.push(Elem::Texture(TextureRenderElement::from_static_texture(c.id.clone(), renderer.context_id(), loc, c.texture.clone(), 1, Transform::Normal, Some(1.0), None, Some((local.w, local.h).into()), None, Kind::Unspecified)));
+                let last = Elem::Texture(TextureRenderElement::from_static_texture(c.id.clone(), renderer.context_id(), loc, c.texture.clone(), 1, Transform::Normal, Some(1.0), None, Some((local.w, local.h).into()), None, Kind::Unspecified));
+                parts.push(match c.edges.shape(state, local, scale) {
+                    Some((shape, program)) => shape.cut(&program, last, scale),
+                    None => last,
+                });
                 parts.extend(c.edges.shadow(state, &mut c.deco, local));
                 let mut slot = None;
                 if render_picture(renderer, &parts, pic, scale, &mut slot).is_none() {
@@ -1085,7 +1140,11 @@ fn closing_elements(state: &mut State, renderer: &mut GlesRenderer, output: &Out
         c.edges.alpha = 1.0 - gone as f32;
         out.extend(c.edges.border(state, &mut c.deco, rect));
         let loc = Point::<i32, Logical>::from((rect.x, rect.y)).to_f64().to_physical(scale);
-        out.push(Elem::Texture(TextureRenderElement::from_static_texture(c.id.clone(), renderer.context_id(), loc, c.texture.clone(), 1, Transform::Normal, Some(c.edges.alpha), None, Some((rect.w, rect.h).into()), None, Kind::Unspecified)));
+        let last = Elem::Texture(TextureRenderElement::from_static_texture(c.id.clone(), renderer.context_id(), loc, c.texture.clone(), 1, Transform::Normal, Some(c.edges.alpha), None, Some((rect.w, rect.h).into()), None, Kind::Unspecified));
+        out.push(match c.edges.shape(state, rect, scale) {
+            Some((shape, program)) => shape.cut(&program, last, scale),
+            None => last,
+        });
         out.extend(c.edges.shadow(state, &mut c.deco, rect));
     }
     state.closing = closing;

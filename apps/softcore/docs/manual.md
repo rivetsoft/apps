@@ -1260,8 +1260,8 @@ fails when a new global isn't on one side or the other.
   they took up text-input v3) and wlr-export-dmabuf (replaced by screencopy and
   ext-image-copy-capture) aren't offered. A window carried by the pointer can't be
   taken to a workspace out of view, or let go of as a floating window.
-- Clipping a window's own corners: the border is drawn over them, which reads as rounded,
-  but a window with no border has square corners.
+- Round corners for windows shown in HDR or another color space: they keep square corners.
+  With `border=0` every window is square.
 
 ## Checks
 
