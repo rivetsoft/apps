@@ -269,6 +269,8 @@ impl EditApp {
             // Retro: a solid box with an ink outline and a hard shadow.
             ui.painter().rect_filled(rect.translate(Vec2::splat(3.0)), r_button(), retro_ink(&v));
             ui.painter().rect(rect, r_button(), fill, Stroke::new(1.5, retro_line(&v)), egui::StrokeKind::Inside);
+        } else if rivet_look::style::glass(&ctx) {
+            ui.painter().extend(rivet_look::glass::well_shapes(&v, rect, r_md(), None, resp.hovered(), false));
         } else {
             let shadow = egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 90 } else { 40 }) };
             ui.painter().add(shadow.as_shape(rect, r_md()));
