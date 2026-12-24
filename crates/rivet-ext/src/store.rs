@@ -16,7 +16,7 @@ use rivet_i18n::t;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use crate::manifest::{Manifest, Requires};
+use crate::manifest::{Manifest, Permission, Requires};
 
 /// The biggest download taken: a plugin is a script or a small program.
 const MAX_BYTES: &str = "33554432";
@@ -35,6 +35,16 @@ pub struct Release {
     /// The oldest version it runs on of any app without one of its own (Rivet Shell's list's
     /// `min_version`). Empty: any.
     pub min_version: String,
+    /// The first version of an app it doesn't run on, for each app that has one
+    /// (`"below_versions": {"notes": "2.0.0"}`), as `app.notes=>=0.8.0, <2.0.0` says.
+    pub below_versions: Vec<(String, String)>,
+    /// The same for any app without one of its own (Rivet Shell's list's `below_version`).
+    pub below_version: String,
+    /// The plugin API it speaks (`api=` in its plugin.conf); 1 when the list doesn't say.
+    pub api: u32,
+    /// Where its detached signature is, kept for when releases are signed (docs/extensions.md,
+    /// Packages). Nothing checks it yet.
+    pub signature: String,
 }
 
 impl Release {
@@ -43,12 +53,19 @@ impl Release {
         self.min_versions.iter().find(|(a, _)| a == app).map(|(_, v)| v.as_str()).unwrap_or(&self.min_version)
     }
 
-    /// Does it run on every one of these apps, at these versions?
+    /// The first version of this app it doesn't run on (empty: none).
+    pub fn below_for(&self, app: &str) -> &str {
+        self.below_versions.iter().find(|(a, _)| a == app).map(|(_, v)| v.as_str()).unwrap_or(&self.below_version)
+    }
+
+    /// Does it run on every one of these apps, at these versions, and speak a plugin API this
+    /// crate does?
     pub fn runs_on(&self, have: &[(&str, &str)]) -> bool {
-        have.iter().all(|(app, v)| {
-            let min = self.min_for(app);
-            min.is_empty() || at_most(min, v)
-        })
+        self.api <= crate::API
+            && have.iter().all(|(app, v)| {
+                let (min, below) = (self.min_for(app), self.below_for(app));
+                (min.is_empty() || at_most(min, v)) && (below.is_empty() || !at_most(below, v))
+            })
     }
 }
 
@@ -65,6 +82,17 @@ pub struct Listing {
     pub license: String,
     /// The apps it adds to (`notes`, `edit`, `files`); empty in Rivet Shell's list.
     pub apps: Vec<String>,
+    /// What a list or a marketplace shows before it's installed, each optional, as its
+    /// plugin.conf has them: who publishes it (an id), where its source is, its icon and
+    /// screenshots (https addresses, a screenshot with its caption), its categories and tags, and
+    /// what it may see and change.
+    pub publisher: String,
+    pub repository: String,
+    pub icon: String,
+    pub screenshots: Vec<(String, String)>,
+    pub categories: Vec<String>,
+    pub tags: Vec<String>,
+    pub permissions: Vec<Permission>,
     /// Its releases, newest first.
     pub releases: Vec<Release>,
     /// The app it needs (`"requires": {"program": "rivet-ftp", "name": "Rivet FTP"}`).
@@ -128,10 +156,16 @@ fn version_ok(v: &str) -> bool {
 /// One release from the list, or None when it isn't one that would be installed.
 fn parse_release(r: &serde_json::Value, local: bool) -> Option<Release> {
     let f = |k: &str| r.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
-    let min_versions: Vec<(String, String)> = r.get("min_versions").and_then(|m| m.as_object()).into_iter().flatten().map(|(k, v)| (k.trim().to_string(), v.as_str().unwrap_or("").trim().to_string())).collect();
-    let rel = Release { version: f("version"), download: f("download"), sha256: f("sha256").to_lowercase(), min_version: f("min_version"), min_versions };
+    let per_app = |k: &str| -> Vec<(String, String)> { r.get(k).and_then(|m| m.as_object()).into_iter().flatten().map(|(k, v)| (k.trim().to_string(), v.as_str().unwrap_or("").trim().to_string())).collect() };
+    let api = match r.get("api") {
+        None => 1,
+        Some(a) => a.as_u64().and_then(|a| u32::try_from(a).ok()).unwrap_or(u32::MAX),
+    };
+    let signature = Some(f("signature")).filter(|s| address_ok(s, local)).unwrap_or_default();
+    let rel = Release { version: f("version"), download: f("download"), sha256: f("sha256").to_lowercase(), min_version: f("min_version"), min_versions: per_app("min_versions"), below_version: f("below_version"), below_versions: per_app("below_versions"), api, signature };
     let sum_ok = rel.sha256.len() == 64 && rel.sha256.chars().all(|c| c.is_ascii_hexdigit());
-    let min_ok = version_ok(&rel.min_version) && rel.min_versions.iter().all(|(a, v)| valid_id(a) && !v.is_empty() && version_ok(v));
+    let each_ok = |all: &[(String, String)]| all.iter().all(|(a, v)| valid_id(a) && !v.is_empty() && version_ok(v));
+    let min_ok = version_ok(&rel.min_version) && version_ok(&rel.below_version) && each_ok(&rel.min_versions) && each_ok(&rel.below_versions);
     let download_ok = address_ok(&rel.download, local) && rel.download.ends_with(".tar.gz");
     (!rel.version.is_empty() && rel.version.chars().count() <= 40 && download_ok && sum_ok && min_ok).then_some(rel)
 }
@@ -166,7 +200,32 @@ pub fn parse(text: &str, local: bool, official_home: &str) -> Result<Vec<Listing
         let homepage = Some(f("homepage")).filter(|h| h.starts_with("https://")).unwrap_or_default();
         let apps = r.get("apps").and_then(|x| x.as_array()).into_iter().flatten().filter_map(|x| x.as_str()).map(|a| a.trim().to_string()).filter(|a| valid_id(a)).collect();
         let official = !official_home.is_empty() && homepage.strip_prefix(official_home).is_some_and(|rest| rest == f("id"));
-        let l = Listing { id: f("id"), name: f("name"), description: f("description"), author: f("author"), homepage, license: f("license"), apps, releases, requires: r.get("requires").and_then(requires), official, ..Default::default() };
+        let words = |k: &str| -> Vec<String> { r.get(k).and_then(|x| x.as_array()).into_iter().flatten().filter_map(|x| x.as_str()).map(|x| x.trim().to_lowercase()).filter(|x| !x.is_empty()).collect() };
+        let link = |k: &str| Some(f(k)).filter(|u| u.starts_with("https://")).unwrap_or_default();
+        let screenshots = r.get("screenshots").and_then(|x| x.as_array()).into_iter().flatten().filter_map(|s| {
+            let g = |k: &str| s.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+            g("url").starts_with("https://").then(|| (g("url"), g("caption")))
+        });
+        let l = Listing {
+            id: f("id"),
+            name: f("name"),
+            description: f("description"),
+            author: f("author"),
+            homepage,
+            license: f("license"),
+            apps,
+            publisher: Some(f("publisher")).filter(|p| valid_id(p)).unwrap_or_default(),
+            repository: link("repository"),
+            icon: link("icon"),
+            screenshots: screenshots.collect(),
+            categories: words("categories").into_iter().filter(|c| crate::manifest::CATEGORIES.contains(&c.as_str())).collect(),
+            tags: words("tags"),
+            permissions: words("permissions").iter().filter_map(|p| Permission::parse(p)).collect(),
+            releases,
+            requires: r.get("requires").and_then(requires),
+            official,
+            ..Default::default()
+        };
         if valid_id(&l.id) && !l.name.is_empty() && !l.releases.is_empty() && !out.iter().any(|o| o.id == l.id) {
             out.push(l);
         }
@@ -424,6 +483,15 @@ impl Store {
         }
         check_tree(root)?;
         let text = std::fs::read_to_string(root.join(crate::places::CONF)).map_err(|_| t!("no-conf").to_string())?;
+        // The id a plugin gives itself is the one it keeps: a listing's must be it, and one
+        // installed from an archive or a folder goes in under it, whatever the archive's called.
+        let declared = Manifest::parse(id, root, &text).declared_id;
+        let id = match (declared.as_str(), version) {
+            ("", _) => id,
+            (d, Some(_)) if d != id => return Err(t!("not-matching").into()),
+            (d, None) if !valid_id(d) => return Err(t!("bad-id", id = d)),
+            (d, _) => d,
+        };
         let has = check(id, root, &text)?;
         if version.is_some_and(|v| v != has) {
             return Err(t!("not-matching").into());
@@ -625,6 +693,35 @@ mod tests {
     }
 
     #[test]
+    fn what_a_marketplace_shows_and_the_versions_a_release_runs_on() {
+        let text = format!(
+            r#"{{"plugins":[{{"id":"case","name":"Change Case","publisher":"rivetsoft","repository":"https://github.com/rivetsoft/plugins","icon":"http://x.org/i.svg",
+            "screenshots":[{{"url":"https://x.org/a.png","caption":"In Notes"}},{{"url":"file:///a.png"}}],"categories":["writing","Games"],"tags":["Text"],"permissions":["read","write","teleport"],
+            "releases":[
+            {{"version":"3.0.0","download":"https://x.org/c-3.tar.gz","sha256":"{a}","api":2,"signature":"https://x.org/c-3.tar.gz.sig"}},
+            {{"version":"2.0.0","download":"https://x.org/c-2.tar.gz","sha256":"{a}","min_versions":{{"notes":"0.9.0"}}}},
+            {{"version":"1.0.0","download":"https://x.org/c-1.tar.gz","sha256":"{a}","below_versions":{{"notes":"0.9.0"}}}},
+            {{"version":"0.9.0","download":"https://x.org/c-0.tar.gz","sha256":"{a}","below_versions":{{"notes":"later"}}}}
+            ]}}]}}"#,
+            a = sum('a')
+        );
+        let list = parse(&text, false, "").unwrap();
+        let l = &list[0];
+        assert_eq!((l.publisher.as_str(), l.repository.as_str(), l.icon.as_str()), ("rivetsoft", "https://github.com/rivetsoft/plugins", ""));
+        assert_eq!(l.screenshots, [("https://x.org/a.png".to_string(), "In Notes".to_string())]);
+        assert_eq!((l.categories.clone(), l.tags.clone(), l.permissions.clone()), (vec!["writing".to_string()], vec!["text".to_string()], vec![Permission::Read, Permission::Write]));
+        assert_eq!(l.releases.len(), 3);
+        assert_eq!((l.releases[0].api, l.releases[0].signature.as_str(), l.releases[1].api), (2, "https://x.org/c-3.tar.gz.sig", 1));
+        // A release for a newer plugin API is passed over, as one for a newer app is, and one
+        // that stops below a version isn't chosen from it on.
+        let v = |notes: &str| choose(l, &[("notes", notes)], &[]).map(|r| r.version.clone());
+        assert_eq!(v("0.9.0").as_deref(), Some("2.0.0"));
+        assert_eq!(v("0.8.5").as_deref(), Some("1.0.0"));
+        let only_one = Listing { releases: vec![l.releases[2].clone()], ..l.clone() };
+        assert!(choose(&only_one, &[("notes", "0.9.0")], &[]).is_none());
+    }
+
+    #[test]
     fn versions_compare_as_numbers() {
         assert!(at_most("0.6.0", "0.6.0") && at_most("0.6", "0.6.0") && at_most("0.6.0", "0.6"));
         assert!(at_most("0.6.9", "0.7.0") && at_most("0.9", "0.10") && at_most("0.7.0", "0.7.0-alpha.1"));
@@ -633,7 +730,7 @@ mod tests {
     }
 
     fn listing() -> Listing {
-        let r = |v: &str, min: &str, notes: &str| Release { version: v.into(), download: format!("https://x.org/w-{v}.tar.gz"), sha256: sum('a'), min_version: min.into(), min_versions: if notes.is_empty() { Vec::new() } else { vec![("notes".into(), notes.into())] } };
+        let r = |v: &str, min: &str, notes: &str| Release { version: v.into(), download: format!("https://x.org/w-{v}.tar.gz"), sha256: sum('a'), min_version: min.into(), min_versions: if notes.is_empty() { Vec::new() } else { vec![("notes".into(), notes.into())] }, ..Default::default() };
         Listing { id: "weather".into(), name: "Weather".into(), releases: vec![r("1.2", "0.8.0", "0.9.0"), r("1.1", "0.7", ""), r("1.0", "", "")], ..Default::default() }
     }
 
@@ -776,6 +873,33 @@ mod tests {
         assert!(!dir.exists());
         let from = store.install_from(&root.join("src-1.0/case").display().to_string(), &check_app_plugin).unwrap();
         assert!(from.join("plugin.conf").is_file());
+        // A plugin that gives itself an id goes in under it, whatever its folder is called, and a
+        // listing under another id doesn't install it.
+        let renamed = root.join("src-1.0/case-copy");
+        copy_dir(&root.join("src-1.0/case"), &renamed).unwrap();
+        let conf = std::fs::read_to_string(renamed.join("plugin.conf")).unwrap();
+        std::fs::write(
+            renamed.join("plugin.conf"),
+            format!(
+                "id=case
+{conf}"
+            ),
+        )
+        .unwrap();
+        assert_eq!(store.install_from(&renamed.display().to_string(), &check_app_plugin).unwrap(), store.dir.join("case"));
+        assert!(!store.dir.join("case-copy").exists());
+        std::fs::write(
+            renamed.join("plugin.conf"),
+            format!(
+                "id=other
+{conf}"
+            ),
+        )
+        .unwrap();
+        let archive = root.join("other.tar.gz");
+        assert!(Command::new("tar").arg("-czf").arg(&archive).arg("-C").arg(root.join("src-1.0")).arg("case-copy").status().unwrap().success());
+        let listed = Listing { id: "case".into(), version: "1.0".into(), download: format!("file://{}", archive.display()), sha256: sha256(&archive).unwrap(), ..Default::default() };
+        assert_eq!(store.install(&listed, &check_app_plugin), Err(t!("not-matching").to_string()));
         assert!(store.remove("nothing").is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
