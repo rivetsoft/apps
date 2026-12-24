@@ -7,9 +7,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Map, Value, json};
 
-use crate::manifest::{Action, Command, Formatter, Manifest, Panel, Permission, StatusItem, Template};
+use crate::manifest::{Action, CodeRenderer, Command, Completer, Formatter, Manifest, Panel, Permission, Provider, StatusItem, Template};
 use crate::places::{self, Included};
-use crate::protocol::{self, Diagnostic, Diagnostics, Document, EditRequest, Event, EventKind, Status, methods};
+use crate::protocol::{self, CompletionItem, Diagnostic, Diagnostics, Document, EditRequest, Event, EventKind, Hover, Status, budget, caps, methods, view};
 use crate::rpc::{Answer, Process, Starts, Ticket};
 use crate::sandbox::{self, Grant, Kind};
 use crate::state::{self, State};
@@ -149,6 +149,11 @@ impl Row {
     }
 }
 
+/// A code block's view, from a renderer's answer: None when it answered null (draw it as code).
+pub fn code_view(v: &Value) -> Option<view::Node> {
+    view::Node::from_answer(v)
+}
+
 /// A formatter's answer as text: a filter's output, or `{"text": …}` from a program.
 pub fn formatted(v: &Value) -> Option<String> {
     v.as_str().or_else(|| v.get("text").and_then(Value::as_str)).map(String::from)
@@ -196,6 +201,45 @@ pub enum Incoming {
     Shown,
 }
 
+/// A question asked of several plugins at once (API 3): each answer is taken as it comes, and
+/// one that's late or failed is dropped without a word. Dropping it, or asking again in its
+/// place, tells the plugins still working that the answer isn't wanted (`$/cancel`).
+#[derive(Default)]
+pub struct Answers {
+    asks: Vec<(String, Ticket)>,
+}
+
+impl Answers {
+    /// The answers in since the last look: (plugin, answer).
+    pub fn take(&mut self) -> Vec<(String, Value)> {
+        let mut out = Vec::new();
+        self.asks.retain_mut(|(id, t)| match t.take() {
+            Some(Ok(v)) => {
+                out.push((id.clone(), v));
+                false
+            }
+            Some(Err(_)) => false,
+            None => true,
+        });
+        out
+    }
+
+    /// True while an answer may still come.
+    pub fn pending(&self) -> bool {
+        !self.asks.is_empty()
+    }
+
+    /// The suggestions in since the last look, each with its plugin's id.
+    pub fn completions(&mut self) -> Vec<(String, CompletionItem)> {
+        self.take().into_iter().flat_map(|(id, v)| protocol::Completions::from_json(&v).items.into_iter().map(move |i| (id.clone(), i))).collect()
+    }
+
+    /// The hovers in since the last look, each with its plugin's id.
+    pub fn hovers(&mut self) -> Vec<(String, Hover)> {
+        self.take().into_iter().filter_map(|(id, v)| Hover::from_json(&v).map(|h| (id, h))).collect()
+    }
+}
+
 /// An app's plugins.
 pub struct Host {
     app: String,
@@ -221,6 +265,8 @@ pub struct Host {
     apis: HashMap<String, u32>,
     /// Called when a plugin sends something ([Host::set_waker]).
     waker: Option<crate::rpc::Waker>,
+    /// Where each plugin's data folder is (API 3).
+    data_root: PathBuf,
 }
 
 impl Host {
@@ -238,7 +284,6 @@ impl Host {
             app: app.into(),
             version: version.into(),
             dirs,
-            state_path,
             plugins: Vec::new(),
             state,
             stamps: Vec::new(),
@@ -251,6 +296,8 @@ impl Host {
             change: None,
             apis: HashMap::new(),
             waker: None,
+            data_root: if state_path.is_some() { places::data_root() } else { std::env::temp_dir().join(format!("rivet-plugins-data-{}", std::process::id())) },
+            state_path,
         };
         h.scan();
         h
@@ -383,11 +430,39 @@ impl Host {
         self.state.get(id, key).unwrap_or("")
     }
 
-    /// Changes one of a plugin's settings; its program starts again to see it.
+    /// Changes one of a plugin's settings. Its program starts again to see it, unless it speaks
+    /// API 3 and the app tells it (`settings/changed`).
     pub fn set_value(&mut self, id: &str, key: &str, value: &str) {
         self.state.set(id, key, value);
-        self.running.remove(id);
+        let settings = self.settings_of(id);
+        let told = self.apis.get(id).is_some_and(|a| *a >= 3)
+            && self.capabilities.iter().any(|c| c == caps::SETTINGS_CHANGED)
+            && self.running.get_mut(id).and_then(|r| r.process.as_mut()).and_then(|p| p.alive().then_some(p)).map(|p| p.notify(methods::SETTINGS_CHANGED, json!({"settings": settings}))).is_some();
+        if !told {
+            self.running.remove(id);
+        }
         self.save();
+    }
+
+    /// A plugin's settings as `initialize` and `settings/changed` send them.
+    fn settings_of(&self, id: &str) -> Map<String, Value> {
+        self.state.values.iter().filter(|(p, _, _)| p == id).map(|(_, k, v)| (k.clone(), Value::from(v.clone()))).collect()
+    }
+
+    /// One of a plugin's own small values (`storage/set`, API 3).
+    pub fn stored(&self, id: &str, key: &str) -> Option<&str> {
+        self.state.stored(id, key)
+    }
+
+    /// A plugin's own data folder (API 3), whether or not it has made it yet.
+    pub fn data_dir(&self, id: &str) -> PathBuf {
+        self.data_root.join(id)
+    }
+
+    /// Keeps the plugins' data folders under `root` instead of the person's, for tests.
+    pub fn set_data_root(&mut self, root: PathBuf) {
+        self.data_root = root;
+        self.running.clear();
     }
 
     /// The plugins that are on and can run.
@@ -442,6 +517,16 @@ impl Host {
     fn process(&mut self, id: &str, need: Vec<Grant>) -> Result<&mut Process, String> {
         let Some(m) = self.manifest(id).cloned() else { return Err(t!("plugin-off").into()) };
         let kind = self.sandbox;
+        let mut need = need;
+        // API 3: a folder of its own, writable while it holds less than its cap.
+        let data = (m.api >= 3).then(|| self.data_root.join(id));
+        if let Some(d) = &data
+            && !self.running.get(id).is_some_and(|r| r.process.is_some())
+            && std::fs::create_dir_all(d).is_ok()
+        {
+            need.push(Grant { path: d.clone(), write: places::size_of(d, places::DATA_CAP) <= places::DATA_CAP });
+        }
+        let settings = self.settings_of(id);
         let r = self.running.entry(id.to_string()).or_default();
         let fresh: Vec<Grant> = need.into_iter().filter(|g| !r.grants.iter().any(|h| h.covers(g))).collect();
         // Started again to reach more, which isn't the program stopping.
@@ -460,8 +545,12 @@ impl Host {
             }
             let mut env = self.state.env(id);
             env.extend([("RIVET_PLUGIN".to_string(), id.to_string()), ("RIVET_PLUGIN_DIR".to_string(), m.dir.to_string_lossy().into_owned()), ("RIVET_APP".to_string(), self.app.clone())]);
-            let settings: Map<String, Value> = self.state.values.iter().filter(|(p, _, _)| p == id).map(|(_, k, v)| (k.clone(), Value::from(v.clone()))).collect();
-            let init = protocol::Init { api: crate::API, api_min: protocol::API_MIN, app: self.app.clone(), version: self.version.clone(), plugin: id.to_string(), capabilities: self.capabilities.clone(), settings };
+            if let Some(d) = &data {
+                env.push(("RIVET_PLUGIN_DATA".to_string(), d.to_string_lossy().into_owned()));
+            }
+            // A plugin is offered no newer an API than its manifest asks for, so an SDK newer than
+            // its plugin.conf still speaks that one.
+            let init = protocol::Init { api: crate::API.min(m.api.max(protocol::API_MIN)), api_min: protocol::API_MIN, app: self.app.clone(), version: self.version.clone(), plugin: id.to_string(), capabilities: self.capabilities.clone(), settings };
             let started = sandbox_command(kind, &m, &env, &r.grants).and_then(|c| Process::spawn(c, &m.program[0], init.to_json(), self.waker.clone()));
             let mut p = started?;
             r.init = (m.api >= 2).then(|| p.initialized());
@@ -515,16 +604,18 @@ impl Host {
         }
         let mut out = Vec::new();
         let mut shown = false;
+        let mut stored = false;
         let ids: Vec<String> = self.running.keys().cloned().collect();
         for id in ids {
             let Some(m) = self.manifest(&id).cloned() else { continue };
+            let storage = m.api >= 3 && self.capabilities.iter().any(|c| c == caps::STORAGE);
             let Some(r) = self.running.get_mut(&id) else { continue };
             if let Some(t) = r.init.as_mut()
                 && let Some(a) = t.take()
             {
                 r.init = None;
                 let ready = a.map(|v| protocol::Ready::from_json(&v)).unwrap_or_default();
-                match protocol::negotiate((crate::API, protocol::API_MIN), (ready.api, ready.api)) {
+                match protocol::negotiate((crate::API.min(m.api.max(protocol::API_MIN)), protocol::API_MIN), (ready.api, ready.api)) {
                     Some(api) => {
                         self.apis.insert(id.clone(), api);
                     }
@@ -553,6 +644,25 @@ impl Host {
                         }
                         None => p.respond(rid, Err("document/edit needs a version and edits with a start, an end and text".into())),
                     },
+                    (methods::STORAGE_GET | methods::STORAGE_SET, Some(rid)) if !storage => p.respond(rid, Err("storage needs api=3 and an app that keeps it".into())),
+                    (methods::STORAGE_GET | methods::STORAGE_SET, Some(rid)) if !protocol::storage_key_ok(&s("key")) => p.respond(rid, Err("a key is up to 64 letters, digits, -, _ and .".into())),
+                    (methods::STORAGE_GET, Some(rid)) => p.respond(rid, Ok(json!({"value": self.state.stored(&id, &s("key"))}))),
+                    (methods::STORAGE_SET, Some(rid)) => {
+                        let key = s("key");
+                        let value = msg.params.get("value").and_then(Value::as_str);
+                        let answer = match value {
+                            Some(v) if v.chars().count() > protocol::MAX_STORED_LEN => Err(format!("a value is at most {} characters", protocol::MAX_STORED_LEN)),
+                            Some(_) if self.state.stored(&id, &key).is_none() && self.state.stored_count(&id) >= protocol::MAX_STORED => Err(format!("a plugin keeps at most {} values", protocol::MAX_STORED)),
+                            _ => {
+                                if self.state.stored(&id, &key) != value {
+                                    self.state.store(&id, &key, value);
+                                    stored = true;
+                                }
+                                Ok(json!({"ok": true}))
+                            }
+                        };
+                        p.respond(rid, answer);
+                    }
                     (_, Some(rid)) => p.respond(rid, Err(format!("{} isn't a method this app answers", msg.method))),
                     (methods::REFRESH, None) => out.push(Incoming::Refresh { plugin: id.clone(), panel: s("panel") }),
                     (methods::MESSAGE, None) => {
@@ -590,6 +700,9 @@ impl Host {
                 self.diagnostics.retain(|(p, _), _| *p != id);
                 shown |= before != (self.statuses.len(), self.diagnostics.len());
             }
+        }
+        if stored {
+            self.save();
         }
         if shown {
             out.push(Incoming::Shown);
@@ -651,6 +764,112 @@ impl Host {
     /// The API a running plugin settled on (1 until its program has answered).
     pub fn api_of(&self, id: &str) -> u32 {
         self.apis.get(id).copied().unwrap_or(1)
+    }
+
+    /// Whether a plugin may be asked an API 3 question the app names `cap` for: its manifest
+    /// asks for API 3 and, once its program has answered `initialize`, it settled on 3 or later.
+    fn speaks_three(&self, id: &str, cap: &str) -> bool {
+        self.capabilities.iter().any(|c| c == cap) && self.manifest(id).is_some_and(|m| m.api >= 3) && self.apis.get(id).is_none_or(|a| *a >= 3)
+    }
+
+    /// Asks a question with its budget, starting the program when it isn't running.
+    fn ask(&mut self, id: &str, method: &str, params: Value, limit: Duration, need: Vec<Grant>) -> Option<Ticket> {
+        self.process(id, need).ok().map(|p| p.ask(method, params, limit))
+    }
+
+    /// The plugins that suggest while typing in this app (API 3).
+    pub fn completers(&self) -> Vec<(&Manifest, &Completer)> {
+        if !self.capabilities.iter().any(|c| c == caps::COMPLETE) {
+            return Vec::new();
+        }
+        self.mine(|m| &m.completers, |c| &c.apps).into_iter().filter(|(m, _)| self.apis.get(&m.id).is_none_or(|a| *a >= 3)).collect()
+    }
+
+    /// The characters that open the suggestions for a plugin, beyond a word typed.
+    pub fn triggers(&self) -> Vec<char> {
+        let mut t: Vec<char> = self.completers().into_iter().flat_map(|(_, c)| c.triggers.clone()).collect();
+        t.sort_unstable();
+        t.dedup();
+        t
+    }
+
+    /// Asks the plugins that suggest for what fits at `at` in `ctx`'s document (API 3, 300 ms).
+    /// With `trigger`, only those it's a trigger of. Their answers go to [Answers::completions].
+    pub fn complete(&mut self, ctx: &Context, at: usize, trigger: Option<char>) -> Answers {
+        let to: Vec<(String, Document, Vec<Grant>)> = self.completers().into_iter().filter(|(_, c)| trigger.is_none_or(|t| c.triggers.contains(&t))).map(|(m, _)| (m.id.clone(), ctx.document(m), ctx.grants(m))).collect();
+        let mut a = Answers::default();
+        for (id, document, need) in to {
+            let q = protocol::Complete { document, at, trigger: trigger.map(String::from) };
+            if let Some(t) = self.ask(&id, methods::COMPLETE, q.to_json(), budget::COMPLETE, need) {
+                a.asks.push((id, t));
+            }
+        }
+        a
+    }
+
+    /// True when a plugin on for this app says what's under the pointer (API 3).
+    pub fn hovers(&self) -> bool {
+        self.capabilities.iter().any(|c| c == caps::HOVER) && self.mine(|m| &m.hovers, |c| &c.apps).into_iter().any(|(m, _)| self.apis.get(&m.id).is_none_or(|a| *a >= 3))
+    }
+
+    /// Asks the plugins that hover about the character `at` in `ctx`'s document (API 3, 500 ms).
+    /// Their answers go to [Answers::hovers].
+    pub fn hover(&mut self, ctx: &Context, at: usize) -> Answers {
+        let ids: Vec<String> = self.mine(|m| &m.hovers, |c| &c.apps).into_iter().map(|(m, _)| m.id.clone()).filter(|id| self.speaks_three(id, caps::HOVER)).collect();
+        let mut a = Answers::default();
+        for id in ids {
+            let Some((document, need)) = self.manifest(&id).map(|m| (ctx.document(m), ctx.grants(m))) else { continue };
+            let q = protocol::Complete { document, at, trigger: None };
+            if let Some(t) = self.ask(&id, methods::HOVER, q.to_json(), budget::HOVER, need) {
+                a.asks.push((id, t));
+            }
+        }
+        a
+    }
+
+    /// The plugins that draw code blocks, each with its languages (API 3).
+    pub fn renderers(&self) -> Vec<(&Manifest, &CodeRenderer)> {
+        self.mine(|m| &m.codeblocks, |c| &c.apps).into_iter().filter(|(m, _)| self.speaks_three(&m.id, caps::CODEBLOCKS)).collect()
+    }
+
+    /// The plugin that draws code blocks of `language` (in small letters), when one is on.
+    pub fn renderer(&self, language: &str) -> Option<(&Manifest, &CodeRenderer)> {
+        let lang = language.trim().to_lowercase();
+        if lang.is_empty() {
+            return None;
+        }
+        self.mine(|m| &m.codeblocks, |c| &c.apps).into_iter().find(|(m, c)| c.languages.contains(&lang) && self.speaks_three(&m.id, caps::CODEBLOCKS))
+    }
+
+    /// Asks the plugin that draws `language`'s code blocks for this one's view (API 3, 2 s). Its
+    /// answer goes to [code_view]. None when no plugin on draws the language.
+    pub fn codeblock(&mut self, language: &str, text: &str, file: Option<&Path>) -> Option<Ticket> {
+        let id = self.renderer(language)?.0.id.clone();
+        let q = protocol::CodeBlock { language: language.trim().to_lowercase(), text: text.to_string(), file: file.map(|f| f.to_string_lossy().into_owned()) };
+        self.ask(&id, methods::CODEBLOCK, q.to_json(), budget::CODEBLOCK, Vec::new())
+    }
+
+    /// The plugins that give notes more links, and more tags (API 3).
+    pub fn link_providers(&self) -> Vec<(&Manifest, &Provider)> {
+        self.mine(|m| &m.link_providers, |c| &c.apps).into_iter().filter(|(m, _)| self.speaks_three(&m.id, caps::LINKS)).collect()
+    }
+
+    pub fn tag_providers(&self) -> Vec<(&Manifest, &Provider)> {
+        self.mine(|m| &m.tag_providers, |c| &c.apps).into_iter().filter(|(m, _)| self.speaks_three(&m.id, caps::TAGS)).collect()
+    }
+
+    /// Asks the providers for the links (`tags`: false) or tags in `ctx`'s document (API 3, 2 s
+    /// each). Answers read with [protocol::Links::from_json] and [protocol::Tags::from_json].
+    pub fn provide(&mut self, ctx: &Context, tags: bool) -> Answers {
+        let ids: Vec<String> = if tags { self.tag_providers() } else { self.link_providers() }.into_iter().map(|(m, _)| m.id.clone()).collect();
+        let mut a = Answers::default();
+        for id in ids {
+            let Some((document, need)) = self.manifest(&id).map(|m| (ctx.document(m), ctx.grants(m))) else { continue };
+            if let Some(t) = self.ask(&id, if tags { methods::TAGS } else { methods::LINKS }, json!({"document": document.to_json()}), budget::PROVIDE, need) {
+                a.asks.push((id, t));
+            }
+        }
+        a
     }
 
     /// A command chosen: its answer is an [Outcome].

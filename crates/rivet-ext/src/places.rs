@@ -22,6 +22,38 @@ pub fn user_dir() -> PathBuf {
     rivet_xdg::places::data_home().join("rivet-plugins")
 }
 
+/// Where each plugin keeps its own files (API 3): `~/.local/share/rivet-plugins-data/ID/`, given to
+/// its program as `RIVET_PLUGIN_DATA` and writable in its sandbox. It's kept when the plugin is
+/// updated or removed, as its settings are.
+pub fn data_root() -> PathBuf {
+    rivet_xdg::places::data_home().join("rivet-plugins-data")
+}
+
+/// The most a plugin's data folder holds before the host keeps it read-only, in bytes.
+pub const DATA_CAP: u64 = 64 << 20;
+
+/// How many bytes a folder's files take, counting at most `stop` (past it, the answer is only
+/// "more"). Links aren't followed.
+pub fn size_of(dir: &Path, stop: u64) -> u64 {
+    let mut total = 0;
+    let mut todo = vec![dir.to_path_buf()];
+    while let Some(d) = todo.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            let Ok(m) = e.metadata() else { continue };
+            if m.is_dir() {
+                todo.push(e.path());
+            } else {
+                total += m.len();
+            }
+            if total > stop {
+                return total;
+            }
+        }
+    }
+    total
+}
+
 /// Where the apps write out the plugins they come with.
 pub fn included_dir() -> PathBuf {
     user_dir().join("included")

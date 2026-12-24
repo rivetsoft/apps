@@ -1,11 +1,11 @@
 # The extensions API for Rivet Notes and Rivet Edit
 
-**Status: groundwork built.** This is API 2 of the apps' plugins (docs/extensions.md is API 1,
+**Status: API 3 built.** This is API 2 and 3 of the apps' plugins (docs/extensions.md is API 1,
 the manifest, the runtime, the sandbox and installing). It's what an editor's extensions grow
 from: plugins that follow what the person is doing, read and change the open document, put
 words in the status bar and marks under the text, and answer their own keys. Built so far, in
 `crates/rivet-ext-protocol` (the messages), `crates/rivet-ext` (the app's side),
-`crates/rivet-plugin` (a small Rust SDK with two examples) and both apps:
+`crates/rivet-plugin` (a small Rust SDK with five examples) and both apps:
 
 - versions and capabilities, negotiated in `initialize`
 - events: open, change (after a pause in typing), save, close, focus, folder
@@ -13,9 +13,13 @@ words in the status bar and marks under the text, and answer their own keys. Bui
 - commands with keys of their own
 - status bar items
 - diagnostics (Edit)
+- API 3: completions and hovers (Edit, beside its language server's, and Notes), `choice` and
+  `number` settings with `settings/changed`, a data folder and small stored values per plugin,
+  Notes code-block renderers drawn from a declarative view, and link and tag providers, all
+  within time budgets and cancelled with `$/cancel`
 
 The rest of this page is the design for the parts still to build, marked **(to build)**. Every
-API 1 plugin keeps working unchanged.
+API 1 and API 2 plugin keeps working unchanged.
 
 Rivet's design is its own. Other editors' extension systems were looked at for what people
 expect an extension to be able to do, never for their code, schemas or words.
@@ -38,7 +42,9 @@ expect an extension to be able to do, never for their code, schemas or words.
 
 `api=` in `plugin.conf` is the API version a plugin is written for (the manifest's api_version;
 `api=` because Rivet Shell's plugins and API 1 already use that key). The app speaks every version
-from `API_MIN` to `API` (`rivet_ext_protocol::API` is 2, `API_MIN` is 1).
+from `API_MIN` to `API` (`rivet_ext_protocol::API` is 3, `API_MIN` is 1). A plugin is offered
+the lower of its own `api=` and the app's `API`, so an API 2 plugin under an API 3 app is spoken
+to in API 2 and never sees an API 3 message.
 
 `initialize` is the handshake:
 
@@ -57,7 +63,8 @@ and the capabilities it means to use:
 ```
 
 - A plugin uses only the capabilities the app names. Rivet Notes names everything but
-  `diagnostics` for now; Rivet Edit names all of the list below. An app that doesn't name one simply
+  `diagnostics` for now; Rivet Edit names everything but `codeblocks`, `links` and `tags`, which
+  are Notes' own. An app that doesn't name one simply
   never sends or reads that part, so a plugin checks (`Cx::can` in the SDK) and does without.
 - A plugin whose answer names a version the app doesn't speak is stopped, and the person reads
   "Word Goal doesn't work with this version of the app".
@@ -72,6 +79,13 @@ and the capabilities it means to use:
 | `commands.keys` | keys for commands |
 | `statusBar` | status bar items |
 | `diagnostics` | `diagnostics/set` |
+| `complete` | API 3: `complete` |
+| `hover` | API 3: `hover` |
+| `codeblocks` | API 3: `codeblock/render` (Notes) |
+| `links` | API 3: `links` (Notes) |
+| `tags` | API 3: `tags` (Notes) |
+| `storage` | API 3: `storage/get`, `storage/set` and the data folder |
+| `settings.changed` | API 3: `settings/changed` instead of a restart |
 
 ### Deprecation
 
@@ -111,6 +125,27 @@ setting.goal=text|Goal|Words to aim for in each note (500 when empty)
   person can change their keys, and shows a clash between two plugins.
 
 All three need `api=2`. In an API 1 plugin they're left out, and `Manifest::dropped` says why.
+
+API 3 adds, each needing `api=3`:
+
+```ini
+api=3
+permissions=read
+# completions in these apps, asked for after these characters (and while a word is typed)
+complete.emoji=edit,notes|:
+# hovers in these apps
+hover.emoji=edit,notes
+# fenced blocks of these languages, drawn by the plugin (Notes only)
+codeblock.chart=notes|chart
+# links and tags a note has beyond its own (Notes only)
+links.mentions=notes|Mentions
+tags.people=notes|People
+setting.insert=choice:emoji,shortcode|Insert|What a suggestion puts in the text
+setting.most=number:1..50|Most|The most bars a chart shows
+```
+
+`complete`, `hover`, `links` and `tags` read the document, so they need the `read` permission;
+`codeblock` gets only the block and the note's path, and doesn't.
 
 ## Document access
 
@@ -210,32 +245,50 @@ status item or another command).
   - Plugins never name RGB, so a decoration looks right in every style and theme.
   - Ranges move with edits until the plugin sends new ones (`protocol::shift`).
 
-## Completions and hovers (to build)
+## Completions and hovers (built, API 3)
 
 Requests from the app, with the document and the position:
 
-- `complete {"document", "at"}` → `{"items": [{"label", "detail", "insert" | "edit", "kind"}]}`
-  - Edit merges them with its language server's suggestions and its own words.
+- `complete {"document", "at", "trigger"}` → `{"items": [{"label", "detail", "kind", "filter",
+  "insert" | "edit": {"start", "end", "text"}}]}`
+  - `trigger` is the character that asked, when one did (`:`). `Complete::typed` in the protocol
+    crate gives the word being typed before `at`.
+  - `kind` is one of `text`, `emoji`, `link`, `tag`, `keyword`, `function`, `variable`, `value`,
+    `file`; another is read as `text`. `filter` is what typing is matched against (the label when
+    left out). At most 100 items are kept.
+  - Edit puts them after its language server's suggestions, before its own words.
   - Notes shows them where its `[[` and `#` suggestions show.
-  - 300 ms each, cancelled (below) when typing goes on.
-- `hover {"document", "at"}` → `{"text": Markdown, "range"}`
-  - Drawn in the app's hover card, through `rivet-md`.
+  - 300 ms each. A late answer is dropped, and the app sends `$/cancel` (below) when typing goes
+    on before it arrives.
+- `hover {"document", "at"}` → `{"text": Markdown, "range": [start, end]}`, or null for nothing.
+  - Edit adds it to its hover card under the language server's. Notes asks when the pointer
+    rests on a link or a tag, and shows the answers in a card of its own.
+  - 500 ms, and at most 4000 characters.
 
-## Notes: Markdown, links, tags and the vault (to build)
+## Notes: Markdown, links, tags and the vault
 
-- **Post-processors.** `markdown.transform {"document", "blocks"}` → spans to restyle or replace
+- **Post-processors (to build).** `markdown.transform {"document", "blocks"}` → spans to restyle or replace
   in reading view and live preview. Spans are given as ranges with a decoration style, or with a
   view tree for a block. They never touch the note's text, which stays the person's plain
   Markdown.
-- **Code-block renderers.** `codeblock.ID=notes|LANGUAGE` in the manifest. The app sends the
-  block's text, and the plugin answers with a view tree: a chart drawn from `progress` and `row`
-  nodes, a table, a diagram as `tree`. Notes draws it in place of the fenced block when the cursor
-  isn't in it. No HTML, no images from the plugin's program, unless the plugin has `files` and
-  names a picture inside the vault.
-- **Link and tag providers.** `links {"document"}` → extra links Notes shows in Peek's backlinks
-  and the graph (`{"target", "range", "kind"}`). `tags` likewise. A provider adds links and tags;
-  it never removes the ones the note has.
-- **Vault queries.** `vault/query {"tags", "text", "where": {property: value}, "limit"}`, from
+- **Code-block renderers (built, API 3).** `codeblock.ID=notes|LANGUAGES` in the manifest. Notes
+  sends `codeblock/render {"language", "text", "file"}`, and the plugin answers `{"view": node}`,
+  or null to leave the block as code. Notes draws the view in place of the fenced block in live
+  preview (when the cursor isn't in it) and in reading view, and keeps it until the block changes.
+  - The view is the closed list in `rivet_ext_protocol::view`: `list`, `section`, `row`, `text`
+    (`quiet`, `mono`), `progress` (`value` from 0 to 1) and `tree`. A `state` is one of the theme's
+    tones: `normal`, `accent`, `success`, `warning`, `danger`, `quiet`. A kind it doesn't know is
+    left out.
+  - At most 2000 nodes, 8 deep. 2 s to answer; until then, and after a failure, the block shows as
+    code.
+  - No HTML and no pictures from the plugin's program. **(to build)** A picture inside the vault,
+    for a plugin with `files`.
+- **Link and tag providers (built, API 3).** `links {"document"}` → `{"links": [{"target",
+  "start", "end", "kind"}]}`, and `tags {"document"}` → `{"tags": [...]}`, asked for each note in
+  the background (2 s each) and again when the note changes. Notes adds them to the note's own:
+  Peek's backlinks, the graph and the tags list. A provider adds links and tags; it never
+  removes the ones the note has. At most 500 from one plugin per note.
+- **Vault queries (to build).** `vault/query {"tags", "text", "where": {property: value}, "limit"}`, from
   plugin to app, needs `files`. It answers notes' paths, titles, tags and properties from Notes'
   own index, so a plugin doesn't read every file itself.
 
@@ -257,14 +310,23 @@ now.
 
 ## Settings and storage
 
-- **Settings (built, API 1).** `setting.KEY=text|folder|toggle`. The app draws them on
+- **Settings (built).** `setting.KEY=text|folder|toggle`. The app draws them on
   Preferences, Plugins, and sends them in `initialize` and as `RIVET_SET_KEY`. A change restarts
-  the program. **(to build)** `choice` and `number` kinds, and `settings/changed` for an API 2
-  plugin instead of a restart.
-- **Storage (to build).** A folder of its own, `~/.local/share/rivet-plugins-data/ID/`, given to
-  the program as `RIVET_PLUGIN_DATA` and kept writable in its sandbox. It survives updates, goes
-  with Remove (after asking), and is capped at 64 MB by the host. Also `storage/get` and
-  `storage/set` for a few small values, kept in the shared settings file beside its switch.
+  the program.
+  - API 3 adds `choice:A,B,…` (a drop-down of those values) and `number:MIN..MAX` (a box that
+    takes only a number, kept within that range). In an older plugin they're shown as text.
+  - An API 3 plugin running when a setting changes gets `settings/changed {"settings"}` instead
+    of being restarted.
+- **Storage (built, API 3).**
+  - A folder of its own, `~/.local/share/rivet-plugins-data/ID/`, given to the program as
+    `RIVET_PLUGIN_DATA` and writable in its sandbox while it holds less than 64 MB (read-only past
+    that). It's kept when the plugin is updated or removed, as its settings are. **(to build)**
+    Remove offering to delete it.
+  - `storage/get {"key"}` → `{"value"}` (null when unset) and `storage/set {"key", "value"}`
+    (no `value` removes it) → `{"ok": true}`, for a few small
+    values, kept in the shared settings file beside its switch.
+    A key is up to 64 letters, digits, `-`, `_` and `.`; a value is up to 4096 characters; a plugin
+    keeps at most 64 values.
 
 ## Permissions
 
@@ -292,8 +354,9 @@ now.
 | format | 10 s |
 | command, click | 30 s |
 | Files action | 60 s |
-| **(to build)** completion | 300 ms |
-| **(to build)** hover | 500 ms |
+| completion | 300 ms |
+| hover | 500 ms |
+| code block, links, tags | 2 s |
 | `change` | debounced 300 ms; only the latest is sent |
 | requests a plugin has waiting for the app | 16; more are refused |
 | a line | 16 MB, longer ones skipped |
@@ -303,8 +366,9 @@ now.
 - A call past its limit fails with a message, and the program keeps running.
 - A program that stops fails its calls. It's started again on the next one, at most five times a
   minute; after that it's paused, and the person reads why.
-- **(to build)** `$/cancel {"id"}` from the app when an answer is no longer wanted (typing moved
-  on), so a plugin can stop working. A plugin ignoring it costs only its own CPU.
+- `$/cancel {"id"}` from the app when an answer is no longer wanted (typing moved on, or it's
+  late), so a plugin can stop working. The SDK answers a request cancelled before its turn with
+  error -32800. A plugin ignoring it costs only its own CPU, and its late answer is dropped.
 - **(to build)** A plugin whose program uses more than 1 GB, or a whole core for 30 seconds while
   nothing is waiting on it, is stopped and paused, by cgroup where the sandbox has one.
 
@@ -319,6 +383,8 @@ Everything in docs/extensions.md keeps working, unchanged:
   and its outcomes are applied as before.
 - A plugin moves to API 2 by setting `api=2` and answering `initialize` with `{"api": 2}`. Its
   panels, commands, templates, formatters, actions and settings stay the same.
+- A plugin moves to API 3 by setting `api=3` and answering `{"api": 3}`; an API 2 plugin keeps
+  getting API 2.
 - Rivet Shell's plugins (`exec=`, JSON lines) are untouched.
 - The sandbox, the shared settings, installing and the list are the same. API 2 adds no new
   process.
@@ -327,13 +393,22 @@ Everything in docs/extensions.md keeps working, unchanged:
 
 `crates/rivet-plugin` is the SDK: implement `Plugin` (every method optional) and call
 `rivet_plugin::run`. `Cx` sends status items, diagnostics and messages, and reads and edits the
-document. It waits for the app's answer and holds whatever else arrives meanwhile. Two examples,
+document, gets and sets stored values (`get`, `set`) and finds its data folder (`data_dir`). It
+waits for the app's answer and holds whatever else arrives meanwhile. API 3's requests are the
+`complete`, `hover`, `codeblock`, `links` and `tags` methods, and `settings_changed`. The examples,
 each a folder with its `plugin.conf`:
 
-- **`examples/word-goal`** (Notes): how far the open note is toward a word goal (its Goal
-  setting), in the status bar, and Insert Today's Date (Ctrl+Alt+D) as one undo step.
+- **`examples/word-goal`** (Notes, API 3): how far the open note is toward a word goal (its Goal
+  number setting), in the status bar, and Insert Today's Date (Ctrl+Alt+D) as one undo step. It
+  stores its best count and writes `met.txt` in its data folder.
 - **`examples/todo-highlighter`** (Edit): TODO, FIXME, XXX and HACK notes as diagnostics, a count
   in the status bar, and List TODOs (Ctrl+Alt+T).
+- **`examples/emoji`** (Notes and Edit, API 3): completes `:shortcodes:` and names the emoji under
+  the pointer in a hover; its Insert choice puts in the emoji or the shortcode.
+- **`examples/chart`** (Notes, API 3): draws ```` ```chart ```` blocks (`Mon: 3` lines) as bars, in
+  the order and number its settings say.
+- **`examples/mentions`** (Notes, API 3): `@Name` as a link to that person's note and a
+  `#people/name` tag.
 
 ```sh
 cargo build --release -p rivet-plugin --example word-goal
@@ -341,6 +416,6 @@ mkdir -p ~/.local/share/rivet-plugins/word-goal
 cp crates/rivet-plugin/examples/word-goal/plugin.conf target/release/examples/word-goal ~/.local/share/rivet-plugins/word-goal/
 ```
 
-Then turn it on in Notes' Preferences, Plugins. `crates/rivet-plugin/tests/e2e.rs` runs both
+Then turn it on in Notes' Preferences, Plugins. `crates/rivet-plugin/tests/e2e.rs` runs the
 examples under the apps' host end to end. A plugin in any other language speaks the same JSON
 lines; the protocol crate's types are the reference.

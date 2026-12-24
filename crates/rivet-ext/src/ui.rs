@@ -1,7 +1,8 @@
-//! What the apps draw for plugins, the same in each: the Plugins page of Preferences, and the
-//! rows of a plugin's panel.
+//! What the apps draw for plugins, the same in each: the Plugins page of Preferences, the rows
+//! of a plugin's panel, and (API 3) a plugin's declarative view ([view_height], [paint_view]).
 
-use egui::{Sense, Vec2};
+use egui::{Color32, Pos2, Rect, Sense, Shape, Stroke, Vec2};
+use rivet_ext_protocol::view::{Node, Tone};
 use rivet_look::fonts;
 
 use crate::host::{Host, Row};
@@ -75,7 +76,21 @@ pub fn page(ui: &mut egui::Ui, host: &mut Host, app: &str) {
                                     set = Some((m.id.clone(), s.key.clone(), if b { "true".into() } else { String::new() }));
                                 }
                             }
-                            SettingKind::Text | SettingKind::Folder => {
+                            SettingKind::Choice => {
+                                ui.label(&s.label);
+                                let shown = if now.is_empty() { s.choices.first().cloned().unwrap_or_default() } else { now.clone() };
+                                let r = egui::ComboBox::from_id_salt(("rivet-ext-choice", &m.id, &s.key)).selected_text(&shown).show_ui(ui, |ui| {
+                                    for c in &s.choices {
+                                        if ui.selectable_label(*c == shown, c).clicked() && *c != shown {
+                                            set = Some((m.id.clone(), s.key.clone(), c.clone()));
+                                        }
+                                    }
+                                });
+                                if !s.hint.is_empty() {
+                                    r.response.on_hover_text(&s.hint);
+                                }
+                            }
+                            SettingKind::Text | SettingKind::Folder | SettingKind::Number => {
                                 ui.label(&s.label);
                                 // What's typed is kept aside until the field is left, so the
                                 // plugin isn't started again for each letter.
@@ -87,7 +102,9 @@ pub fn page(ui: &mut egui::Ui, host: &mut Host, app: &str) {
                                 }
                                 if r.lost_focus() {
                                     ui.memory_mut(|mem| mem.data.remove::<String>(draft));
-                                    if t != now {
+                                    // A number out of its range is brought into it; one that isn't
+                                    // a number is let go, and the field shows what's kept.
+                                    if let Some(t) = s.accepts(&t).filter(|t| *t != now) {
                                         set = Some((m.id.clone(), s.key.clone(), t));
                                     }
                                 }
@@ -224,4 +241,143 @@ pub fn status_items(ui: &mut egui::Ui, host: &Host) -> Option<(String, String)> 
         }
     }
     clicked
+}
+
+/// The colors and sizes a view is drawn with, from the app's theme.
+struct ViewLook {
+    text: Color32,
+    weak: Color32,
+    accent: Color32,
+    success: Color32,
+    warning: Color32,
+    danger: Color32,
+    track: Color32,
+    size: f32,
+}
+
+impl ViewLook {
+    fn of(ctx: &egui::Context, size: f32) -> ViewLook {
+        let v = ctx.global_style().visuals.clone();
+        let st = rivet_look::theme::status(ctx);
+        ViewLook { text: v.text_color(), weak: v.weak_text_color(), accent: v.selection.bg_fill, success: st.success, warning: st.warning, danger: st.danger, track: rivet_look::palette::mix(v.extreme_bg_color, v.text_color(), 0.10), size }
+    }
+
+    fn tone(&self, t: Tone, normal: Color32) -> Color32 {
+        match t {
+            Tone::Normal => normal,
+            Tone::Accent => self.accent,
+            Tone::Success => self.success,
+            Tone::Warning => self.warning,
+            Tone::Danger => self.danger,
+            Tone::Quiet => self.weak,
+        }
+    }
+}
+
+/// How tall a plugin's view is at `width`, drawn at text `size` (the note's or the panel's).
+pub fn view_height(ctx: &egui::Context, node: &Node, width: f32, size: f32) -> f32 {
+    let look = ViewLook::of(ctx, size);
+    lay(ctx, &look, node, Pos2::ZERO, width, None)
+}
+
+/// Draws a plugin's view in `rect`, top first, at text `size`. It takes [view_height]'s room.
+pub fn paint_view(painter: &egui::Painter, rect: Rect, node: &Node, size: f32) {
+    let look = ViewLook::of(painter.ctx(), size);
+    let mut shapes = Vec::new();
+    lay(painter.ctx(), &look, node, rect.min, rect.width(), Some(&mut shapes));
+    painter.with_clip_rect(rect.expand(2.0)).extend(shapes);
+}
+
+/// A view in a [Ui]: room for it, drawn. What a reading view or a card calls.
+pub fn view(ui: &mut egui::Ui, node: &Node, size: f32) -> egui::Response {
+    let w = ui.available_width();
+    let h = view_height(ui.ctx(), node, w, size);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());
+    paint_view(ui.painter(), rect, node, size);
+    resp
+}
+
+/// Lays a node out at `at`, `width` wide, adding its shapes when there are `out`; its height.
+fn lay(ctx: &egui::Context, look: &ViewLook, node: &Node, at: Pos2, width: f32, mut out: Option<&mut Vec<Shape>>) -> f32 {
+    let galley = |text: &str, font: egui::FontId, color: Color32, wrap: f32| ctx.fonts_mut(|f| f.layout(text.to_string(), font, color, wrap.max(10.0)));
+    let one = |text: &str, font: egui::FontId, color: Color32, max: f32| {
+        let mut job = egui::text::LayoutJob::simple_singleline(text.to_string(), font, color);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(max.max(10.0));
+        ctx.fonts_mut(|f| f.layout_job(job))
+    };
+    let font = fonts::ui_font(look.size);
+    let small = fonts::ui_font((look.size * 0.88).max(9.0));
+    let line = look.size * 1.6;
+    fn push(out: &mut Option<&mut Vec<Shape>>, s: Shape) {
+        if let Some(o) = out.as_deref_mut() {
+            o.push(s);
+        }
+    }
+    match node {
+        Node::List(items) => {
+            let mut y = 0.0;
+            for (i, n) in items.iter().enumerate() {
+                if i > 0 {
+                    y += look.size * 0.3;
+                }
+                y += lay(ctx, look, n, at + Vec2::new(0.0, y), width, out.as_deref_mut());
+            }
+            y
+        }
+        Node::Section { title } => {
+            let g = one(title, fonts::ui_font(look.size * 0.92), look.weak, width);
+            let h = g.size().y + look.size * 0.5;
+            push(&mut out, Shape::galley(at + Vec2::new(0.0, look.size * 0.3), g, look.weak));
+            h
+        }
+        Node::Row { label, sub, tone } => {
+            let sg = one(sub, small.clone(), look.tone(*tone, look.weak), width * 0.45);
+            let lg = one(label, font.clone(), if *tone == Tone::Quiet { look.weak } else { look.text }, (width - sg.size().x - 8.0).max(20.0));
+            push(&mut out, Shape::galley(Pos2::new(at.x, at.y + (line - lg.size().y) / 2.0), lg, look.text));
+            push(&mut out, Shape::galley(Pos2::new(at.x + width - sg.size().x, at.y + (line - sg.size().y) / 2.0), sg, look.weak));
+            line
+        }
+        Node::Text { text, quiet, mono } => {
+            let f = if *mono { egui::FontId::monospace(look.size * 0.92) } else { font.clone() };
+            let g = galley(text, f, if *quiet { look.weak } else { look.text }, width);
+            let h = g.size().y + look.size * 0.2;
+            push(&mut out, Shape::galley(at, g, look.text));
+            h
+        }
+        Node::Progress { label, sub, value, tone } => {
+            // A label column, the bar, and the number after it.
+            let label_w = (width * 0.3).clamp(40.0, 180.0);
+            let sg = one(sub, small.clone(), look.weak, width * 0.25);
+            let lg = one(label, font.clone(), look.text, label_w - 8.0);
+            let sub_w = if sub.is_empty() { 0.0 } else { sg.size().x + 8.0 };
+            let mid = at.y + line / 2.0;
+            push(&mut out, Shape::galley(Pos2::new(at.x, mid - lg.size().y / 2.0), lg, look.text));
+            let bar_w = (width - label_w - sub_w).max(10.0);
+            let track = Rect::from_min_size(Pos2::new(at.x + label_w, mid - look.size * 0.36), Vec2::new(bar_w, look.size * 0.72));
+            let radius = rivet_look::theme::r_xs();
+            push(&mut out, Shape::rect_filled(track, radius, look.track));
+            if *value > 0.0 {
+                let fill = Rect::from_min_size(track.min, Vec2::new((bar_w * value.clamp(0.0, 1.0)).max(2.0), track.height()));
+                push(&mut out, Shape::rect_filled(fill, radius, look.tone(*tone, look.accent)));
+            }
+            if !sub.is_empty() {
+                push(&mut out, Shape::galley(Pos2::new(at.x + width - sg.size().x, mid - sg.size().y / 2.0), sg, look.weak));
+            }
+            line
+        }
+        Node::Tree { label, children } => {
+            let g = one(label, font.clone(), look.text, width);
+            let mut y = line;
+            push(&mut out, Shape::galley(Pos2::new(at.x, at.y + (line - g.size().y) / 2.0), g, look.text));
+            let step = look.size * 1.1;
+            for n in children {
+                y += lay(ctx, look, n, at + Vec2::new(step, y), (width - step).max(20.0), out.as_deref_mut());
+            }
+            if !children.is_empty() {
+                let x = at.x + step * 0.4;
+                push(&mut out, Shape::line_segment([Pos2::new(x, at.y + line - 2.0), Pos2::new(x, at.y + y - 4.0)], Stroke::new(1.0, look.weak.gamma_multiply(0.5))));
+            }
+            y
+        }
+    }
 }

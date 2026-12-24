@@ -522,7 +522,22 @@ impl Store {
 /// a plugin API this crate speaks.
 pub fn check_app_plugin(id: &str, root: &Path, text: &str) -> Result<String, String> {
     let m = Manifest::parse(id, root, text);
-    let first = m.commands.iter().map(|c| &c.apps).chain(m.panels.iter().map(|c| &c.apps)).chain(m.templates.iter().map(|c| &c.apps)).chain(m.formatters.iter().map(|c| &c.apps)).chain(m.actions.iter().map(|c| &c.apps)).flatten().next();
+    let first = m
+        .commands
+        .iter()
+        .map(|c| &c.apps)
+        .chain(m.panels.iter().map(|c| &c.apps))
+        .chain(m.templates.iter().map(|c| &c.apps))
+        .chain(m.formatters.iter().map(|c| &c.apps))
+        .chain(m.actions.iter().map(|c| &c.apps))
+        .chain(m.statuses.iter().map(|c| &c.apps))
+        .chain(m.completers.iter().map(|c| &c.apps))
+        .chain(m.hovers.iter().map(|c| &c.apps))
+        .chain(m.codeblocks.iter().map(|c| &c.apps))
+        .chain(m.link_providers.iter().map(|c| &c.apps))
+        .chain(m.tag_providers.iter().map(|c| &c.apps))
+        .flatten()
+        .next();
     let Some(first) = first else { return Err(t!("adds-nothing").into()) };
     if m.api > crate::API {
         return Err(t!("needs-newer", name = m.name.as_str(), app = app_name(first)));
