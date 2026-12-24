@@ -17,6 +17,7 @@
 
 use std::path::PathBuf;
 use std::sync::Mutex;
+#[cfg(not(test))]
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::SystemTime;
 
@@ -351,10 +352,7 @@ pub(crate) fn apply(v: &mut egui::Visuals, g: &Glass, accent: Color32, dark: boo
     // The accent as a primary button fills it: as see-through as its words allow.
     let words = v.selection.stroke.color;
     let lit = |c: Color32, light: (Color32, f32)| (PRIMARY_CLEAR.max(least(c, words, &unders(panel, light, dark))) * 255.0).round() as u8;
-    let at = &ACCENT_ALPHA[dark as usize];
-    at[0].store(lit(accent, (Color32::WHITE, lip)), Ordering::Relaxed);
-    at[1].store(lit(accent, halo(dark, accent)), Ordering::Relaxed);
-    at[2].store(lit(mix(accent, Color32::BLACK, 0.15), (Color32::WHITE, 0.0)), Ordering::Relaxed);
+    set_accent_alpha(dark, [lit(accent, (Color32::WHITE, lip)), lit(accent, halo(dark, accent)), lit(mix(accent, Color32::BLACK, 0.15), (Color32::WHITE, 0.0))]);
     let shade = |y: i8, blur: u8, alpha: u8| egui::Shadow { offset: [0, y], blur, spread: 0, color: Color32::from_black_alpha(alpha) };
     (v.window_shadow, v.popup_shadow) = if dark { (shade(14, 44, 150), shade(6, 22, 110)) } else { (shade(12, 40, 56), shade(5, 18, 36)) };
     // Text fields are wells in the glass, not solid boxes on it.
@@ -449,7 +447,24 @@ const LIP: f32 = 0.16;
 
 /// The accent's alpha in a primary button at rest, under the pointer and pressed, for light and
 /// dark Glass (set by `apply`).
+#[cfg(not(test))]
 static ACCENT_ALPHA: [[AtomicU8; 3]; 2] = [const { [const { AtomicU8::new(255) }; 3] }; 2];
+
+fn set_accent_alpha(dark: bool, alpha: [u8; 3]) {
+    #[cfg(test)]
+    tests::ACCENT_ALPHA.with(|a| a.borrow_mut()[dark as usize] = alpha);
+    #[cfg(not(test))]
+    for (at, a) in ACCENT_ALPHA[dark as usize].iter().zip(alpha) {
+        at.store(a, Ordering::Relaxed);
+    }
+}
+
+fn accent_alpha(dark: bool, i: usize) -> u8 {
+    #[cfg(test)]
+    return tests::ACCENT_ALPHA.with(|a| a.borrow()[dark as usize][i]);
+    #[cfg(not(test))]
+    return ACCENT_ALPHA[dark as usize][i].load(Ordering::Relaxed);
+}
 
 /// The light round a control under the pointer: white on dark glass, the accent on light.
 fn halo(dark: bool, accent: Color32) -> (Color32, f32) {
@@ -525,7 +540,7 @@ pub(crate) fn button(args: &egui::widget_style::StyleArgs<'_>) -> egui::widget_s
             _ => 0,
         };
         let c = if i == 2 { mix(accent, Color32::BLACK, 0.15) } else { accent };
-        f.fill = with_alpha(c, ACCENT_ALPHA[dark as usize][i].load(Ordering::Relaxed) as f32 / 255.0);
+        f.fill = with_alpha(c, accent_alpha(dark, i) as f32 / 255.0);
         if state != W::Active {
             f.stroke = Stroke::new(1.0, lit(if dark { 0.45 } else { 0.7 }));
         }
@@ -655,10 +670,12 @@ mod tests {
     use super::*;
 
     thread_local! {
-        /// What is behind the window and whether the compositor bands it, for each test on its
-        /// own: a test never sees another's, or the desktop session's environment.
+        /// What is behind the window, whether the compositor bands it and the primary button's
+        /// accent alphas, for each test on its own: a test never sees another's, or the desktop
+        /// session's environment.
         pub(super) static BEHIND: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
         pub(super) static BANDED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        pub(super) static ACCENT_ALPHA: std::cell::RefCell<[[u8; 3]; 2]> = const { std::cell::RefCell::new([[255; 3]; 2]) };
     }
 
     #[test]
