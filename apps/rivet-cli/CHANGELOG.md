@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- `rivet copy sync` writes each app's summaries, README lead, listings and the website's export from its copy block in Cargo.toml, and `rivet check-copy` fails when one drifts or breaks a words rule (docs/copy.md).
+- **`rivet plugin pack` gets a Rivet Shell plugin ready to share.** It packs the plugin's folder as `ID-VERSION.tar.gz`, checks it the way the shell will (`version=` and `exec=` in its plugin.conf, no links out of the folder), and prints its SHA-256 and the release to add to its listing in rivetsoft/plugins.
+- On FreeBSD, `rivet doctor` finds PAM, PDFium and the file-type database where FreeBSD keeps them and gives `sudo pkg install …` for what's missing, and `rivet pdfium` says to install the system's PDFium instead of downloading Linux's.
+- **`rivet catalog` makes the list of apps Rivet Manager and rivetctl fetch.** It writes it from each app's metadata, checks the built-in copy against it (`--check`), and writes the published one with the apps' icons (`--publish DIR`).
+- **`rivet plugin pack` packs plugins for the apps too.** A plugin for Rivet Notes, Edit, Files or Softcore's cursors (with `program=`, or only templates, formatters or cursor themes) packs the same way a Rivet Shell plugin does. The archive's SHA-256 now also lands beside it as `ID-VERSION.tar.gz.sha256`, and a plugin.conf whose `id=` doesn't match its folder is refused.
+
 ## 0.1.0
 
 The command we make Rivet apps with, now yours to try. It's early: outside this repository, `dev`, `check`, `doctor`, `manifest` and `release APP --dry-run` work so far.
