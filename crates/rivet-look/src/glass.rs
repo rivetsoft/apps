@@ -638,6 +638,10 @@ pub fn fallback_line() -> Option<&'static str> {
 mod tests {
     use super::*;
 
+    /// What is behind the window (`set_blurs`) is one for the whole program: the tests that set it
+    /// take turns, so one never measures with the other's.
+    static BEHIND_HELD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn reads_the_line() {
         assert_eq!(Glass::parse(""), DEFAULT);
@@ -676,6 +680,7 @@ mod tests {
     fn liquid_buttons_read_in_every_state() {
         use egui::class::HasClasses as _;
         use egui::widget_style::{StyleArgs, WidgetState as W};
+        let _held = BEHIND_HELD.lock().unwrap_or_else(|e| e.into_inner());
         set_blurs(true);
         let g = Glass { clarity: 100, ..DEFAULT };
         for dark in [true, false] {
@@ -724,6 +729,7 @@ mod tests {
     /// over the lightest and darkest backdrop; with nothing blurred it is as solid as its surface.
     #[test]
     fn wells_are_clear_and_their_text_reads() {
+        let _held = BEHIND_HELD.lock().unwrap_or_else(|e| e.into_inner());
         for blurred in [true, false] {
             set_blurs(blurred);
             for dark in [true, false] {
