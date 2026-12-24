@@ -1,8 +1,8 @@
 //! Plugins (docs/extensions.md, through rivet-ext): their panels as cards in Peek, their commands
 //! in Quick Actions and on their own keys, their templates beside the vault's, and (API 2,
 //! docs/extensions-api.md) the events they listen for, their status bar items, and reading and
-//! changing the open note. Every call goes to the plugin's own program and comes back on a later
-//! frame.
+//! changing the open note; and API 3's questions, in `asks`. Every call goes to the plugin's own
+//! program and comes back on a later frame.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ use super::*;
 const INCLUDED: &[rivet_ext::Included] = &[rivet_ext::Included { id: "readability", files: &[("plugin.conf", include_str!("../../data/plugins/readability/plugin.conf")), ("readability.py", include_str!("../../data/plugins/readability/readability.py"))] }];
 
 /// What Notes can do for plugins (API 2).
-const CAPABILITIES: &[&str] = &[caps::PANELS, caps::EVENTS, caps::DOCUMENT_READ, caps::DOCUMENT_EDIT, caps::COMMAND_KEYS, caps::STATUS_BAR];
+const CAPABILITIES: &[&str] = &[caps::PANELS, caps::EVENTS, caps::DOCUMENT_READ, caps::DOCUMENT_EDIT, caps::COMMAND_KEYS, caps::STATUS_BAR, caps::COMPLETE, caps::HOVER, caps::CODEBLOCKS, caps::LINKS, caps::TAGS, caps::STORAGE, caps::SETTINGS_CHANGED];
 
 /// How long typing pauses before the panels are asked again.
 const PANEL_AFTER: Duration = Duration::from_millis(800);
@@ -44,6 +44,8 @@ pub(super) struct Plugins {
     /// What the plugins were last told about: the note, when it was last changed and saved,
     /// the vault, and whether the window had the keyboard.
     told: Told,
+    /// API 3's questions: code blocks, links and tags, suggestions and hovers.
+    pub(super) asks: super::asks::Asks,
 }
 
 #[derive(Default, PartialEq)]
@@ -81,7 +83,7 @@ impl Plugins {
         if let Some(ctx) = ctx {
             host.set_waker(move || ctx.request_repaint());
         }
-        Plugins { host, shown: HashMap::new(), calls: Vec::new(), version: 1, told: Told::default() }
+        Plugins { host, shown: HashMap::new(), calls: Vec::new(), version: 1, told: Told::default(), asks: Default::default() }
     }
 }
 
@@ -95,7 +97,7 @@ fn hash(s: &str) -> u64 {
 impl NotesApp {
     /// What a plugin call is about: the open note, the vault, and the note's text and selection
     /// (which rivet-ext sends only to plugins allowed to read).
-    fn plugin_context(&self, ctx: &egui::Context) -> Context {
+    pub(super) fn plugin_context(&self, ctx: &egui::Context) -> Context {
         let Some(d) = self.doc.as_ref() else { return Context { folder: self.vault.clone(), ..Default::default() } };
         let len = d.body.chars().count();
         let selection = egui::TextEdit::load_state(ctx, egui::Id::unique("note-body")).and_then(|s| s.cursor.char_range()).map(|r| (r.primary.index.0.min(r.secondary.index.0).min(len), r.primary.index.0.max(r.secondary.index.0).min(len)));
@@ -193,6 +195,7 @@ impl NotesApp {
                 Incoming::Shown => ctx.request_repaint(),
             }
         }
+        self.asks_tick(ctx);
         let mut done = Vec::new();
         self.plugins.calls.retain_mut(|(id, t)| match t.take() {
             Some(a) => {
