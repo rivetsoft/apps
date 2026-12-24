@@ -1,1 +1,0 @@
-- **Dynamic icons that you can actually tell apart.** Apps fill their tiles instead of floating in the middle, Glass shows each app's own colors on see-through tiles, and Tinted keeps enough contrast to read. App icons now come in Full color or Tinted; a saved One color, Gray or Glass choice becomes Full color.
