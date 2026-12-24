@@ -146,6 +146,8 @@ pub struct Ui {
     strength: rivet_look::style::Strength,
     /// Glass's adjustments when the desktop's style is Glass.
     pub glass: Option<rivet_look::glass::Glass>,
+    /// The title bar parts the desktop chose, so a new height makes room again.
+    bars: rivet_look::decor::Choice,
     /// The list of a chord's next keys, as last painted.
     chord: Option<(crate::chord::View, MemoryRenderBuffer, (i32, i32), u64)>,
     /// The note shown while a screenshot is chosen, as last painted.
@@ -173,7 +175,7 @@ fn rgb(c: Color32) -> [u8; 3] {
 
 impl Ui {
     pub fn new() -> Ui {
-        Ui { ctx: egui::Context::default(), tex: soft::Textures::default(), live: LiveLook::new(), panel: Panel::None, buffer: None, dirty: true, look: None, drawn: None, fade_look: None, dress: Dress::default(), fade: None, dark: rivet_look::palette::prefers_dark(), style: rivet_look::style::desktop(), strength: rivet_look::style::strength(), glass: crate::glass::desktop(), chord: None, shot: None, switcher: None, look_count: 0 }
+        Ui { ctx: egui::Context::default(), tex: soft::Textures::default(), live: LiveLook::new(), panel: Panel::None, buffer: None, dirty: true, look: None, drawn: None, fade_look: None, dress: Dress::default(), fade: None, dark: rivet_look::palette::prefers_dark(), style: rivet_look::style::desktop(), strength: rivet_look::style::strength(), glass: crate::glass::desktop(), bars: rivet_look::decor::desktop(), chord: None, shot: None, switcher: None, look_count: 0 }
     }
 
     pub fn show(&mut self, panel: Panel) {
@@ -221,11 +223,13 @@ impl Ui {
         let dark = rivet_look::palette::prefers_dark();
         let (style, strength) = (rivet_look::style::desktop(), rivet_look::style::strength());
         let glass = crate::glass::desktop();
-        if new.palette() == self.live.palette() && dark == self.dark && style == self.style && strength == self.strength && glass == self.glass {
+        let bars = rivet_look::decor::desktop();
+        if new.palette() == self.live.palette() && dark == self.dark && style == self.style && strength == self.strength && glass == self.glass && bars == self.bars {
             return false;
         }
         self.fade_from(fade);
         self.glass = glass;
+        self.bars = bars;
         self.strength = strength;
         self.live = new;
         self.dark = dark;
