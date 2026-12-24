@@ -1,1 +1,0 @@
-- **Opens more kinds of code.** Rust, C++, Java, Kotlin, Ruby, PHP, Lua, Nix, XML, YAML, SQL, CSV, Makefiles, Dockerfiles, logs and patches now offer Rivet Edit in your file manager's Open With.

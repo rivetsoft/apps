@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.6.0
+
+- The side panel's Files, Search and Git tabs are icons now: a folder, a magnifier and a branch, with their names and shortcuts in the tooltip. The Git tab shows how many files changed in a small badge.
+- Discard Changes, Stage and Unstage in the Git panel act on the file named and nothing else. Before, a name with `[`, `*` or `?` in it, like `pages/[id].tsx`, also discarded or staged files it matched as a pattern, such as `pages/d.tsx` and `pages/i.tsx`.
+- Discard All leaves a Git repository inside the folder alone instead of deleting it with its history.
+- Replace All, in the find bar and in Search, replaces only the matches it counted. An expression that can match nothing, like `x*` or `\s*`, no longer puts the replacement between every character.
+- Format Document, Rename Symbol and quick fixes change only the text they were worked out for. If the file changed while the language server worked, nothing changes and Edit asks you to try again.
+- Several changes a language server inserts at one place (like two `use` lines) keep their order.
+- Extra cursors left past the end of the text after a reload or a replace no longer crash Edit.
+- A language server that writes something other than its answers is stopped instead of taking Edit down.
+- Move to Trash keeps tabs with unsaved changes open instead of closing them.
+- The sidebar button in the toolbar no longer stays highlighted while the sidebar is open, so it looks like the other toolbar buttons.
+- On X11 without libxkbcommon-x11, the app stops at start with the command that installs it, instead of crashing.
+- Ctrl+Shift+Tab goes to the previous tab. Before, it went to the next one.
+- **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus, Quick Actions, the start page and the tooltips show the keys you chose.
+- **Ctrl+Alt+S saves every file, and Ctrl+Shift+S is Save As**, as in other editors. Ctrl+Shift+S saved every file before. The Keyboard page can put Save All back on Ctrl+Shift+S.
+- Ctrl+PgUp goes to the previous tab, Alt+1 to Alt+9 go to a tab by its place, and Ctrl+Shift+T reopens the last closed tab.
+- Ctrl+0 puts the code back to its usual size.
+- F1 or Ctrl+? opens the Keyboard page. Commands is now called Quick Actions, as in the other Rivet apps.
+- The Edit menu has Find, Replace and Search in Folder; the Go menu has Previous Tab and Go to Line; the Help menu has Keyboard Shortcuts.
+- Keys with Ctrl no longer fire when Shift or Alt is held too, and letters follow your keyboard layout.
+- **Glass** is a third style beside Modern and Retro: the window shows the desktop behind it, blurred, and Clarity, Blur, Tint and Edge adjust it for every Rivet app. Where the desktop can't blur behind windows, Glass stays mostly solid.
+- **Opens more kinds of code.** Rust, C++, Java, Kotlin, Ruby, PHP, Lua, Nix, XML, YAML, SQL, CSV, Makefiles, Dockerfiles, logs and patches now offer Rivet Edit in your file manager's Open With.
+- **Secondary text is easier to read.** Hints, subtitles and other quieter text now reach 4.5 to 1 contrast (WCAG AA) on every surface in Modern and Retro, in light and dark. In dark mode without a desktop color scheme, the main text is brighter too.
+- The sidebar keeps its width while the Git view is open. Before, it widened a little every time the window redrew, as when the mouse moved, until it filled half the window.
+- **Retro buttons are stickers now, and labels stop looking like buttons.** A button sits on a hard shadow and sinks into it as you press it, as on the website, with the main one filled in your accent. Labels such as "Alpha" and "Edge" are soft round tags with no outline.
+- **Glass has a look of its own, not just Modern you can see through.** Buttons are clear capsules edged in light that glow when you point at them, the main one is your accent, as see-through as its words allow, tags are outlined in their own color, and corners are rounder.
+- **A tidier About page.** The extra line under what the app does is gone, so Source code sits right below it.
+- **Tab indents without a frame.** Pressing Tab or Shift+Tab in a file no longer draws a big rounded outline over the code.
+- **Plugins.** Turn them on in Preferences, Plugins. A plugin can format files and add commands to Quick Actions.
+- The Formatters plugin comes with Edit and stays off until you turn it on: Format Document uses rustfmt, gofmt, Ruff, Black, shfmt, clang-format, Prettier or Taplo when you have them installed, with or without a language server.
+- Format on save, in Preferences, Editor: Save formats the file with a formatter plugin first.
+- **Rivet Edit speaks Spanish, German, French, Brazilian Portuguese, Japanese and Simplified Chinese**, picked from the system's language: the window, menus, the quick panel, the Git panel, Vim's messages, Preferences, the shell plugin and the command line. The first translations were drafted by machine and are waiting for native speakers to review them. Your code and file names stay as they are.
+- A Git list's heading too long for the sidebar ends in … and shows in full on hover, instead of running under its count, and the start page's columns widen to fit their longest row.
+- **Plugins run in a sandbox.** A plugin's program sees its own folder and the files it's given, not the rest of your home. With bubblewrap installed, it also gets no network unless its row says Network. Without bubblewrap, the kernel's Landlock keeps it to its files, and on Linux 6.7 or later blocks its TCP connections too. Where neither works, a plugin waits until you let it run without a sandbox.
+- A terminal panel under the editor: Ctrl+` shows and hides it, Ctrl+Shift+` opens another, and each one starts in the folder you have open, in your editor's font and colors.
+- Open Terminal Here in the file tree now opens in that panel instead of a separate terminal window.
+- While the terminal has the keyboard, keys like Ctrl+W, Ctrl+P and Ctrl+R go to your shell. Closing a terminal or quitting with a program still running asks first.
+- **Buttons that matter glow when you point at them.** The main button in a dialog glows in your accent and Delete, Remove and Empty Trash glow red, in Modern, Retro and Glass. The glow fades in quickly and then holds still; with reduced motion it's there at once. The Glowing buttons switch on the Appearance page turns it off across the Rivet apps.
+- In Retro, an outlined Delete button no longer shows its shadow through it.
+- **Y or N.** When closing a terminal or quitting would stop a running program, Y now goes ahead and N keeps it.
+- In Glass, text fields, search boxes and path bars are see-through wells in the glass with a thin lit edge, instead of solid boxes, and the field you're typing in gets a ring in your accent.
+- **Aged Beige** is a fourth style beside Modern, Retro and Glass, a nod to late-90s desktops: warm beige windows, beveled buttons that press in, sunken fields, title bars that fade from deep blue to teal and a dotted line around what has the keyboard. Its dark version is charcoal with a soft gloss and an orange accent.
+- **Plugins can follow along.** A plugin can now know when a file opens, changes, saves or closes. It can mark problems in the code, drawn and counted with the language server's, put its words in the status bar, run its commands on keys of its own (shown in Quick Actions), and change the open file as one step that Undo takes back. Your own keys always win over a plugin's.
+- **Japanese and Chinese systems get a monospace font again.** Code and the terminal panel line up on the grid, where they could draw in a proportional CJK font before.
+- Esc closes Preferences even when the editor or terminal had the keyboard.
+- Under Softcore, Glass's buttons, text fields and tags let more of what's behind the window show through, as clear as the glass around them already was, and their words stay as easy to read.
+- A file opened from the command line or another app gets the caret, so you can start typing without clicking first.
+- In Aged Beige, the open file in the Git sidebar and the chosen row in Quick Open stay readable on their selection.
+
 ## 0.5.0
 
 Rivet Edit learns some manners: AI assistants ask before they save, and Return never throws your changes away.

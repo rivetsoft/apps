@@ -1,1 +1,0 @@
-- **Tab indents without a frame.** Pressing Tab or Shift+Tab in a file no longer draws a big rounded outline over the code.

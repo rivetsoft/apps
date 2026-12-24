@@ -1,2 +1,0 @@
-- **Japanese and Chinese systems get a monospace font again.** Code and the terminal panel line up on the grid, where they could draw in a proportional CJK font before.
-- Esc closes Preferences even when the editor or terminal had the keyboard.

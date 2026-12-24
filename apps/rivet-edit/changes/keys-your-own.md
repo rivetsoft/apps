@@ -1,7 +1,0 @@
-- **Your own keys.** Preferences' Keyboard page lists every action with its keys, and any of them can be changed: click a row and press the new keys. Reset puts one back, Reset All puts them all back, and the menus, Quick Actions, the start page and the tooltips show the keys you chose.
-- **Ctrl+Alt+S saves every file, and Ctrl+Shift+S is Save As**, as in other editors. Ctrl+Shift+S saved every file before. The Keyboard page can put Save All back on Ctrl+Shift+S.
-- Ctrl+PgUp goes to the previous tab, Alt+1 to Alt+9 go to a tab by its place, and Ctrl+Shift+T reopens the last closed tab.
-- Ctrl+0 puts the code back to its usual size.
-- F1 or Ctrl+? opens the Keyboard page. Commands is now called Quick Actions, as in the other Rivet apps.
-- The Edit menu has Find, Replace and Search in Folder; the Go menu has Previous Tab and Go to Line; the Help menu has Keyboard Shortcuts.
-- Keys with Ctrl no longer fire when Shift or Alt is held too, and letters follow your keyboard layout.

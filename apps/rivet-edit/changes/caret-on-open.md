@@ -1,2 +1,0 @@
-- A file opened from the command line or another app gets the caret, so you can start typing without clicking first.
-- In Aged Beige, the open file in the Git sidebar and the chosen row in Quick Open stay readable on their selection.
