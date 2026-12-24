@@ -324,10 +324,19 @@ fn each_surface(root: &WlSurface, mut f: impl FnMut(&WlSurface)) {
 
 /// Whether the element is drawn from a texture, so the conversion shader can draw it.
 fn textured(e: &Elem) -> bool {
-    matches!(e, Elem::Surface(_) | Elem::Memory(_) | Elem::Scaled(_) | Elem::Cropped(_) | Elem::Texture(_))
+    match e {
+        Elem::Clipped(c) => textured(c.inner()),
+        e => matches!(e, Elem::Surface(_) | Elem::Memory(_) | Elem::Scaled(_) | Elem::Cropped(_) | Elem::Texture(_)),
+    }
 }
 
+/// Converted as it is drawn. A window cut round keeps its square corners then: the two
+/// shaders don't go together.
 fn wrap(e: Elem, program: &GlesTexProgram, c: &Conversion) -> Elem {
+    let e = match e {
+        Elem::Clipped(c) => c.into_inner(),
+        e => e,
+    };
     Elem::Color(ColorElement { inner: Box::new(e), program: program.clone(), uniforms: uniforms(c) })
 }
 

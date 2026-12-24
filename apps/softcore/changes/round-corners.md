@@ -1,0 +1,1 @@
+- **Round corners all the way.** A window's corners are cut to the curve of its border, so no square corner pokes out past it, at any display scale. That covers its title bar, its subsurfaces and menus inside it, and the edge of a shadow the app draws itself. Full-screen windows stay square.
