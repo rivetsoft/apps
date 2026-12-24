@@ -1,6 +1,8 @@
 //! The loupe in the desktop's style. Retro's is `overlay::loupe`: hard edges, a solid shadow and
 //! pixel letters. Modern's is a rounded square with a soft shadow; Glass's is a round lens in a
-//! frosted rim with a lit edge. Both write the code in the desktop's font. The picker has no
+//! frosted rim with a lit edge; Aged Beige's is a square, raised in two-tone bevels with the
+//! pixels sunk into it and the code on a band that fades from deep blue to teal, with no shadow.
+//! All three write the code in the desktop's font. The picker has no
 //! window of its own to theme, so the colors, font and style are read from `rivet-look` through
 //! an egui context that never shows.
 //!
@@ -29,6 +31,7 @@ enum Kind {
     Retro,
     Modern,
     Glass(Glass),
+    Beige,
 }
 
 /// A style this picker has no drawing for is drawn as Retro.
@@ -36,6 +39,7 @@ fn kind(style: Style, glass: Glass) -> Kind {
     match style {
         Style::Modern => Kind::Modern,
         Style::Glass => Kind::Glass(glass),
+        Style::Beige => Kind::Beige,
         _ => Kind::Retro,
     }
 }
@@ -62,6 +66,8 @@ pub struct Skin {
     text: Color32,
     line: Color32,
     dark: bool,
+    /// Aged Beige's colors, for its loupe.
+    beige: rivet_look::beige::Colors,
     fonts: Vec<Font>,
     /// The shapes worked out last, newest at the end.
     masks: Vec<Mask>,
@@ -94,7 +100,7 @@ impl Skin {
     pub fn read(look: Appearance) -> Skin {
         let ctx = themed(&look, 1.0, &mut Default::default());
         let v = ctx.global_style().visuals.clone();
-        Skin { look, kind: kind(style::of(&ctx), glass::of(&ctx).unwrap_or_default()), surface: v.window_fill.to_opaque(), text: v.text_color().to_opaque(), line: v.window_stroke.color, dark: v.dark_mode, fonts: Vec::new(), masks: Vec::new() }
+        Skin { look, kind: kind(style::of(&ctx), glass::of(&ctx).unwrap_or_default()), surface: v.window_fill.to_opaque(), text: v.text_color().to_opaque(), line: v.window_stroke.color, dark: v.dark_mode, beige: rivet_look::beige::of(&v), fonts: Vec::new(), masks: Vec::new() }
     }
 
     /// The loupe for the pixel at (`x`, `y`), beside it. Returns all it covers.
@@ -121,7 +127,8 @@ impl Skin {
                 self.masks.len() - 1
             }
         };
-        paint(&self.masks[m], &self.fonts[f], of(self.text), canvas, pic, x, y)
+        let ink = if self.kind == Kind::Beige { of(self.beige.title_text) } else { of(self.text) };
+        paint(&self.masks[m], &self.fonts[f], ink, canvas, pic, x, y)
     }
 }
 
@@ -283,7 +290,7 @@ impl Frost {
     }
 }
 
-/// Where the parts of a Modern or Glass loupe go, from its top left corner: the same wherever it
+/// Where the parts of a Modern, Glass or Aged Beige loupe go, from its top left corner: the same wherever it
 /// is, for a screen scale and a zoom.
 struct Geometry {
     w: i32,
@@ -307,7 +314,11 @@ fn geometry(kind: Kind, font: &Font, scale: f64, cells: i32) -> Geometry {
     let glassy = matches!(kind, Kind::Glass(_));
     let cell = (px(150.0) / cells).max(1);
     let n = cell * cells;
-    let rim = px(if glassy { 9.0 } else { 5.0 });
+    let rim = px(match kind {
+        Kind::Glass(_) => 9.0,
+        Kind::Beige => 8.0,
+        _ => 5.0,
+    });
     let side = n + rim * 2;
     let (gap, label_h) = (px(8.0), px(32.0));
     // Glass's label is a pill round its words, as wide for any color; Modern's is the lens's width.
@@ -315,7 +326,11 @@ fn geometry(kind: Kind, font: &Font, scale: f64, cells: i32) -> Geometry {
     let label_w = if glassy { (widest * 7 + px(18.0) + px(8.0) + px(28.0)).max(px(96.0)) } else { side };
     let w = side.max(label_w);
     let lens = R { x: (w - side) / 2, y: 0, w: side, h: side };
-    let (outer, inner, label_radius) = if glassy { (side, n, label_h) } else { (px(18.0), px(13.0), px(10.0)) };
+    let (outer, inner, label_radius) = match kind {
+        Kind::Glass(_) => (side, n, label_h),
+        Kind::Beige => (0, 0, 0),
+        _ => (px(18.0), px(13.0), px(10.0)),
+    };
     let (blur, drop) = (px(13.0), px(5.0));
     Geometry { w, h: side + gap + label_h, lens, grid: R { x: lens.x + rim, y: rim, w: n, h: n }, cell, label: R { x: (w - label_w) / 2, y: side + gap, w: label_w, h: label_h }, outer, inner, label_radius, pad: blur + drop, blur: blur as f32, drop: drop as f32 }
 }
@@ -352,6 +367,8 @@ struct Mask {
     /// Runs of a row that are only the enlarged pixels: the row, from and to.
     clear: Vec<(u16, u16, u16)>,
     frosted: bool,
+    /// Square corners: Aged Beige's swatch too.
+    square: bool,
 }
 
 impl Mask {
@@ -367,7 +384,15 @@ impl Mask {
             Kind::Glass(gl) => (if gl.reduce { 0.92 } else { 0.5 - 0.35 * gl.clarity as f32 / 100.0 }, glass::alpha_over(&gl, skin.surface, skin.text, skin.dark, glass::POPUP, true, false), gl.edge as f32 / 100.0),
             _ => (1.0, 1.0, 0.0),
         };
-        let shade = if skin.dark { 0.45 } else { 0.28 };
+        let beige = skin.kind == Kind::Beige;
+        // Aged Beige's loupe casts no shadow.
+        let shade = if beige {
+            0.0
+        } else if skin.dark {
+            0.45
+        } else {
+            0.28
+        };
         let (surface, white) = (of(skin.surface), [255.0; 3]);
         let line_alpha = skin.line.a() as f32 / 255.0;
         let [lr, lg, lb, _] = skin.line.to_srgba_unmultiplied();
@@ -387,9 +412,54 @@ impl Mask {
                 (0.0, mix(surface, line, rim * line_alpha))
             }
         };
+        // Aged Beige's paint: the face, raised in two tones round its edge (light along the top
+        // and left, dark along the bottom and right) and, round the enlarged pixels, sunk the
+        // other way; the label is the title bar's band.
+        let c = skin.beige;
+        let tone = |k: Color32| of(k);
+        let bevel = |shape: &Shape, d: f32, fx: f32, fy: f32, sunk: bool| -> Option<Mix> {
+            let depth = -d / s;
+            if !(0.0..2.0).contains(&depth) {
+                return None;
+            }
+            let (top, left) = (fy - (shape.cy - shape.hh), fx - (shape.cx - shape.hw));
+            let (bottom, right) = ((shape.cy + shape.hh) - fy, (shape.cx + shape.hw) - fx);
+            let lit = top.min(left) <= bottom.min(right);
+            let outer = depth < 1.0;
+            Some(tone(match (sunk, lit, outer) {
+                (false, true, true) => c.light,
+                (false, true, false) => c.highlight,
+                (false, false, true) => c.dark,
+                (false, false, false) => c.shadow,
+                (true, true, true) => c.shadow,
+                (true, true, false) => c.dark,
+                (true, false, true) => c.highlight,
+                (true, false, false) => c.light,
+            }))
+        };
+        let face = |fx: f32, fy: f32, d: f32| -> Mix {
+            if let Some(k) = bevel(&lens, d, fx, fy, false) {
+                return k;
+            }
+            // Just outside the enlarged pixels, two pixels sunk into the face.
+            let w = window.distance(fx, fy);
+            if w > 0.0
+                && let Some(k) = bevel(&Shape { hw: window.hw + 2.0 * s, hh: window.hh + 2.0 * s, ..window }, w - 2.0 * s, fx, fy, true)
+            {
+                return k;
+            }
+            tone(c.face)
+        };
+        let band = |fx: f32, fy: f32, d: f32| -> Mix {
+            if -d / s < 1.0 {
+                return tone(c.dark);
+            }
+            let t = if c.dark_mode { (fy - (label.cy - label.hh)) / (label.hh * 2.0) } else { (fx - (label.cx - label.hw)) / (label.hw * 2.0) };
+            mix(tone(c.title[0]), tone(c.title[1]), t.clamp(0.0, 1.0))
+        };
         let deep = 1.5 * s;
         let (w, h) = (g.w + 2 * p, g.h + 2 * p);
-        let mut m = Mask { scale, cells, shade: Vec::new(), blend: Vec::new(), clear: Vec::new(), frosted, g };
+        let mut m = Mask { scale, cells, shade: Vec::new(), blend: Vec::new(), clear: Vec::new(), frosted, square: beige, g };
         let g = &m.g;
         for y in 0..h {
             let fy = y as f32 + 0.5;
@@ -420,7 +490,13 @@ impl Mask {
                 let mut px = Blend { x: x as u16, y: y as u16, a, b: 0.0, c: 0.0, k: [0.0; 3] };
                 if cl > 0.0 {
                     let through = window.cover(fx, fy);
-                    let (fb, fk) = if through < 1.0 { paint(&lens, rim_tint, dl, fx, fy) } else { (0.0, [0.0; 3]) };
+                    let (fb, fk) = if through >= 1.0 {
+                        (0.0, [0.0; 3])
+                    } else if beige {
+                        (0.0, face(fx, fy, dl))
+                    } else {
+                        paint(&lens, rim_tint, dl, fx, fy)
+                    };
                     // The inner lip of Glass's rim, over the enlarged pixels.
                     let lip = if frosted { (1.0 + window.distance(fx, fy) / s).clamp(0.0, 1.0) * (0.35 + 0.4 * edge) } else { 0.0 };
                     px.a *= 1.0 - cl;
@@ -429,7 +505,7 @@ impl Mask {
                     px.k = add(times(fk, (1.0 - through) * cl), times(white, lip * through * cl));
                 }
                 if cb > 0.0 {
-                    let (fb, fk) = paint(&label, label_tint, db, fx, fy);
+                    let (fb, fk) = if beige { (0.0, band(fx, fy, db)) } else { paint(&label, label_tint, db, fx, fy) };
                     px.a *= 1.0 - cb;
                     px.b = px.b * (1.0 - cb) + fb * cb;
                     px.c *= 1.0 - cb;
@@ -505,7 +581,16 @@ fn paint(m: &Mask, font: &Font, ink: Mix, canvas: &mut [u8], pic: &Picture, x: i
     let width = sw + gap + letters.iter().map(|l| l.advance).sum::<f32>().round() as i32;
     let left = label.x + (label.w - width) / 2;
     let swatch = R { x: left, y: label.y + (label.h - sw) / 2, w: sw, h: sw };
-    let round = Shape::of(swatch, if m.frosted { sw } else { px(5.0) });
+    let round = Shape::of(
+        swatch,
+        if m.frosted {
+            sw
+        } else if m.square {
+            0
+        } else {
+            px(5.0)
+        },
+    );
     let fill = [color.0 as f32, color.1 as f32, color.2 as f32];
     for iy in swatch.y.max(0)..(swatch.y + sw).min(pic.h) {
         for ix in swatch.x.max(0)..(swatch.x + sw).min(pic.w) {
@@ -547,7 +632,7 @@ mod tests {
 
     #[test]
     fn modern_and_glass_stay_on_screen_off_the_picked_pixel_and_clean_up() {
-        for kind in [Kind::Modern, Kind::Glass(Glass::default())] {
+        for kind in [Kind::Modern, Kind::Glass(Glass::default()), Kind::Beige] {
             let mut skin = skin(kind);
             for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
                 let pic = picture(1200, 900);
@@ -566,7 +651,7 @@ mod tests {
 
     #[test]
     fn the_enlarged_pixels_are_the_screens_own_at_every_scale() {
-        for kind in [Kind::Modern, Kind::Glass(Glass::default())] {
+        for kind in [Kind::Modern, Kind::Glass(Glass::default()), Kind::Beige] {
             let mut skin = skin(kind);
             for scale in [1.0, 1.25, 1.5, 2.0] {
                 let pic = picture(800, 600);
@@ -577,7 +662,7 @@ mod tests {
                 let (bx, by) = place(&g, &pic, 100, 100, scale);
                 // Cells but the middle one, at their own middle: exactly the screen's color. Glass's
                 // round window shows the corners' cells only in part.
-                let cells: &[(i32, i32)] = if kind == Kind::Modern { &[(0, 0), (3, 4), (8, 8), (8, 0), (0, 8)] } else { &[(0, 4), (4, 0), (3, 4), (8, 4), (4, 8)] };
+                let cells: &[(i32, i32)] = if kind != Kind::Glass(Glass::default()) { &[(0, 0), (3, 4), (8, 8), (8, 0), (0, 8)] } else { &[(0, 4), (4, 0), (3, 4), (8, 4), (4, 8)] };
                 for &(i, j) in cells {
                     let (ix, iy) = (bx + g.grid.x + i * g.cell + g.cell / 2, by + g.grid.y + j * g.cell + g.cell / 2);
                     let a = ((iy * pic.w + ix) * 4) as usize;
@@ -590,7 +675,7 @@ mod tests {
 
     #[test]
     fn a_move_draws_what_a_fresh_loupe_would() {
-        for kind in [Kind::Modern, Kind::Glass(Glass::default())] {
+        for kind in [Kind::Modern, Kind::Glass(Glass::default()), Kind::Beige] {
             let pic = picture(900, 700);
             let mut moved = skin(kind);
             let mut canvas = pic.px.clone();
@@ -624,9 +709,31 @@ mod tests {
     }
 
     #[test]
+    fn aged_beige_has_its_own_loupe_with_no_shadow() {
+        let pic = picture(800, 600);
+        let draw = |kind: Kind| {
+            let mut canvas = pic.px.clone();
+            let r = skin(kind).draw(&mut canvas, &pic, 200, 150, 1.0, 13);
+            (r, canvas)
+        };
+        let (r, beige) = draw(Kind::Beige);
+        assert!(beige != draw(Kind::Retro).1 && beige != draw(Kind::Modern).1);
+        // Nothing past the loupe is darkened: the pixels it covers but doesn't paint are the screen's.
+        let s = skin(Kind::Beige);
+        let font = font(&s.look, 1.0);
+        let g = geometry(Kind::Beige, &font, 1.0, 13);
+        let (bx, by) = place(&g, &pic, 200, 150, 1.0);
+        for (ix, iy) in [(bx - 2, by + 10), (bx + g.w + 1, by + 10), (bx + 10, by + g.h + 1), (r.x, r.y)] {
+            let i = ((iy * pic.w + ix) * 4) as usize;
+            assert_eq!(beige[i..i + 4], pic.px[i..i + 4], "{ix},{iy}");
+        }
+    }
+
+    #[test]
     fn each_style_has_its_loupe() {
         assert_eq!(kind(Style::Retro, Glass::default()), Kind::Retro);
         assert_eq!(kind(Style::Modern, Glass::default()), Kind::Modern);
         assert_eq!(kind(Style::Glass, Glass::default()), Kind::Glass(Glass::default()));
+        assert_eq!(kind(Style::Beige, Glass::default()), Kind::Beige);
     }
 }
