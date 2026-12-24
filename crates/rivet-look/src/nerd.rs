@@ -9,7 +9,7 @@ use eframe::egui::Color32;
 use skrifa::instance::{LocationRef, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
 use skrifa::{FontRef, MetadataProvider};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 /// The glyph for a built-in icon key (Font Awesome glyphs, which every Nerd Font carries).
@@ -128,6 +128,8 @@ impl NerdColors {
 /// A Nerd Font loaded for its glyphs.
 pub struct NerdFont {
     pub path: PathBuf,
+    /// Its face in the file (a collection holds several).
+    pub index: u32,
     data: Arc<Vec<u8>>,
 }
 
@@ -168,14 +170,14 @@ impl OutlinePen for Pen {
 }
 
 impl NerdFont {
-    pub fn load(path: &Path) -> Option<Self> {
-        let data = std::fs::read(path).ok()?;
-        let f = Self { path: path.to_path_buf(), data: Arc::new(data) };
+    pub fn load(font: &crate::fonts::FontFile) -> Option<Self> {
+        let data = std::fs::read(&font.path).ok()?;
+        let f = Self { path: font.path.clone(), index: font.index & 0xffff, data: Arc::new(data) };
         f.has('\u{f07b}').then_some(f)
     }
 
     fn font(&self) -> Option<FontRef<'_>> {
-        FontRef::new(&self.data).or_else(|_| FontRef::from_index(&self.data, 0)).ok()
+        FontRef::from_index(&self.data, self.index).ok()
     }
 
     pub fn has(&self, ch: char) -> bool {
@@ -207,7 +209,7 @@ impl NerdFont {
 
 /// An installed font with Nerd Font glyphs: `preferred` if it has them, else the first one
 /// fontconfig knows (mono variants first).
-pub fn find(preferred: Option<&Path>) -> Option<NerdFont> {
+pub fn find(preferred: Option<&crate::fonts::FontFile>) -> Option<NerdFont> {
     if let Some(f) = preferred.and_then(NerdFont::load) {
         return Some(f);
     }
@@ -223,7 +225,7 @@ pub fn find(preferred: Option<&Path>) -> Option<NerdFont> {
         let n = f.to_lowercase();
         (!n.contains("mono"), !n.contains("regular"), n.len())
     });
-    files.into_iter().find_map(|f| NerdFont::load(Path::new(f)))
+    files.into_iter().find_map(|f| NerdFont::load(&crate::fonts::FontFile { path: f.into(), index: 0 }))
 }
 
 #[cfg(test)]

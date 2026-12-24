@@ -1792,4 +1792,39 @@ mod tests {
         assert_eq!(typed.iter().filter(|b| **b == b'\t').count(), 2, "Tab went to the program: {typed:?}");
         assert!(typed.windows(3).any(|w| w == b"\x1b[Z"), "Shift+Tab went to the program: {typed:?}");
     }
+
+    /// Preferences over a pane that has the keyboard: the pane keeps Esc for its program, so
+    /// Preferences takes the keyboard while it's open, and Esc closes it and gives it back.
+    #[test]
+    fn esc_closes_preferences_while_a_pane_has_the_keyboard() {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let dir = std::env::temp_dir().join(format!("rivet-term-prefs-{}", std::process::id()));
+        let mut app = Windows::new(TermApp::new(&cc, Start::default(), Some(dir.join("unused.png")), None));
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut step = |app: &mut Windows, events: Vec<egui::Event>| {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1100.0, 700.0));
+            let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), focused: true, events, ..Default::default() }, |ui| eframe::App::ui(app, ui, &mut frame));
+            out.textures_delta.clear();
+        };
+        let esc = egui::Event::Key { key: Key::Escape, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
+        for _ in 0..3 {
+            step(&mut app, vec![]);
+        }
+        let pane = {
+            let a = lock(&app.0);
+            let t = &a.w.tabs[a.w.active];
+            egui::Id::unique(("rivet-term-pane", t.panes[t.focus].id))
+        };
+        assert_eq!(ctx.memory(|m| m.focused()), Some(pane), "the pane has the keyboard");
+        lock(&app.0).w.prefs_open = true;
+        for _ in 0..3 {
+            step(&mut app, vec![]);
+        }
+        assert_ne!(ctx.memory(|m| m.focused()), Some(pane), "Preferences has the keyboard while it's open");
+        step(&mut app, vec![esc]);
+        assert!(!lock(&app.0).w.prefs_open, "Esc closed Preferences");
+        step(&mut app, vec![]);
+        assert_eq!(ctx.memory(|m| m.focused()), Some(pane), "the pane has the keyboard again");
+    }
 }

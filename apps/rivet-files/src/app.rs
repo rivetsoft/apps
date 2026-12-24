@@ -911,15 +911,15 @@ impl RivetApp {
                 None
             }
         };
-        let mono_path: Option<(String, PathBuf)> = mono.as_ref().map(|(n, f, _)| (n.clone(), f.path.clone()));
+        let mono_file = mono.as_ref().map(|(_, f, _)| f.clone());
         let mut mono_face = None;
         if let Some((name, _, face)) = &mono {
             mono_face = Some(face.clone());
             self.mono_name = name.clone();
         }
         // Nerd Font glyphs for terminal mode's icons: from the monospace font if it has them.
-        if self.s.terminal && self.nerd_font.as_ref().is_none_or(|f| mono_path.as_ref().is_some_and(|(_, p)| *p != f.path)) {
-            self.nerd_font = crate::nerd::find(mono_path.as_ref().map(|(_, p)| p.as_path())).map(Arc::new);
+        if self.s.terminal && self.nerd_font.as_ref().is_none_or(|f| mono_file.as_ref().is_some_and(|m| m.path != f.path || m.index & 0xffff != f.index)) {
+            self.nerd_font = crate::nerd::find(mono_file.as_ref()).map(Arc::new);
         }
         let bold = if retro && !self.s.terminal { crate::fonts::weight_face(ui_face.is_some().then_some(self.font_name.as_str()), ui_face.as_deref(), crate::fonts::Weight::Bold) } else { None };
         crate::fonts::set_loaded(ctx, ui_face, mono_face, bold, self.s.terminal);

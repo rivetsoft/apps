@@ -638,6 +638,30 @@ mod return_tests {
     }
 
     #[test]
+    fn return_in_a_dialog_s_text_box_is_a_new_line() {
+        let ctx = egui::Context::default();
+        let mut text = String::from("one");
+        let frame = |events: Vec<Event>, text: &mut String| {
+            let mut full = ctx.run_ui(RawInput { events, ..Default::default() }, |ui| {
+                assert!(!return_default(ui.ctx()), "the text box has the keyboard");
+                egui::Modal::new(egui::Id::unique("test-dialog")).show(ui.ctx(), |ui| {
+                    let r = ui.add(egui::TextEdit::multiline(text).id(egui::Id::unique("test-notes")));
+                    if !r.has_focus() && !r.lost_focus() {
+                        r.request_focus();
+                    }
+                });
+                spend_return(ui.ctx());
+            });
+            full.textures_delta.clear();
+        };
+        frame(vec![], &mut text);
+        frame(vec![], &mut text);
+        frame(vec![Event::Key { key: Key::End, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }], &mut text);
+        frame(vec![Event::Key { key: Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }, Event::Text("two".into())], &mut text);
+        assert_eq!(text, "one\ntwo");
+    }
+
+    #[test]
     fn the_return_a_dialog_answers_to_is_spent() {
         let ctx = egui::Context::default();
         frame(&ctx, None, None);

@@ -39,7 +39,7 @@ pub(crate) struct TermTab {
 }
 
 impl TermTab {
-    fn widget(&self) -> egui::Id {
+    pub(crate) fn widget(&self) -> egui::Id {
         egui::Id::unique(("edit-terminal", self.id))
     }
 }
