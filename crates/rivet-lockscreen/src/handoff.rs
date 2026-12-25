@@ -39,8 +39,7 @@ pub fn publish(look: &Look, name: &str, wallpaper: Option<&Path>) -> Result<(), 
         return Err("Couldn't tell who is signed in".into());
     }
     let dir = root.join(&login);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Couldn't make {} ({e})", dir.display()))?;
-    let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755));
+    own_folder(&dir)?;
     let write = |name: &str, body: &[u8]| -> Result<(), String> {
         // Through a temporary file, so the greeter never reads half of one.
         let tmp = dir.join(format!(".{name}.new"));
@@ -63,6 +62,44 @@ pub fn publish(look: &Look, name: &str, wallpaper: Option<&Path>) -> Result<(), 
         write("wallpaper.png", &png)?;
     }
     Ok(())
+}
+
+/// This person's folder in the shared one, made when it isn't there. Anyone may add to the
+/// shared folder, so a link (or a folder) someone else left under this person's name is
+/// refused: writing through it would put these files, and the folder's permissions, wherever
+/// it points.
+fn own_folder(dir: &Path) -> Result<(), String> {
+    match std::fs::create_dir(dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(format!("Couldn't make {} ({e})", dir.display())),
+        _ => {}
+    }
+    if !std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir() && m.uid() == unsafe { libc::getuid() }) {
+        return Err(format!("{} isn't a folder of your own: run sudo rivet-greeter --setup to clear it", dir.display()));
+    }
+    // Theirs and a real folder, in a folder where only its owner may replace it.
+    let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755));
+    Ok(())
+}
+
+/// The most the greeter reads of a person's look, name or session, and the biggest picture
+/// it opens: what a session leaves is far smaller.
+const TEXT_MAX: u64 = 64 * 1024;
+const PICTURE_MAX: u64 = 64 * 1024 * 1024;
+
+/// A file a person left, opened only when it's an ordinary file of theirs no bigger than
+/// `max`. A link isn't followed and a pipe isn't waited on, and it's checked once open, so it
+/// can't be changed for something else in between: the greeter reads these as its own user.
+fn open_own(path: &Path, uid: u32, max: u64) -> Option<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let f = std::fs::File::options().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path).ok()?;
+    f.metadata().is_ok_and(|m| m.is_file() && m.uid() == uid && m.len() <= max).then_some(f)
+}
+
+fn read_own(path: &Path, uid: u32) -> Option<String> {
+    use std::io::Read;
+    let mut text = String::new();
+    open_own(path, uid, TEXT_MAX)?.take(TEXT_MAX).read_to_string(&mut text).ok()?;
+    Some(text)
 }
 
 /// A picture made no bigger than `w` by `h`, as PNG.
@@ -175,15 +212,15 @@ fn people_in(passwd: &str, root: &Path, default_wallpaper: Option<PathBuf>) -> V
             }
             let dir = root.join(login);
             // Only a folder its owner made counts: anyone could make one under another's name.
-            let own = std::fs::metadata(&dir).is_ok_and(|m| m.is_dir() && m.uid() == uid);
-            let file = |n: &str| Some(dir.join(n)).filter(|p| own && std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.uid() == uid));
-            let read = |n: &str| file(n).and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+            let own = std::fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir() && m.uid() == uid);
+            let file = |n: &str| Some(dir.join(n)).filter(|p| own && open_own(p, uid, PICTURE_MAX).is_some());
+            let read = |n: &str| own.then(|| dir.join(n)).and_then(|p| read_own(&p, uid)).unwrap_or_default();
             let wallpaper = file("wallpaper.png");
             let changed = wallpaper.as_ref().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
             let wallpaper = wallpaper.or_else(|| default_wallpaper.clone());
-            let name = Some(read("name").trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| gecos.split(',').next().filter(|g| !g.trim().is_empty()).unwrap_or(login).trim().to_string());
+            let name = Some(crate::look::one_line(&read("name"))).filter(|n| !n.is_empty()).unwrap_or_else(|| gecos.split(',').next().filter(|g| !g.trim().is_empty()).unwrap_or(login).trim().to_string());
             // The desktop they chose at the login screen, or the one their session left, whichever is newer.
-            let left = file("session").and_then(|p| Some((std::fs::metadata(&p).ok()?.modified().ok(), std::fs::read_to_string(p).ok()?)));
+            let left = own.then(|| dir.join("session")).and_then(|p| Some((std::fs::symlink_metadata(&p).ok()?.modified().ok(), read_own(&p, uid)?)));
             let session = [left, chosen(root, login)].into_iter().flatten().filter(|(_, s)| !s.trim().is_empty()).max_by_key(|(t, _)| *t).map(|(_, s)| s.trim().to_string()).unwrap_or_else(|| fallback.clone());
             let faces = file("face.png").into_iter().chain([crate::accounts_face(login)]).collect();
             Some((Person { login: login.to_string(), name, look: Look::from_text(&read("look")), wallpaper, faces, session: command(&session) }, changed))
@@ -198,7 +235,7 @@ fn people_in(passwd: &str, root: &Path, default_wallpaper: Option<PathBuf>) -> V
 pub const CHOSEN: &str = ".chosen";
 
 fn greeter_owns(p: &Path) -> bool {
-    std::fs::metadata(p).is_ok_and(|m| m.uid() == unsafe { libc::geteuid() })
+    std::fs::symlink_metadata(p).is_ok_and(|m| !m.is_symlink() && m.uid() == unsafe { libc::geteuid() })
 }
 
 /// Keep the desktop `login` chose at the login screen, for the next time.
@@ -226,7 +263,7 @@ fn chosen(root: &Path, login: &str) -> Option<(Option<SystemTime>, String)> {
     if !greeter_owns(&dir) || !greeter_owns(&f) {
         return None;
     }
-    Some((std::fs::metadata(&f).ok()?.modified().ok(), std::fs::read_to_string(&f).ok()?))
+    Some((std::fs::symlink_metadata(&f).ok()?.modified().ok(), read_own(&f, unsafe { libc::geteuid() })?))
 }
 
 /// A .desktop Exec line as a command: its field codes (%f, %U…) left out.
@@ -283,6 +320,45 @@ mod tests {
         // With Rivet's wallpaper installed, someone who left none is shown on it.
         let people = people_in(&format!("sam:x:{other}:{other}:Sam Rivers,,,:/home/sam:/bin/zsh\n"), &dir, Some(PathBuf::from("/rivet/dusk.png")));
         assert_eq!(people[0].wallpaper.as_deref(), Some(Path::new("/rivet/dusk.png")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A link someone else left under this person's name isn't written through: nothing
+    /// lands where it points, and that folder keeps its permissions.
+    #[test]
+    fn a_link_under_my_name_is_not_written_through() {
+        let dir = std::env::temp_dir().join(format!("rivet-greeter-link-{}", std::process::id()));
+        let aside = dir.join("private");
+        std::fs::create_dir_all(&aside).unwrap();
+        std::fs::set_permissions(&aside, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::os::unix::fs::symlink(&aside, dir.join("me")).unwrap();
+        assert!(own_folder(&dir.join("me")).is_err());
+        assert_eq!(std::fs::metadata(&aside).unwrap().permissions().mode() & 0o777, 0o700);
+        assert!(own_folder(&dir.join("fresh")).is_ok() && dir.join("fresh").is_dir());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// What a person leaves is read only when it's an ordinary file of a sensible size: a
+    /// link to something else, a pipe (which would never answer) and a huge file are skipped.
+    #[test]
+    fn links_pipes_and_huge_files_are_not_read() {
+        let (login, uid) = me();
+        if uid == 0 {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("rivet-greeter-odd-{}", std::process::id()));
+        let mine = dir.join(&login);
+        std::fs::create_dir_all(&mine).unwrap();
+        std::fs::write(dir.join("elsewhere"), "Linked Name").unwrap();
+        std::os::unix::fs::symlink(dir.join("elsewhere"), mine.join("name")).unwrap();
+        let pipe = std::ffi::CString::new(mine.join("look").to_str().unwrap()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o644) }, 0);
+        std::fs::File::create(mine.join("session")).unwrap().set_len(TEXT_MAX + 1).unwrap();
+        std::fs::File::create(mine.join("wallpaper.png")).unwrap().set_len(PICTURE_MAX + 1).unwrap();
+        let people = people_in(&format!("{login}:x:{uid}:{uid}:Sam Rivers:/home/{login}:/bin/bash\n"), &dir, None);
+        let p = &people[0];
+        assert_eq!((p.name.as_str(), &p.look, p.wallpaper.is_none()), ("Sam Rivers", &Look::default(), true));
+        assert!(!p.session.iter().any(|w| w.contains('\0')));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -208,6 +208,7 @@ fn main() {
 
     let mut event_loop: EventLoop<'static, State> = EventLoop::try_new().unwrap_or_else(|e| fail(&format!("couldn't start: {e}")));
     let display: Display<State> = Display::new().unwrap_or_else(|e| fail(&format!("couldn't start: {e}")));
+    config::GREETER.store(greeter.is_some(), std::sync::atomic::Ordering::Relaxed);
     let config = config::load();
     let mut state = State::new(display, event_loop.handle(), event_loop.get_signal(), !matches!(place, Where::Tty), config);
 
