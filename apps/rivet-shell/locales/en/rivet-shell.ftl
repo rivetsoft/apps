@@ -1053,7 +1053,8 @@ settings-appearance = Appearance
 # The row along the top of the Appearance page: its parts. The others are its cards' titles.
 settings-appearance-style-and-colors = Style and colors
 settings-appearance-windows = Windows
-settings-applications = Applications
+# A page's name: it turns on the theme's colors in other programs (terminals, editors, browsers).
+settings-applications = App Colors
 settings-network = Network
 settings-sound = Sound
 settings-panels = Panels
@@ -1281,8 +1282,11 @@ set-colors-secondary = Secondary
 set-colors-tertiary = Tertiary
 set-colors-button = Button
 set-colors-make-colors-with-matugen-when-the-wallpaper-chan = Make colors with matugen when the wallpaper changes
+# In the Simple view, in place of the line above: the same switch without the program's name.
+set-colors-make-colors-from-the-wallpaper = Make colors from the wallpaper
 set-colors-the-shell-follows-the-colors-another-theme-tool = The shell follows the colors another theme tool sets for the desktop.
-set-colors-matugen-isnt-installed-so-no-colors-are-made-pic = matugen isn't installed, so no colors are made. Pick a palette to use colors without it.
+# Keep matugen: it's the program to install.
+set-colors-matugen-isnt-installed-so-no-colors-are-made-pic = Install matugen to make colors from the wallpaper, or pick a palette.
 set-colors-light-or-dark = Light or dark
 set-colors-dark = Dark
 set-colors-light = Light
@@ -1752,7 +1756,7 @@ set-nav-what-happens-when-the-computer-is-idle-and-the-l = What happens when the
 set-nav-what-you-copied-lately-to-copy-again = What you copied lately, to copy again
 set-nav-the-apps-that-open-links-folders-and-each-kind-o = The apps that open links, folders and each kind of file
 set-nav-plugins-that-add-to-the-shell-and-commands-that = Plugins that add to the shell, and commands that run on events
-set-nav-the-compositors-windows-columns-keyboard-pointer = The compositor's windows, columns, keyboard, pointer and key bindings
+set-nav-the-compositors-windows-columns-keyboard-pointer = How Softcore arranges windows, and its keyboard, pointer and keys
 set-nav-settings = Settings
 # The Settings window's title.
 settings-window-title = Rivet Shell Settings
@@ -2744,6 +2748,7 @@ cli-help-msg =
     the Nth copy in its list again), clipboard clear; volume up|down|mute|N,
     mic mute, brightness up|down|N, media play-pause|next|previous|raise,
     dnd, night-light, keep-awake (each turns it on or off);
+    osk (shows or hides the on-screen keyboard; add show or hide);
     subpanel NAME (opens or closes that sub panel; add open,
     close or stay); lock, unlock, settings,
     wallpaper PATH|random|next|previous, reload, quit
@@ -3014,3 +3019,53 @@ find-reduce-motion-words = accessibility a11y animations animation motion sickne
 section-zoom = Zoom
 section-typing = Typing
 set-access-zoom-keys = Super+Alt+8 turns it on or off; Super+Alt+= and Super+Alt+- zoom in and out.
+osk-name = On-screen keyboard
+osk-keys = Keys
+osk-shift = Shift
+osk-ctrl = Ctrl
+osk-caps = Caps
+osk-caps-lock = Caps Lock
+osk-escape = Escape
+osk-backspace = Backspace
+osk-tab = Tab
+osk-enter = Enter
+osk-space = Space
+osk-left = Left
+osk-right = Right
+osk-up = Up
+osk-down = Down
+osk-home = Home
+osk-end = End
+osk-page-up = Page Up
+osk-page-down = Page Down
+osk-insert = Insert
+osk-delete = Delete
+osk-page-up-short = PgUp
+osk-page-down-short = PgDn
+osk-insert-short = Ins
+osk-delete-short = Del
+osk-letters = Letters
+osk-symbols = Symbols
+osk-smaller = Smaller keys
+osk-larger = Larger keys
+osk-dock = Dock along the bottom
+osk-float = Float
+osk-hide = Hide keyboard
+osk-move = Move keyboard
+osk-no-typing = This desktop doesn't accept typing from an on-screen keyboard.
+osk-no-layout = Couldn't read the keyboard layout, so the on-screen keyboard has no keys to show.
+bar-on-screen-keyboard = On-screen keyboard
+item-keyboard = Keyboard
+item-keyboard-about = Shows or hides the on-screen keyboard.
+section-on-screen-keyboard = On-screen keyboard
+find-on-screen-keyboard = On-screen keyboard
+find-on-screen-keyboard-words = accessibility a11y osk virtual keyboard touch type click keys pointer mouse dwell hover sticky
+set-access-osk = On-screen keyboard
+set-access-osk-hint = Type by clicking keys on the screen. Add the Keyboard item on the Panels page to show and hide it.
+set-access-osk-auto = Show when a text field is ready for typing
+set-access-osk-float = Float instead of docking along the bottom
+set-access-osk-size = Key size
+set-access-osk-dwell = Type by resting the pointer on a key
+set-access-osk-dwell-hint = For typing without pressing a button.
+set-access-osk-dwell-time = Rest for
+set-access-osk-seconds = { $seconds } s

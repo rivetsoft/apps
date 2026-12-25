@@ -35,6 +35,9 @@ pub struct Disk {
     pub volumes: Vec<Volume>,
     /// Holds the running system: its root, home or swap.
     pub system: bool,
+    /// In use in a way no volume above shows: mounted or built on through the whole device, or
+    /// through a partition UDisks didn't list.
+    pub busy: bool,
 }
 
 /// A partition, or the whole device when a filesystem sits straight on it.
@@ -81,9 +84,10 @@ impl Disk {
         self.bus == "loop"
     }
 
-    /// Plugs in from outside: USB, a memory card, or removable media.
+    /// Plugs in from outside: USB, a memory card, or removable media. A drive on the computer's
+    /// own NVMe or SATA ports never does, whatever it says: hot-swap bays report removable.
     pub fn portable(&self) -> bool {
-        matches!(self.bus.as_str(), "usb" | "sdio") || self.removable
+        matches!(self.bus.as_str(), "usb" | "sdio") || (self.removable && !matches!(self.bus.as_str(), "nvme" | "sata" | "ata" | "emmc"))
     }
 
     /// The reason this disk may not be erased, if there is one. `loops` offers loop devices.
@@ -98,7 +102,7 @@ impl Disk {
             Some(Refusal::Empty)
         } else if self.read_only {
             Some(Refusal::ReadOnly)
-        } else if self.volumes.iter().any(|v| v.held) {
+        } else if self.busy || self.volumes.iter().any(|v| v.held) {
             Some(Refusal::InUse)
         } else {
             None
@@ -130,8 +134,11 @@ pub struct InUse {
     pools: Vec<Vec<String>>,
     /// Each disk's partitions as the kernel has them, UDisks' list aside.
     parts: HashMap<String, Vec<String>>,
-    /// The files loop devices are reading, such as a live system's image on the stick it booted from.
-    loop_files: Vec<PathBuf>,
+    /// The files the kernel is reading: what loop devices are over (a live system's image on the
+    /// stick it booted from), swap files, and the folders an overlay is made of.
+    files: Vec<PathBuf>,
+    /// The whole disks the kernel has.
+    disks: HashSet<String>,
 }
 
 fn unescape(s: &str) -> String {
@@ -151,11 +158,7 @@ impl InUse {
     pub fn read() -> InUse {
         let mut u = InUse::default();
         u.add_mounts(&std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default(), |number| std::fs::canonicalize(format!("/sys/dev/block/{number}")).ok().map(|p| name_of(&p)));
-        for line in std::fs::read_to_string("/proc/swaps").unwrap_or_default().lines().skip(1) {
-            if let Some(source) = line.split_whitespace().next() {
-                u.swaps.insert(name_of(Path::new(&unescape(source))));
-            }
-        }
+        u.add_swaps(&std::fs::read_to_string("/proc/swaps").unwrap_or_default());
         for name in entries(Path::new("/sys/class/block")) {
             let held = entries(&Path::new("/sys/class/block").join(&name).join("holders"));
             if !held.is_empty() {
@@ -164,6 +167,7 @@ impl InUse {
         }
         for name in entries(Path::new("/sys/block")) {
             let dir = Path::new("/sys/block").join(&name);
+            u.disks.insert(name.clone());
             let parts: Vec<String> = entries(&dir).into_iter().filter(|p| dir.join(p).join("partition").exists()).collect();
             if !parts.is_empty() {
                 u.parts.insert(name.clone(), parts);
@@ -186,12 +190,38 @@ impl InUse {
             let Some((left, right)) = line.split_once(" - ") else { continue };
             let mut l = left.split(' ');
             let (Some(number), Some(at)) = (l.nth(2), l.nth(1)) else { continue };
-            let source = right.split(' ').nth(1).unwrap_or_default();
-            let name = by_number(number).or_else(|| source.starts_with("/dev/").then(|| name_of(Path::new(&unescape(source)))));
-            if let Some(name) = name {
+            let mut r = right.split(' ');
+            let (kind, source, options) = (r.next().unwrap_or_default(), r.next().unwrap_or_default(), r.next().unwrap_or_default());
+            // A filesystem on several devices (bcachefs) names them all, with colons between.
+            let names = by_number(number).map(|n| vec![n]).unwrap_or_else(|| source.split(':').filter(|s| s.starts_with("/dev/")).map(|s| name_of(Path::new(&unescape(s)))).collect());
+            for name in names {
                 self.mounts.entry(name).or_default().push(PathBuf::from(unescape(at)));
             }
+            // A live system's root is an overlay; the folders under it are on its disks.
+            if kind == "overlay" {
+                let layers = options.split(',').filter_map(|o| o.split_once('=')).filter(|(k, _)| matches!(*k, "lowerdir" | "upperdir" | "workdir"));
+                self.files.extend(layers.flat_map(|(_, dirs)| dirs.split(':')).filter(|d| d.starts_with('/')).map(|d| PathBuf::from(unescape(d))));
+            }
         }
+    }
+
+    /// Reads /proc/swaps: swap on a device, or in a file on one.
+    fn add_swaps(&mut self, swaps: &str) {
+        for source in swaps.lines().skip(1).filter_map(|l| l.split_whitespace().next()) {
+            let source = unescape(source);
+            let source = source.trim_end_matches("(deleted)");
+            if source.starts_with("/dev/") {
+                self.swaps.insert(name_of(Path::new(source)));
+            } else {
+                self.files.push(PathBuf::from(source));
+            }
+        }
+    }
+
+    /// Whether the kernel has `device` as a whole disk. A partition, or a device that's gone,
+    /// isn't one, whatever UDisks said.
+    pub fn is_disk(&self, device: &Path) -> bool {
+        self.disks.contains(&name_of(device))
     }
 
     /// A loop device reading `backing`: a device it's built on, or a file to look for on the disks.
@@ -200,7 +230,7 @@ impl InUse {
         if backing.starts_with("/dev/") {
             self.holders.entry(name_of(Path::new(backing))).or_default().push(name.to_string());
         } else if !backing.is_empty() {
-            self.loop_files.push(PathBuf::from(backing));
+            self.files.push(PathBuf::from(backing));
         }
     }
 
@@ -222,34 +252,47 @@ impl InUse {
         all
     }
 
-    /// Fills in each volume's mounts, swap and holders, and whether the disk is the system's.
+    /// Fills in each volume's mounts, swap and holders, and whether the disk is the system's or
+    /// in use. What UDisks already said about a volume is added to, never taken away.
     pub fn apply(&self, disk: &mut Disk, home: Option<&Path>) {
         let whole = name_of(&disk.device);
-        let mut system = false;
-        let mut look = |name: &str| {
+        let look = |name: &str| {
             let mut mounts = Vec::new();
             let mut swap = false;
             for n in self.with_holders(name) {
                 mounts.extend(self.mounts.get(&n).into_iter().flatten().cloned());
                 swap |= self.swaps.contains(&n);
             }
-            system |= swap || mounts.iter().any(|m| system_mount(m, home));
             (mounts, swap, self.holders.contains_key(name))
         };
-        let (mut all, _, whole_held) = look(&whole);
+        let listed: Vec<String> = disk.volumes.iter().map(|v| name_of(&v.device)).collect();
+        let (mut all, mut swap, whole_held) = look(&whole);
+        // Used through the whole device with no volume to show it: a loop device over the disk.
+        let mut busy = !listed.contains(&whole) && (whole_held || !all.is_empty());
         // Partitions UDisks didn't list count too.
-        for part in self.parts.get(&whole).into_iter().flatten() {
-            all.extend(look(part).0);
+        for part in self.parts.get(&whole).into_iter().flatten().filter(|p| !listed.contains(p)) {
+            let (mounts, swapping, held) = look(part);
+            busy |= held || !mounts.is_empty();
+            swap |= swapping;
+            all.extend(mounts);
         }
-        for v in &mut disk.volumes {
-            (v.mounts, v.swap, v.held) = look(&name_of(&v.device));
-            v.held |= whole_held;
+        for (v, name) in disk.volumes.iter_mut().zip(&listed) {
+            let (mounts, swapping, held) = look(name);
+            for at in mounts {
+                if !v.mounts.contains(&at) {
+                    v.mounts.push(at);
+                }
+            }
+            v.swap |= swapping;
+            v.held |= held || whole_held;
             v.used = v.mounts.first().and_then(|m| used(m));
+            swap |= v.swap;
             all.extend(v.mounts.iter().cloned());
         }
-        // A loop device reading a file on this disk: a live system's image, or a disk image in use.
-        system |= self.loop_files.iter().any(|f| all.iter().any(|m| f.starts_with(m)));
-        disk.system = system;
+        disk.busy |= busy;
+        // A file the kernel is reading on this disk: a live system's image, a disk image in use,
+        // a swap file.
+        disk.system |= swap || all.iter().any(|m| system_mount(m, home)) || self.files.iter().any(|f| all.iter().any(|m| f.starts_with(m)));
     }
 }
 
@@ -280,12 +323,35 @@ fn flag(p: Option<&Props>, key: &str) -> bool {
     get::<bool>(p, key).unwrap_or_default()
 }
 
-/// A NUL-terminated byte string, as UDisks gives paths.
-fn path_of(p: Option<&Props>, key: &str) -> PathBuf {
+fn bytes_path(mut bytes: Vec<u8>) -> PathBuf {
     use std::os::unix::ffi::OsStringExt;
-    let mut bytes = get::<Vec<u8>>(p, key).unwrap_or_default();
     bytes.retain(|b| *b != 0);
     PathBuf::from(std::ffi::OsString::from_vec(bytes))
+}
+
+/// A NUL-terminated byte string, as UDisks gives paths.
+fn path_of(p: Option<&Props>, key: &str) -> PathBuf {
+    bytes_path(get::<Vec<u8>>(p, key).unwrap_or_default())
+}
+
+fn bytes_text(p: Option<&Props>, key: &str) -> String {
+    path_of(p, key).to_string_lossy().into_owned()
+}
+
+/// What a disk is wired to when it's inside the computer, from its path in /sys: "nvme" or
+/// "sata". Nothing for a disk that hangs off USB, whatever bridge is in its case.
+pub fn wired(sys: &Path) -> Option<&'static str> {
+    let parts: Vec<_> = sys.iter().map(|p| p.to_string_lossy()).collect();
+    let numbered = |p: &str, word: &str| p.strip_prefix(word).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    if parts.iter().any(|p| numbered(p, "usb")) {
+        None
+    } else if parts.iter().any(|p| p == "nvme" || p.starts_with("nvme-")) {
+        Some("nvme")
+    } else if parts.iter().any(|p| numbered(p, "ata")) {
+        Some("sata")
+    } else {
+        None
+    }
 }
 
 fn object_of(p: Option<&Props>, key: &str) -> String {
@@ -297,9 +363,22 @@ fn object_of(p: Option<&Props>, key: &str) -> String {
 pub fn from_udisks(objects: &Objects) -> Vec<Disk> {
     let by_path: HashMap<&str, HashMap<&str, &Props>> = objects.iter().map(|(o, i)| (o.as_str(), i.iter().map(|(n, p)| (n.as_str(), p)).collect())).collect();
     let iface = |object: &str, name: &str| by_path.get(object).and_then(|i| i.get(format!("{SERVICE}.{name}").as_str()).copied());
+    // What UDisks sees mounted, which is the system's own view when this runs in a container.
+    let mounted = |object: &str| -> Vec<PathBuf> { get::<Vec<Vec<u8>>>(iface(object, "Filesystem"), "MountPoints").unwrap_or_default().into_iter().map(bytes_path).filter(|p| p.is_absolute()).collect() };
+    // The volumes unlocked from an encrypted one.
+    let opened = |object: &str| -> Vec<&str> { by_path.keys().copied().filter(|&o| object_of(iface(o, "Block"), "CryptoBackingDevice") == object).collect() };
     let volume = |object: &str, number: u32| {
         let block = iface(object, "Block");
-        Volume { object: object.to_string(), device: path_of(block, "Device"), number, size: get(block, "Size").unwrap_or_default(), fs: text(block, "IdType"), label: text(block, "IdLabel"), ..Volume::default() }
+        let inside = opened(object);
+        let mounts = std::iter::once(object).chain(inside.iter().copied()).flat_map(&mounted).collect();
+        let swap = std::iter::once(object).chain(inside.iter().copied()).any(|o| flag(iface(o, "Swapspace"), "Active"));
+        Volume { object: object.to_string(), device: path_of(block, "Device"), number, size: get(block, "Size").unwrap_or_default(), fs: text(block, "IdType"), label: text(block, "IdLabel"), mounts, swap, held: !inside.is_empty(), ..Volume::default() }
+    };
+    // Whether /etc/fstab puts it somewhere the system needs, mounted now or not (an EFI partition
+    // mounted on demand), or uses it as swap.
+    let planned = |object: &str| {
+        let entries = get::<Vec<(String, HashMap<String, OwnedValue>)>>(iface(object, "Block"), "Configuration").unwrap_or_default();
+        entries.iter().filter(|(kind, _)| kind == "fstab").any(|(_, e)| bytes_text(Some(e), "type") == "swap" || system_mount(&path_of(Some(e), "dir"), None))
     };
     let mut disks = Vec::new();
     for &object in by_path.keys() {
@@ -315,6 +394,10 @@ pub fn from_udisks(objects: &Objects) -> Vec<Disk> {
         }
         let size: u64 = get(block, "Size").unwrap_or_default();
         if looped.is_some() && size == 0 {
+            continue;
+        }
+        // Nothing can be checked about a device with no path.
+        if !path_of(block, "Device").starts_with("/dev") {
             continue;
         }
         let drive = iface(&drive_object, "Drive");
@@ -353,9 +436,10 @@ pub fn from_udisks(objects: &Objects) -> Vec<Disk> {
             can_power_off: flag(drive, "CanPowerOff"),
             health: health(iface(&drive_object, "Drive.Ata"), iface(&drive_object, "NVMe.Controller")),
             table: table.map(|t| text(Some(t), "Type")).unwrap_or_default(),
+            system: planned(object) || volumes.iter().any(|v| planned(&v.object)),
             volumes,
             drive: drive_object,
-            system: false,
+            busy: false,
         });
     }
     disks.sort_by(|a, b| (a.portable(), &a.device).cmp(&(b.portable(), &b.device)));
@@ -437,9 +521,14 @@ pub fn list() -> (Vec<Disk>, bool) {
         }
     };
     let used = InUse::read();
+    // A partition UDisks hasn't finished describing, or a device that went away, is no disk.
+    disks.retain(|d| !full || used.is_disk(&d.device));
     let home = std::env::var_os("HOME").map(PathBuf::from);
     for d in &mut disks {
         used.apply(d, home.as_deref());
+        if let Some(bus) = std::fs::canonicalize(format!("/sys/class/block/{}", name_of(&d.device))).ok().and_then(|sys| wired(&sys)) {
+            d.bus = bus.into();
+        }
         // Soldered flash answers like a memory card, and isn't one.
         if std::fs::read_to_string(format!("/sys/class/block/{}/device/type", name_of(&d.device))).is_ok_and(|t| t.trim() == "MMC") {
             (d.bus, d.removable) = ("emmc".into(), false);
@@ -541,6 +630,192 @@ mod tests {
         assert_eq!(looped.refusal(false), Some(Refusal::Internal));
         assert_eq!(looped.refusal(true), None);
         assert_eq!(Disk { read_only: true, ..stick() }.refusal(false), Some(Refusal::ReadOnly));
+    }
+
+    #[test]
+    fn a_drive_on_the_computers_own_ports_is_never_a_target() {
+        // A hot-swap bay, or a controller that says so, reports removable.
+        for bus in ["nvme", "sata", "emmc"] {
+            let d = Disk { bus: bus.into(), removable: true, ..stick() };
+            assert_eq!(d.refusal(true), Some(Refusal::Internal), "{bus}");
+        }
+        assert_eq!(Disk { bus: String::new(), removable: true, ..stick() }.refusal(false), None);
+        assert_eq!(wired(Path::new("/sys/devices/pci0000:00/0000:00:01.2/0000:02:00.0/nvme/nvme0/nvme0n1")), Some("nvme"));
+        assert_eq!(wired(Path::new("/sys/devices/virtual/nvme-subsystem/nvme-subsys0/nvme0n1")), Some("nvme"));
+        assert_eq!(wired(Path::new("/sys/devices/pci0000:00/0000:00:17.0/ata3/host2/target2:0:0/2:0:0:0/block/sda")), Some("sata"));
+        // A SATA or NVMe drive in a USB case.
+        assert_eq!(wired(Path::new("/sys/devices/pci0000:00/0000:00:14.0/usb2/2-1/2-1:1.0/host6/target6:0:0/6:0:0:0/block/sdb")), None);
+        assert_eq!(wired(Path::new("/sys/devices/pci0000:00/0000:00:1c.0/0000:03:00.0/rtsx_pci_sdmmc.0/mmc_host/mmc0/mmc0:aaaa/block/mmcblk0")), None);
+        assert_eq!(wired(Path::new("/sys/devices/virtual/block/loop0")), None);
+    }
+
+    #[test]
+    fn a_disk_used_with_no_volume_to_show_it_is_in_use() {
+        let bare = Disk { volumes: Vec::new(), ..stick() };
+        // A loop device over the whole disk, mounted where the person keeps things.
+        let mut u = InUse::default();
+        u.add_loop("loop5", "/dev/sdz");
+        u.add_mounts("40 25 7:5 / /mnt/work rw - ext4 /dev/loop5 rw\n", |_| None);
+        let mut d = bare.clone();
+        u.apply(&mut d, None);
+        assert_eq!(d.refusal(false), Some(Refusal::InUse));
+        // Held with nothing mounted at all.
+        let mut u = InUse::default();
+        u.holders.insert("sdz".into(), vec!["dm-4".into()]);
+        let mut d = bare.clone();
+        u.apply(&mut d, None);
+        assert_eq!(d.refusal(false), Some(Refusal::InUse));
+        // A partition UDisks didn't list, mounted or built on.
+        let mut u = InUse::default();
+        u.parts.insert("sdz".into(), vec!["sdz1".into(), "sdz9".into()]);
+        u.add_mounts("40 25 8:9 / /mnt/data rw - ext4 /dev/sdz9 rw\n", |_| None);
+        let mut d = stick();
+        u.apply(&mut d, None);
+        assert_eq!(d.refusal(false), Some(Refusal::InUse));
+        let mut u = InUse::default();
+        u.parts.insert("sdz".into(), vec!["sdz1".into(), "sdz9".into()]);
+        u.holders.insert("sdz9".into(), vec!["md0".into()]);
+        let mut d = stick();
+        u.apply(&mut d, None);
+        assert_eq!(d.refusal(false), Some(Refusal::InUse));
+        // The listed partitions alone leave it free.
+        let mut u = InUse::default();
+        u.parts.insert("sdz".into(), vec!["sdz1".into()]);
+        let mut d = stick();
+        u.apply(&mut d, None);
+        assert_eq!(d.refusal(false), None);
+    }
+
+    #[test]
+    fn swap_files_overlays_and_filesystems_on_several_devices_count() {
+        let mounted = "40 25 8:1 / /run/media/sam/STICK rw - ext4 /dev/sdz1 rw\n";
+        let mut u = InUse::default();
+        u.add_mounts(mounted, |_| None);
+        u.add_swaps("Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n/run/media/sam/STICK/swap\\040file file\t\t1048572\t\t0\t\t-2\n/dev/zram0 partition\t\t65050620\t\t0\t\t100\n");
+        assert_eq!(u.files, vec![PathBuf::from("/run/media/sam/STICK/swap file")]);
+        let mut d = stick();
+        u.apply(&mut d, None);
+        assert_eq!(d.refusal(false), Some(Refusal::System));
+        // A live system copied to memory that keeps its changes on the stick.
+        let mut u = InUse::default();
+        u.add_mounts("40 25 8:1 / /run/archiso/cowspace rw - ext4 /dev/sdz1 rw\n1 0 0:40 / / rw - overlay airootfs rw,lowerdir=/run/archiso/airootfs,upperdir=/run/archiso/cowspace/persistent_RIVET/x86_64/upperdir,workdir=/run/archiso/cowspace/persistent_RIVET/x86_64/workdir\n", |_| None);
+        let mut d = stick();
+        u.apply(&mut d, None);
+        assert_eq!(d.refusal(false), Some(Refusal::System));
+        // bcachefs names every device of a root that spans them.
+        let mut u = InUse::default();
+        u.add_mounts("1 0 0:41 / / rw - bcachefs /dev/sdy1:/dev/sdz1 rw\n", |_| None);
+        let mut d = stick();
+        u.apply(&mut d, None);
+        assert_eq!(d.refusal(false), Some(Refusal::System));
+    }
+
+    fn val<'a>(v: impl Into<zbus::zvariant::Value<'a>>) -> OwnedValue {
+        v.into().try_to_owned().unwrap()
+    }
+
+    fn bytes(text: &str) -> OwnedValue {
+        val([text.as_bytes(), &[0]].concat())
+    }
+
+    fn object(path: &str) -> OwnedValue {
+        val(zbus::zvariant::ObjectPath::try_from(path.to_string()).unwrap())
+    }
+
+    /// What UDisks says of one interface of one object: `(object, interface, properties)`.
+    type Said = (&'static str, &'static str, Vec<(&'static str, OwnedValue)>);
+
+    /// UDisks' objects.
+    fn udisks(all: Vec<Said>) -> Objects {
+        let mut objects = Objects::new();
+        for (path, interface, props) in all {
+            let name = zbus::names::OwnedInterfaceName::try_from(format!("{SERVICE}.{interface}")).unwrap();
+            objects.entry(OwnedObjectPath::try_from(path).unwrap()).or_default().insert(name, props.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+        }
+        objects
+    }
+
+    fn usb_stick() -> Vec<Said> {
+        vec![
+            ("/d/stick", "Drive", vec![("ConnectionBus", val("usb")), ("Removable", val(true)), ("Model", val("Ultra"))]),
+            ("/b/sdz", "Block", vec![("Device", bytes("/dev/sdz")), ("Drive", object("/d/stick")), ("Size", val(32u64))]),
+            ("/b/sdz", "PartitionTable", vec![("Type", val("gpt"))]),
+            ("/b/sdz1", "Block", vec![("Device", bytes("/dev/sdz1")), ("Drive", object("/d/stick")), ("Size", val(30u64)), ("IdType", val("ext4"))]),
+            ("/b/sdz1", "Partition", vec![("Table", object("/b/sdz")), ("Number", val(1u32))]),
+        ]
+    }
+
+    /// The one disk in `objects`, with nothing known from this process's own /proc and /sys:
+    /// what a program in a container sees of the computer's mounts.
+    fn seen(objects: Vec<Said>) -> Disk {
+        let mut disks = from_udisks(&udisks(objects));
+        assert_eq!(disks.len(), 1);
+        let mut d = disks.remove(0);
+        InUse::default().apply(&mut d, None);
+        d
+    }
+
+    #[test]
+    fn what_udisks_sees_mounted_counts_where_this_program_cant_see_it() {
+        assert_eq!(seen(usb_stick()).refusal(false), None);
+        // The computer's root, seen by UDisks alone.
+        let mut all = usb_stick();
+        all.push(("/b/sdz1", "Filesystem", vec![("MountPoints", val(vec![[b"/".as_slice(), &[0]].concat()]))]));
+        let d = seen(all);
+        assert_eq!(d.volumes[0].mounts, vec![PathBuf::from("/")]);
+        assert_eq!(d.refusal(false), Some(Refusal::System));
+        // Swap.
+        let mut all = usb_stick();
+        all.push(("/b/sdz1", "Swapspace", vec![("Active", val(true))]));
+        assert_eq!(seen(all).refusal(false), Some(Refusal::System));
+        // An encrypted partition, unlocked and holding the home folders.
+        let mut all = usb_stick();
+        all.push(("/b/dm_2d0", "Block", vec![("Device", bytes("/dev/dm-0")), ("CryptoBackingDevice", object("/b/sdz1")), ("Size", val(29u64)), ("IdType", val("ext4"))]));
+        all.push(("/b/dm_2d0", "Filesystem", vec![("MountPoints", val(vec![[b"/home".as_slice(), &[0]].concat()]))]));
+        let d = seen(all);
+        assert!(d.volumes[0].held);
+        assert_eq!(d.refusal(false), Some(Refusal::System));
+        // The same, mounted for the person: in use, and theirs to close first.
+        let mut all = usb_stick();
+        all.push(("/b/dm_2d0", "Block", vec![("Device", bytes("/dev/dm-0")), ("CryptoBackingDevice", object("/b/sdz1")), ("Size", val(29u64))]));
+        assert_eq!(seen(all).refusal(false), Some(Refusal::InUse));
+    }
+
+    #[test]
+    fn a_partition_fstab_gives_the_system_counts_when_its_not_mounted() {
+        let fstab = |dir: &str, kind: &str| {
+            let entry: HashMap<String, zbus::zvariant::Value> = [("dir".to_string(), zbus::zvariant::Value::from([dir.as_bytes(), &[0]].concat())), ("type".to_string(), zbus::zvariant::Value::from([kind.as_bytes(), &[0]].concat()))].into();
+            val(vec![("fstab".to_string(), entry)])
+        };
+        for (dir, kind, system) in [("/efi", "vfat", true), ("none", "swap", true), ("/mnt/backup", "ext4", false)] {
+            let mut all = usb_stick();
+            all[3].2.push(("Configuration", fstab(dir, kind)));
+            assert_eq!(seen(all).refusal(false), system.then_some(Refusal::System), "{dir}");
+        }
+    }
+
+    #[test]
+    fn a_reply_that_makes_no_sense_offers_nothing() {
+        // No device path: nothing about it could be checked.
+        let mut all = usb_stick();
+        all[1].2[0] = ("Device", val(Vec::<u8>::new()));
+        assert_eq!(from_udisks(&udisks(all)), Vec::new());
+        let mut all = usb_stick();
+        all[1].2[0] = ("Device", val("/dev/sdz"));
+        assert_eq!(from_udisks(&udisks(all)), Vec::new());
+        // A partition UDisks hasn't said is one looks like a disk of its own; the kernel knows.
+        let mut all = usb_stick();
+        all.pop();
+        let disks = from_udisks(&udisks(all));
+        assert_eq!(disks.len(), 2);
+        let mut u = InUse::default();
+        u.disks.insert("sdz".into());
+        let real: Vec<_> = disks.iter().filter(|d| u.is_disk(&d.device)).map(|d| d.device.clone()).collect();
+        assert_eq!(real, vec![PathBuf::from("/dev/sdz")]);
+        // Properties of the wrong type read as unknown, which is never "removable".
+        let mut all = usb_stick();
+        all[0].2 = vec![("ConnectionBus", val(7u32)), ("Removable", val("yes"))];
+        assert_eq!(seen(all).refusal(false), Some(Refusal::Internal));
     }
 
     #[test]

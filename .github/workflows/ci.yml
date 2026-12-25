@@ -186,10 +186,12 @@ jobs:
           say files "$(changed files)"
           app_select rivetctl
           ctl=$(app_paths)
+          app_select gaugectl
+          gaugectl=$(app_paths)
           app_select shell
           shell=$(app_paths)
           # shellcheck disable=SC2086
-          say freebsd "$(changed manager $ctl $shell crates/rivet-meter)"
+          say freebsd "$(changed manager $ctl $gaugectl $shell crates/rivet-meter)"
           app_select cli
           tools="$(app_paths) utilities rivet.toml"
           list=
@@ -273,8 +275,8 @@ jobs:
       - name: Check Rivet Manager and rivetctl for FreeBSD
         run: cargo check --locked -p rivet-install -p rivet-manager -p rivetctl --target x86_64-unknown-freebsd
 
-      - name: Lint rivet-meter for FreeBSD
-        run: cargo clippy --locked -p rivet-meter --all-targets --target x86_64-unknown-freebsd -- -D warnings
+      - name: Lint rivet-meter and gaugectl for FreeBSD
+        run: cargo clippy --locked -p rivet-meter -p gaugectl --all-targets --target x86_64-unknown-freebsd -- -D warnings
 
       - name: Install Wayland's and xkbcommon's pkg-config files
         timeout-minutes: 10
