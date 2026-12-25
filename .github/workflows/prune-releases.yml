@@ -1,0 +1,41 @@
+name: Prune old releases
+
+# Removes the downloads from releases older than 6 months that aren't among their app's 6 newest
+# (docs/releasing.md). Tags, source archives and release notes stay. The dry run's list is in the
+# job log and summary either way.
+on:
+  schedule:
+    - cron: "0 9 1 * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only list what would be removed"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prune-releases
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    name: Prune old releases
+    if: github.repository == 'rivetsoft/apps'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Dry run
+        run: utilities/rivet-dev prune-releases --dry-run
+
+      - name: Remove the old downloads
+        if: github.event_name == 'schedule' || !inputs.dry_run
+        run: utilities/rivet-dev prune-releases

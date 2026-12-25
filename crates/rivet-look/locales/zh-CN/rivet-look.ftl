@@ -217,6 +217,7 @@ move-up = 上移
 move-down = 下移
 remove = 移除
 loading = 正在加载
+picked = { $choice }，已选择
 font-hint = 输入字体名称…
 font-none = 没有匹配的字体
 toolbar-remove = 从工具栏移除

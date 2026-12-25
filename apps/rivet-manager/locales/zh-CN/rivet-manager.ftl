@@ -78,6 +78,7 @@ card-allow-updates = 允许更新
 card-keep-version = 保持此版本
 card-remove = 卸载…
 card-more = { $app } 的更多选项
+card-action = { $action }，{ $app }
 card-icon = { $app } 图标
 
 ## An app's card: the tag after its name, when its version isn't from the channel the person picked.

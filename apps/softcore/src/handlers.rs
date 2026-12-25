@@ -256,8 +256,18 @@ impl XdgShellHandler for State {
             surface.send_popup_done();
             return;
         }
-        let kind = PopupKind::Xdg(surface);
+        let kind = PopupKind::Xdg(surface.clone());
         let Ok(root) = find_popup_root_surface(&kind) else { return };
+        // A sandboxed app's menu takes the keyboard only from where the person is: with the
+        // keyboard or the pointer on that app already. Otherwise an app in the background
+        // could take what's typed into another window.
+        let client = root.client();
+        let here = |s: Option<WlSurface>| s.and_then(|s| s.client()).is_some_and(|c| Some(&c) == client.as_ref());
+        let focused = seat.get_keyboard().is_some_and(|k| here(k.current_focus())) || seat.get_pointer().is_some_and(|p| here(p.current_focus()));
+        if !crate::sandbox::may_take_keyboard(client.as_ref().is_none_or(crate::sandbox::trusted), focused) {
+            surface.send_popup_done();
+            return;
+        }
         let Ok(mut grab) = self.popups.grab_popup(root, kind, &seat, serial) else { return };
         if let Some(keyboard) = seat.get_keyboard() {
             if keyboard.is_grabbed() && !(keyboard.has_grab(serial) || keyboard.has_grab(grab.previous_serial().unwrap_or(serial))) {

@@ -234,6 +234,9 @@ fn job(e: &Entry, r: &Release, saw: Option<Option<&Version>>, set: &dyn Fn(Stage
         return Err(t!("error-needs-client", app = e.title.as_str(), program = h.title, version = v.to_string()));
     }
     let want = catalog::release_version(e, r).ok_or(t!("error-not-this-apps-release"))?;
+    if e.yanked.contains(&want) {
+        return Err(t!("error-yanked", app = e.title.as_str(), version = want.to_string()));
+    }
     let (asset, sum) = catalog::archive(e, r).ok_or_else(|| t!("error-no-download", release = r.name.as_str(), os = catalog::os(), arch = catalog::arch()))?;
     let sum = sum.ok_or_else(|| t!("error-no-checksum", release = r.name.as_str()))?;
     let _lock = lock(&e.id)?;

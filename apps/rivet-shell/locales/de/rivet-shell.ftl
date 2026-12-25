@@ -2901,6 +2901,7 @@ find-title-bars-words = dekorationen fenster knöpfe schließen minimieren maxim
 section-windows = Fenster
 section-keyboard-and-touchpad = Tastatur und Touchpad
 set-softcore-page-a-softcore-setting = Eine Softcore-Einstellung. Klicke, um sie auf der Softcore-Seite zu sehen.
+set-softcore-page-see-setting = { $setting } auf der Softcore-Seite ansehen
 
 ## What rivet-shell prints on the command line
 cli-no-own-path = Programmdatei nicht gefunden: { $error }
@@ -3022,6 +3023,49 @@ find-reduce-motion-words = barrierefreiheit animationen bewegung übelkeit still
 section-zoom = Zoom
 section-typing = Tippen
 set-access-zoom-keys = Super+Alt+8 schaltet ihn ein oder aus; Super+Alt+= und Super+Alt+- zoomen hinein und heraus.
+
+## The Start Menu, and plugins' own popups
+
+plugin-start-menu-name = Startmenü
+plugin-start-menu-description = Deine Apps, angeheftete Apps, zuletzt geöffnete Dateien und die Ein/Aus-Knöpfe in einem Menü
+start-menu-start = Start
+start-menu-search-hint = Apps und Dateien suchen
+start-menu-pinned = Angeheftet
+start-menu-all-apps = Alle Apps
+start-menu-pins-go-here = Angeheftete Apps erscheinen hier. Rechtsklicke auf eine App, um sie anzuheften.
+start-menu-recent = Zuletzt geöffnet
+start-menu-recent-files-show-up-here = Dateien, die du öffnest, erscheinen hier.
+start-menu-back = Zurück
+start-menu-by-category = Kategorien
+start-menu-a-to-z = A bis Z
+start-menu-pin-to-start = An Start anheften
+start-menu-unpin-from-start = Von Start lösen
+view-type-to-search = Tippe, um zu suchen
+view-apps = Apps
+view-other-results = Weitere Treffer
+view-drag-or-ctrl-arrows-to-move = Ziehe sie oder drücke Strg und eine Pfeiltaste, um sie zu verschieben
+view-category-accessories = Zubehör
+view-category-development = Entwicklung
+view-category-education = Bildung
+view-category-games = Spiele
+view-category-graphics = Grafik
+view-category-internet = Internet
+view-category-office = Büro
+view-category-science = Wissenschaft
+view-category-sound-and-video = Ton und Video
+view-category-settings = Einstellungen
+view-category-system = System
+view-category-other = Sonstiges
+set-plugins-needs-a-newer-rivet-shell = Braucht eine neuere Rivet Shell
+plugin-slot-from = { $label } ({ $plugin })
+set-plugins-asks-for = Fragt nach: { $list }
+set-plugins-permission-apps = deinen Apps
+set-plugins-permission-launch = dem Öffnen von Apps und Dateien
+set-plugins-permission-pins = den angehefteten Apps im Dock
+set-plugins-permission-recent = zuletzt geöffneten Dateien
+set-plugins-permission-user = deinem Namen und Bild
+set-plugins-permission-power = dem Sperren und den Ein/Aus-Knöpfen
+set-plugins-permission-keys = der Super-Taste
 osk-name = Bildschirmtastatur
 osk-keys = Tasten
 osk-shift = Umschalt

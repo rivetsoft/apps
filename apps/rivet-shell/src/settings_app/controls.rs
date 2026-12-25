@@ -215,7 +215,7 @@ pub(super) fn switch(ui: &mut egui::Ui, on: &mut bool, text: impl ToString) -> R
         ui.spacing_mut().item_spacing.x = 10.0;
         let mut resp = rivet_look::widgets::switch(ui, on, true, &text);
         if !text.is_empty() {
-            let label = ui.add(egui::Label::new(text.as_str()).wrap().selectable(false).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
+            let label = ui.add(egui::Label::new(text.as_str()).wrap().selectable(false).sense(Sense::CLICK)).on_hover_cursor(egui::CursorIcon::PointingHand);
             if label.clicked() {
                 *on = !*on;
                 resp.mark_changed();
@@ -233,7 +233,7 @@ pub(super) fn master(ui: &mut egui::Ui, on: &mut bool, text: impl ToString) -> R
     let strong = ui.visuals().strong_text_color();
     ui.horizontal(|ui| {
         ui.set_min_height(26.0);
-        let label = ui.add(egui::Label::new(egui::RichText::new(text.as_str()).size(14.0 * rivet_look::fonts::scale()).color(strong)).selectable(false).sense(Sense::click()));
+        let label = ui.add(egui::Label::new(egui::RichText::new(text.as_str()).size(14.0 * rivet_look::fonts::scale()).color(strong)).selectable(false).sense(Sense::CLICK));
         let mut resp = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| rivet_look::widgets::switch(ui, on, true, &text)).inner;
         if label.clicked() {
             *on = !*on;

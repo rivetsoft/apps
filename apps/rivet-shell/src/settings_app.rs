@@ -651,7 +651,8 @@ impl eframe::App for SettingsApp {
             self.search_chosen = None;
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill)).show(ui, |ui| {
                 let r = ui.max_rect();
-                let at = Rect::from_min_size(Pos2::new(r.right() - VIEW_W - 24.0, r.top() + 26.0), Vec2::new(VIEW_W, 32.0));
+                let view_w = VIEW_W * rivet_look::fonts::scale();
+                let at = Rect::from_min_size(Pos2::new(r.right() - view_w - 24.0, r.top() + 26.0), Vec2::new(view_w, 32.0));
                 let mut corner = ui.new_child(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::right_to_left(egui::Align::Center)));
                 view_switch(&mut corner, &mut self.s.settings_simple);
                 if let Some(p) = nav::overview(ui, &mut self.search, accent, &mut self.icons) {
@@ -709,7 +710,7 @@ impl eframe::App for SettingsApp {
             let spy = nav::sections(&ctx, self.page, self.section_pin.as_ref().map(|(_, t)| t.as_str()));
             let mut sub = None;
             let sections = spy.as_ref().map(|s| prefs::Sections { names: &s.names, on: s.on, picked: &mut sub });
-            let side = prefs::Side { top: Some(prefs::Tab::new(t!("settings-all-settings"), back.as_ref())), query: Some(&mut query), hint: Some(t!("settings-search-settings")), search_id: Some(search::FIELD), results: Some(&mut results), scroll, corner: Some((VIEW_W, &mut view)), sections };
+            let side = prefs::Side { top: Some(prefs::Tab::new(t!("settings-all-settings"), back.as_ref())), query: Some(&mut query), hint: Some(t!("settings-search-settings")), search_id: Some(search::FIELD), results: Some(&mut results), scroll, corner: Some((VIEW_W * rivet_look::fonts::scale(), &mut view)), sections };
             let mut picked = None;
             let page_now = self.page;
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill)).show(ui, |ui| {

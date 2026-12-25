@@ -343,6 +343,8 @@ move-down = Move down
 remove = Remove
 # Read by screen readers on a spinner.
 loading = Loading
+# Said by a screen reader when a choice in a row of choices is picked from the keyboard, as in "150%, selected".
+picked = { $choice }, selected
 # Placeholder in the font picker's search field.
 font-hint = Type a font name…
 font-none = No matching font
