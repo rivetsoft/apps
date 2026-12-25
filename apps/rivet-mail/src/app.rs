@@ -1930,7 +1930,7 @@ impl MailApp {
             }
             let unread: usize = self.convs.iter().filter(|c| c.unread > 0).count();
             if unread > 0 && self.searched.is_none() {
-                ui.label(egui::RichText::new(format!("{unread} unread")).size(12.5).color(v.weak_text_color()));
+                ui.label(egui::RichText::new(format!("{unread} unread")).size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
             }
         });
         ui.add_space(6.0);
@@ -2212,7 +2212,7 @@ impl MailApp {
                             }
                             ui.add_space(6.0);
                         }
-                        ui.add(egui::Label::new(egui::RichText::new(&date).size(12.5).color(v.weak_text_color())).selectable(expanded));
+                        ui.add(egui::Label::new(egui::RichText::new(&date).size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color())).selectable(expanded));
                     };
                     // The header folds and opens the message. It takes clicks under what's drawn on
                     // it, so an open message's names and addresses can be selected and copied.
@@ -2227,19 +2227,19 @@ impl MailApp {
                                 ui.horizontal(|ui| {
                                     ui.add(egui::Label::new(egui::RichText::new(from.shown()).strong().color(v.strong_text_color())).selectable(expanded).truncate());
                                     if !from.name.is_empty() {
-                                        ui.add(egui::Label::new(egui::RichText::new(&from.email).size(12.5).color(v.weak_text_color())).selectable(expanded).truncate());
+                                        ui.add(egui::Label::new(egui::RichText::new(&from.email).size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color())).selectable(expanded).truncate());
                                     }
                                 });
                                 if expanded {
                                     let mut to: Vec<String> = m.msg.to.iter().map(|a| a.shown().to_string()).collect();
                                     to.extend(m.msg.cc.iter().map(|a| a.shown().to_string()));
-                                    ui.add(egui::Label::new(egui::RichText::new(format!("To {}", to.join(", "))).size(12.5).color(v.weak_text_color())).truncate());
+                                    ui.add(egui::Label::new(egui::RichText::new(format!("To {}", to.join(", "))).size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color())).truncate());
                                     if let Some(Some(l)) = lines.get(mi) {
                                         ui.add_space(2.0);
                                         sorting::line_ui(ui, l, mi, menu_open, &mut line_act);
                                     }
                                 } else {
-                                    ui.add(egui::Label::new(egui::RichText::new(m.msg.preview(140)).size(12.5).color(v.weak_text_color())).selectable(false).truncate());
+                                    ui.add(egui::Label::new(egui::RichText::new(m.msg.preview(140)).size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color())).selectable(false).truncate());
                                 }
                             });
                             if !narrow {
@@ -2277,7 +2277,7 @@ impl MailApp {
                             if m.doc.trackers > 0 {
                                 text.push_str(&format!(" {} tracker{} removed.", m.doc.trackers, if m.doc.trackers == 1 { "" } else { "s" }));
                             }
-                            ui.add(egui::Label::new(egui::RichText::new(text).size(12.5)).wrap());
+                            ui.add(egui::Label::new(egui::RichText::new(text).size(12.5 * rivet_look::fonts::scale())).wrap());
                             ui.button("Show Images").clicked()
                         });
                         if banner.inner {
@@ -2285,7 +2285,7 @@ impl MailApp {
                         }
                         ui.add_space(8.0);
                     } else if m.doc.trackers > 0 {
-                        ui.label(egui::RichText::new(format!("{} tracker{} removed.", m.doc.trackers, if m.doc.trackers == 1 { "" } else { "s" })).size(12.0).color(v.weak_text_color()));
+                        ui.label(egui::RichText::new(format!("{} tracker{} removed.", m.doc.trackers, if m.doc.trackers == 1 { "" } else { "s" })).size(12.0 * rivet_look::fonts::scale()).color(v.weak_text_color()));
                     }
                     let mut quoted = open.quoted.get(mi).copied().unwrap_or(false);
                     reading::area(ui, ("mail-body", key, mi), |ui| draw_doc(ui, &m.doc, &self.pictures, show, accent, &mut quoted));
@@ -2327,7 +2327,7 @@ impl MailApp {
                 }
             }
             if popped_here {
-                ui.label(egui::RichText::new("The reply is open in its own window.").size(12.5).color(v.weak_text_color()));
+                ui.label(egui::RichText::new("The reply is open in its own window.").size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
             } else if !writing_inline && !open.messages.is_empty() {
                 let last = open.messages.len() - 1;
                 // A reply on its way: Undo while it waits, then a word until it's gone.
@@ -2622,7 +2622,7 @@ fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui
         if let Some(q) = doc.quoted.as_ref().filter(|q| q.start == i) {
             ui.add_space(if prev.is_some() { 10.0 } else { 0.0 });
             let label = if *quoted_open { "Hide Quoted Text" } else { "Show Quoted Text" };
-            let b = egui::Button::new(egui::RichText::new(label).size(12.5)).corner_radius(corner(retro, r_sm()));
+            let b = egui::Button::new(egui::RichText::new(label).size(12.5 * rivet_look::fonts::scale())).corner_radius(corner(retro, r_sm()));
             if ui.add(b).on_hover_text("Earlier messages quoted in this one").clicked() {
                 *quoted_open = !*quoted_open;
             }
@@ -2753,12 +2753,12 @@ fn draw_doc(ui: &mut egui::Ui, doc: &Doc, pictures: &HashMap<String, Option<egui
                                     // Where the picture would be, a quiet note of what it shows.
                                     let stroke = egui::Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.18));
                                     egui::Frame::NONE.stroke(stroke).corner_radius(corner(retro, r_sm())).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
-                                        ui.add(egui::Label::new(egui::RichText::new(words).size(12.5).italics().color(v.weak_text_color())).wrap());
+                                        ui.add(egui::Label::new(egui::RichText::new(words).size(12.5 * rivet_look::fonts::scale()).italics().color(v.weak_text_color())).wrap());
                                     });
                                 }
                             }
                             None => {
-                                ui.label(egui::RichText::new(format!("[{}]", b.text())).size(12.5).color(v.weak_text_color()));
+                                ui.label(egui::RichText::new(format!("[{}]", b.text())).size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
                             }
                         }
                     }

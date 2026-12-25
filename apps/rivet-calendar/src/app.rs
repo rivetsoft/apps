@@ -1966,7 +1966,7 @@ impl CalendarApp {
                         sync = true;
                     }
                     let color = if f.mark == Mark::Problem { rivet_look::theme::status(&ctx).danger } else { v.weak_text_color() };
-                    let label = ui.add(egui::Label::new(egui::RichText::new(&f.text).size(12.5).color(color)).truncate().sense(if f.tip.is_empty() { Sense::hover() } else { Sense::click() }));
+                    let label = ui.add(egui::Label::new(egui::RichText::new(&f.text).size(12.5 * rivet_look::fonts::scale()).color(color)).truncate().sense(if f.tip.is_empty() { Sense::hover() } else { Sense::click() }));
                     let label = label.role(Role::Label, f.text.clone());
                     let label = if f.news { label.announce() } else { label };
                     if !f.tip.is_empty() && label.on_hover_text(&f.tip).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -2894,7 +2894,7 @@ impl CalendarApp {
             // A repeating event: is this change for all of them or this one? Said beside Save.
             let repeating = ed.was.as_ref().is_some_and(|(e, _, _)| e.rrule.is_some() || e.recurrence_id.is_some());
             if !ed.problem.is_empty() {
-                ui.label(egui::RichText::new(&ed.problem).color(rivet_look::theme::status(ui.ctx()).danger).size(12.5));
+                ui.label(egui::RichText::new(&ed.problem).color(rivet_look::theme::status(ui.ctx()).danger).size(12.5 * rivet_look::fonts::scale()));
             }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
@@ -3129,7 +3129,7 @@ impl CalendarApp {
             let v = ui.visuals().clone();
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
             ui.add(egui::Label::new(t!("bubble-syncs", server = ae.paired.as_str())).wrap());
-            ui.label(egui::RichText::new(t!("bubble-app-password")).color(v.weak_text_color()).size(12.5));
+            ui.label(egui::RichText::new(t!("bubble-app-password")).color(v.weak_text_color()).size(12.5 * rivet_look::fonts::scale()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add_enabled_ui(!busy, |ui| widgets::primary_button(ui, if busy { t!("adding") } else { t!("add-account") })).inner.clicked() {
                     act = Some(true);

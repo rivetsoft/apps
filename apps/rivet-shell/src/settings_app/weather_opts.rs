@@ -56,11 +56,11 @@ fn look_up(ctx: &egui::Context) {
 /// The place and the units, `width` wide.
 pub(super) fn options(ui: &mut egui::Ui, s: &mut Settings, width: f32) {
     let weak = ui.visuals().weak_text_color();
-    ui.label(egui::RichText::new(t!("set-weather-opts-place")).size(13.0));
+    ui.label(egui::RichText::new(t!("set-weather-opts-place")).size(13.0 * rivet_look::fonts::scale()));
     if s.weather_at.is_some() {
-        ui.add(egui::Label::new(egui::RichText::new(&s.weather_place).size(13.0).strong()).wrap());
+        ui.add(egui::Label::new(egui::RichText::new(&s.weather_place).size(13.0 * rivet_look::fonts::scale()).strong()).wrap());
     } else {
-        ui.label(egui::RichText::new(t!("set-weather-opts-no-place-chosen-yet")).size(13.0).color(weak));
+        ui.label(egui::RichText::new(t!("set-weather-opts-no-place-chosen-yet")).size(13.0 * rivet_look::fonts::scale()).color(weak));
     }
     ui.add_space(4.0);
     let mut go = false;
@@ -74,21 +74,21 @@ pub(super) fn options(ui: &mut egui::Ui, s: &mut Settings, width: f32) {
             go |= controls::button_if(ui, !search.busy && !search.query.trim().is_empty(), controls::Icon::Forward, t!("set-weather-opts-find")).clicked();
         });
         if search.busy {
-            ui.label(egui::RichText::new(t!("set-weather-opts-looking")).size(12.0).color(weak));
+            ui.label(egui::RichText::new(t!("set-weather-opts-looking")).size(12.0 * rivet_look::fonts::scale()).color(weak));
         }
         match &search.found {
             Some(Ok(list)) if list.is_empty() => {
-                ui.add(egui::Label::new(egui::RichText::new(t!("set-weather-opts-no-place-by-that-name-check-the-spelling-or-try")).size(12.0).color(weak)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(t!("set-weather-opts-no-place-by-that-name-check-the-spelling-or-try")).size(12.0 * rivet_look::fonts::scale()).color(weak)).wrap());
             }
             Some(Ok(list)) => {
                 for place in list {
-                    if ui.add_sized([width, 26.0], egui::Button::new(egui::RichText::new(&place.name).size(12.5)).right_text("")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    if ui.add_sized([width, 26.0], egui::Button::new(egui::RichText::new(&place.name).size(12.5 * rivet_look::fonts::scale())).right_text("")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         chosen = Some(place.clone());
                     }
                 }
             }
             Some(Err(why)) => {
-                ui.add(egui::Label::new(egui::RichText::new(why).size(12.0).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(why).size(12.0 * rivet_look::fonts::scale()).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
             }
             None => {}
         }
@@ -103,8 +103,8 @@ pub(super) fn options(ui: &mut egui::Ui, s: &mut Settings, width: f32) {
         look_up(ui.ctx());
     }
     ui.add_space(10.0);
-    ui.label(egui::RichText::new(t!("set-weather-opts-units")).size(13.0));
+    ui.label(egui::RichText::new(t!("set-weather-opts-units")).size(13.0 * rivet_look::fonts::scale()));
     super::panel_editor::segmented(ui, &mut s.weather_units, &[(Units::Metric, "°C, km/h"), (Units::Imperial, t!("set-weather-opts-f-mph"))]);
     ui.add_space(8.0);
-    ui.add(egui::Label::new(egui::RichText::new(t!("set-weather-opts-open-meteo-is-asked-for-the-weather-here-every-1")).size(12.0).color(weak)).wrap());
+    ui.add(egui::Label::new(egui::RichText::new(t!("set-weather-opts-open-meteo-is-asked-for-the-weather-here-every-1")).size(12.0 * rivet_look::fonts::scale()).color(weak)).wrap());
 }

@@ -379,7 +379,7 @@ impl ManagerApp {
             ui.set_min_size(ui.available_size());
             egui::ScrollArea::vertical().auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
                 for l in &log {
-                    ui.add(egui::Label::new(RichText::new(l).monospace().size(12.0).color(weak)).wrap());
+                    ui.add(egui::Label::new(RichText::new(l).monospace().size(12.0 * rivet_look::fonts::scale()).color(weak)).wrap());
                 }
             });
         });

@@ -1147,7 +1147,7 @@ impl App {
             if state == State::Syncing {
                 ctx.request_repaint_after(std::time::Duration::from_millis(33));
             }
-            ui.add(egui::Label::new(egui::RichText::new(text).size(12.5).color(weak)).wrap());
+            ui.add(egui::Label::new(egui::RichText::new(text).size(12.5 * rivet_look::fonts::scale()).color(weak)).wrap());
         });
         true
     }

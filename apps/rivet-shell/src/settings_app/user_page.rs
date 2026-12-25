@@ -25,7 +25,7 @@ impl SettingsApp {
                 ui.add_space(10.0);
                 ui.vertical(|ui| {
                     ui.add_space(8.0);
-                    ui.label(egui::RichText::new(&name).size(18.0).strong());
+                    ui.label(egui::RichText::new(&name).size(18.0 * rivet_look::fonts::scale()).strong());
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         if controls::button_if(ui, !self.file_picker.busy(), Icon::Picture, t!("set-user-page-choose-a-picture")).clicked() && !shot {
@@ -40,7 +40,7 @@ impl SettingsApp {
             ui.add_space(6.0);
             hint(ui, t!("set-user-page-your-picture-shows-on-the-lock-screen-the-login"));
             if let Some(e) = &self.user.said {
-                ui.add(egui::Label::new(egui::RichText::new(format!("{e}.")).size(12.0).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(format!("{e}.")).size(12.0 * rivet_look::fonts::scale()).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
             }
         });
         section(ui, "Weather", &mut |ui| {

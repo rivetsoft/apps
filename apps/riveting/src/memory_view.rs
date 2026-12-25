@@ -119,7 +119,7 @@ impl App {
         };
         let mut open_notes = false;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(size(used)).size(12.5).color(weak));
+            ui.label(RichText::new(size(used)).size(12.5 * rivet_look::fonts::scale()).color(weak));
             if self.notes_app.is_some() {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     open_notes = ui.button("Open in Rivet Notes").clicked();
@@ -149,7 +149,7 @@ impl App {
             let item = &memory.items[i];
             if n == 0 || item.pinned != memory.items[order[n - 1]].pinned {
                 ui.add_space(if n == 0 { 0.0 } else { 6.0 });
-                ui.label(RichText::new(if item.pinned { "Pinned" } else { "Newest first" }).size(12.0).strong().color(weak));
+                ui.label(RichText::new(if item.pinned { "Pinned" } else { "Newest first" }).size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
             }
             ui.horizontal(|ui| {
                 let s = self.shown.get_mut(whose).expect("refreshed above");
@@ -234,7 +234,7 @@ impl App {
         let mut open = None;
         let mut all = false;
         if rows.is_empty() {
-            ui.add(egui::Label::new(RichText::new(format!("Nothing remembered yet. {name} adds a line while it works.")).size(12.5).color(weak)).wrap());
+            ui.add(egui::Label::new(RichText::new(format!("Nothing remembered yet. {name} adds a line while it works.")).size(12.5 * rivet_look::fonts::scale()).color(weak)).wrap());
         }
         for (k, &i) in rows.iter().enumerate() {
             if k > 0 {
@@ -248,7 +248,7 @@ impl App {
                 .allocate_ui_with_layout(Vec2::new(width, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.y = 1.0;
                     if item.pinned {
-                        ui.add(egui::Label::new(RichText::new("Pinned").size(11.0).strong().color(weak)).selectable(false));
+                        ui.add(egui::Label::new(RichText::new("Pinned").size(11.0 * rivet_look::fonts::scale()).strong().color(weak)).selectable(false));
                     }
                     // Two lines of it at most; the rest is in the Memory view.
                     let mut job = egui::text::LayoutJob::simple(item.text.clone(), ui_font(13.0), v.text_color(), width);
@@ -269,10 +269,10 @@ impl App {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             if more > 0 {
-                ui.label(RichText::new(format!("{more} more")).size(12.0).color(weak));
+                ui.label(RichText::new(format!("{more} more")).size(12.0 * rivet_look::fonts::scale()).color(weak));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                all = ui.link(RichText::new("See All Memories").size(12.5)).on_hover_text(format!("{name}'s whole memory, and the one your Rivets share")).clicked();
+                all = ui.link(RichText::new("See All Memories").size(12.5 * rivet_look::fonts::scale())).on_hover_text(format!("{name}'s whole memory, and the one your Rivets share")).clicked();
             });
         });
         if all || open.is_some() {
@@ -332,7 +332,7 @@ impl App {
             }
             ui.add_space(8.0);
             ui.label(RichText::new(heading).font(ui_font(18.0)).color(ui.visuals().strong_text_color()));
-            ui.add(egui::Label::new(RichText::new(hint).size(13.0).color(ui.visuals().weak_text_color())).wrap());
+            ui.add(egui::Label::new(RichText::new(hint).size(13.0 * rivet_look::fonts::scale()).color(ui.visuals().weak_text_color())).wrap());
             ui.add_space(14.0);
             ui.spacing_mut().item_spacing.y = 6.0;
             if whose == Whose::Shared {
@@ -360,7 +360,7 @@ impl App {
     fn shared_readers(&mut self, ui: &mut egui::Ui) {
         self.refresh(&Whose::Shared);
         let memory = self.shown[&Whose::Shared].memory.clone();
-        ui.label(RichText::new("Who reads it").size(12.0).strong().color(ui.visuals().weak_text_color()));
+        ui.label(RichText::new("Who reads it").size(12.0 * rivet_look::fonts::scale()).strong().color(ui.visuals().weak_text_color()));
         let mut chosen = memory.readers.is_some();
         let mut change: Option<Memory> = None;
         if ui.radio_value(&mut chosen, false, "Every Rivet, and new ones").changed() | ui.radio_value(&mut chosen, true, "Chosen Rivets").changed() {

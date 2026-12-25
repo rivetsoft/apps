@@ -79,7 +79,7 @@ impl Notice {
             let v = ui.visuals().clone();
             let name = self.app.name;
             let title = if self.report.closed { t!("crash-closed", app = name) } else { t!("crash-problem", app = name) };
-            ui.label(egui::RichText::new(title).size(17.0).strong());
+            ui.label(egui::RichText::new(title).size(17.0 * crate::fonts::scale()).strong());
             ui.add_space(8.0);
             ui.add(egui::Label::new(t!("crash-saved")).wrap());
             ui.add_space(2.0);
@@ -89,7 +89,7 @@ impl Notice {
             egui::Frame::NONE.fill(v.faint_bg_color).corner_radius(crate::theme::r_md()).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 egui::ScrollArea::both().max_height(220.0).auto_shrink([false, true]).show(ui, |ui| {
-                    ui.add(egui::Label::new(egui::RichText::new(&self.report.text).monospace().size(11.5)).selectable(true).extend());
+                    ui.add(egui::Label::new(egui::RichText::new(&self.report.text).monospace().size(11.5 * crate::fonts::scale())).selectable(true).extend());
                 });
             });
             if self.cut {

@@ -93,7 +93,7 @@ pub(super) fn role_grid(ui: &mut egui::Ui, value: Option<Role>, choices: &[Role]
             });
         }
         let name = pointed.or(value).map_or("", Role::label);
-        ui.label(egui::RichText::new(name).size(12.5).color(v.text_color()));
+        ui.label(egui::RichText::new(name).size(12.5 * rivet_look::fonts::scale()).color(v.text_color()));
     });
     picked
 }

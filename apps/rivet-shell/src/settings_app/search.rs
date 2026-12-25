@@ -337,7 +337,7 @@ pub fn results(ui: &mut egui::Ui, hits: &[&'static Entry], sel: &mut usize, key:
     let mut picked = None;
     if hits.is_empty() {
         ui.add_space(8.0);
-        ui.label(egui::RichText::new(t!("search-no-settings-match")).color(v.weak_text_color()).size(12.5));
+        ui.label(egui::RichText::new(t!("search-no-settings-match")).color(v.weak_text_color()).size(12.5 * rivet_look::fonts::scale()));
         return None;
     }
     *sel = (*sel).min(hits.len() - 1);
@@ -349,7 +349,7 @@ pub fn results(ui: &mut egui::Ui, hits: &[&'static Entry], sel: &mut usize, key:
     }
     let keys = ui.memory(|m| m.has_focus(field_id()));
     let n = hits.len();
-    ui.label(egui::RichText::new(t!("search-results", count = n)).color(v.weak_text_color()).size(11.5));
+    ui.label(egui::RichText::new(t!("search-results", count = n)).color(v.weak_text_color()).size(11.5 * rivet_look::fonts::scale()));
     for (k, en) in hits.iter().enumerate() {
         let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 42.0), Sense::click());
         let on = chosen == Some(en.title);

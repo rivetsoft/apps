@@ -116,7 +116,7 @@ fn row(ui: &mut egui::Ui, key: &str, value: &str, empty: bool) -> egui::Response
     p.add(egui::Shape::convex_polygon(vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)], v.weak_text_color(), Stroke::NONE));
     let room = (r.width() - kw - 40.0).max(20.0);
     let color = if empty { v.weak_text_color() } else { v.strong_text_color() };
-    let g = egui::WidgetText::from(RichText::new(value).size(13.5).color(color)).into_galley(ui, Some(egui::TextWrapMode::Truncate), room, egui::TextStyle::Body);
+    let g = egui::WidgetText::from(RichText::new(value).size(13.5 * rivet_look::fonts::scale()).color(color)).into_galley(ui, Some(egui::TextWrapMode::Truncate), room, egui::TextStyle::Body);
     ui.painter().galley(Pos2::new(r.right() - 20.0 - g.size().x, r.center().y - g.size().y / 2.0), g, color);
     resp.role(Role::Button, format!("{key}: {value}"))
 }
@@ -180,7 +180,7 @@ impl App {
         // A group of fields on a faint card, with its name above it.
         let group = |ui: &mut egui::Ui, title: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
             ui.add_space(14.0);
-            ui.label(RichText::new(title).size(12.5).strong().color(ui.visuals().strong_text_color()));
+            ui.label(RichText::new(title).size(12.5 * rivet_look::fonts::scale()).strong().color(ui.visuals().strong_text_color()));
             ui.add_space(2.0);
             let v = ui.visuals().clone();
             egui::Frame::NONE.fill(v.faint_bg_color).stroke(v.widgets.noninteractive.bg_stroke).corner_radius(r_md()).inner_margin(10).show(ui, |ui| {
@@ -357,7 +357,7 @@ impl App {
             // Advanced, folded: the danger zone, a box in the negative color with an item for
             // each action that's hard to take back, which more can join.
             ui.add_space(18.0);
-            let resp = disclosure(ui, d.advanced, RichText::new("Advanced").size(12.5).strong(), weak).role(Role::Button, "Advanced").expanded(d.advanced);
+            let resp = disclosure(ui, d.advanced, RichText::new("Advanced").size(12.5 * rivet_look::fonts::scale()).strong(), weak).role(Role::Button, "Advanced").expanded(d.advanced);
             let opened = resp.clicked() && !d.advanced;
             if resp.clicked() {
                 d.advanced = !d.advanced;
@@ -371,7 +371,7 @@ impl App {
                 ui.checkbox(&mut may.others, "Can change other Rivets' name, title and face");
                 let team = self.settings.desk.team_of(&r.id).is_some() && self.settings.desk.overall_lead().is_none_or(|o| o.id != r.id);
                 let what = if team { "When off, each change waits in the chat as a card for you. On a team, it changes only its own team's Rivets." } else { "When off, each change waits in the chat as a card for you." };
-                ui.add(egui::Label::new(RichText::new(what).size(12.5).color(weak)).wrap());
+                ui.add(egui::Label::new(RichText::new(what).size(12.5 * rivet_look::fonts::scale()).color(weak)).wrap());
                 if may != r.may {
                     may_changed = Some(may);
                 }
@@ -385,7 +385,7 @@ impl App {
                             ui.separator();
                         }
                         ui.label(RichText::new(*title).strong().color(ui.visuals().strong_text_color()));
-                        ui.add(egui::Label::new(RichText::new(what).size(12.5).color(weak)).wrap());
+                        ui.add(egui::Label::new(RichText::new(what).size(12.5 * rivet_look::fonts::scale()).color(weak)).wrap());
                         ui.add_space(4.0);
                         let b = ui.add(egui::Button::new(RichText::new(*button).color(danger)).fill(Color32::TRANSPARENT).stroke(Stroke::new(if retro { 1.5 } else { 1.0 }, danger)));
                         archive |= b.clicked();

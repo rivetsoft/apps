@@ -582,7 +582,7 @@ impl NotesApp {
                         ui.add(egui::Label::new(egui::RichText::new(title).font(fonts::ui_font(14.5)).strong().color(v.strong_text_color())).truncate());
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(egui::Button::new(egui::RichText::new("×").size(15.0).color(weak)).frame_when_inactive(false).min_size(Vec2::splat(22.0))).role(Role::Button, t!("todos-close")).on_hover_text(t!("todos-close-tip")).clicked() {
+                        if ui.add(egui::Button::new(egui::RichText::new("×").size(15.0 * rivet_look::fonts::scale()).color(weak)).frame_when_inactive(false).min_size(Vec2::splat(22.0))).role(Role::Button, t!("todos-close")).on_hover_text(t!("todos-close-tip")).clicked() {
                             close = true;
                         }
                     });
@@ -664,7 +664,7 @@ impl NotesApp {
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
                     for t in it.tags.iter().filter(|t| !triggers.contains(&t.to_lowercase())) {
-                        let b = egui::Button::new(egui::RichText::new(format!("#{t}  ×")).size(12.5)).fill(palette::mix(v.faint_bg_color, v.selection.bg_fill, 0.35)).corner_radius(r_xs());
+                        let b = egui::Button::new(egui::RichText::new(format!("#{t}  ×")).size(12.5 * rivet_look::fonts::scale())).fill(palette::mix(v.faint_bg_color, v.selection.bg_fill, 0.35)).corner_radius(r_xs());
                         if ui.add(b).role(Role::Button, t!("todos-remove-tag", tag = t.as_str())).on_hover_text(t!("todos-remove-tag-tip")).clicked() {
                             let t = t.clone();
                             change = Some(Box::new(move |i: &mut Item| i.tags.retain(|x| *x != t)));

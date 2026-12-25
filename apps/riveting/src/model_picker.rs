@@ -180,7 +180,7 @@ impl App {
                 ui.horizontal(|ui| {
                     rivet_look::search::SearchBox::new(&mut search, "riveting-model-search", "Search models").icon(find.as_ref()).width(190.0).focus(focus).show(ui);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let by = ui.add(egui::Button::selectable(!flat, RichText::new("By provider").size(12.0))).on_hover_text("Group the models under their provider");
+                        let by = ui.add(egui::Button::selectable(!flat, RichText::new("By provider").size(12.0 * rivet_look::fonts::scale()))).on_hover_text("Group the models under their provider");
                         if by.clicked() {
                             flat = !flat;
                         }
@@ -212,9 +212,9 @@ impl App {
                     any = true;
                 }
                 if offered.is_empty() {
-                    ui.add(egui::Label::new(RichText::new("Install Claude Code, the Codex CLI or Grok Build to pick a model.").size(12.5).color(v.weak_text_color())).wrap());
+                    ui.add(egui::Label::new(RichText::new("Install Claude Code, the Codex CLI or Grok Build to pick a model.").size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color())).wrap());
                 } else if !any {
-                    ui.label(RichText::new(format!("No models match “{}”.", search.trim())).size(12.5).color(v.weak_text_color()));
+                    ui.label(RichText::new(format!("No models match “{}”.", search.trim())).size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
                 }
                 if has_older && !searching {
                     ui.separator();

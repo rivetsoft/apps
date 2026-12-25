@@ -223,7 +223,7 @@ impl QuickPanel {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.add_space(6.0);
-                ui.label(egui::RichText::new(text.legend).size(11.5).color(weak));
+                ui.label(egui::RichText::new(text.legend).size(11.5 * crate::fonts::scale()).color(weak));
             });
         });
         // The keyboard stays in the search box while the arrows move the highlight, so the

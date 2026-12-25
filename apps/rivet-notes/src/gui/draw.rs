@@ -1996,7 +1996,7 @@ impl NotesApp {
                 ui.add(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(88.0)));
             }
             ui.add_space(8.0);
-            ui.label(egui::RichText::new("Rivet Notes").size(24.0).strong()); // check-app: allow (the app's name)
+            ui.label(egui::RichText::new("Rivet Notes").size(24.0 * rivet_look::fonts::scale()).strong()); // check-app: allow (the app's name)
             ui.label(egui::RichText::new(t!("welcome-line")).color(v.weak_text_color()));
             ui.add_space(18.0);
             if ui.add(rivet_look::widgets::primary(ui, egui::Button::new(egui::RichText::new(t!("menu-open-vault")).color(v.selection.stroke.color))).corner_radius(r_md()).min_size(Vec2::new(220.0, 36.0))).clicked() {
@@ -2406,7 +2406,7 @@ fn slash_popup(ctx: &egui::Context, at: Rect, bounds: Rect, items: &[&crate::sla
                 }
             });
             ui.add_space(2.0);
-            ui.label(egui::RichText::new(legend).size(11.0).color(v.weak_text_color()));
+            ui.label(egui::RichText::new(legend).size(11.0 * rivet_look::fonts::scale()).color(v.weak_text_color()));
         });
     });
     picked
@@ -2469,7 +2469,7 @@ fn link_popup(ctx: &egui::Context, at: Rect, bounds: Rect, sugg: &[Sugg], sel: &
                 }
             });
             ui.add_space(2.0);
-            ui.label(egui::RichText::new(rivet_look::quick::legend(&[("Up/Down", t!("legend-choose")), (t!("legend-enter-or-tab"), t!("legend-link")), ("Esc", t!("legend-close"))])).size(11.0).color(v.weak_text_color()));
+            ui.label(egui::RichText::new(rivet_look::quick::legend(&[("Up/Down", t!("legend-choose")), (t!("legend-enter-or-tab"), t!("legend-link")), ("Esc", t!("legend-close"))])).size(11.0 * rivet_look::fonts::scale()).color(v.weak_text_color()));
         });
     });
     picked

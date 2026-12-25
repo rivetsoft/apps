@@ -764,7 +764,7 @@ impl App {
                     }
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 3.0;
-                        ui.label(RichText::new("Allow a change?").size(12.0).strong().color(accent));
+                        ui.label(RichText::new("Allow a change?").size(12.0 * rivet_look::fonts::scale()).strong().color(accent));
                         let name = who.as_ref().map_or("A Rivet", |w| w.0.as_str());
                         ui.add(egui::Label::new(RichText::new(format!("{name} wants to use {}: {}", ask.integration, ask.tool)).color(v.strong_text_color())).wrap());
                         if !ask.detail.is_empty() {
@@ -864,7 +864,7 @@ impl App {
                             });
                             return;
                         }
-                        ui.label(RichText::new("Add an integration?").size(12.0).strong().color(accent));
+                        ui.label(RichText::new("Add an integration?").size(12.0 * rivet_look::fonts::scale()).strong().color(accent));
                         ui.horizontal(|ui| {
                             tile(ui, &Entry { name: shown.clone(), ..e.clone() }, 30.0);
                             ui.vertical(|ui| {
@@ -1037,7 +1037,7 @@ impl App {
         let on_server: Vec<Integration> = server.iter().flat_map(|o| o.apps.iter()).filter(|i| shows(i)).cloned().collect();
         if !on_server.is_empty() {
             ui.add_space(14.0);
-            ui.label(RichText::new("Connected on your Burrow").size(12.0).strong().color(weak));
+            ui.label(RichText::new("Connected on your Burrow").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
             ui.add_space(2.0);
             for i in on_server {
                 if self.added_row(ui, &i) {
@@ -1047,7 +1047,7 @@ impl App {
         }
         if !added.is_empty() {
             ui.add_space(14.0);
-            ui.label(RichText::new("Added").size(12.0).strong().color(weak));
+            ui.label(RichText::new("Added").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
             ui.add_space(2.0);
             for i in added {
                 if self.added_row(ui, &i) {
@@ -1097,7 +1097,7 @@ impl App {
         }
         let cloud = self.cloud.server.is_some();
         ui.add_space(14.0);
-        ui.label(RichText::new(if apps.is_some() { "More ways to connect" } else { "Library" }).size(12.0).strong().color(weak));
+        ui.label(RichText::new(if apps.is_some() { "More ways to connect" } else { "Library" }).size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
         ui.add_space(2.0);
         if apps.is_none() {
             ui.horizontal_wrapped(|ui| {
@@ -1255,7 +1255,7 @@ impl App {
         ui.horizontal(|ui| {
             tile(ui, e, 52.0);
             ui.vertical(|ui| {
-                ui.label(RichText::new(&e.name).size(20.0).strong());
+                ui.label(RichText::new(&e.name).size(20.0 * rivet_look::fonts::scale()).strong());
                 ui.label(RichText::new(sub).color(ui.visuals().weak_text_color()));
             });
         });
@@ -1299,17 +1299,17 @@ impl App {
         }
         let n = &mut self.integrations;
         if e.asks_address() {
-            ui.label(RichText::new("Name").size(12.0).strong().color(weak));
+            ui.label(RichText::new("Name").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
             ui.add(egui::TextEdit::singleline(&mut n.name).hint_text("What your Rivets call it").desired_width(w)).accessible_name("Name");
-            ui.label(RichText::new("Address").size(12.0).strong().color(weak));
+            ui.label(RichText::new("Address").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
             ui.add(egui::TextEdit::singleline(&mut n.address).hint_text(if e.engine == api::SOURCE { "https://api.example.org/v1" } else { "https://example.org/mcp" }).desired_width(w)).accessible_name("Address");
         }
         if e.engine == api::SOURCE {
-            ui.label(RichText::new("Key header").size(12.0).strong().color(weak));
+            ui.label(RichText::new("Key header").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
             ui.add(egui::TextEdit::singleline(&mut n.header).hint_text("Authorization").desired_width(w)).accessible_name("Key header");
             ui.add(egui::Label::new(RichText::new("Empty sends the key as a bearer token. Rivets can only reach this address.").small().color(weak)).wrap());
         }
-        ui.label(RichText::new(&e.key).size(12.0).strong().color(weak));
+        ui.label(RichText::new(&e.key).size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
         let mut enter = false;
         if self.integrations.key_ref.is_empty() {
             let beside = !is_op && self.integrations.onepassword().is_some();
@@ -1396,7 +1396,7 @@ impl App {
     /// Where Activepieces' apps are connected, and what one that signs in needs.
     fn activepieces_apps(&mut self, ui: &mut egui::Ui, e: &Entry, url: &str) {
         ui.add_space(14.0);
-        ui.label(RichText::new("Apps").size(12.0).strong().color(ui.visuals().weak_text_color()));
+        ui.label(RichText::new("Apps").size(12.0 * rivet_look::fonts::scale()).strong().color(ui.visuals().weak_text_color()));
         ui.add(egui::Label::new(format!("Your Rivets use the apps you connect in Activepieces. {}", e.note)).wrap());
         ui.add_space(4.0);
         if ui.button("Open Activepieces").on_hover_text(url).clicked() {
@@ -1497,9 +1497,9 @@ impl App {
         let weak = ui.visuals().weak_text_color();
         let w = ui.available_width().min(460.0);
         let n = &mut self.integrations;
-        ui.label(RichText::new("Name").size(12.0).strong().color(weak));
+        ui.label(RichText::new("Name").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
         ui.add(egui::TextEdit::singleline(&mut n.name).hint_text("What your Rivets call it").desired_width(w)).accessible_name("Name");
-        ui.label(RichText::new("Command").size(12.0).strong().color(weak));
+        ui.label(RichText::new("Command").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
         ui.add(egui::TextEdit::singleline(&mut n.command).hint_text("npx -y @playwright/mcp").code_editor().desired_width(w)).accessible_name("Command");
         ui.add(egui::Label::new(RichText::new("Riveting starts it for each Rivet that uses it. A Rivet with a computer runs it there.").small().color(weak)).wrap());
         self.env_rows(ui, w, false);
@@ -1535,7 +1535,7 @@ impl App {
     /// an empty value keeps the one in the keyring.
     fn env_rows(&mut self, ui: &mut egui::Ui, w: f32, saved: bool) {
         let weak = ui.visuals().weak_text_color();
-        ui.label(RichText::new("Environment").size(12.0).strong().color(weak));
+        ui.label(RichText::new("Environment").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
         let mut gone = None;
         for (at, (name, value)) in self.integrations.env.iter_mut().enumerate() {
             ui.horizontal(|ui| {
@@ -1621,7 +1621,7 @@ impl App {
         }
         let here = self.integrations.signins.clone();
         if !here.is_empty() {
-            ui.label(RichText::new("Already signed in on this computer").size(12.0).strong().color(weak));
+            ui.label(RichText::new("Already signed in on this computer").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
             for s in here {
                 ui.horizontal(|ui| {
                     ui.label(&s.user);
@@ -1756,7 +1756,7 @@ impl App {
         let mut changed: Option<Integration> = None;
         let section = |ui: &mut egui::Ui, text: &str| {
             ui.add_space(14.0);
-            ui.label(RichText::new(text).size(12.0).strong().color(weak));
+            ui.label(RichText::new(text).size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
         };
         // An app on a server that doesn't let this device change it is shown as it is.
         let on_server = app && self.integrations.composio.on_server();
@@ -1972,7 +1972,7 @@ impl App {
         let weak = ui.visuals().weak_text_color();
         let danger = theme::status(ui.ctx()).danger;
         ui.add_space(14.0);
-        ui.label(RichText::new("Vaults").size(12.0).strong().color(weak));
+        ui.label(RichText::new("Vaults").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
         if !self.integrations.op_installed {
             ui.add(egui::Label::new(RichText::new("Needs the 1Password CLI. Install it from 1Password's package repository.").color(theme::status(ui.ctx()).warning)).wrap());
             ui.hyperlink_to("How to install the 1Password CLI", onepassword::INSTALL);
@@ -1996,7 +1996,7 @@ impl App {
             }
         }
         ui.add_space(14.0);
-        ui.label(RichText::new("What Rivets can do").size(12.0).strong().color(weak));
+        ui.label(RichText::new("What Rivets can do").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
         ui.add(egui::Label::new(RichText::new("They can always list items and their references. A value is never listed.").small().color(weak)).wrap());
         let choices = [
             ("run_with_secrets", "Run commands with secrets", "On a Rivet's computer, with the values in the command's environment and taken out of what it prints. Asks you first, and needs the Rivet to have a computer."),

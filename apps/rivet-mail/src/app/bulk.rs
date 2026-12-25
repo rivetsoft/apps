@@ -843,12 +843,12 @@ impl MailApp {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 3.0;
                 if on {
-                    ui.label(egui::RichText::new(format!("All {} selected.", count(total, "matching message"))).size(13.0).color(v.text_color()));
+                    ui.label(egui::RichText::new(format!("All {} selected.", count(total, "matching message"))).size(13.0 * rivet_look::fonts::scale()).color(v.text_color()));
                     if ui.link("Clear Selection").clicked() {
                         click = Some(false);
                     }
                 } else {
-                    ui.label(egui::RichText::new(format!("{} selected.", count(self.convs.len(), "conversation"))).size(13.0).color(v.text_color()));
+                    ui.label(egui::RichText::new(format!("{} selected.", count(self.convs.len(), "conversation"))).size(13.0 * rivet_look::fonts::scale()).color(v.text_color()));
                     if ui.link(format!("Select All {} Matching", number(total))).clicked() {
                         click = Some(true);
                     }
@@ -893,7 +893,7 @@ impl MailApp {
                 egui::Frame::new().fill(mix(v.panel_fill, v.selection.bg_fill, 0.16)).corner_radius(r_md()).inner_margin(egui::Margin { left: 9, right: 4, top: 3, bottom: 3 }).show(ui, |ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(t.label()).size(12.5).color(v.text_color()));
+                        ui.label(egui::RichText::new(t.label()).size(12.5 * rivet_look::fonts::scale()).color(v.text_color()));
                         let (r, resp) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::click());
                         let col = if resp.hovered() { v.strong_text_color() } else { v.weak_text_color() };
                         let (c, d) = (r.center(), 3.5);

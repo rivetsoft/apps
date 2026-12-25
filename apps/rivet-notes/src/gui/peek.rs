@@ -175,7 +175,7 @@ impl NotesApp {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 let changed = if d.fm.is_none() {
                     ui.label(egui::RichText::new(t!("peek-no-properties")).color(weak));
-                    let add = ui.add(egui::Button::new(egui::RichText::new(t!("props-add-one")).size(12.5).color(weak)).frame_when_inactive(false).corner_radius(r_sm())).clicked();
+                    let add = ui.add(egui::Button::new(egui::RichText::new(t!("props-add-one")).size(12.5 * rivet_look::fonts::scale()).color(weak)).frame_when_inactive(false).corner_radius(r_sm())).clicked();
                     if add {
                         super::props::start(d, super::props::Place::Panel);
                     }

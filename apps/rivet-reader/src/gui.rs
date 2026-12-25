@@ -925,7 +925,7 @@ impl DocsApp {
                 if room >= 24.0 {
                     ui.scope(|ui| {
                         ui.set_max_width(room);
-                        ui.add(egui::Label::new(egui::RichText::new(name).strong().size(14.0)).truncate()).on_hover_text(path);
+                        ui.add(egui::Label::new(egui::RichText::new(name).strong().size(14.0 * rivet_look::fonts::scale())).truncate()).on_hover_text(path);
                     });
                 }
             }
@@ -1638,7 +1638,7 @@ impl DocsApp {
                 let frame = egui::Frame::popup(ui.style()).inner_margin(egui::Margin::symmetric(8, 4));
                 rivet_look::ink::framed(frame, &v).show(ui, |ui| {
                     ui.set_max_width((view.x - 40.0).max(100.0));
-                    ui.add(egui::Label::new(egui::RichText::new(text).size(12.5)).truncate());
+                    ui.add(egui::Label::new(egui::RichText::new(text).size(12.5 * rivet_look::fonts::scale())).truncate());
                 });
             });
         }

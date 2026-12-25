@@ -737,7 +737,7 @@ impl App {
             ui.vertical(|ui| {
                 ui.label(RichText::new("Routines").font(rivet_look::fonts::ui_font(20.0)).color(v.strong_text_color()));
                 let sub = if self.settings.on_cloud { "Your Rivets run these on Burrow Bubble, whether or not this computer is on." } else { "Your Rivets run these while Riveting is open. A missed run runs once when it opens." };
-                ui.label(RichText::new(sub).size(13.0).color(weak));
+                ui.label(RichText::new(sub).size(13.0 * rivet_look::fonts::scale()).color(weak));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add_enabled(!rivets.is_empty(), egui::Button::new(RichText::new("New Routine").color(on)).fill(accent)).on_disabled_hover_text("Add a Rivet first").clicked() {
@@ -849,9 +849,9 @@ impl App {
                 (false, Some(n)) => format!("Next: {}", when(n, now)),
                 (false, None) => "Done: it ran once".to_string(),
             };
-            ui.label(RichText::new(format!("{what} · {next}")).size(12.5).color(weak));
+            ui.label(RichText::new(format!("{what} · {next}")).size(12.5 * rivet_look::fonts::scale()).color(weak));
             if open {
-                ui.add(egui::Label::new(RichText::new(&r.instruction).size(13.0).italics()).wrap());
+                ui.add(egui::Label::new(RichText::new(&r.instruction).size(13.0 * rivet_look::fonts::scale()).italics()).wrap());
                 self.run_list(ui, &r.runs, &r.rivet, now, acts);
             }
         });
@@ -896,12 +896,12 @@ impl App {
                     }
                 });
             });
-            ui.add(egui::Label::new(RichText::new(&r.words).size(12.5).color(weak)).truncate());
+            ui.add(egui::Label::new(RichText::new(&r.words).size(12.5 * rivet_look::fonts::scale()).color(weak)).truncate());
             if !r.said.is_empty() {
-                ui.add(egui::Label::new(RichText::new(&r.said).size(12.5).color(theme::status(ui.ctx()).warning)).wrap());
+                ui.add(egui::Label::new(RichText::new(&r.said).size(12.5 * rivet_look::fonts::scale()).color(theme::status(ui.ctx()).warning)).wrap());
             }
             if open {
-                ui.add(egui::Label::new(RichText::new(&r.instruction).size(13.0).italics()).wrap());
+                ui.add(egui::Label::new(RichText::new(&r.instruction).size(13.0 * rivet_look::fonts::scale()).italics()).wrap());
                 self.run_list(ui, &r.runs, &r.rivet, now, acts);
             }
         });
@@ -912,21 +912,21 @@ impl App {
         let weak = ui.visuals().weak_text_color();
         ui.add_space(4.0);
         if runs.is_empty() {
-            ui.label(RichText::new("It hasn't run yet.").size(12.5).color(weak));
+            ui.label(RichText::new("It hasn't run yet.").size(12.5 * rivet_look::fonts::scale()).color(weak));
             return;
         }
         for run in runs.iter().rev() {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(when(run.at, now)).size(12.5).monospace());
+                ui.label(RichText::new(when(run.at, now)).size(12.5 * rivet_look::fonts::scale()).monospace());
                 outcome_chip(ui, run);
                 if run.late() {
-                    ui.label(RichText::new(format!("Ran late, due {}", when(run.due, now))).size(12.5).color(weak));
+                    ui.label(RichText::new(format!("Ran late, due {}", when(run.due, now))).size(12.5 * rivet_look::fonts::scale()).color(weak));
                 }
                 if !run.detail.is_empty() {
-                    ui.label(RichText::new(&run.detail).size(12.5).color(weak));
+                    ui.label(RichText::new(&run.detail).size(12.5 * rivet_look::fonts::scale()).color(weak));
                 }
                 if let Some(line) = run.line
-                    && ui.link(RichText::new("Open in Chat").size(12.5)).clicked()
+                    && ui.link(RichText::new("Open in Chat").size(12.5 * rivet_look::fonts::scale())).clicked()
                 {
                     acts.push(Act::OpenLine(rivet.to_string(), line));
                 }
@@ -953,10 +953,10 @@ impl App {
                 }
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
-                    ui.label(RichText::new("Add a routine?").size(12.0).strong().color(accent));
+                    ui.label(RichText::new("Add a routine?").size(12.0 * rivet_look::fonts::scale()).strong().color(accent));
                     ui.label(RichText::new(format!("{name} suggests \"{}\"", p.name)).strong().color(v.strong_text_color()));
                     let when = p.schedule.as_ref().map_or_else(|| format!("Riveting couldn't read \"{}\" as a schedule, so you pick one.", p.when), Schedule::words);
-                    ui.label(RichText::new(when).size(12.5).color(weak));
+                    ui.label(RichText::new(when).size(12.5 * rivet_look::fonts::scale()).color(weak));
                     ui.add(egui::Label::new(RichText::new(format!("\u{201c}{}\u{201d}", p.instruction)).italics()).wrap());
                     ui.add(egui::Label::new(RichText::new("Nothing runs until you save it.").small().color(weak)).wrap());
                     ui.horizontal(|ui| {
@@ -1050,9 +1050,9 @@ impl App {
                     });
                 });
                 let how = if text("auth") == "signature" { "Signed with a secret" } else { "Secret in the address" };
-                ui.label(RichText::new(format!("Wakes {rivet} · {how}")).size(12.5).color(weak));
+                ui.label(RichText::new(format!("Wakes {rivet} · {how}")).size(12.5 * rivet_look::fonts::scale()).color(weak));
                 if open {
-                    ui.add(egui::Label::new(RichText::new(text("instruction")).size(13.0).italics()).wrap());
+                    ui.add(egui::Label::new(RichText::new(text("instruction")).size(13.0 * rivet_look::fonts::scale()).italics()).wrap());
                     self.run_list(ui, &runs, &text("rivet"), now, acts);
                 }
             });
@@ -1397,7 +1397,7 @@ impl App {
         let make = self.routines.may.as_ref().is_some_and(|m| m.make);
         let mut acts = Vec::new();
         if list.is_empty() && events.is_empty() {
-            ui.add(egui::Label::new(RichText::new("None yet. A routine is an instruction this Rivet runs on a schedule, such as every weekday at 9:00.").size(12.5).color(weak)).wrap());
+            ui.add(egui::Label::new(RichText::new("None yet. A routine is an instruction this Rivet runs on a schedule, such as every weekday at 9:00.").size(12.5 * rivet_look::fonts::scale()).color(weak)).wrap());
         }
         for (k, r) in list.iter().enumerate() {
             if k > 0 {
@@ -1412,14 +1412,14 @@ impl App {
                 let text = ui
                     .allocate_ui_with_layout(Vec2::new(width - 46.0, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                         ui.spacing_mut().item_spacing.y = 1.0;
-                        ui.add(egui::Label::new(RichText::new(&r.name).size(13.5).strong().color(if r.paused { weak } else { v.strong_text_color() })).truncate().selectable(false));
+                        ui.add(egui::Label::new(RichText::new(&r.name).size(13.5 * rivet_look::fonts::scale()).strong().color(if r.paused { weak } else { v.strong_text_color() })).truncate().selectable(false));
                         let next = match (r.paused, r.next) {
                             (true, _) => "Paused".to_string(),
                             (false, Some(n)) => format!("Next: {}", when(n, now)),
                             (false, None) => "It ran once".to_string(),
                         };
-                        ui.add(egui::Label::new(RichText::new(r.schedule.words()).size(12.0).color(weak)).truncate().selectable(false));
-                        ui.add(egui::Label::new(RichText::new(next).size(12.0).color(weak)).truncate().selectable(false));
+                        ui.add(egui::Label::new(RichText::new(r.schedule.words()).size(12.0 * rivet_look::fonts::scale()).color(weak)).truncate().selectable(false));
+                        ui.add(egui::Label::new(RichText::new(next).size(12.0 * rivet_look::fonts::scale()).color(weak)).truncate().selectable(false));
                     })
                     .response
                     .rect;
@@ -1464,8 +1464,8 @@ impl App {
                 let text = ui
                     .allocate_ui_with_layout(Vec2::new(width - 46.0, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                         ui.spacing_mut().item_spacing.y = 1.0;
-                        ui.add(egui::Label::new(RichText::new(&r.name).size(13.5).strong().color(if on { v.strong_text_color() } else { weak })).truncate().selectable(false));
-                        ui.add(egui::Label::new(RichText::new(&r.words).size(12.0).color(weak)).truncate().selectable(false));
+                        ui.add(egui::Label::new(RichText::new(&r.name).size(13.5 * rivet_look::fonts::scale()).strong().color(if on { v.strong_text_color() } else { weak })).truncate().selectable(false));
+                        ui.add(egui::Label::new(RichText::new(&r.words).size(12.0 * rivet_look::fonts::scale()).color(weak)).truncate().selectable(false));
                         let state = if on {
                             "On"
                         } else if r.said.is_empty() {
@@ -1473,7 +1473,7 @@ impl App {
                         } else {
                             r.said.as_str()
                         };
-                        ui.add(egui::Label::new(RichText::new(state).size(12.0).color(weak)).truncate().selectable(false));
+                        ui.add(egui::Label::new(RichText::new(state).size(12.0 * rivet_look::fonts::scale()).color(weak)).truncate().selectable(false));
                     })
                     .response
                     .rect;
@@ -1511,7 +1511,7 @@ impl App {
                 acts.push(Act::New(Some(rivet.to_string())));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.link(RichText::new("See All Routines").size(12.5)).on_hover_text("Every Rivet's routines, and webhooks").clicked() {
+                if ui.link(RichText::new("See All Routines").size(12.5 * rivet_look::fonts::scale())).on_hover_text("Every Rivet's routines, and webhooks").clicked() {
                     acts.push(Act::All);
                 }
             });
@@ -1663,7 +1663,7 @@ fn event_form(ui: &mut egui::Ui, ed: &mut Editor, may: Option<&May>, apps: Optio
         ui.end_row();
         if !kind.description.is_empty() {
             ui.label("");
-            ui.add(egui::Label::new(RichText::new(&kind.description).size(12.5).color(weak)).wrap());
+            ui.add(egui::Label::new(RichText::new(&kind.description).size(12.5 * rivet_look::fonts::scale()).color(weak)).wrap());
             ui.end_row();
         }
         for f in &kind.fields {
@@ -1700,7 +1700,7 @@ fn event_form(ui: &mut egui::Ui, ed: &mut Editor, may: Option<&May>, apps: Optio
             ui.end_row();
             if !f.hint.is_empty() {
                 ui.label("");
-                ui.add(egui::Label::new(RichText::new(&f.hint).size(12.0).color(weak)).wrap());
+                ui.add(egui::Label::new(RichText::new(&f.hint).size(12.0 * rivet_look::fonts::scale()).color(weak)).wrap());
                 ui.end_row();
             }
         }

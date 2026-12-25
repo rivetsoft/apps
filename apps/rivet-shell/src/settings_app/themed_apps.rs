@@ -56,7 +56,7 @@ impl SettingsApp {
             // Only this card's own trouble: the note is shared with other pages.
             if let Some(n) = self.note.as_ref().filter(|_| self.note_from == "themed-line") {
                 ui.add_space(4.0);
-                ui.add(egui::Label::new(egui::RichText::new(format!("{n}.")).size(12.0).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(format!("{n}.")).size(12.0 * rivet_look::fonts::scale()).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
             }
         });
     }
@@ -105,7 +105,7 @@ impl SettingsApp {
             }
             if let Some(n) = self.note.as_ref().filter(|_| self.note_from == "qt6ct") {
                 ui.add_space(4.0);
-                ui.add(egui::Label::new(egui::RichText::new(format!("{n}.")).size(12.0).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(format!("{n}.")).size(12.0 * rivet_look::fonts::scale()).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
             }
         });
     }

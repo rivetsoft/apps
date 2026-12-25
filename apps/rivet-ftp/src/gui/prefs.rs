@@ -275,7 +275,7 @@ impl FtpApp {
                         hint(ui, t!("prefs-terminal-hint"));
                     });
                     card(ui, t!("prefs-kept"), |ui| {
-                        ui.label(egui::RichText::new(&store_path).monospace().size(12.5));
+                        ui.label(egui::RichText::new(&store_path).monospace().size(12.5 * rivet_look::fonts::scale()));
                         ui.add_space(2.0);
                         hint(ui, t!("prefs-kept-hint"));
                     });
@@ -442,7 +442,7 @@ fn chip(ui: &mut egui::Ui, text: &str) {
         egui::Frame::NONE.fill(palette::mix(v.faint_bg_color, v.text_color(), 0.06)).corner_radius(r_button()).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
             // Long paths are shortened (the whole line is in the tooltip and on Copy).
             ui.set_max_width(250.0);
-            ui.add(egui::Label::new(egui::RichText::new(text).monospace().size(12.5)).truncate()).on_hover_text(text);
+            ui.add(egui::Label::new(egui::RichText::new(text).monospace().size(12.5 * rivet_look::fonts::scale())).truncate()).on_hover_text(text);
         });
         if ui.small_button(t!("prefs-copy")).on_hover_text(t!("prefs-copy-tip")).clicked() {
             ui.ctx().copy_text(text.to_string());

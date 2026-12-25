@@ -1881,7 +1881,7 @@ impl App {
             if theme::retro() {
                 ink::tag_heading(ui, text, 12.0, rivet_look::style::drawn(ui.ctx()).bold(i), i);
             } else {
-                ui.label(RichText::new(text).size(12.0).color(v.weak_text_color()).strong());
+                ui.label(RichText::new(text).size(12.0 * rivet_look::fonts::scale()).color(v.weak_text_color()).strong());
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
@@ -1922,7 +1922,7 @@ impl App {
         let sections: Vec<(Section, Vec<Row>)> = desk.layout.sections.iter().map(|s| (s.clone(), desk.in_section(&s.id).into_iter().enumerate().map(|(i, r)| row_of(r, Group::Section(s.id.clone()), i)).collect())).collect();
         let unsorted: Vec<Row> = desk.unsorted().into_iter().enumerate().map(|(i, r)| row_of(r, Group::Unsorted, i)).collect();
         if !pinned.is_empty() {
-            let resp = ui.add(egui::Label::new(RichText::new("Pinned").size(12.0).color(v.weak_text_color())).sense(Sense::hover()));
+            let resp = ui.add(egui::Label::new(RichText::new("Pinned").size(12.0 * rivet_look::fonts::scale()).color(v.weak_text_color())).sense(Sense::hover()));
             if let Some(d) = resp.dnd_release_payload::<DragRivet>() {
                 self.drop_rivet(&d.0, Group::Pinned, usize::MAX);
             }
@@ -1938,7 +1938,7 @@ impl App {
             }
             if !s.collapsed {
                 if rows.is_empty() {
-                    ui.add(egui::Label::new(RichText::new("Drag a Rivet here, or right-click one and pick Move to Section.").size(12.0).color(v.weak_text_color())).wrap());
+                    ui.add(egui::Label::new(RichText::new("Drag a Rivet here, or right-click one and pick Move to Section.").size(12.0 * rivet_look::fonts::scale()).color(v.weak_text_color())).wrap());
                 }
                 for row in rows {
                     self.row(ui, row, side_fill);
@@ -1963,7 +1963,7 @@ impl App {
         ui.add_space(6.0);
         let name = crate::team_view::heading(&self.settings.desk, &s.id).unwrap_or_else(|| s.name.clone());
         let label = if s.collapsed && count > 0 { format!("{name} ({count})") } else { name };
-        let resp = disclosure(ui, !s.collapsed, RichText::new(label).size(12.0).strong(), v.weak_text_color());
+        let resp = disclosure(ui, !s.collapsed, RichText::new(label).size(12.0 * rivet_look::fonts::scale()).strong(), v.weak_text_color());
         let resp = resp.role(Role::Button, s.name.clone()).expanded(!s.collapsed).on_hover_text(if s.collapsed { "Show its Rivets" } else { "Hide its Rivets" });
         if resp.clicked() && self.settings.desk.collapse(&s.id, !s.collapsed) {
             self.save();
@@ -2008,7 +2008,7 @@ impl App {
             resp.request_focus();
         }
         if let Some(e) = &edit.error {
-            ui.add(egui::Label::new(RichText::new(e).size(12.0).color(theme::status(ui.ctx()).danger)).wrap());
+            ui.add(egui::Label::new(RichText::new(e).size(12.0 * rivet_look::fonts::scale()).color(theme::status(ui.ctx()).danger)).wrap());
         }
         let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
         let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -2163,7 +2163,7 @@ impl App {
                 None => {}
             }
             if self.settings.desk.visible().next().is_none() {
-                ui.add(egui::Label::new(RichText::new("No Rivets yet. Add one to start a chat.").size(12.5).color(v.weak_text_color())).wrap());
+                ui.add(egui::Label::new(RichText::new("No Rivets yet. Add one to start a chat.").size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color())).wrap());
             }
             self.rivet_rows(ui, side_fill);
             ui.add_space(14.0);
@@ -2184,7 +2184,7 @@ impl App {
                 })
                 .collect();
             if rooms.is_empty() {
-                ui.add(egui::Label::new(RichText::new("No rooms yet. A room is a chat with several Rivets at once.").size(12.5).color(v.weak_text_color())).wrap());
+                ui.add(egui::Label::new(RichText::new("No rooms yet. A room is a chat with several Rivets at once.").size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color())).wrap());
             }
             for row in rooms {
                 self.row(ui, row, side_fill);
@@ -2203,7 +2203,7 @@ impl App {
                 return;
             }
             ui.add_space(14.0);
-            let resp = disclosure(ui, self.show_archived, RichText::new(format!("Archived ({})", archived.len())).size(12.0).strong(), v.weak_text_color());
+            let resp = disclosure(ui, self.show_archived, RichText::new(format!("Archived ({})", archived.len())).size(12.0 * rivet_look::fonts::scale()).strong(), v.weak_text_color());
             let resp = resp.role(Role::Button, "Archived Rivets").expanded(self.show_archived).on_hover_text(if self.show_archived { "Hide archived Rivets" } else { "Show archived Rivets" });
             if resp.clicked() {
                 self.show_archived = !self.show_archived;
@@ -2542,7 +2542,7 @@ impl App {
                 }
                 ui.label(RichText::new(name).font(ui_font(20.0)).color(v.strong_text_color()));
                 if !sub.is_empty() {
-                    ui.label(RichText::new(sub).size(13.0).color(v.weak_text_color()));
+                    ui.label(RichText::new(sub).size(13.0 * rivet_look::fonts::scale()).color(v.weak_text_color()));
                 }
                 ui.add_space(10.0);
                 ui.add(egui::Label::new(RichText::new(text).color(v.weak_text_color())).wrap());
@@ -2588,7 +2588,7 @@ impl App {
                             // The words wrap in the column, and Undo follows the last of them.
                             ui.vertical(|ui| {
                                 ui.horizontal_wrapped(|ui| {
-                                    ui.add(egui::Label::new(RichText::new(text).size(13.0).italics().color(color)).wrap());
+                                    ui.add(egui::Label::new(RichText::new(text).size(13.0 * rivet_look::fonts::scale()).italics().color(color)).wrap());
                                     if line.noted.as_ref().is_some_and(|n| !n.undone) {
                                         undo = ui.small_button("Undo").on_hover_text("Take this back out of the memory").clicked();
                                     }
@@ -2710,9 +2710,9 @@ impl App {
                                 Some(r) => r.title.clone(),
                                 None => String::new(),
                             };
-                            ui.label(RichText::new(what).size(12.0).color(weak));
+                            ui.label(RichText::new(what).size(12.0 * rivet_look::fonts::scale()).color(weak));
                             if line.at > 0 && line.state != LineState::Working {
-                                ui.label(RichText::new(clock(line.at)).size(11.5).color(weak));
+                                ui.label(RichText::new(clock(line.at)).size(11.5 * rivet_look::fonts::scale()).color(weak));
                             }
                         });
                     }
@@ -2867,7 +2867,7 @@ impl App {
                     ui.vertical(|ui| {
                         ui.set_max_width(text_w);
                         ui.spacing_mut().item_spacing.y = 2.0;
-                        ui.label(RichText::new("Needs you").size(12.0).strong().color(if v.dark_mode { mix(warn, Color32::WHITE, 0.2) } else { mix(warn, Color32::BLACK, 0.3) }));
+                        ui.label(RichText::new("Needs you").size(12.0 * rivet_look::fonts::scale()).strong().color(if v.dark_mode { mix(warn, Color32::WHITE, 0.2) } else { mix(warn, Color32::BLACK, 0.3) }));
                         let line = match &who {
                             Some((name, _)) => format!("{name} is waiting on you: {}", t.title),
                             None => t.title.clone(),
@@ -2996,7 +2996,7 @@ impl App {
                 let q = self.react_search.trim().to_lowercase();
                 let shown: Vec<&(&str, &str)> = REACTIONS.iter().filter(|(_, name)| q.is_empty() || name.contains(q.as_str())).collect();
                 if shown.is_empty() {
-                    ui.label(RichText::new("No reaction has that name.").size(12.0).color(ui.visuals().weak_text_color()));
+                    ui.label(RichText::new("No reaction has that name.").size(12.0 * rivet_look::fonts::scale()).color(ui.visuals().weak_text_color()));
                 }
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::new(2.0, 2.0);
@@ -3050,7 +3050,7 @@ impl App {
         let v = ui.visuals().clone();
         let who = if q.speaker == PERSON { self.settings.profile.name() } else { q.speaker.clone() };
         let text = format!("{who}: {}", rivet_team::desk::short(&q.text, 90));
-        let resp = egui::Frame::NONE.inner_margin(egui::Margin { left: 10, right: 6, top: 2, bottom: 2 }).show(ui, |ui| ui.add(egui::Label::new(RichText::new(text).size(12.5).color(v.weak_text_color())).truncate().sense(Sense::click()))).inner;
+        let resp = egui::Frame::NONE.inner_margin(egui::Margin { left: 10, right: 6, top: 2, bottom: 2 }).show(ui, |ui| ui.add(egui::Label::new(RichText::new(text).size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color())).truncate().sense(Sense::click()))).inner;
         let r = resp.rect;
         ui.painter().line_segment([Pos2::new(r.left() - 8.0, r.top()), Pos2::new(r.left() - 8.0, r.bottom())], Stroke::new(2.0, v.selection.bg_fill));
         if resp.on_hover_text("Go to this message").role(Role::Button, format!("Replying to {who}")).clicked() {
@@ -3098,7 +3098,7 @@ impl App {
         }
         let resp = ui.horizontal(|ui| {
             ui.add_space(48.0);
-            disclosure(ui, open, RichText::new(label).size(13.0), weak)
+            disclosure(ui, open, RichText::new(label).size(13.0 * rivet_look::fonts::scale()), weak)
         });
         let tip = if open { format!("Hide what {} and {} said", names.0, names.1) } else { format!("Show what {} and {} said", names.0, names.1) };
         let resp = resp.inner.on_hover_text(tip).role(Role::Button, format!("{} messaged {}", names.0, names.1)).expanded(open);
@@ -3143,7 +3143,7 @@ impl App {
             None => return,
         };
         let weak = ui.visuals().weak_text_color();
-        let resp = ui.horizontal(|ui| if has { disclosure(ui, open, RichText::new(&label).size(12.5), weak) } else { ui.label(RichText::new(&label).size(12.5).color(weak)) }).inner;
+        let resp = ui.horizontal(|ui| if has { disclosure(ui, open, RichText::new(&label).size(12.5 * rivet_look::fonts::scale()), weak) } else { ui.label(RichText::new(&label).size(12.5 * rivet_look::fonts::scale()).color(weak)) }).inner;
         if has {
             let resp = resp.on_hover_text(if open { "Hide the reasoning" } else { "Show the reasoning" }).role(Role::Button, label.clone()).expanded(open);
             if resp.clicked() {
@@ -3156,7 +3156,7 @@ impl App {
         }
         if has && open {
             let shown = egui::Frame::NONE.inner_margin(egui::Margin { left: 10, right: 0, top: 2, bottom: 4 }).show(ui, |ui| {
-                ui.add(egui::Label::new(RichText::new(line.reasoning.trim()).size(13.0).italics().color(weak)).wrap());
+                ui.add(egui::Label::new(RichText::new(line.reasoning.trim()).size(13.0 * rivet_look::fonts::scale()).italics().color(weak)).wrap());
             });
             let r = shown.response.rect;
             ui.painter().line_segment([Pos2::new(r.left() + 1.0, r.top() + 2.0), Pos2::new(r.left() + 1.0, r.bottom() - 4.0)], Stroke::new(2.0, mix(weak, ui.visuals().extreme_bg_color, 0.5)));
@@ -3180,7 +3180,7 @@ impl App {
                     let who = if q.speaker == PERSON { self.settings.profile.name() } else { q.speaker.clone() };
                     let mut cancel = false;
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(format!("Replying to {who}: {}", rivet_team::desk::short(&q.text, 70))).size(12.5).color(v.weak_text_color()));
+                        ui.label(RichText::new(format!("Replying to {who}: {}", rivet_team::desk::short(&q.text, 70))).size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
                         cancel = ui.small_button("×").on_hover_text("Don't reply to this message").clicked();
                     });
                     if cancel {
@@ -3213,7 +3213,7 @@ impl App {
             if waiting.iter().any(|p| rivet_team::files::kind(&p.to_string_lossy()) == rivet_team::files::Kind::Picture)
                 && let Some(note) = self.pictures_note(conv)
             {
-                ui.label(RichText::new(note).size(12.5).color(v.weak_text_color()));
+                ui.label(RichText::new(note).size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
             }
             ui.add_space(4.0);
         }
@@ -3335,7 +3335,7 @@ impl App {
                 {
                     self.model_chip(ui, &r);
                 } else if !about.is_empty() {
-                    ui.add(egui::Button::new(RichText::new(&about).size(12.0).color(v.text_color())).fill(v.widgets.inactive.weak_bg_fill).corner_radius(if retro { r_button() } else { 11 }).small()).on_hover_text("The room's lead, and the provider and model it answers with");
+                    ui.add(egui::Button::new(RichText::new(&about).size(12.0 * rivet_look::fonts::scale()).color(v.text_color())).fill(v.widgets.inactive.weak_bg_fill).corner_radius(if retro { r_button() } else { 11 }).small()).on_hover_text("The room's lead, and the provider and model it answers with");
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let (r, resp) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::click());
@@ -3371,7 +3371,7 @@ impl App {
                             send = true;
                         }
                     }
-                    ui.label(RichText::new(if busy { "Answering…" } else { "Enter to send" }).size(11.5).color(v.weak_text_color()));
+                    ui.label(RichText::new(if busy { "Answering…" } else { "Enter to send" }).size(11.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
                 });
             });
         });
@@ -3839,7 +3839,7 @@ fn chip(ui: &mut egui::Ui, text: &str) {
         accent
     };
     frame.show(ui, |ui| {
-        ui.label(RichText::new(text).size(11.0).color(color));
+        ui.label(RichText::new(text).size(11.0 * rivet_look::fonts::scale()).color(color));
     });
 }
 

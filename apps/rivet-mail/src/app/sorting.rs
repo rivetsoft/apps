@@ -190,14 +190,14 @@ pub(super) fn line_ui(ui: &mut egui::Ui, line: &Line, mi: usize, open: bool, act
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         let label = format!("{} ⏷", line.kind.label());
-        let b = ui.add(egui::Button::new(egui::RichText::new(label).size(12.0)).small().corner_radius(r_md())).on_hover_text("Where mail from this sender goes");
+        let b = ui.add(egui::Button::new(egui::RichText::new(label).size(12.0 * rivet_look::fonts::scale())).small().corner_radius(r_md())).on_hover_text("Where mail from this sender goes");
         let pop = egui::Popup::menu(&b).id(egui::Id::unique(("mail-sender-menu", mi)));
         let pop = if open { pop.open(true) } else { pop };
         pop.show(|ui| sender_menu(ui, line, mi, act));
         if !line.reasons.is_empty() {
-            ui.add(egui::Label::new(egui::RichText::new(&line.reasons).size(12.0).color(v.weak_text_color())).truncate());
+            ui.add(egui::Label::new(egui::RichText::new(&line.reasons).size(12.0 * rivet_look::fonts::scale()).color(v.weak_text_color())).truncate());
         }
-        if line.method.is_some() && ui.add(egui::Button::new(egui::RichText::new("Unsubscribe").size(12.0)).small().frame_when_inactive(false)).clicked() {
+        if line.method.is_some() && ui.add(egui::Button::new(egui::RichText::new("Unsubscribe").size(12.0 * rivet_look::fonts::scale())).small().frame_when_inactive(false)).clicked() {
             *act = Some(LineAct::Unsubscribe(mi));
         }
     });
@@ -608,7 +608,7 @@ impl MailApp {
             ui.label(egui::RichText::new("Senders").font(ui_font(20.0)).color(v.strong_text_color()));
             if !list.is_empty() {
                 let total: usize = list.iter().map(|s| s.count).sum();
-                ui.label(egui::RichText::new(format!("{} from {}", count(total, "message"), count(list.len(), "sender"))).size(12.5).color(v.weak_text_color()));
+                ui.label(egui::RichText::new(format!("{} from {}", count(total, "message"), count(list.len(), "sender"))).size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
             }
         });
         ui.add_space(10.0);
@@ -675,7 +675,7 @@ impl MailApp {
                 }
                 let mut bar = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(egui::pos2(x + 8.0, row.top()), row.max)).layout(egui::Layout::left_to_right(egui::Align::Center)));
                 bar.spacing_mut().item_spacing.x = 4.0;
-                let small = |label: &str| egui::Button::new(egui::RichText::new(label).size(12.5)).min_size(Vec2::new(0.0, 26.0));
+                let small = |label: &str| egui::Button::new(egui::RichText::new(label).size(12.5 * rivet_look::fonts::scale())).min_size(Vec2::new(0.0, 26.0));
                 let tip = if gone { "You've unsubscribed already. Unsubscribe again if their mail keeps coming." } else { "Stop getting their mail" };
                 if bar.add_enabled(s.unsubscribe, small("Unsubscribe")).on_hover_text(tip).on_disabled_hover_text("Their mail has no way to unsubscribe.").clicked() {
                     unsubscribe = Some(k);
@@ -686,7 +686,7 @@ impl MailApp {
                 if bar.add(small("Delete All")).on_hover_text("Move every message from them to the Trash").clicked() {
                     act = Some((k, Change::Delete));
                 }
-                if bar.add(egui::Button::selectable(kept, egui::RichText::new("Keep").size(12.5)).min_size(Vec2::new(0.0, 26.0))).on_hover_text(if kept { "Kept: shown at the end of the list" } else { "Keep their mail and move them to the end of the list" }).clicked() {
+                if bar.add(egui::Button::selectable(kept, egui::RichText::new("Keep").size(12.5 * rivet_look::fonts::scale())).min_size(Vec2::new(0.0, 26.0))).on_hover_text(if kept { "Kept: shown at the end of the list" } else { "Keep their mail and move them to the end of the list" }).clicked() {
                     keep = Some((s.email.clone(), !kept));
                 }
             }

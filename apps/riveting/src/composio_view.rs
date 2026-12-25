@@ -836,7 +836,7 @@ impl App {
         ui.horizontal(|ui| {
             self.app_tile(ui, t, 52.0);
             ui.vertical(|ui| {
-                ui.label(RichText::new(name).size(20.0).strong());
+                ui.label(RichText::new(name).size(20.0 * rivet_look::fonts::scale()).strong());
                 let cat = t.category();
                 ui.label(RichText::new(if cat.is_empty() { "Through Composio".to_string() } else { format!("{cat} · through Composio") }).color(weak));
             });
@@ -867,8 +867,8 @@ impl App {
         let needing = lib.apps.iter().filter(|t| !t.ready(&lib.set_up)).count();
         ui.add_space(14.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Apps through Composio").size(12.0).strong().color(weak));
-            ui.label(RichText::new(format!("{}", shown.len())).size(12.0).color(weak));
+            ui.label(RichText::new("Apps through Composio").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
+            ui.label(RichText::new(format!("{}", shown.len())).size(12.0 * rivet_look::fonts::scale()).color(weak));
             if self.integrations.composio.reading.load(Ordering::Relaxed) {
                 rivet_look::widgets::spinner(ui);
             }
@@ -1078,7 +1078,7 @@ impl App {
     pub(super) fn app_account(&mut self, ui: &mut egui::Ui, i: &Integration) {
         let weak = ui.visuals().weak_text_color();
         ui.add_space(14.0);
-        ui.label(RichText::new("Account").size(12.0).strong().color(weak));
+        ui.label(RichText::new("Account").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
         if i.account.is_empty() {
             ui.label(format!("{} needs no account.", i.name));
             return;
@@ -1262,7 +1262,7 @@ impl App {
         let weak = ui.visuals().weak_text_color();
         if !o.key {
             ui.add_space(14.0);
-            ui.label(RichText::new("Apps through Composio").size(12.0).strong().color(weak));
+            ui.label(RichText::new("Apps through Composio").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
             let text = if o.can_key {
                 "Add your Composio project key, and everyone on your server can connect their own apps.".to_string()
             } else {
@@ -1389,7 +1389,7 @@ impl App {
     pub(super) fn hub_apps(&mut self, ui: &mut egui::Ui) {
         let weak = ui.visuals().weak_text_color();
         ui.add_space(14.0);
-        ui.label(RichText::new("Apps").size(12.0).strong().color(weak));
+        ui.label(RichText::new("Apps").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
         let n = self.integrations.list.iter().filter(|i| i.source == composio::APP_SOURCE).count();
         ui.add(
             egui::Label::new(match n {
@@ -1409,7 +1409,7 @@ impl App {
     pub(super) fn hub_own_tools(&mut self, ui: &mut egui::Ui, i: &Integration, changed: &mut Option<Integration>) {
         let weak = ui.visuals().weak_text_color();
         ui.add_space(14.0);
-        ui.label(RichText::new("What Rivets can do through Composio").size(12.0).strong().color(weak));
+        ui.label(RichText::new("What Rivets can do through Composio").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
         ui.add(egui::Label::new(RichText::new("While changes ask first, each action asks you before it runs.").small().color(weak)).wrap());
         let choices: [(&[&str], &str, &str); 4] = [
             (composio::CONNECTING, "Connect apps from a chat", "A Rivet gives you Composio's link for an app it needs."),
@@ -1433,7 +1433,7 @@ impl App {
         }
         if self.integrations.hub_kind == Some(composio::Kind::Project) {
             ui.add_space(14.0);
-            ui.label(RichText::new("App library").size(12.0).strong().color(weak));
+            ui.label(RichText::new("App library").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
             ui.add(egui::Label::new("Composio's apps can be in the library, each connected on its own, for the Rivets you choose.").wrap());
             ui.add(egui::Label::new(RichText::new("Your Rivets then stop using Composio's own tools. Apps you connected before need connecting again.").small().color(weak)).wrap());
             if ui.button("Use the App Library").clicked() {
@@ -1462,7 +1462,7 @@ impl App {
                 }
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
-                    ui.label(RichText::new("Connect an app?").size(12.0).strong().color(accent));
+                    ui.label(RichText::new("Connect an app?").size(12.0 * rivet_look::fonts::scale()).strong().color(accent));
                     ui.horizontal(|ui| {
                         app_tile(ui, &mut self.integrations.composio.marks, t, 30.0, sample);
                         ui.vertical(|ui| {
