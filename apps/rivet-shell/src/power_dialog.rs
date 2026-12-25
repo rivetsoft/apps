@@ -319,7 +319,7 @@ pub fn show(ui: &mut egui::Ui, card: Rect, st: State, m: &mut Model, kit: &mut K
     }
     let name = crate::power_ui::who(m.extra);
     let up = crate::sys::uptime();
-    let face = Face { time: clock_time(&chrono::Local::now(), &m.s.clock_format), name: &name, up: t!("power-ui-up-hours", hours = (up / 3600).to_string(), minutes = (up / 60 % 60).to_string()), picture: kit.avatar(&ctx) };
+    let face = Face { time: chrono::Local::now().format(rivet_lockscreen::face::time_part(&m.s.clock_format)).to_string(), name: &name, up: t!("power-ui-up-hours", hours = (up / 3600).to_string(), minutes = (up / 60 % 60).to_string()), picture: kit.avatar(&ctx) };
     let roles = crate::style::Roles::new(&kit.look, m.s);
     let v = ui.visuals().clone();
     let d = Draw { p: ui.painter().clone(), ctx: ctx.clone(), k: lay.k, look, dark: v.dark_mode, acc: kit.accent(m.s), sec: roles.secondary, ter: roles.tertiary, danger: rivet_look::theme::status(&ctx).danger, b: beige::of(&v), border: m.s.border_popups, v };
@@ -352,18 +352,6 @@ pub fn show(ui: &mut egui::Ui, card: Rect, st: State, m: &mut Model, kit: &mut K
         (Some(a), _, Some(1)) => m.acts.push(Act::Power(a.power)),
         (_, _, Some(_)) => m.acts.push(Act::Close),
         _ => {}
-    }
-}
-
-/// The time in the hours the panel's clock shows: its format's 12 or 24, else the
-/// language's way.
-fn clock_time(now: &chrono::DateTime<chrono::Local>, format: &str) -> String {
-    if ["%I", "%-I", "%l", "%r"].iter().any(|f| format.contains(f)) {
-        now.format("%-I:%M %p").to_string() // check-app: allow (12 hours, as the panel clock's format has it)
-    } else if ["%H", "%-H", "%k", "%R", "%T"].iter().any(|f| format.contains(f)) {
-        now.format("%H:%M").to_string() // check-app: allow (24 hours, as the panel clock's format has it)
-    } else {
-        rivet_i18n::fmt::time(now)
     }
 }
 

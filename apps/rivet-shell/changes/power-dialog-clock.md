@@ -1,1 +1,1 @@
-- The power dialog shows the time in 12 or 24 hours, the same as your panel's clock.
+- The power dialog shows the time in 12- or 24-hour format, matching your panel's clock.
