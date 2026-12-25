@@ -2,9 +2,13 @@
 """Tests for pruning and yanking releases: which releases are picked, and what's written.
 Run: python3 utilities/lib/release-cleanup-test.py"""
 import datetime
+import itertools
 import os
+import random
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import release_cleanup as rc  # noqa: E402
@@ -14,9 +18,12 @@ NOTES = {"notes": {"title": "Rivet Notes", "prefix": "rivet-notes-v"}}
 OLD = "2026-12-01T00:00:00Z"
 
 
+IDS = itertools.count(1)
+
+
 def release(tag, published=OLD, pre=False, draft=False, assets=("a.tar.gz", "a.tar.gz.sha256"), body="Notes."):
     return {
-        "tag_name": tag, "published_at": published, "prerelease": pre, "draft": draft, "body": body,
+        "id": next(IDS), "tag_name": tag, "published_at": published, "prerelease": pre, "draft": draft, "body": body,
         "html_url": f"https://example.com/{tag}", "assets": [{"id": 1, "name": n, "size": 1} for n in assets],
     }
 
@@ -79,6 +86,59 @@ class Selection(unittest.TestCase):
         known = rc.apps()
         self.assertEqual(known["files"]["prefix"], "v")
         self.assertEqual(known["manager"]["prefix"], "rivet-manager-v")
+
+
+    def test_a_yank_in_the_catalog_counts_without_the_note(self):
+        known = {"notes": {**NOTES["notes"], "yanked": {rc.version_key("0.3.0")}}}
+        releases = notes([1, 2, 3]) + notes(range(4, 11), pre=True)
+        self.assertEqual(doomed(releases, known), ["rivet-notes-v0.4.0", "rivet-notes-v0.3.0"])
+
+    def test_a_shorter_listing_never_removes_more(self):
+        # A listing that misses releases (a page that failed to shift in) only keeps more.
+        full = notes(range(1, 12)) + notes(range(12, 20), pre=True) + [release("v0.1.0"), release("rivet-notes-v0.20.0", published="2027-08-01T00:00:00Z")]
+        allowed = set(doomed(full))
+        rng = random.Random(7)
+        for _ in range(300):
+            part = [r for r in full if rng.random() < 0.7]
+            self.assertLessEqual(set(doomed(part)), allowed)
+
+    def test_a_release_listed_twice_counts_once(self):
+        releases = notes(range(2, 7)) + notes([1])
+        self.assertEqual(doomed(releases + releases[:3]), [])
+        self.assertEqual(doomed(rc.listing(releases + releases[:3])), [])
+
+    def test_a_garbled_listing_stops_everything(self):
+        for bad in ([{"message": "Bad credentials"}], ["x"], [{**release("rivet-notes-v0.1.0"), "published_at": None}], [{**release("rivet-notes-v0.1.0"), "assets": None}]):
+            with self.assertRaises(RuntimeError):
+                rc.listing(bad)
+
+    def test_the_plan_is_checked_against_the_rules(self):
+        releases = notes(range(1, 9))
+        latest = releases[-1]
+        for r in (releases[-1], releases[3], release("rivet-notes-edge"), release("catalog")):
+            with self.assertRaises(RuntimeError, msg=r["tag_name"]):
+                rc.check([("notes", r, latest)], releases + [r], NOTES)
+
+    def test_prefixes_that_could_take_other_tags_stop_everything(self):
+        for prefix in ("", "rivet-notes", "rivet-welcome-v", "Rivet-v", "*-v"):
+            with tempfile.TemporaryDirectory() as d:
+                path = Path(d, "crates/rivet-install")
+                path.mkdir(parents=True)
+                (path / "catalog.json").write_text(rc.json.dumps({"apps": [{"id": "x", "title": "X", "tag_prefix": prefix}]}))
+                with self.assertRaises(RuntimeError, msg=prefix):
+                    rc.apps(Path(d))
+
+    def test_tags_in_recipes_are_read_however_theyre_written(self):
+        with tempfile.TemporaryDirectory() as d:
+            recipe = Path(d, "packaging/arch/rivet-notes/PKGBUILD")
+            recipe.parent.mkdir(parents=True)
+            (Path(d, "crates/rivet-install")).mkdir(parents=True)
+            Path(d, "crates/rivet-install/catalog.json").write_text("{}")
+            recipe.write_text('_tag=rivet-notes-v${pkgver}\npkgver=0.4.1\nurl="https://github.com/rivetsoft/apps"\nsource=("$url/releases/download/rivet-edit-v$pkgver/x" "https://github.com/else/where/releases/download/chromium/y")\n')
+            self.assertEqual(rc.referenced_tags(Path(d)), {"rivet-notes-v0.4.1", "rivet-edit-v0.4.1"})
+            recipe.write_text('pkgver=0.4.1\nsource=("https://github.com/rivetsoft/apps/releases/download/rivet-notes-v$_unknown/x")\n')
+            with self.assertRaises(RuntimeError):
+                rc.referenced_tags(Path(d))
 
 
 class Writing(unittest.TestCase):

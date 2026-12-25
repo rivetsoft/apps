@@ -252,6 +252,11 @@ Never touched, however old:
 - the rolling releases: `catalog`, `arch` and every `*-edge`;
 - any release the catalog, an Arch PKGBUILD or an AUR PKGBUILD points at.
 
+It stops before removing anything when GitHub's list of releases or a recipe can't be read, when
+a recipe points at a release the list doesn't have, or when an app's tag prefix could take
+another's tags; and it reads each release again just before, leaving it alone if it changed. A
+list that misses releases only ever keeps more.
+
 [The Prune old releases workflow](../.github/workflows/prune-releases.yml) runs on the first of
 each month, listing what it will remove before it does. Run by hand (Actions → Prune old releases)
 it only lists, unless "dry run" is unticked. On a computer, `rivet prune-releases --dry-run` shows
