@@ -119,6 +119,7 @@ side-outline = Índice
 pages-name = Páginas
 scroll-name = Posición en el documento
 opening = Abriendo { $name }…
+opening-stop = Detener
 empty-title = Ningún documento abierto
 empty-line = Abre un PDF o un cómic, o suéltalo aquí.
 empty-open = Abrir…

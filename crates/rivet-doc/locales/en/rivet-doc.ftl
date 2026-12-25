@@ -17,3 +17,12 @@ error-no-page = There's no such page.
 error-read = It couldn't be read ({ $error }).
 # A page that is a picture.
 error-picture = The picture couldn't be read ({ $error }).
+
+## The helper program that reads documents for Rivet Reader, apart from its window.
+
+# Why a document couldn't be opened: the helper wouldn't start. $error is the system's reason, in English.
+error-helper-start = The part of Reader that reads documents couldn't start ({ $error }).
+# Shown under "NAME couldn't be opened" when reading the document ended the helper.
+error-helper-stopped = Reading it stopped Reader's document reader. The file may be damaged.
+# The same, when a page took more than a minute and was given up on.
+error-helper-slow = A page took more than a minute to read, so Reader gave up on it.

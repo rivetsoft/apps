@@ -119,6 +119,7 @@ side-outline = 大纲
 pages-name = 页面
 scroll-name = 文档中的位置
 opening = 正在打开 { $name }…
+opening-stop = 停止
 empty-title = 未打开文档
 empty-line = 打开 PDF 或漫画，或将其拖到这里。
 empty-open = 打开…
