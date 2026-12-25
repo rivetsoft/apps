@@ -1053,7 +1053,8 @@ settings-appearance = Appearance
 # The row along the top of the Appearance page: its parts. The others are its cards' titles.
 settings-appearance-style-and-colors = Style and colors
 settings-appearance-windows = Windows
-settings-applications = Applications
+# A page's name: it turns on the theme's colors in other programs (terminals, editors, browsers).
+settings-applications = App Colors
 settings-network = Network
 settings-sound = Sound
 settings-panels = Panels
@@ -1281,8 +1282,11 @@ set-colors-secondary = Secondary
 set-colors-tertiary = Tertiary
 set-colors-button = Button
 set-colors-make-colors-with-matugen-when-the-wallpaper-chan = Make colors with matugen when the wallpaper changes
+# In the Simple view, in place of the line above: the same switch without the program's name.
+set-colors-make-colors-from-the-wallpaper = Make colors from the wallpaper
 set-colors-the-shell-follows-the-colors-another-theme-tool = The shell follows the colors another theme tool sets for the desktop.
-set-colors-matugen-isnt-installed-so-no-colors-are-made-pic = matugen isn't installed, so no colors are made. Pick a palette to use colors without it.
+# Keep matugen: it's the program to install.
+set-colors-matugen-isnt-installed-so-no-colors-are-made-pic = Install matugen to make colors from the wallpaper, or pick a palette.
 set-colors-light-or-dark = Light or dark
 set-colors-dark = Dark
 set-colors-light = Light
@@ -1752,7 +1756,7 @@ set-nav-what-happens-when-the-computer-is-idle-and-the-l = What happens when the
 set-nav-what-you-copied-lately-to-copy-again = What you copied lately, to copy again
 set-nav-the-apps-that-open-links-folders-and-each-kind-o = The apps that open links, folders and each kind of file
 set-nav-plugins-that-add-to-the-shell-and-commands-that = Plugins that add to the shell, and commands that run on events
-set-nav-the-compositors-windows-columns-keyboard-pointer = The compositor's windows, columns, keyboard, pointer and key bindings
+set-nav-the-compositors-windows-columns-keyboard-pointer = How Softcore arranges windows, and its keyboard, pointer and keys
 set-nav-settings = Settings
 # The Settings window's title.
 settings-window-title = Rivet Shell Settings

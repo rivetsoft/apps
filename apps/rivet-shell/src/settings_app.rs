@@ -428,7 +428,8 @@ impl SettingsApp {
         // overview of every page, as it does for a person. Appearance/Icons opens one of its parts.
         let home = std::env::var("RIVET_SHELL_PAGE").is_err();
         let link = std::env::var("RIVET_SHELL_PAGE").unwrap_or_default();
-        let (named, part) = link.split_once('/').unwrap_or((&link, ""));
+        let whole = Page::ALL.into_iter().any(|x| x.english().eq_ignore_ascii_case(link.trim()));
+        let (named, part) = if whole { (link.as_str(), "") } else { link.split_once('/').unwrap_or((&link, "")) };
         let page = Page::ALL.into_iter().find(|x| x.english().eq_ignore_ascii_case(named.trim()) && x.shown()).unwrap_or_default();
         if page == Page::Appearance
             && let Some(p) = appearance::Part::named(part)
@@ -1026,7 +1027,7 @@ impl SettingsApp {
                 }
             } else if rivet_look::style::desktop() == rivet_look::style::Style::Beige {
                 hint(ui, t!("settings-warm-beige-with-beveled-buttons-and-title-bars"));
-            } else {
+            } else if rivet_look::style::desktop() == rivet_look::style::Style::Retro {
                 hint(ui, match rivet_look::style::strength() {
                     rivet_look::style::Strength::Calm => t!("settings-retro-draws-the-shell-and-every-rivet-app-with-q"),
                     rivet_look::style::Strength::Loud => t!("settings-retro-draws-the-shell-and-every-rivet-app-with-i"),
@@ -1273,6 +1274,10 @@ impl SettingsApp {
                 });
             });
         });
+        // Commands to bind to keys: for people who set up their own compositor.
+        if self.s.settings_simple {
+            return;
+        }
         section(ui, "Keys", &mut |ui| {
             hint(ui, t!("settings-bind-these-in-your-compositors-settings"));
             ui.add_space(6.0);
