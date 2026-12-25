@@ -1,1 +1,0 @@
-- Saving a turned picture no longer writes through a link left beside it under the name of the file being saved, so a folder someone else made can't change another file of yours.
