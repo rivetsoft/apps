@@ -21,6 +21,28 @@ export HOME="$T/home" TMPDIR="$T" XDG_CONFIG_HOME="$T/config" XDG_DATA_HOME="$T/
 export RIVET_SHOT_SIZE=1280x800
 
 "$BIN/rivet-snip" --screenshot "$OUT/rivet-snip-wide.png"
+# Recording: what to record, and trimming the finished video, side by side.
+env -u RIVET_SHOT_SIZE RIVET_SHOT_SCALE=2 "$BIN/rivet-snip" record --screenshot "$T/snip-record.png"
+env -u RIVET_SHOT_SIZE RIVET_SNIP_RECORD=trim RIVET_SHOT_SCALE=2 "$BIN/rivet-snip" video --screenshot "$T/snip-trim.png"
+python3 -I -c 'import sys
+from PIL import Image, ImageDraw, ImageFilter
+a, b = (Image.open(f).convert("RGB") for f in sys.argv[1:3])
+bg = a.getpixel((2, 2))
+gap = 120
+w, h = a.width + gap + b.width, max(a.height, b.height)
+out = Image.new("RGB", (2560, 1600), tuple(c * 3 // 5 for c in bg))
+x, y = (2560 - w) // 2, (1600 - h) // 2
+spots = [(a, (x, y + (h - a.height) // 2)), (b, (x + a.width + gap, y + (h - b.height) // 2))]
+shade = Image.new("L", out.size, 0)
+for im, (px, py) in spots:
+    ImageDraw.Draw(shade).rounded_rectangle((px - 4, py + 16, px + im.width + 4, py + im.height + 28), 28, fill=150)
+out.paste((0, 0, 0), (0, 0), shade.filter(ImageFilter.GaussianBlur(28)))
+for im, (px, py) in spots:
+    mask = Image.new("L", im.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, im.width - 1, im.height - 1), 20, fill=255)
+    out.paste(im, (px, py), mask)
+    ImageDraw.Draw(out).rounded_rectangle((px, py, px + im.width - 1, py + im.height - 1), 20, outline=tuple(min(255, c + 40) for c in bg), width=2)
+out.resize((1280, 800), Image.LANCZOS).save(sys.argv[3], optimize=True)' "$T/snip-record.png" "$T/snip-trim.png" "$OUT/rivet-snip-record-wide.png"
 "$BIN/rivet-vice" --screenshot "$OUT/rivet-vice-wide.png"
 RIVET_CALENDAR_VIEW=month "$BIN/rivet-calendar" --screenshot "$OUT/rivet-calendar-wide.png"
 RIVET_CALENDAR_VIEW=month RIVET_CALENDAR_DETAILS=meet RIVET_CALENDAR_ME=riley@example.org "$BIN/rivet-calendar" --screenshot "$OUT/rivet-calendar-invite-wide.png"
@@ -124,4 +146,4 @@ shot_palette "$T/config"
 RIVET_MANAGER_VIEW=doctor "$BIN/rivet-manager" --screenshot "$OUT/welcome-doctor-wide.png"
 RIVET_MANAGER_VIEW=settings RIVET_MANAGER_SETTINGS=updates "$BIN/rivet-manager" --screenshot "$OUT/welcome-settings-wide.png"
 rm -rf "$T"
-echo "Saved rivet-{snip,vice,calendar,calendar-invite,color,longshot,longshot-zoom,longshot-turn,fetch,reader,reader-find,reader-dark,reader-comic,mail,bookmarks,recap,calc,gauge,diskjockey,terminal,contacts}-wide.png and welcome-*-wide.png in $OUT"
+echo "Saved rivet-{snip,snip-record,vice,calendar,calendar-invite,color,longshot,longshot-zoom,longshot-turn,fetch,reader,reader-find,reader-dark,reader-comic,mail,bookmarks,recap,calc,gauge,diskjockey,terminal,contacts}-wide.png and welcome-*-wide.png in $OUT"

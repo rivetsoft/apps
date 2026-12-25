@@ -47,6 +47,8 @@ File, **Record the Screen…**, the launcher entry's **Record the Screen** actio
 microphone, the computer's sound or both, as MP4 (H.264) or WebM. The video is saved in your
 Videos folder, and a window then offers to open it, copy its path or trim its ends.
 
+![Rivet Snip asking what to record and with which sound, beside a finished recording being trimmed](../../docs/screenshots/rivet-snip-record-wide.png)
+
 While it records, a tray icon shows the time and stops it. Where no panel takes a tray icon, a
 small window does (it is in the picture when you record the whole screen).
 
