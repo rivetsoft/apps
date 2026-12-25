@@ -972,6 +972,14 @@ read-back = ‹ Back
 read-back-tip = Back (Backspace)
 read-empty = This note is empty.
 read-no-note = There's no note "{ $name }" in this vault.
+read-link-refused = Notes doesn't open that kind of link.
+# Asked before a link to another app's own kind of address opens (zotero:, obsidian:).
+read-link-ask-title = Open this link in another app?
+read-link-ask-open = Open
+# A check box. $kind is the start of the address, such as zotero.
+read-link-ask-always = Always open { $kind }: links
+# $name is a file's name.
+read-file-refused = Notes doesn't open { $name }. It's outside this vault, or opening it could run it.
 # The right-click menu on a misspelled word.
 spell-looking = Looking for Suggestions…
 spell-none = No Suggestions

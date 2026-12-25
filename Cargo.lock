@@ -4673,6 +4673,7 @@ dependencies = [
  "chrono",
  "eframe",
  "rivet-ext",
+ "rivet-html",
  "rivet-i18n",
  "rivet-kit",
  "rivet-look",
