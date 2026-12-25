@@ -61,7 +61,7 @@ pub const ALLOWED: &[(&str, &str)] = &[
     ("zwp_primary_selection_device_manager_v1", "middle-click paste, while it has the focus"),
     ("xdg_wm_base", "windows and menus"),
     ("zxdg_decoration_manager_v1", "who draws the title bar"),
-    ("xdg_activation_v1", "asking for the focus with a token another app hands it"),
+    ("xdg_activation_v1", "asking for the focus with a token another app hands it; its own tokens only while it has the keyboard"),
     ("wp_viewporter", "scaling a buffer to its surface"),
     ("wp_fractional_scale_manager_v1", "drawing sharp at fractional scales"),
     ("wp_single_pixel_buffer_manager_v1", "solid colors"),
@@ -97,6 +97,14 @@ pub const ALLOWED: &[(&str, &str)] = &[
 /// sandbox's socket.
 pub fn trusted(client: &Client) -> bool {
     client.get_data::<ClientState>().is_none_or(|c| c.sandbox.is_none())
+}
+
+/// Whether a client's request for an activation token (xdg-activation-v1) is kept. The token
+/// is what lets a window come forward and take the keyboard, so a sandboxed app is given one
+/// only for something the person did (`has_serial`) while it had the keyboard (`focused`), to
+/// hand to the app it opens. Apps outside a sandbox, the shell among them, are given one as before.
+pub fn may_ask_for_focus(trusted: bool, has_serial: bool, focused: bool) -> bool {
+    trusted || (has_serial && focused)
 }
 
 /// The sandbox a client came in through, if it did.
@@ -221,6 +229,15 @@ mod tests {
         STOP.store(true, Ordering::Relaxed);
         server.join().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_sandboxed_app_in_the_background_cant_ask_for_the_focus() {
+        assert!(may_ask_for_focus(true, false, false), "the shell asks with no window of its own in front");
+        assert!(may_ask_for_focus(false, true, true), "a sandboxed app opening a link in another");
+        assert!(!may_ask_for_focus(false, true, false));
+        assert!(!may_ask_for_focus(false, false, true));
+        assert!(!may_ask_for_focus(false, false, false));
     }
 
     #[test]
