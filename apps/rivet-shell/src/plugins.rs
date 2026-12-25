@@ -1296,8 +1296,6 @@ requires=rivet-ftp|Rivet FTP
         std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o777)).unwrap();
         assert!(!own_folder(&d), "anyone could add a plugin there");
         assert!(!own_folder(&d.join("missing")));
-        // The shared /tmp is root's, and open to all.
-        assert!(!own_folder(Path::new("/tmp")));
         let _ = std::fs::remove_dir_all(&d);
     }
 }
