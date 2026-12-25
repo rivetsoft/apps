@@ -233,7 +233,8 @@ The plain settings: `gaps`, `gaps_out`, `border`, `radius`, `border_active`,
 `animation_speed`, `spring`, `spring_strength`, `scroll`, `overview_zoom`, `tab_bar`, `column_widths`, `center_short_columns`, `scratchpad_size`, `default_width`, `theme`,
 `accent`, `follow_desktop_colors`, `background`, `mod`, `default_binds`, `chord_panel`,
 `chord_vim`, `xwayland`, `xkb_layout`,
-`xkb_variant`, `xkb_options`, `repeat_delay`, `repeat_rate`, `tap_to_click`, `lid_off_when_docked`,
+`xkb_variant`, `xkb_options`, `repeat_delay`, `repeat_rate`, `sticky_keys`, `slow_keys`,
+`slow_keys_delay`, `bounce_keys`, `bounce_keys_delay`, `tap_to_click`, `lid_off_when_docked`,
 `natural_scroll`, `cursor_theme`, `cursor_size`, `screenshot_dir`, `screenshot_edit`, `gestures`,
 `gesture_up_down`, `gesture_speed`, `touch_gestures`, `touch_clicks`, `zoom_follows`, `zoom_step`, `zoom_max`. `softcore settings` says what each is.
 
@@ -249,6 +250,25 @@ place of the action's own words, and `title=""` leaves it out of the panel:
 bind.Mod+T=title="Terminal" spawn rivet-terminal
 bind.Mod+Shift+P=title="" spawn some-script
 ```
+
+### Sticky, slow and bounce keys
+
+For hands that find some keys hard, Softcore does what X11's AccessX did, since xkbcommon
+leaves it to the compositor. Each is off until turned on, and changes take effect at once.
+
+- `sticky_keys`: Shift, Ctrl, Alt or Super pressed and let go alone stays down for the next
+  key, so Ctrl, then C copies. Several add up (Ctrl, Shift, then T). Pressed twice, a modifier
+  stays down until it's pressed a third time. One held through another key works as usual.
+  Softcore's own bindings see the modifiers too, so Mod, then Q closes a window.
+- `slow_keys`: a key counts only once it has been held `slow_keys_delay` milliseconds (300);
+  one let go sooner never happened.
+- `bounce_keys`: a key pressed again within `bounce_keys_delay` milliseconds (300) of being
+  let go is ignored.
+
+They apply to keyboards, not to on-screen or virtual keyboards. The modifiers are told by
+evdev's codes, so a layout that moves Ctrl to Caps Lock (`ctrl:nocaps`) isn't sticky there yet.
+With `--headless`, `softcore msg debug key CODE press|release` sends a key by its evdev code
+through them.
 
 ### Chords
 

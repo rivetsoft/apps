@@ -1,5 +1,6 @@
 //! Softcore: the scrolling-tiling Wayland compositor for the Rivet desktop.
 
+mod access;
 mod app_shortcuts;
 mod appearance;
 mod backend;

@@ -1,8 +1,9 @@
 //! Keys, the pointer and the wheel: what is Softcore's own (bindings, the open panel), and
 //! what goes on to the focused client.
 
-use smithay::backend::input::{AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent};
+use smithay::backend::input::{AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, InputTime, KeyState, KeyboardKeyEvent, Keycode, PointerAxisEvent, PointerButtonEvent};
 use smithay::input::keyboard::{FilterResult, Keysym, ModifiersState, xkb};
+use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
 use smithay::input::pointer::{AxisFrame, ButtonEvent, MotionEvent};
 use smithay::output::Output;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER};
@@ -137,40 +138,7 @@ impl State {
             crate::output_power::set(self, None, true);
         }
         match event {
-            InputEvent::Keyboard { event, .. } => {
-                let serial = SERIAL_COUNTER.next_serial();
-                let time = Event::time(&event);
-                let code = event.key_code();
-                let pressed = event.state() == KeyState::Pressed;
-                let keyboard = self.seat.get_keyboard().unwrap();
-                let action = keyboard.input(self, code, event.state(), serial, time, |state, mods, handle| {
-                    let raw = code.raw();
-                    if !pressed {
-                        return match state.suppressed_keys.iter().position(|k| *k == raw) {
-                            Some(i) => {
-                                state.suppressed_keys.remove(i);
-                                crate::app_shortcuts::released(state, raw);
-                                FilterResult::Intercept(None)
-                            }
-                            None => FilterResult::Forward,
-                        };
-                    }
-                    // The key as it is without Shift, so Mod+Shift+1 is "1" and not "!".
-                    let sym = handle.raw_latin_sym_or_raw_current_sym().unwrap_or_else(|| handle.modified_sym());
-                    match state.key_pressed(raw, mods, sym, handle.modified_sym()) {
-                        Some(action) => {
-                            state.suppressed_keys.push(raw);
-                            FilterResult::Intercept(action)
-                        }
-                        None => FilterResult::Forward,
-                    }
-                });
-                if let Some(Some(action)) = action {
-                    self.do_action(action);
-                }
-                // Letting go of Super or Ctrl switches, now that the modifier state includes it.
-                crate::switcher::on_mods(self);
-            }
+            InputEvent::Keyboard { event, .. } => self.key_from_keyboard(event.key_code(), event.state() == KeyState::Pressed, Event::time(&event)),
             InputEvent::PointerMotion { event, .. } => self.pointer_motion::<I>(event),
             InputEvent::PointerMotionAbsolute { event, .. } => {
                 let Some(g) = output.or(self.outputs.first()).map(State::output_geometry) else { return };
@@ -181,6 +149,72 @@ impl State {
             InputEvent::PointerAxis { event, .. } => self.wheel::<I>(event),
             other => self.device_input(other),
         }
+    }
+
+    /// A key from a keyboard: through sticky, slow and bounce keys first, when any is on.
+    pub fn key_from_keyboard(&mut self, code: Keycode, pressed: bool, time: InputTime) {
+        if !self.access.any() {
+            self.key(code, pressed, time);
+            return;
+        }
+        let now = self.start.elapsed().as_millis() as u64;
+        let out = self.access.key(code.raw(), pressed, now);
+        if pressed && let Some(delay) = self.access.slow {
+            // A slow key counts once it's been held long enough, if it still is.
+            let raw = code.raw();
+            let timer = Timer::from_duration(std::time::Duration::from_millis(delay));
+            let _ = self.handle.insert_source(timer, move |_, _, state| {
+                let out = state.access.due(raw, state.start.elapsed().as_millis() as u64);
+                state.keys_out(out, None);
+                TimeoutAction::Drop
+            });
+        }
+        self.keys_out(out, Some(time));
+    }
+
+    /// What sticky, slow and bounce keys say Softcore and the app get.
+    pub fn keys_out(&mut self, out: Vec<crate::access::Out>, time: Option<InputTime>) {
+        let time = time.unwrap_or_else(|| InputTime::from_millis(self.start.elapsed().as_millis() as u32));
+        for o in out {
+            match o {
+                crate::access::Out::Press(c) => self.key(c.into(), true, time),
+                crate::access::Out::Release(c) => self.key(c.into(), false, time),
+            }
+        }
+    }
+
+    /// A key as Softcore and the focused app get it.
+    fn key(&mut self, code: Keycode, pressed: bool, time: InputTime) {
+        let serial = SERIAL_COUNTER.next_serial();
+        let keyboard = self.seat.get_keyboard().unwrap();
+        let key_state = if pressed { KeyState::Pressed } else { KeyState::Released };
+        let action = keyboard.input(self, code, key_state, serial, time, |state, mods, handle| {
+            let raw = code.raw();
+            if !pressed {
+                return match state.suppressed_keys.iter().position(|k| *k == raw) {
+                    Some(i) => {
+                        state.suppressed_keys.remove(i);
+                        crate::app_shortcuts::released(state, raw);
+                        FilterResult::Intercept(None)
+                    }
+                    None => FilterResult::Forward,
+                };
+            }
+            // The key as it is without Shift, so Mod+Shift+1 is "1" and not "!".
+            let sym = handle.raw_latin_sym_or_raw_current_sym().unwrap_or_else(|| handle.modified_sym());
+            match state.key_pressed(raw, mods, sym, handle.modified_sym()) {
+                Some(action) => {
+                    state.suppressed_keys.push(raw);
+                    FilterResult::Intercept(action)
+                }
+                None => FilterResult::Forward,
+            }
+        });
+        if let Some(Some(action)) = action {
+            self.do_action(action);
+        }
+        // Letting go of Super or Ctrl switches, now that the modifier state includes it.
+        crate::switcher::on_mods(self);
     }
 
     /// A pointer button pressed or let go: a mouse's, or a finger's or a pen's working as one.

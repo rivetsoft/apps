@@ -186,6 +186,16 @@ fn request(state: &mut State, args: &[String]) -> Result<Value, String> {
                     }
                     _ => Err(format!("{x} {y} isn't a place")),
                 },
+                // A key from a keyboard, by its evdev code, as sticky, slow and bounce keys see it.
+                ["key", code, how @ ("press" | "release")] => match code.parse::<u32>() {
+                    Ok(code) => {
+                        state.backend = Some(crate::backend::Backend::Headless(h));
+                        let time = smithay::backend::input::InputTime::from_millis(state.start.elapsed().as_millis() as u32);
+                        state.key_from_keyboard((code + 8).into(), *how == "press", time);
+                        return Ok(Value::Null);
+                    }
+                    Err(_) => Err(format!("{code:?} isn't a key's code")),
+                },
                 ["lid", "closed"] => {
                     state.backend = Some(crate::backend::Backend::Headless(h));
                     state.set_lid(true);
@@ -196,7 +206,7 @@ fn request(state: &mut State, args: &[String]) -> Result<Value, String> {
                     state.set_lid(false);
                     return Ok(Value::Null);
                 }
-                _ => Err("debug: plug NAME WIDTHxHEIGHT [MAKE MODEL SERIAL], unplug NAME, pointer X Y, or lid closed|open".into()),
+                _ => Err("debug: plug NAME WIDTHxHEIGHT [MAKE MODEL SERIAL], unplug NAME, pointer X Y, key CODE press|release, or lid closed|open".into()),
             };
             state.backend = Some(crate::backend::Backend::Headless(h));
             done.map(|()| Value::Null)

@@ -1097,6 +1097,16 @@ mod tests {
     }
 
     #[test]
+    fn access_keys_read() {
+        let d = Config::default();
+        assert!(!d.sticky_keys && !d.slow_keys && !d.bounce_keys && d.slow_keys_delay == 300 && d.bounce_keys_delay == 300);
+        let c = Config::from_text("sticky_keys=true\nslow_keys=on\nslow_keys_delay=500\nbounce_keys=yes\nbounce_keys_delay=150\n");
+        assert!(c.errors.is_empty(), "{:?}", c.errors);
+        assert!(c.sticky_keys && c.slow_keys && c.bounce_keys && c.slow_keys_delay == 500 && c.bounce_keys_delay == 150);
+        assert_eq!(Config::from_text("slow_keys_delay=10\nbounce_keys_delay=9000\nsticky_keys=maybe\n").errors.len(), 3);
+    }
+
+    #[test]
     fn actions_parse() {
         assert_eq!(Action::parse("focus-workspace 3"), Ok(Action::FocusWorkspace(WorkspaceRef::Index(2))));
         assert_eq!(Action::parse("move-column-to-workspace chat"), Ok(Action::MoveToWorkspace { to: WorkspaceRef::Name("chat".into()), column: true }));
