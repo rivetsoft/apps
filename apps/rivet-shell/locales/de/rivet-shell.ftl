@@ -2978,6 +2978,7 @@ set-printers-printing-needs-cups = CUPS, das das Drucken übernimmt, ist nicht i
 set-printers-install-the-cups-package = Installiere das Paket cups, um Drucker hinzuzufügen.
 set-printers-cups-isnt-running = CUPS, das das Drucken übernimmt, läuft nicht
 set-printers-install-cups-then-start-it = Installiere das Paket cups, falls es fehlt, und starte es dann.
+set-printers-advanced-has-the-command = Wechsle zu „Erweitert“, dort steht der Befehl, der es startet.
 set-printers-start-cups = CUPS starten
 set-printers-no-printers-yet = Noch keine Drucker. Füge unten einen hinzu.
 set-printers-find-printers = Drucker suchen

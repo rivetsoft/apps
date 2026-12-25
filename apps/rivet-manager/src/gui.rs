@@ -1529,7 +1529,7 @@ impl ManagerApp {
                     hint(ui, t!("settings-others-left"));
                 }),
                 SettingsPage::Accounts => {
-                    self.accounts.show(ui, &|ui, title, body| prefs::card(ui, title, |ui| body(ui)));
+                    self.accounts.show(ui, &|ui, title, body| prefs::card(ui, title, |ui| body(ui)), true);
                 }
                 SettingsPage::Tools => {
                     prefs::tools(ui, "Rivet Manager", "", &rivet_install::tools::tools(), &mut self.s.ai);

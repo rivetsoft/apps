@@ -113,8 +113,35 @@ impl Page {
         }
     }
 
-    /// Draw the page's cards with the app's `section`.
-    pub fn show(&mut self, ui: &mut egui::Ui, section: Section) {
+    /// The card of the person's own Google and Microsoft apps.
+    fn own_apps(&mut self, ui: &mut egui::Ui, section: Section) {
+        section(ui, t!("section-own-apps"), &mut |ui| {
+            for p in [Provider::Google, Provider::Microsoft] {
+                ui.horizontal(|ui| {
+                    ui.label(p.name());
+                    match self.own.iter().find(|(q, _)| *q == p) {
+                        Some((_, id)) => {
+                            ui.add(egui::Label::new(RichText::new(id).monospace().size(12.0 * rivet_look::fonts::scale())).truncate());
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.add(rivet_look::widgets::with_role(ui, egui::Button::new(t!("button-forget")), rivet_look::glow::Role::Danger)).on_hover_text(t!("tip-forget")).clicked() && !self.sample {
+                                    let _ = crate::clients::clear(p);
+                                    self.stamp = None;
+                                }
+                            });
+                        }
+                        None => {
+                            ui.label(RichText::new(t!("own-app-not-set-up")).color(ui.visuals().weak_text_color()));
+                        }
+                    }
+                });
+            }
+            hint(ui, t!("own-apps-hint"));
+        });
+    }
+
+    /// Draw the page's cards with the app's `section`. `own_apps` is whether the card of the
+    /// person's own Google and Microsoft apps is drawn: an app with a simple view leaves it out there.
+    pub fn show(&mut self, ui: &mut egui::Ui, section: Section, own_apps: bool) {
         self.refresh();
         self.poll();
         let ctx = ui.ctx().clone();
@@ -182,28 +209,9 @@ impl Page {
                 super::link(ui, t!("link-help"), super::DOCS);
             });
         });
-        section(ui, t!("section-own-apps"), &mut |ui| {
-            for p in [Provider::Google, Provider::Microsoft] {
-                ui.horizontal(|ui| {
-                    ui.label(p.name());
-                    match self.own.iter().find(|(q, _)| *q == p) {
-                        Some((_, id)) => {
-                            ui.add(egui::Label::new(RichText::new(id).monospace().size(12.0 * rivet_look::fonts::scale())).truncate());
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.add(rivet_look::widgets::with_role(ui, egui::Button::new(t!("button-forget")), rivet_look::glow::Role::Danger)).on_hover_text(t!("tip-forget")).clicked() && !self.sample {
-                                    let _ = crate::clients::clear(p);
-                                    self.stamp = None;
-                                }
-                            });
-                        }
-                        None => {
-                            ui.label(RichText::new(t!("own-app-not-set-up")).color(ui.visuals().weak_text_color()));
-                        }
-                    }
-                });
-            }
-            hint(ui, t!("own-apps-hint"));
-        });
+        if own_apps {
+            self.own_apps(ui, section);
+        }
         if let Some(p) = add {
             self.add(&ctx, p);
         }

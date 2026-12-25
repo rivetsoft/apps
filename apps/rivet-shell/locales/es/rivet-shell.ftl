@@ -2977,6 +2977,7 @@ set-printers-printing-needs-cups = CUPS, que se encarga de imprimir, no está in
 set-printers-install-the-cups-package = Instala el paquete cups para añadir impresoras.
 set-printers-cups-isnt-running = CUPS, que se encarga de imprimir, no está en marcha
 set-printers-install-cups-then-start-it = Instala el paquete cups si falta y después inícialo.
+set-printers-advanced-has-the-command = Cambia a Avanzado para ver el comando que lo inicia.
 set-printers-start-cups = Iniciar CUPS
 set-printers-no-printers-yet = Aún no hay impresoras. Añade una abajo.
 set-printers-find-printers = Buscar impresoras

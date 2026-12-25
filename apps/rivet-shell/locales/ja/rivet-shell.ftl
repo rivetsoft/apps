@@ -2903,6 +2903,7 @@ set-printers-printing-needs-cups = 印刷を担当する CUPS がインストー
 set-printers-install-the-cups-package = プリンターを追加するには cups パッケージをインストールしてください。
 set-printers-cups-isnt-running = 印刷を担当する CUPS が動作していません
 set-printers-install-cups-then-start-it = cups パッケージがなければインストールしてから起動してください。
+set-printers-advanced-has-the-command = 起動するコマンドは「詳細」に切り替えると表示されます。
 set-printers-start-cups = CUPS を起動
 set-printers-no-printers-yet = プリンターはまだありません。下で追加してください。
 set-printers-find-printers = プリンターを検索

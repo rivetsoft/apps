@@ -3158,6 +3158,7 @@ set-printers-printing-needs-cups = CUPS, which handles printing, isn't installed
 set-printers-install-the-cups-package = Install the cups package to add printers.
 set-printers-cups-isnt-running = CUPS, which handles printing, isn't running
 set-printers-install-cups-then-start-it = Install the cups package if it's missing, then start it.
+set-printers-advanced-has-the-command = Switch to Advanced for the command that starts it.
 # Label beside the command that starts CUPS.
 set-printers-start-cups = Start CUPS
 set-printers-no-printers-yet = No printers yet. Add one below.
