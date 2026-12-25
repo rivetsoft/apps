@@ -166,9 +166,7 @@ pub fn demo_apps() -> Vec<rivet_xdg::launch::DesktopApp> {
         app("rivet-terminal", "Rivet Terminal", &["System", "TerminalEmulator"]),
         app("rivet-edit", "Rivet Edit", &["Development", "TextEditor"]),
         app("rivet-notes", "Rivet Notes", &["Office"]),
-        app("rivet-mail", "Rivet Mail", &["Network", "Email"]),
         app("rivet-calendar", "Rivet Calendar", &["Office", "Calendar"]),
-        app("rivet-contacts", "Rivet Contacts", &["Office"]),
         app("rivet-cinema", "Rivet Cinema", &["AudioVideo", "Player"]),
         app("rivet-longshot", "Rivet Long Shot", &["Graphics", "Viewer"]),
         app("rivet-reader", "Rivet Reader", &["Office", "Viewer"]),
@@ -176,10 +174,7 @@ pub fn demo_apps() -> Vec<rivet_xdg::launch::DesktopApp> {
         app("rivet-color", "Rivet Color", &["Graphics"]),
         app("rivet-ftp", "Rivet FTP", &["Network", "FileTransfer"]),
         app("rivet-vice", "Rivet Vice", &["Utility", "Archiving"]),
-        app("rivet-bookmarks", "Rivet Bookmarks", &["Network"]),
-        app("rivet-recap", "Rivet Recap", &["AudioVideo", "Recorder"]),
         app("rivet-manager", "Rivet Manager", &["System", "PackageManager"]),
-        app("riveting", "Riveting", &["Utility"]),
     ];
     apps.sort_by_key(|a| a.name.to_lowercase());
     apps
@@ -189,7 +184,7 @@ pub fn demo_apps() -> Vec<rivet_xdg::launch::DesktopApp> {
 pub fn demo(page: Page, sort: Sort) -> Menu {
     let f = |name: &str, dir: &str, icon: &str| File { path: format!("/home/rivet/{dir}/{name}"), name: name.into(), icon: icon.into() };
     Menu {
-        pins: ["rivet-files", "rivet-terminal", "rivet-edit", "rivet-notes", "rivet-mail", "rivet-calendar", "rivet-cinema", "rivet-longshot", "rivet-reader", "rivet-snip", "rivet-color", "rivet-ftp"].map(String::from).to_vec(),
+        pins: ["rivet-files", "rivet-terminal", "rivet-edit", "rivet-notes", "rivet-vice", "rivet-calendar", "rivet-cinema", "rivet-longshot", "rivet-reader", "rivet-snip", "rivet-color", "rivet-ftp"].map(String::from).to_vec(),
         page,
         sort,
         recent: vec![f("Garden plan.md", "Notes", "text-markdown"), f("Invoice 2026-12.pdf", "Documents", "application-pdf"), f("Beach.jpg", "Pictures", "image-jpeg"), f("budget.ods", "Documents", "x-office-spreadsheet"), f("road-trip.mp4", "Videos", "video-x-generic")],
