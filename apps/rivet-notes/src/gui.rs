@@ -156,6 +156,8 @@ pub struct NotesApp {
     current_folder: String,
     prompt: Option<Prompt>,
     note_msg: Option<(String, bool)>,
+    /// A link to another app's kind of address, waiting on the person's answer.
+    link_ask: Option<read::LinkAsk>,
     /// Plugins: their panels, commands and templates (docs/extensions.md).
     plugins: plugins::Plugins,
     prefs_open: bool,
@@ -354,6 +356,7 @@ impl NotesApp {
             current_folder: String::new(),
             prompt: None,
             note_msg: None,
+            link_ask: None,
             plugins: plugins::Plugins::new(checking, Some(_cc.egui_ctx.clone())),
             prefs_open: std::env::var_os("RIVET_NOTES_PREFS").is_some(),
             prefs_win: windows::WinState::new(20, Vec2::new(800.0, 620.0)),

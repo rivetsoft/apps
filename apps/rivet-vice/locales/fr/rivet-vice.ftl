@@ -14,6 +14,7 @@ help-open-archive = Ouvrir une archive et afficher son contenu
 help-open-files = Ouvrir, prêt à les compresser
 help-extract-here = Extraire chaque archive à côté d’elle-même, sans fenêtre
 help-extract-to = Extraire chaque archive dans FOLDER, sans fenêtre
+help-no-limit = Avec l’une ou l’autre, extraire une archive quelle que soit sa taille une fois extraite
 help-compress =
     Créer une archive des fichiers, à côté du premier,
     sans fenêtre, et afficher où elle se trouve
@@ -33,6 +34,7 @@ error-nothing-named = rien n’a été indiqué (voir --help)
 error-no-tool = l’outil qui crée les archives { $kind } n’est pas installé
 error-no-file = { $path } : ce fichier n’existe pas
 error-extract-to = --extract-to attend un dossier
+error-past-limit = { $path } : une fois extraite, elle dépasse { $size } ou { $files } fichiers, elle n’a donc pas été extraite. Ajoutez --no-limit pour l’extraire quand même.
 error-format = --format accepte zip, tar.gz, tar.xz, tar.zst ou 7z
 
 ## The menus. Menu items are Title Case in English; use your language's convention.

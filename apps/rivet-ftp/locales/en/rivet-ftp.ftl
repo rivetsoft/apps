@@ -807,6 +807,8 @@ sftp-closed = The connection closed.
 # $error is the system's reason. Keep sftp and OpenSSH.
 sftp-cant-start = couldn't start sftp ({ $error }); is OpenSSH installed?
 sftp-no-details = couldn't read the file's details
+# A file or folder whose name has a line break in it.
+sftp-name-newline = SFTP can't send a name with a line break in it. Rename it, then try again.
 
 ## Rivet Shell's FTP plugin: the panel item's menu and tooltip.
 
