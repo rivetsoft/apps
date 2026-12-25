@@ -5615,6 +5615,7 @@ dependencies = [
  "pipewire",
  "raw-window-handle",
  "rivet-cursor",
+ "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "rivet-xdg",

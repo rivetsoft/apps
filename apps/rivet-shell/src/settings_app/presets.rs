@@ -344,7 +344,7 @@ pub(super) struct Softcore {
 }
 
 /// Softcore's settings Simple shows as they are.
-pub(super) const SOFTCORE_KEPT: &[&str] = &["title_bars", "snap", "lid_off_when_docked", "layout", "scroll", "mod", "xkb_layout", "xkb_variant", "tap_to_click", "natural_scroll"];
+pub(super) const SOFTCORE_KEPT: &[&str] = &["title_bars", "snap", "lid_off_when_docked", "layout", "scroll", "mod", "xkb_layout", "xkb_variant", "tap_to_click", "natural_scroll", "session_restore"];
 
 /// A preset's words in the person's language (`preset-SLUG`), from the English the table keeps.
 pub(super) fn words(en: &str) -> &str {
