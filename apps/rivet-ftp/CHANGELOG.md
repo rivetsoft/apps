@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2
+
+- SFTP: a file or folder with a line break in its name is refused with a line saying so. Before, it ended the connection.
+
 ## 0.7.1
 
 A resumed transfer has stopped bragging about its speed.
