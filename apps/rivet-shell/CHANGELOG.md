@@ -58,6 +58,9 @@ A Start Menu for people who'd rather click, a power dialog with second thoughts 
 - The index is built in the background at the lowest priority, waits while the computer runs on its battery or is busy, and stays under 256 MB. The Files card on Settings' Launcher page has the switch, folders to add or leave out, and Rebuild Index.
 - **Reopen windows when you log in.** Under Softcore, the Softcore page has a Session card with the choice: ask first, always, or off.
 - Settings: the Keys cards change Softcore's keys. Press Change and then the new keys; Settings says when Softcore already uses them, and Reset puts back the ones Softcore starts with.
+- Dragging the floating on-screen keyboard moves it as far as the pointer moves and keeps it on the screen. A keyboard an earlier drag left off the screen comes back when it shows.
+- In a narrow Settings window, the Wallpaper page puts the picture's name and buttons under it and the transition choices on a second row instead of off the edge.
+- In Aged Beige and Retro, the title bar buttons light up under the pointer, maximize and minimize included.
 
 ## 0.13.0
 
