@@ -175,7 +175,7 @@
       "name": "Rivet Snip",
       "headline": "Point a big red arrow at the bug.",
       "line": "Clip a screenshot, then crop it and add arrows, boxes, text and numbered steps. Blur replaces what's under it with blocks of color in the saved picture, so nobody can lift it off.",
-      "short": "Clip and mark up screenshots"
+      "short": "Clip and mark up screenshots, and record the screen"
     },
     "terminal": {
       "name": "Rivet Terminal",

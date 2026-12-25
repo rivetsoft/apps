@@ -135,7 +135,7 @@
     {
       "id": "snip",
       "title": "Rivet Snip",
-      "blurb": "Clip and mark up screenshots",
+      "blurb": "Clip and mark up screenshots, and record the screen",
       "kind": "app",
       "bin": "rivet-snip",
       "dist": "rivet-snip",
