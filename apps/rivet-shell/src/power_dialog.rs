@@ -425,7 +425,7 @@ struct Draw {
 impl Draw {
     /// Text grows with the window, which has already grown with the person's text size.
     fn f(&self, size: f32) -> FontId {
-        FontId::new(size * self.k, ui_font(size).family)
+        ui_font(size * self.k / text_scale())
     }
     fn h(&self, size: f32) -> FontId {
         ink::heavy(size * self.k)
