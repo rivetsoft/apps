@@ -359,9 +359,9 @@ pub fn show(ui: &mut egui::Ui, card: Rect, st: State, m: &mut Model, kit: &mut K
 /// language's way.
 fn clock_time(now: &chrono::DateTime<chrono::Local>, format: &str) -> String {
     if ["%I", "%-I", "%l", "%r"].iter().any(|f| format.contains(f)) {
-        now.format("%-I:%M %p").to_string()
+        now.format("%-I:%M %p").to_string() // check-app: allow (12 hours, as the panel clock's format has it)
     } else if ["%H", "%-H", "%k", "%R", "%T"].iter().any(|f| format.contains(f)) {
-        now.format("%H:%M").to_string()
+        now.format("%H:%M").to_string() // check-app: allow (24 hours, as the panel clock's format has it)
     } else {
         rivet_i18n::fmt::time(now)
     }
