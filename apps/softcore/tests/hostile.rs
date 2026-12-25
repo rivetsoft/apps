@@ -21,6 +21,8 @@
 //! Linux only: it looks at Softcore through /proc and lets a debugger in with prctl.
 
 #![cfg(target_os = "linux")]
+// The lists of misuses are slices of a name and a function, which is as plain as they get.
+#![allow(clippy::type_complexity)]
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader};
@@ -33,6 +35,9 @@ use std::time::{Duration, Instant};
 
 // ---------------------------------------------------------------------------------------
 // The protocols, as data.
+
+/// One misuse a check tries: what it is called in the output, and what the client does.
+type Case<F> = (&'static str, F);
 
 struct Arg {
     kind: u8,
@@ -841,7 +846,7 @@ fn windows_made_and_destroyed_faster_than_they_are_drawn() {
 fn xdg_shell_misused() {
     let mut sc = Softcore::start("xdg");
     // Each misuse in a client of its own, since most are protocol errors.
-    let cases: &[(&str, fn(&mut Client))] = &[
+    let cases: &[Case<fn(&mut Client)>] = &[
         ("a minimum size above the maximum", |c| {
             let (surface, _, top) = c.window(100, 100);
             c.req(top, "set_min_size", &[V::I(5000), V::I(5000)]);
@@ -1114,7 +1119,7 @@ fn xdg_shell_misused() {
 #[ignore = "starts a headless Softcore; run with --ignored"]
 fn layer_shell_misused() {
     let mut sc = Softcore::start("layer");
-    let cases: &[(&str, fn(&mut Client, u32, u32, u32))] = &[
+    let cases: &[Case<fn(&mut Client, u32, u32, u32)>] = &[
         ("a panel of no size with nothing to stretch between", |c, shell, surface, _| {
             let layer = c.req(shell, "get_layer_surface", &[V::New, V::O(surface), V::Null, V::U(2), s("hostile")]);
             c.req(layer, "set_size", &[V::U(0), V::U(0)]);
@@ -1233,7 +1238,7 @@ fn dmabufs_that_are_nothing_of_the_kind() {
         return;
     }
     const XR24: u32 = u32::from_le_bytes(*b"XR24");
-    let cases: &[(&str, fn(&mut Client, u32))] = &[
+    let cases: &[Case<fn(&mut Client, u32)>] = &[
         ("no planes at all", |c, params| {
             c.req(params, "create_immed", &[V::New, V::I(64), V::I(64), V::U(XR24), V::U(0)]);
         }),
@@ -1341,7 +1346,7 @@ fn screen_copies_by_the_thousand() {
     std::thread::sleep(Duration::from_millis(200));
     sc.check("screen copies of regions that are nowhere");
     // Copies into every wrong buffer.
-    let wrong: &[(&str, fn(&mut Client, i32, i32, i32) -> u32)] = &[
+    let wrong: &[Case<fn(&mut Client, i32, i32, i32) -> u32>] = &[
         ("too small", |c, _, _, _| c.buffer(1, 1).0),
         ("the right size in another format", |c, w, h, stride| {
             let shm = shm_of(c);
@@ -1439,7 +1444,7 @@ fn screen_copies_by_the_thousand() {
     let twice = c.roundtrip().err().unwrap_or_default();
     assert!(twice.contains("get_capture_session sent twice"), "a second pointer capture session wasn't refused: {twice:?}");
     sc.check("a pointer capture session asked for twice");
-    let frames: &[(&str, fn(&mut Client, u32, i32, i32))] = &[
+    let frames: &[Case<fn(&mut Client, u32, i32, i32)>] = &[
         ("captured with nothing attached", |c, frame, _, _| {
             c.req(frame, "capture", &[]);
         }),
@@ -1802,7 +1807,7 @@ fn input_made_up_by_a_client() {
 #[ignore = "starts a headless Softcore; run with --ignored"]
 fn surfaces_scaled_stretched_and_nested_beyond_reason() {
     let mut sc = Softcore::start("surface");
-    let cases: &[(&str, fn(&mut Client))] = &[
+    let cases: &[Case<fn(&mut Client)>] = &[
         ("a buffer scale of zero, below zero and of two billion", |c| {
             let (surface, _, _) = c.window(64, 64);
             for scale in [BIG, 1000, 3, 0, -1] {
