@@ -106,6 +106,9 @@ pub struct Win {
 pub struct Lock {
     pub locked: bool,
     pub surfaces: Vec<(Output, LockSurface)>,
+    /// The lock screen's lock, while its program is still there: no other program takes the
+    /// lock over until it has gone.
+    pub holder: Option<smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1::ExtSessionLockV1>,
 }
 
 pub struct State {
@@ -723,7 +726,9 @@ impl State {
         let floating = rule.floating.or_else(|| Self::wants_floating(&window).then_some(true));
         self.wins.insert(id, Win { window, foreign, output: None, windowed: false, deco: Default::default(), tab: None, shown: if self.config.animations { 0.0 } else { 1.0 }, picture: None, before: None, focused_at: self.start.elapsed(), rule: rule.clone(), bar: None, appear: None, bell_at: None });
         let effect = crate::effects::chosen(self, &rule, crate::effects::Moment::Open);
-        if effect != crate::config::WindowEffect::Default && let Some(w) = self.wins.get_mut(&id) {
+        if effect != crate::config::WindowEffect::Default
+            && let Some(w) = self.wins.get_mut(&id)
+        {
             w.appear = Some(crate::effects::Playing::new(effect, id));
         }
         // Another program's window doesn't take the focus, or the whole display, from a window
@@ -865,6 +870,30 @@ impl State {
         self.wins.get(&id).and_then(|w| w.window.toplevel()).map(|t| t.wl_surface().clone())
     }
 
+    /// The screens lock: from here on nothing but lock surfaces is drawn, and nothing of the
+    /// session keeps the keyboard, the pointer or a finger. An open menu, a drag or a window
+    /// being moved would otherwise hold them, and what's typed for the lock screen would go
+    /// to the menu's app.
+    pub fn lock_session(&mut self) {
+        self.lock.locked = true;
+        crate::switcher::cancel(self);
+        self.lock.surfaces.clear();
+        let roots: Vec<WlSurface> = self.wins.values().filter_map(|w| w.window.toplevel().map(|t| t.wl_surface().clone())).chain(self.outputs.iter().flat_map(|o| layer_map_for_output(o).layers().map(|l| l.wl_surface().clone()).collect::<Vec<_>>())).collect();
+        for root in roots {
+            for (popup, _) in smithay::desktop::PopupManager::popups_for_surface(&root) {
+                let _ = smithay::desktop::PopupManager::dismiss_popup(&root, &popup);
+            }
+        }
+        if let Some(touch) = self.seat.get_touch() {
+            touch.unset_grab(self);
+        }
+        // Nor an app's own pointer picture: the lock screen sets its own.
+        self.cursor_status = CursorImageStatus::default_named();
+        self.update_focus();
+        self.update_pointer_focus();
+        self.queue_redraw();
+    }
+
     pub fn update_focus(&mut self) {
         if self.layer_focus.as_ref().is_some_and(|l| !l.alive() || l.cached_state().keyboard_interactivity == KeyboardInteractivity::None) {
             self.layer_focus = None;
@@ -875,9 +904,12 @@ impl State {
         }
         let target = self.focus_target();
         let Some(keyboard) = self.seat.get_keyboard() else { return };
-        // An open menu holds the keyboard until it closes.
+        // An open menu holds the keyboard until it closes, but never over the lock screen.
         if keyboard.is_grabbed() {
-            return;
+            if !self.lock.locked {
+                return;
+            }
+            keyboard.unset_grab(self);
         }
         if keyboard.current_focus() != target {
             keyboard.set_focus(self, target, SERIAL_COUNTER.next_serial());
@@ -900,7 +932,11 @@ impl State {
         }
         let Some(pointer) = self.seat.get_pointer() else { return };
         if pointer.is_grabbed() {
-            return;
+            if !self.lock.locked {
+                return;
+            }
+            let time = self.start.elapsed().as_millis() as u32;
+            pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), smithay::backend::input::InputTime::from_millis(time));
         }
         let under = self.surface_under(self.pointer_pos);
         if pointer.current_focus() != under.as_ref().map(|(s, _)| s.clone()) {

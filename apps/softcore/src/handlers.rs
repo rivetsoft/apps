@@ -251,6 +251,11 @@ impl XdgShellHandler for State {
         // A menu takes the keyboard and the pointer while it is open, and is told to close
         // when a click lands outside its app.
         let Some(seat) = Seat::<State>::from_resource(&seat) else { return };
+        // Not while locked: the keyboard is the lock screen's alone.
+        if self.lock.locked {
+            surface.send_popup_done();
+            return;
+        }
         let kind = PopupKind::Xdg(surface);
         let Ok(root) = find_popup_root_surface(&kind) else { return };
         let Ok(mut grab) = self.popups.grab_popup(root, kind, &seat, serial) else { return };
@@ -624,16 +629,21 @@ impl SessionLockHandler for State {
     }
 
     fn lock(&mut self, confirmation: SessionLocker) {
+        // A lock screen that's still there keeps the lock: another program asking is told no
+        // (dropping its confirmation says so), as the protocol has it. One that has gone
+        // (it crashed) leaves the screens locked, and the next one takes over.
+        if self.lock.locked && self.lock.holder.as_ref().is_some_and(|l| l.is_alive()) {
+            return;
+        }
+        self.lock.holder = Some(confirmation.ext_session_lock().clone());
         // From here on nothing but lock surfaces is drawn, so the lock holds at once.
-        self.lock.locked = true;
-        crate::switcher::cancel(self);
-        self.lock.surfaces.clear();
+        self.lock_session();
         confirmation.lock();
-        self.queue_redraw();
     }
 
     fn unlock(&mut self) {
         self.lock.locked = false;
+        self.lock.holder = None;
         self.lock.surfaces.clear();
         self.queue_redraw();
     }

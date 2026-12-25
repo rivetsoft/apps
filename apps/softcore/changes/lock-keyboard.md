@@ -1,0 +1,1 @@
+- **The lock screen always has the keyboard.** A menu left open when the screens locked kept the keyboard, so the password was typed into that app until a click. Locking now closes open menus and ends drags, no app can take the keyboard while locked, and a second lock screen is refused while the first is still running.
