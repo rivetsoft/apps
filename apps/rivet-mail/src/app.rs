@@ -2568,7 +2568,9 @@ fn open_link(url: &str) {
         Some(rest) => format!("https://{rest}"),
         None => url.to_string(),
     };
-    let _ = rivet_xdg::launch::open_url(&url);
+    if rivet_mailbox::html::opens_outside(&url) {
+        let _ = rivet_xdg::launch::open_url(&url);
+    }
 }
 
 /// The conversation keeps at least this much of a narrow window; the folders and the list give

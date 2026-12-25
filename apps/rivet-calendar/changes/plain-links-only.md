@@ -1,0 +1,1 @@
+- A link in an event opens only when it is a web page, a mail address, a phone number or a place.

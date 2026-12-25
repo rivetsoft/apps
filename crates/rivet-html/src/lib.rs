@@ -278,6 +278,14 @@ fn href_of(a: &[(String, String)]) -> Option<String> {
     Some(clean_link(&h))
 }
 
+/// Whether a link from a message or an event is one to hand to the desktop: a web page, a mail
+/// address, a phone number or a place. Anything else (a file on this computer, another app's
+/// own kind of address) is left unopened, since the sender chose it.
+pub fn opens_outside(url: &str) -> bool {
+    let Some((kind, rest)) = url.split_once(':') else { return false };
+    !rest.is_empty() && ["http", "https", "mailto", "tel", "sms", "geo"].iter().any(|k| kind.eq_ignore_ascii_case(k))
+}
+
 /// A link's address without the `utm_` parameters that tell the sender where it was clicked.
 pub fn clean_link(url: &str) -> String {
     let Some((base, query)) = url.split_once('?') else { return url.to_string() };
@@ -1223,6 +1231,18 @@ fn b64(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Links a sender chose open only as web pages, mail, phone numbers and places: never a
+    /// file on this computer, a script or another app's own kind of address.
+    #[test]
+    fn only_plain_links_open_outside() {
+        for yes in ["https://example.org/a?b=1", "HTTP://example.org", "mailto:sam@example.org", "tel:+15550100", "geo:0,0?q=Main%20St"] {
+            assert!(opens_outside(yes), "{yes}");
+        }
+        for no in ["file:///home/sam/.bashrc", "/home/sam/.cache/rivet-mail/open/1-0-0/run.desktop", "javascript:alert(1)", "steam://run/1", "vscode://x/y", "smb://host/share", "--help", "https:", "", "example.org"] {
+            assert!(!opens_outside(no), "{no}");
+        }
+    }
 
     #[test]
     fn formatting_links_and_lists_are_kept() {
