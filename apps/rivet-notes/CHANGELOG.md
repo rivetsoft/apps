@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+
+- AI tools reach only notes (Markdown files) inside the vault a call names: a path with `..`, or a file that isn't a note, is refused.
+- The question before an AI tool's change lists every argument, each cut on its own when long, so a long one can't push another out of view.
+- AI tools work only in vaults you have opened in Rivet Notes. A folder that isn't one is no longer read or written, and a new vault is opened in Notes first.
+- The Plugins page in Preferences has a Get Plugins tab: the plugins in the list for Rivet Notes, each with what it may see and change, to install or update without leaving the app. What you install stays off until you turn it on.
+
 ## 0.10.0
 
 Plugins can turn a code block into a chart now. Your emoji also showed up in color.

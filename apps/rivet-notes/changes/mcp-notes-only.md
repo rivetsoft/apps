@@ -1,2 +1,0 @@
-- AI tools reach only notes (Markdown files) inside the vault a call names: a path with `..`, or a file that isn't a note, is refused.
-- The question before an AI tool's change lists every argument, each cut on its own when long, so a long one can't push another out of view.
