@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.10.0
+
+Your windows come back after a login. Also a magnifier, sticky, slow and bounce keys, and a lock screen that always gets your password, not some menu left open.
+
+- **A magnifier.** Mod+Alt+8 turns zoom on and off, and Mod+Alt+= and Mod+Alt+- zoom in and out. The view follows the pointer, pushed along as it nears the edge, and jumps to a window as it takes the focus. The new Zoom settings have `zoom_follows`, `zoom_step` and `zoom_max`, and `softcore msg zoom in|out|off|toggle|set N` drives it from a script.
+- **Sticky, slow and bounce keys.** In the Keyboard settings, `sticky_keys` makes Shift, Ctrl, Alt and Super pressed alone apply to the next key (twice to keep one on), `slow_keys` counts a key only once it's held for `slow_keys_delay`, and `bounce_keys` ignores a key pressed again within `bounce_keys_delay` of letting it go.
+- Rivet's High contrast and Reduce motion switches reach other apps through Softcore's portal, as its contrast and reduced-motion settings, and Reduce motion stops Softcore's slides, springs and window effects.
+- `bind.Super=` runs an action when Super is tapped on its own, so Super still works with other keys. Rivet Shell's Start Menu uses it.
+- A program that opens Softcore's socket and sends nothing, or never finishes its request, no longer holds up the screen: a request has a quarter of a second and 64 KB.
+- A sandboxed app (a Flatpak) in the background can no longer bring its own window forward and take the keyboard: it gets an activation token only while it has the keyboard.
+- Mod+Alt+K shows and hides Rivet Shell's on-screen keyboard.
+- **Window buttons you can read.** The float, maximize, restore and close buttons on title bars are now drawn sharp, stand out on light and dark bars, and sit level with the same room around them. Traffic lights have a rim that shows on pale bars, and more even spacing from the corner.
+- **The lock screen always has the keyboard.** A menu left open when the screens locked kept the keyboard, so the password was typed into that app until a click. Locking now closes open menus and ends drags, no app can take the keyboard while locked, and a second lock screen is refused while the first is still running.
+- **No shortcuts at the login screen.** `softcore --greeter` kept Softcore's default bindings, so Mod+Return opened a terminal, and Mod+E the file manager, as greetd's user before anyone signed in. The login screen now has no bindings; Ctrl+Alt+F1…F12 still switch TTYs.
+- Reduce motion also turns off GNOME's enable-animations, which Firefox and GTK apps follow, and turns it back on when Reduce motion goes off, unless you changed it yourself in between.
+- **Menus of sandboxed apps.** A sandboxed app's menu takes the keyboard only while the keyboard or the pointer is already on that app, so one in the background can't take what's typed into another window.
+- **A lock screen that goes is started again.** If the lock screen's program dies while the screens are locked, Softcore starts one after a moment (`rivet-shell msg lock`, else `rivet-shell lock`), so the screens aren't left black with nowhere to type the password.
+- **Shared windows go black while locked.** A window being shared or copied shows black while the screens are locked, and comes back when they unlock.
+- **`softcore msg lock-state`** says whether the screens are locked and whether the lock screen is there.
+- **Your windows come back after a login.** Softcore keeps which windows are open and where each stands: its display, workspace, column, width, tabs, or where it floats. At the next login a notification asks whether to reopen them (Restore, Not Now); Restore starts the apps again and puts each window back in its place. Apps start again as they would from the launcher: Rivet Files and Rivet Edit reopen what they had open, and other apps open what they are set to. Full screen isn't put back. `session_restore=always` skips the question and `off` turns it off; in Rivet Shell's Settings it is Reopen windows when you log in, on the Softcore page's Session card. An app that doesn't come back within a minute is given up on and isn't started again. `softcore msg session` shows what is kept, and `session save`, `restore` and `forget` drive it from a script.
+- In Aged Beige and Retro, the title bar's maximize and float buttons light up under the pointer, as close does.
+
 ## 0.9.0
 
 Softcore scrolls on FreeBSD now (alpha), and title bars can wear the app's icon.

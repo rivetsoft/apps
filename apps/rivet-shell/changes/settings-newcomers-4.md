@@ -1,2 +1,0 @@
-- Settings: Printers in Simple no longer shows a terminal command when CUPS is not running. Advanced still has it.
-- Settings: Online Accounts shows "Your own apps" in Advanced only.

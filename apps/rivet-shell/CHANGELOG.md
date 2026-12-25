@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.14.0
+
+A Start Menu for people who'd rather click, a power dialog with second thoughts built in, a launcher that finds your files, an on-screen keyboard and a new Accessibility page.
+
+- `rivet-shell msg zoom in|out|off|toggle` zooms the screen: Softcore's magnifier, or Hyprland's zoom. Other compositors have none, and nothing happens.
+- With a screen reader, lists, sliders and fields in Settings read with the label beside them, and the Copy buttons next to commands read as buttons.
+- With a screen reader, the previews in Settings are skipped like pictures, instead of reading as a second panel full of buttons.
+- A new Accessibility page in Settings: High contrast, a text size for the Rivet apps (up to twice the size) and Reduce motion. Running apps change at once.
+- With high contrast on, backgrounds are plain black or white and the accent is darkened or lightened until it reads against them, in every style.
+- With a screen reader, Softcore's settings read by their names in Settings, such as Sticky keys, not by their keys, such as sticky_keys.
+- Settings has a Printers page: see each printer's state and queue, pause or cancel jobs, set the default, print a test page, and add or remove printers. It works with CUPS.
+- **A Start Menu**, for anyone who'd rather click than type: turn it on from Settings' Plugins page and its button goes at the start of the panel. It has a search box you type into right away, your pinned apps in a grid (drag to reorder, right-click to pin or unpin), All Apps by category or A to Z, your recent files, your name and picture, and Lock, Suspend, Log Out, Restart and Shut Down. On Softcore it can open when you tap Super on its own. It's drawn in Modern, Retro, Glass and Aged Beige, and works from the keyboard and with a screen reader.
+- Plugins can do more (Shell plugin API 2): open a popup of their own at the panel's edge, put entries in app menus, the App Menu's Rivet menu and the power menu, and, with the permissions they list, ask the shell for the apps, recent files, the person's name and picture, pins, launching and power actions. Older plugins work as before, and one made for a newer shell says so in Settings instead of running. `rivet-shell msg plugin ID` opens or closes a plugin's popup.
+- A plugin that never stops printing no longer fills the shell's memory: an answer or a line over 1 MB is dropped.
+- A program that opens the shell's command socket and sends nothing no longer keeps `rivet-shell msg` and its key bindings waiting.
+- A plugin's notification that starts with a dash is shown as written.
+- **An on-screen keyboard.** Turn it on from Settings' Accessibility page. It types into whatever window has the keyboard, with the keys of your own layout (German, French, Spanish or any other), Shift and Caps Lock, a symbols page with the function keys, arrows, and Ctrl, Alt, Super and AltGr that hold for the next key. A held key repeats.
+- The keyboard comes up when a text field is ready for typing, where the compositor says so, and from the new Keyboard panel item, `rivet-shell msg osk` or Mod+Alt+K on Softcore. It docks along the bottom or floats where you drag it, in five sizes.
+- Dwell typing: rest the pointer on a key and it types, with no button to press.
+- A screen reader reads each key by name and can press it. It works with the pointer for now; touch comes later.
+- The power menu has a new dialog in the middle of the screen, with your picture and name, a line about what each action does, and a letter key for each. Every style draws its own: Aged Beige brings back the shut-down dialogs of its years.
+- Restart and Shut Down count down from 30 seconds, so you can take back a slip. Log Out asks first.
+- On a new setup, the power menu opens as the dialog instead of the large grid. The list and the row are still there under the Power item's settings.
+- Settings' Simple view leaves out the commands to bind to keys (on Notifications, Launcher, Desktop and Idle & Lock); Advanced still has them, and search opens them there.
+- Settings: the Applications page is now App Colors, and Import / Export sits with Burrow Bubble under Rivet.
+- Settings: in Simple, Colors says "Make colors from the wallpaper" without naming matugen, and hides the button that adds Rivet's colors to matugen once they've been added.
+- Settings: choosing the Modern style no longer shows Retro's description under it.
+- Settings: at larger text sizes, the home screen's tiles grow with the text instead of running names into the symbols and headings.
+- Settings: in Simple, Dynamic icons shows the shape only; finish, tile color, app icons and folders are under Advanced.
+- **Login screen folder.** Rivet Shell no longer writes your wallpaper and look through a link someone else left under your name in `/var/lib/rivet-greeter`.
+- Settings' Accessibility page has its icon on the home page and in the sidebar.
+- In a narrow Settings window, the Text size choices go onto a second row instead of off the edge, and at a bigger text size the page title keeps to one line with Simple and Advanced above it.
+- With a screen reader, the Settings window is called by its title, High contrast, Reduce motion and the other switches are one Tab stop each, and each Softcore setting's mark says which setting it goes to.
+- Settings: System User is now Profile, and the Widgets page has a button that opens the weather's place there.
+- Settings under Softcore: the Keys cards show the keys Softcore already has (Super+Space for the launcher) in place of commands to bind.
+- Settings: App Colors keeps terminals and editors in one card, moves btop and the Discord clients to Other apps, and calls Qt apps "Apps built with Qt".
+- Settings: a pinned app that isn't installed shows its name, and a Rivet app has Install in Rivet Manager beside it.
+- Settings: About links to the docs and to reporting a problem, and shows Softcore's version and the system's.
+- Settings: Import / Export calls what it saves a "setup", now that Profile is the page with your picture. The files are the same.
+- Settings: Import / Export has a button to the Burrow Bubble page when this computer isn't paired.
+- Settings: search finds Profile by "system user" and App Colors by "applications", and finds the Discord clients and btop under Other apps.
+- Settings: an empty Plugins page points to Get Plugins.
+- Settings, Network: Details on a wired or saved Wi-Fi connection sets IPv4 and IPv6 to automatic or manual addresses, DNS servers, the proxy, whether it connects automatically and whether it's metered.
+- Settings, Network: Join Another Network joins a hidden network or a WPA2 or WPA3 Enterprise one (PEAP, TTLS, or TLS with a certificate), Share shows a saved network as a QR code for a phone, and Hotspot shares this computer's connection over Wi-Fi.
+- Settings, VPN: Import a File adds a WireGuard `.conf` or, with NetworkManager's OpenVPN plugin installed, an OpenVPN `.ovpn`, and Forget removes a connection.
+- Settings, Bluetooth: pairing works with devices that show a code to compare, ask for one to be typed, or have a PIN. Devices show their battery, and Details has Connect automatically, a headset's sound profile and Send a File.
+- Get Plugins and `rivet-shell plugin` read the plugin list from the marketplace index, one file for Rivet Shell and the apps, and from the shell's own list when the index can't be reached.
+- The Power item's settings show a small preview of each menu layout, so you can see where the dialog, the list and the row open before you pick one.
+- The line under Ask before leaving wraps instead of running off the edge.
+- Settings: Printers in Simple no longer shows a terminal command when CUPS is not running. Advanced still has it.
+- Settings: Online Accounts shows "Your own apps" in Advanced only.
+- **Lock before sleep.** On Softcore the computer waits to sleep until Softcore says the screens are locked, with your own lock program too, not for a fixed moment.
+- A desktop left alone asks less of the computer: the network, Bluetooth, VPNs and the power mode are read again when something about them changes and once a minute, not every 10 seconds, so Rivet Shell starts about a sixth as many helper programs while nothing happens.
+- The launcher finds files: type a few words and the files in Documents, Desktop, Downloads and your Rivet Notes vaults that have them in their name or their text show under Files, with the words around the match. Enter opens one, and Ctrl+Enter or its right-click menu shows it in the file manager.
+- It reads plain text, Markdown, code, OpenDocument and Office files, and PDFs when Rivet Reader's PDF engine is installed. Hidden folders, anything a `.gitignore` leaves out, and keys, keyrings and browser profiles are never read, and nothing it reads leaves the computer.
+- The index is built in the background at the lowest priority, waits while the computer runs on its battery or is busy, and stays under 256 MB. The Files card on Settings' Launcher page has the switch, folders to add or leave out, and Rebuild Index.
+- **Reopen windows when you log in.** Under Softcore, the Softcore page has a Session card with the choice: ask first, always, or off.
+- Settings: the Keys cards change Softcore's keys. Press Change and then the new keys; Settings says when Softcore already uses them, and Reset puts back the ones Softcore starts with.
+- Dragging the floating on-screen keyboard moves it as far as the pointer moves and keeps it on the screen. A keyboard an earlier drag left off the screen comes back when it shows.
+- In a narrow Settings window, the Wallpaper page puts the picture's name and buttons under it and the transition choices on a second row instead of off the edge.
+- In Aged Beige and Retro, the title bar buttons light up under the pointer, maximize and minimize included.
+
 ## 0.13.0
 
 Rivet Shell picks up FreeBSD (alpha), and an Aged Beige where you can tell what's switched on.

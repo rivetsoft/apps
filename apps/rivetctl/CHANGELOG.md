@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0
+
+`rivetctl system-update` for Rivet Mixtape, and an AI assistant can't say you agreed when you didn't.
+
+- **Harder to fool.** Adding Softcore to the login screen hands its script straight to the password prompt, so nothing can swap it while you type. A catalog older than the one rivetctl already has is turned away, the catalog it keeps is checked against its signature every time it's read, and a download has to be a plain file from a web address.
+- **`rivetctl mcp` asks you, not only the assistant.** When an AI program can put a question to you, installing, updating, pinning or removing an app or a plugin waits for your yes, even when the assistant says you agreed.
+- A version pulled for a bug or security hole is never offered or installed.
+- **Ready to hold downloads to a signature.** rivetctl can check that a download was built by Rivet's own release workflow, not just that it arrived whole. It switches on app by app as their releases start being signed.
+- **`rivetctl system-update`.** On Rivet Mixtape it lists the system's updates with their sizes and installs them, pacman's packages first, then Flatpak apps; `--check` only lists them (and exits with 2 when there are any), `--yes` skips the question, `--json` works with `--check`. On other systems it names the updater you already have until `rivetctl system-update on`, which goes through PackageKit, or pkg on FreeBSD.
+
 ## 0.8.0
 
 Softcore on FreeBSD, one command away.

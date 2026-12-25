@@ -1,2 +1,0 @@
-- A plugin's formatter now runs in the plugin sandbox: it reads the file's folder and your own tools, and can't reach the rest of your home or the network.
-- A plugin's program can no longer reach the session bus, Wayland or other programs' sockets from inside the sandbox.

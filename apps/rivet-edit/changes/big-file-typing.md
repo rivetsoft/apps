@@ -1,1 +1,0 @@
-- Typing and scrolling in a big file take less than half the processor time they did: a frame no longer copies the whole text, and the places the code folds are worked out when the typing pauses.

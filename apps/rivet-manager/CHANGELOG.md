@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.11.0
+
+Now updates the whole system on Rivet Mixtape, and got harder to fool on every system.
+
+- **Harder to fool.** Adding Softcore to the login screen hands its script straight to the password prompt, so nothing can swap it while you type. A catalog older than the one Rivet Manager already has is turned away, the catalog it keeps is checked against its signature every time it's read, and a download has to be a plain file from a web address.
+- In the tour, Enter presses the button the keyboard is on, so Skip and Back do what they say instead of going to the next step.
+- At a bigger text size, app cards grow to fit their names and descriptions instead of cutting them off.
+- With a screen reader, the window is called Rivet Manager, and a card's buttons say which app they're for ("Open, Rivet Files").
+- A version pulled for a bug or security hole is never offered or installed.
+- **Ready to hold downloads to a signature.** Rivet Manager can check that a download was built by Rivet's own release workflow, not just that it arrived whole. It switches on app by app as their releases start being signed.
+- A GitHub token set for checking releases (`GITHUB_TOKEN`) goes to curl on its input, never on its command line, where other users of the computer could read it. rivetctl does the same.
+- **System updates, on Rivet Mixtape.** Rivet Manager is the system updater there: a System view lists what would change and how much it downloads, and one Update Now covers Arch's, CachyOS's and Rivet's packages and your Flatpak apps. It says beforehand when a new kernel means a restart, points at Snapper or Timeshift when one keeps snapshots, and afterwards lists any settings files left to merge. The tray shows when system updates are ready, and its notification has an Update button.
+- **Out of the way everywhere else.** On other systems, the Updates page in Settings names the updater you already have (GNOME Software, Discover, Pamac and the like) with a button to open it. You can turn on Manager's own system updates there, which go through PackageKit, or pkg on FreeBSD.
+- The Plugins view reads the plugin list from the marketplace index, one file for the apps and Rivet Shell, and from the apps' own list when the index can't be reached.
+
 ## 0.10.0
 
 Softcore turns up in the list on FreeBSD, and Aged Beige finally admits which thing you've selected.

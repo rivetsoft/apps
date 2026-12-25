@@ -1,4 +1,0 @@
-- Settings, Network: Details on a wired or saved Wi-Fi connection sets IPv4 and IPv6 to automatic or manual addresses, DNS servers, the proxy, whether it connects automatically and whether it's metered.
-- Settings, Network: Join Another Network joins a hidden network or a WPA2 or WPA3 Enterprise one (PEAP, TTLS, or TLS with a certificate), Share shows a saved network as a QR code for a phone, and Hotspot shares this computer's connection over Wi-Fi.
-- Settings, VPN: Import a File adds a WireGuard `.conf` or, with NetworkManager's OpenVPN plugin installed, an OpenVPN `.ovpn`, and Forget removes a connection.
-- Settings, Bluetooth: pairing works with devices that show a code to compare, ask for one to be typed, or have a PIN. Devices show their battery, and Details has Connect automatically, a headset's sound profile and Send a File.

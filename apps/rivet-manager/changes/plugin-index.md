@@ -1,1 +1,0 @@
-- The Plugins view reads the plugin list from the marketplace index, one file for the apps and Rivet Shell, and from the apps' own list when the index can't be reached.
