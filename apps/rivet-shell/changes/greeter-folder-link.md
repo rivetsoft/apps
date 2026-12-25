@@ -1,1 +1,0 @@
-- **Login screen folder.** Rivet Shell no longer writes your wallpaper and look through a link someone else left under your name in `/var/lib/rivet-greeter`.

@@ -1,4 +1,0 @@
-- Settings: Import / Export calls what it saves a "setup", now that Profile is the page with your picture. The files are the same.
-- Settings: Import / Export has a button to the Burrow Bubble page when this computer isn't paired.
-- Settings: search finds Profile by "system user" and App Colors by "applications", and finds the Discord clients and btop under Other apps.
-- Settings: an empty Plugins page points to Get Plugins.

@@ -1,3 +1,0 @@
-- A plugin that never stops printing no longer fills the shell's memory: an answer or a line over 1 MB is dropped.
-- A program that opens the shell's command socket and sends nothing no longer keeps `rivet-shell msg` and its key bindings waiting.
-- A plugin's notification that starts with a dash is shown as written.
