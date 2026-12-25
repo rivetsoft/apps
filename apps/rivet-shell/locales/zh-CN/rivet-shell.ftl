@@ -435,6 +435,10 @@ launcher-search-apps-type-a-sum-or-for-commands = 搜索应用、输入算式，
 launcher-search-apps-or-type-a-sum = 搜索应用，或输入算式…
 launcher-search-apps-or-for-commands = 搜索应用，或输入 @ 使用命令…
 launcher-search-apps = 搜索应用…
+launcher-search-apps-and-files-type-a-sum-or-for-commands = 搜索应用和文件、输入算式，或输入 @ 使用命令…
+launcher-search-apps-and-files-or-type-a-sum = 搜索应用和文件，或输入算式…
+launcher-search-apps-and-files-or-for-commands = 搜索应用和文件，或输入 @ 使用命令…
+launcher-search-apps-and-files = 搜索应用和文件…
 launcher-search-in = 搜索{ $name }…
 launcher-enter-to-copy = 按 Enter 复制
 launcher-favorites-go-here-right-click-an-app-below-to-ad = 收藏会显示在这里：右键点击下方的应用即可添加。
@@ -464,6 +468,9 @@ launcher-pinned-when = 已固定 · { $when }
 launcher-ctrl-d-or-right-click = Ctrl+D 或右键点击
 launcher-clipboard-history = 剪贴板历史
 launcher-plugin-row-words = { $label }“{ $words }”
+launcher-files = 文件
+launcher-show-in-files = 在“文件”中显示
+launcher-ctrl-enter = Ctrl+Enter
 
 ## The lock screen
 
@@ -1679,6 +1686,21 @@ set-launcher-find-an-app-to-hide = 查找要隐藏的应用…
 set-launcher-hide = 隐藏…
 set-launcher-hide-an-app = 隐藏应用
 set-launcher-or-right-click-an-app-in-the-launcher = 也可以在启动器中右键点击应用。
+set-launcher-find-files = 按名称和内容查找文件
+set-launcher-find-looks-in = 在“文档”“桌面”“下载”和你的 Rivet Notes 笔记库中查找，读取的内容只保存在这台电脑上。
+set-launcher-find-also = 还要查找
+set-launcher-find-leave-out = 排除
+set-launcher-find-add-folder = 添加文件夹…
+set-launcher-find-leave-out-folder = 排除文件夹…
+set-launcher-find-remove-folder = 移除 { $folder }
+set-launcher-find-add-folder-title = 要查找的文件夹
+set-launcher-find-leave-out-title = 要排除的文件夹
+set-launcher-find-rebuild = 重建索引
+set-launcher-find-reading = 正在读取文件：还剩 { $left } 个
+set-launcher-find-on-battery = 使用电池时已暂停
+set-launcher-find-busy = 电脑忙碌时已暂停
+set-launcher-find-full = 索引已满（{ $size }）：新文件只能按名称找到。
+set-launcher-find-ready = 已索引 { $files } 个文件，{ $size }
 
 ## Settings: panel and dock look
 
@@ -2330,6 +2352,7 @@ section-layout = 布局
 section-favorites = 收藏
 section-hidden-apps = 隐藏的应用
 section-as-you-type = 输入时
+section-files = 文件
 section-behind-the-launcher = 启动器背后
 section-panels-and-dock = 面板和程序坞
 section-borders = 边框
@@ -2630,6 +2653,8 @@ find-launcher-icon-size = 启动器图标大小
 find-launcher-icon-size-words = 应用 图标 更大 更小
 find-answer-sums-in-the-launcher = 在启动器中计算
 find-answer-sums-in-the-launcher-words = 计算器 计算 数学 算式 calc
+find-find-files-from-the-launcher = 在启动器中查找文件
+find-find-files-from-the-launcher-words = 搜索 文档 内容 文本 pdf 索引 文件夹 排除 重建
 find-dim-the-screen-behind-the-launcher = 调暗启动器背后的屏幕
 find-dim-the-screen-behind-the-launcher-words = 变暗 遮罩 背景
 find-open-the-launcher-with-a-key = 用按键打开启动器

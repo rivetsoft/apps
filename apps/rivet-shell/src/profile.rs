@@ -133,10 +133,11 @@ pub const AREAS: &[(&str, &[&str])] = &[
 /// The settings a profile never holds: folders and screens of one computer (the wallpaper
 /// folders, a picture per screen, the screens themselves), its network (VPNs), its idle and
 /// power times, and commands to run (event hooks, the lock command, the picture editor), which a
-/// profile from elsewhere must never bring in; and how Settings is shown (Simple or Advanced).
+/// profile from elsewhere must never bring in; how Settings is shown (Simple or Advanced); and which
+/// of this computer's files the launcher finds.
 #[cfg(test)]
 pub const LEFT_OUT: &[&str] =
-    &["wallpaper_dir", "wallpaper_dirs", "wallpaper.", "display.", "matugen_screen", "quick_vpn", "zerotier_networks", "idle_on", "idle_dim", "idle_lock", "idle_screen_off", "idle_suspend", "idle_media", "lock_on_sleep", "lock_cmd", "picture_editor", "hook.", "settings_view", "osk", "osk_auto", "osk_float", "osk_size", "osk_dwell", "osk_dwell_ms", "osk_x", "osk_y"];
+    &["wallpaper_dir", "wallpaper_dirs", "wallpaper.", "display.", "matugen_screen", "quick_vpn", "zerotier_networks", "idle_on", "idle_dim", "idle_lock", "idle_screen_off", "idle_suspend", "idle_media", "lock_on_sleep", "lock_cmd", "picture_editor", "hook.", "settings_view", "osk", "osk_auto", "osk_float", "osk_size", "osk_dwell", "osk_dwell_ms", "osk_x", "osk_y", "find_files", "find_folders", "find_excluded"];
 
 /// Settings that may name a picture on this computer: the picture goes along in the profile.
 pub const PICTURES: &[&str] = &["wallpaper", "launcher_custom", "appmenu_custom"];

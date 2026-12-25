@@ -173,6 +173,7 @@ pub const INDEX: &[Entry] = &[
     e(Page::Launcher, "Layout", "Launcher icon size", "apps icons bigger smaller"),
     e(Page::Launcher, "Hidden apps", "Hidden apps", "hide show remove visible launcher"),
     e(Page::Launcher, "As you type", "Answer sums in the launcher", "calculator calc math"),
+    e(Page::Launcher, "Files", "Find files from the launcher", "search documents contents text inside pdf index folders exclude rebuild"),
     e(Page::Launcher, "Behind the launcher", "Dim the screen behind the launcher", "darken overlay background"),
     adv(Page::Launcher, "Keys", "Open the launcher with a key", "bind shortcut hotkey msg"),
     e(Page::Plugins, "Installed", "Plugins", "extensions addons add-ons third-party official panel item install enable"),

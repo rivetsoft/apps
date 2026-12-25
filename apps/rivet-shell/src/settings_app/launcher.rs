@@ -1,8 +1,8 @@
 //! The Launcher page: how the launcher shows the apps (a grid or a list), how big it is, and
 //! what else it does as you type.
 
-use rivet_i18n::t;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use rivet_look::palette::mix;
 use rivet_look::theme::r_md;
@@ -136,6 +136,7 @@ impl SettingsApp {
             super::controls::switch(ui, &mut s.launch_calc, t!("set-launcher-answer-sums"));
             hint(ui, t!("set-launcher-type-12-4-or-3-5-2-then-press-enter-to-copy-the"));
         });
+        self.files_section(ui);
         section(ui, "Behind the launcher", &mut |ui| {
             let middle = self.s.launch_place == LaunchPlace::Center;
             ui.add_enabled_ui(middle, |ui| super::controls::switch(ui, &mut self.s.launch_dim, t!("set-launcher-dim-the-screen")));
@@ -152,6 +153,70 @@ impl SettingsApp {
             ui.add_space(6.0);
             super::shortcuts::row(ui, simple, t!("set-launcher-open-the-launcher"), cmd);
         });
+    }
+
+    /// Finding files: the switch, the folders added and left out, and the index with Rebuild.
+    fn files_section(&mut self, ui: &mut egui::Ui) {
+        let can_pick = !self.file_picker.busy() && self.shot.is_none();
+        // Checks draw a finished index rather than this computer's.
+        let status = if self.shot.is_some() { Some(rivet_search::Status { state: rivet_search::State::Ready, files: 10_412, bytes: 41 * 1024 * 1024, ..Default::default() }) } else { index_status(ui.ctx()) };
+        let (mut add, mut leave_out, mut rebuild) = (false, false, false);
+        section(ui, "Files", &mut |ui| {
+            let s = &mut self.s;
+            super::controls::switch(ui, &mut s.find_files, t!("set-launcher-find-files"));
+            hint(ui, t!("set-launcher-find-looks-in"));
+            if !s.find_files {
+                return;
+            }
+            ui.add_space(8.0);
+            for (label, list, button, clicked) in [(t!("set-launcher-find-also"), &mut s.find_folders, t!("set-launcher-find-add-folder"), &mut add), (t!("set-launcher-find-leave-out"), &mut s.find_excluded, t!("set-launcher-find-leave-out-folder"), &mut leave_out)] {
+                ui.label(label);
+                let mut gone = None;
+                for (i, dir) in list.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(dir).color(ui.visuals().weak_text_color()));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button(t!("launcher-remove")).role(Role::Button, t!("set-launcher-find-remove-folder", folder = dir.as_str())).clicked() {
+                                gone = Some(i);
+                            }
+                        });
+                    });
+                }
+                if let Some(i) = gone {
+                    list.remove(i);
+                }
+                if ui.add_enabled(can_pick, egui::Button::new(button)).clicked() {
+                    *clicked = true;
+                }
+                ui.add_space(8.0);
+            }
+            ui.horizontal(|ui| {
+                if ui.button(t!("set-launcher-find-rebuild")).clicked() {
+                    rebuild = true;
+                }
+                if let Some(st) = &status {
+                    let size = rivet_i18n::fmt::size(st.bytes);
+                    let words = match st.state {
+                        rivet_search::State::Indexing => t!("set-launcher-find-reading", left = st.waiting),
+                        rivet_search::State::OnBattery => t!("set-launcher-find-on-battery").to_string(),
+                        rivet_search::State::Busy => t!("set-launcher-find-busy").to_string(),
+                        rivet_search::State::Ready if st.full => t!("set-launcher-find-full", size = size.as_str()),
+                        rivet_search::State::Ready => t!("set-launcher-find-ready", files = st.files, size = size.as_str()),
+                    };
+                    ui.label(egui::RichText::new(words).color(ui.visuals().weak_text_color()));
+                }
+            });
+        });
+        let start = rivet_xdg::places::home();
+        if add {
+            self.file_picker.ask(super::Want::FindFolder(false), rivet_look::chooser::Ask::folder(t!("set-launcher-find-add-folder-title")).in_folder(Some(&start)));
+        }
+        if leave_out {
+            self.file_picker.ask(super::Want::FindFolder(true), rivet_look::chooser::Ask::folder(t!("set-launcher-find-leave-out-title")).in_folder(Some(&start)));
+        }
+        if rebuild && self.shot.is_none() {
+            let _ = crate::ipc::send("reindex");
+        }
     }
 
     /// The apps the launcher leaves out, each with Show, and a picker to hide more.
@@ -214,4 +279,22 @@ impl SettingsApp {
             self.s.launch_hidden_apps.push(id);
         }
     }
+}
+
+/// How the index of files is, read from the indexer's status file once a second at most.
+fn index_status(ctx: &egui::Context) -> Option<rivet_search::Status> {
+    let id = egui::Id::unique("shell-launcher-index-status");
+    let now = ctx.input(|i| i.time);
+    if let Some((at, st)) = ctx.data(|d| d.get_temp::<(f64, Option<rivet_search::Status>)>(id))
+        && now - at < 1.0
+    {
+        return st;
+    }
+    let st = rivet_search::Status::read(&rivet_search::default_dir());
+    ctx.data_mut(|d| d.insert_temp(id, (now, st.clone())));
+    // While it works, the count moves.
+    if st.as_ref().is_some_and(|s| s.state != rivet_search::State::Ready) {
+        ctx.request_repaint_after(std::time::Duration::from_secs(1));
+    }
+    st
 }
