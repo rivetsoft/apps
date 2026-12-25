@@ -704,6 +704,37 @@ radio-it-didnt-work = it didn't work
 radio-wrong-password = Couldn't join { $name }: wrong password?
 radio-couldnt-join = Couldn't join { $name }: { $why }
 radio-couldnt-connect = Couldn't connect: { $why }
+# An error under the list of Bluetooth devices. { $why } is one of the bt- reasons below, or BlueZ's own words.
+radio-couldnt-pair = Couldn't pair: { $why }
+# A reason, after "Couldn't pair: ". The page adds the period.
+bt-pairing-was-turned-down = the pairing was turned down
+bt-the-code-didnt-match = the code didn't match
+bt-the-device-didnt-answer = the device didn't answer
+bt-the-device-is-no-longer-in-range = the device is no longer in range
+# An error after sending a file over Bluetooth. { $why } is the Bluetooth service's own words. The page adds the period.
+bt-the-device-didnt-take-the-file = The device didn't take the file: { $why }
+bt-the-file-wasnt-sent = The file wasn't sent
+# A headset's sound profile in a list: for listening. The codec's name may follow in parentheses.
+bt-sound-music = Music
+# A headset's sound profile in a list: its microphone works, and the sound is poorer.
+bt-sound-calls = Calls, with its microphone
+bt-sound-le-audio = LE Audio
+bt-sound-off = Off
+# { $why } is NetworkManager's own words. The page adds the period.
+net-couldnt-start-the-hotspot = Couldn't start the hotspot: { $why }
+# A hint under the VPN list. networkmanager-openvpn is a package's name: keep it as it is.
+net-install-networkmanager-openvpn-to-import-ovpn-files = Install networkmanager-openvpn to import OpenVPN files.
+# Shown above Apply when IPv4 or IPv6 is set to Manual and the Address field is empty.
+net-manual-needs-an-address = Type an address to use Manual.
+net-that-address-doesnt-look-right = An address looks like 192.168.1.24/24 or fd00::24/64.
+net-that-gateway-doesnt-look-right = The gateway is one address, like 192.168.1.1.
+net-that-dns-server-doesnt-look-right = DNS servers are addresses with commas between, like 1.1.1.1, 9.9.9.9.
+# An error. The page adds the period.
+net-this-connection-isnt-saved = This connection isn't saved on this computer
+# An error after Share. The page adds the period.
+net-this-network-cant-be-shared-as-a-code = The network's password couldn't be read, so there is no code to show
+# An error after choosing a file that isn't a VPN file. The page adds the period.
+net-vpn-files-end-in-conf-or-ovpn = Choose a WireGuard .conf or OpenVPN .ovpn file
 
 ## Sample words in screenshots
 
@@ -1339,13 +1370,106 @@ set-connect-none-paired-yet-pair-one-from-the-devices-nearby = None paired yet. 
 set-connect-looking-for-devices = Looking for devices…
 set-connect-none-found-make-the-device-discoverable-then-loo = None found. Make the device discoverable, then look again.
 set-connect-looking = Looking…
-set-connect-pairing-here-works-for-devices-that-dont-ask-for = Pairing here works for devices that don't ask for a code.
 set-connect-pairing = Pairing…
 set-connect-pair = Pair
 set-connect-removes-the-pairing-so-the-device-has-to-be-pair = Removes the pairing, so the device has to be paired again.
 set-connect-gbps = { $speed } Gb/s
 set-connect-mbps = { $speed } Mb/s
 set-connect-ethernet-device = Ethernet ({ $device })
+# Button on a network's or device's row: opens its settings under it.
+set-net-details = Details
+# Switch in a connection's details.
+set-net-join-by-itself = Connect automatically
+# A connection that is paid for by how much is used.
+set-net-metered = Metered
+# Tooltip.
+set-net-apps-that-check-hold-back-big-downloads-on-a-metered = Apps that check hold back big downloads on a metered connection.
+set-net-automatic = Automatic
+set-net-automatic-dhcp = Automatic (DHCP)
+# A choice for IPv4 and IPv6: the person types the addresses.
+set-net-manual = Manual
+set-net-off = Off
+set-net-yes = Yes
+set-net-no = No
+set-net-none = None
+# An IP address.
+set-net-address = Address
+set-net-gateway = Gateway
+set-net-dns-servers = DNS servers
+# Greyed-out words in the empty DNS servers field: the network's own servers are used.
+set-net-from-the-network = From the network
+set-net-proxy = Proxy
+# The web address of a proxy's setup (PAC) file.
+set-net-setup-address = Setup address
+# Tooltip.
+set-net-where-the-proxys-setup-file-is-empty-the-network-s = The address of the proxy's setup file. Leave it empty to use the network's.
+# Button.
+set-net-apply = Apply
+# Button: shows a Wi-Fi network as a QR code.
+set-net-share = Share
+# Button: closes a connection's details.
+set-net-close = Close
+# Tooltip.
+set-net-shows-a-code-a-phones-camera-reads-to-join = Shows a code a phone's camera reads to join.
+# What a screen reader calls the QR code. { $name } is the network's name.
+set-net-code-to-join = Code to join { $name }
+# Under the QR code. { $name } is the network's name.
+set-net-point-a-phones-camera-at-the-code-to-join = Point a phone's camera at the code to join { $name }.
+# Button under the list of Wi-Fi networks.
+set-net-join-another-network = Join Another Network
+# Tooltip.
+set-net-for-a-network-that-hides-its-name-or-signs-you-in = For a network that hides its name or signs you in with a username.
+set-net-network-name = Network name
+set-net-security = Security
+# A choice of Wi-Fi security.
+set-net-password-wpa3-only = Password, WPA3 only
+# A choice of Wi-Fi security: WPA2 or WPA3 Enterprise, as at a university or an office.
+set-net-enterprise = Enterprise
+# Label of a list: PEAP, TTLS, or a certificate.
+set-net-sign-in-with = Sign in with
+set-net-a-certificate-tls = A certificate (TLS)
+# Label of a list: MSCHAPv2 or PAP.
+set-net-password-sent-as = Password sent as
+set-net-username = Username
+# A file.
+set-net-your-certificate = Your certificate
+# A file: the private key that goes with the certificate.
+set-net-your-key = Your key
+set-net-keys-password = Key's password
+# A file the network's owner hands out.
+set-net-networks-certificate = Network's certificate
+# Tooltip of a folder button.
+set-net-choose-a-file = Choose a file
+set-net-without-its-certificate-the-network-isnt-checked-bef = Without its certificate, the network isn't checked before your password is sent.
+set-net-hotspot = Hotspot
+# Greyed-out words in the hotspot's empty password field.
+set-net-8-characters-or-more = 8 characters or more
+set-net-shares-this-computers-connection-wi-fi-leaves-its-ow = Shares this computer's connection. Wi-Fi leaves its own network while the hotspot is on.
+# After "Connected · " on a Bluetooth device's row.
+set-bt-battery = Battery { $pct }%
+# Switch in a Bluetooth device's details.
+set-bt-connect-by-itself = Connect automatically
+# Tooltip.
+set-bt-the-device-connects-when-its-on-and-in-range = The device connects without asking when it's on and in range.
+# While pairing. { $name } is the device, { $code } six digits.
+set-bt-does-name-show-code = Does { $name } show { $code }?
+# Button.
+set-bt-dont-pair = Don't Pair
+# While pairing a keyboard. { $code } is digits to type on it.
+set-bt-type-code-on-name-then-press-enter = Type { $code } on { $name }, then press Enter there.
+# Greyed-out words in an empty field.
+set-bt-the-devices-pin = The device's PIN, often 0000
+# Greyed-out words in an empty field.
+set-bt-the-code-the-device-shows = The code the device shows
+# Label of a headset's list of sound profiles.
+set-bt-sound = Sound
+# Button, and the file picker's title.
+set-bt-send-a-file = Send a File
+# bluez-obex and bluez-obexd are packages' names: keep them as they are.
+set-bt-install-bluez-obex-to-send-files = Install bluez-obex (bluez-obexd on some systems) to send files.
+set-bt-sending = Sending…
+set-bt-sending-pct = Sending… { $pct }%
+set-bt-sent = Sent.
 
 ## Settings: controls
 
@@ -2138,6 +2262,17 @@ set-vpn-page-not-joined = Not joined
 set-vpn-page-joining = Joining…
 set-vpn-page-forget = Forget
 set-vpn-page-takes-the-network-off-this-list = Takes the network off this list.
+# Button, and the file picker's title.
+set-vpn-page-import-a-file = Import a File
+# Tooltip.
+set-vpn-page-a-wireguard-conf-or-openvpn-ovpn-file = A WireGuard .conf or OpenVPN .ovpn file.
+# Tooltip.
+set-vpn-page-a-wireguard-conf-file = A WireGuard .conf file.
+set-vpn-page-none-yet-import-a-wireguard-or-openvpn-file = None yet. Import a WireGuard or OpenVPN file.
+# Tooltip of Forget.
+set-vpn-page-removes-the-connection-from-this-computer = Removes the connection from this computer.
+# The kind of file, in the file picker.
+set-vpn-page-vpn-files = VPN files
 set-vpn-page-network-id = Network ID
 set-vpn-page-join-network = Join Network
 set-vpn-page-a-networks-id-is-16-letters-and-digits-from-whoe = A network's ID is 16 letters and digits, from whoever runs the network.
@@ -2319,6 +2454,7 @@ section-wired = Wired
 section-wi-fi = Wi-Fi
 section-my-devices = My devices
 section-devices-nearby = Devices nearby
+section-hotspot = Hotspot
 section-default-apps = Default apps
 section-displays = Displays
 section-icons = Icons
@@ -2439,11 +2575,17 @@ find-wired-connection-words = ethernet cable lan network address ip speed connec
 find-bluetooth = Bluetooth
 find-bluetooth-words = wireless turn on off adapter
 find-paired-devices = Paired devices
-find-paired-devices-words = bluetooth headphones keyboard mouse connect disconnect forget
+find-paired-devices-words = bluetooth headphones keyboard mouse connect disconnect forget battery trust sound profile send file
 find-pair-a-device = Pair a device
-find-pair-a-device-words = bluetooth new discover scan look
+find-pair-a-device-words = bluetooth new discover scan look pin passkey code
 find-vpn-connections = VPN connections
-find-vpn-connections-words = wireguard openvpn networkmanager connect disconnect private tunnel
+find-vpn-connections-words = wireguard openvpn networkmanager connect disconnect private tunnel import conf ovpn file forget
+find-join-another-network = Join another network
+find-join-another-network-words = hidden enterprise wpa2 wpa3 peap ttls tls certificate eduroam username
+find-network-details = Network details
+find-network-details-words = ipv4 ipv6 dhcp manual static address gateway dns proxy metered automatic share qr code
+find-hotspot = Hotspot
+find-hotspot-words = share internet connection tether access point wifi qr code
 find-tailscale = Tailscale
 find-tailscale-words = vpn tailnet exit node connect
 find-zerotier-networks = ZeroTier networks

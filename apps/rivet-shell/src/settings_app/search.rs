@@ -62,10 +62,13 @@ pub const INDEX: &[Entry] = &[
     // Network, Bluetooth, Sound
     e(Page::Network, "Wi-Fi", "Wi-Fi", "wifi wireless network internet join connect password ssid forget"),
     e(Page::Network, "Wired", "Wired connection", "ethernet cable lan network address ip speed connect disconnect"),
+    e(Page::Network, "Wi-Fi", "Join another network", "hidden enterprise wpa2 wpa3 peap ttls tls certificate eduroam username"),
+    e(Page::Network, "Wi-Fi", "Network details", "ipv4 ipv6 dhcp manual static address gateway dns proxy metered automatic share qr code"),
+    e(Page::Network, "Hotspot", "Hotspot", "share internet connection tether access point wifi qr code"),
     e(Page::Bluetooth, "Bluetooth", "Bluetooth", "wireless turn on off adapter"),
-    e(Page::Bluetooth, "My devices", "Paired devices", "bluetooth headphones keyboard mouse connect disconnect forget"),
-    e(Page::Bluetooth, "Devices nearby", "Pair a device", "bluetooth new discover scan look"),
-    e(Page::Vpn, "Connections", "VPN connections", "wireguard openvpn networkmanager connect disconnect private tunnel"),
+    e(Page::Bluetooth, "My devices", "Paired devices", "bluetooth headphones keyboard mouse connect disconnect forget battery trust sound profile send file"),
+    e(Page::Bluetooth, "Devices nearby", "Pair a device", "bluetooth new discover scan look pin passkey code"),
+    e(Page::Vpn, "Connections", "VPN connections", "wireguard openvpn networkmanager connect disconnect private tunnel import conf ovpn file forget"),
     e(Page::Vpn, "Tailscale", "Tailscale", "vpn tailnet exit node connect"),
     e(Page::Vpn, "ZeroTier", "ZeroTier networks", "vpn join leave network id"),
     adv(Page::Vpn, "Quick settings", "The VPN in quick settings", "block toggle tile switch which"),
@@ -418,7 +421,7 @@ mod tests {
     #[test]
     fn sections_exist() {
         // Every card an entry points to is one a page draws (checked against the source).
-        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs"), include_str!("printers_page.rs"), include_str!("default_apps.rs"), include_str!("window_look.rs"), include_str!("cursor_pick.rs"), include_str!("dynamic_icons.rs"), include_str!("night.rs"), include_str!("desktop_page.rs"), include_str!("title_bars.rs"), include_str!("access_page.rs")].concat();
+        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs"), include_str!("net_more.rs"), include_str!("printers_page.rs"), include_str!("default_apps.rs"), include_str!("window_look.rs"), include_str!("cursor_pick.rs"), include_str!("dynamic_icons.rs"), include_str!("night.rs"), include_str!("desktop_page.rs"), include_str!("title_bars.rs"), include_str!("access_page.rs")].concat();
         for en in INDEX.iter().filter(|e| !e.section.is_empty()) {
             assert!(src.contains(&format!("section(ui, \"{}\"", en.section)), "no card titled {}", en.section);
         }

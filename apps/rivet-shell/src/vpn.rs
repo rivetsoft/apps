@@ -59,6 +59,10 @@ pub struct Vpns {
     pub exits: Vec<Exit>,
     /// ZeroTier is installed, and its networks can't be read until the person allows it.
     pub zerotier_locked: bool,
+    /// NetworkManager is here, so a WireGuard file can be imported; and with its OpenVPN
+    /// plugin, an OpenVPN file too.
+    pub network: bool,
+    pub openvpn: bool,
 }
 
 /// What switching Tailscale says when this user isn't allowed to.
@@ -233,6 +237,8 @@ pub fn any_installed() -> bool {
 pub fn read() -> Vpns {
     let mut all = Vpns::default();
     if installed("nmcli") {
+        all.network = true;
+        all.openvpn = crate::netcfg::openvpn_plugin();
         all.list = network_from(&run("nmcli", &["-t", "-f", "NAME,UUID,TYPE,ACTIVE,FILENAME", "connection", "show"]).unwrap_or_default());
     }
     if installed("tailscale")
@@ -285,6 +291,8 @@ pub fn demo() -> Vpns {
     Vpns {
         list: vec![vpn(Kind::Network, "1", t!("vpn-office"), false, "WireGuard"), vpn(Kind::Network, "2", t!("vpn-travel"), false, "VPN"), vpn(Kind::Tailscale, "", "Tailscale", true, t!("vpn-connected-example-com-100-64-0-12")), vpn(Kind::ZeroTier, "8056c2e21c000001", "home-lab", true, t!("vpn-connected-10-147-20-5"))],
         zerotier: true,
+        network: true,
+        openvpn: true,
         exits: vec![Exit { name: "home-server".into(), address: "100.64.0.2".into(), in_use: false }, Exit { name: "office-gateway".into(), address: "100.64.0.3".into(), in_use: false }],
         ..Default::default()
     }

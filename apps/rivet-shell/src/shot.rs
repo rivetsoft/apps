@@ -100,8 +100,8 @@ fn demo_ai() -> crate::ai::Quotas {
 
 pub fn demo_radios() -> crate::radio::Radios {
     use crate::radio::{BtDevice, Radios, WifiNet};
-    let net = |ssid: &str, signal, secure, active, saved| WifiNet { ssid: ssid.into(), signal, secure, active, saved };
-    let dev = |name: &str, paired, connected| BtDevice { mac: format!("00:11:22:33:44:{:02X}", name.len()), name: name.into(), paired, connected };
+    let net = |ssid: &str, signal, secure, active, saved| WifiNet { ssid: ssid.into(), signal, secure, active, saved, enterprise: false };
+    let dev = |name: &str, paired, connected: bool| BtDevice { mac: format!("00:11:22:33:44:{:02X}", name.len()), name: name.into(), paired, connected, battery: connected.then_some(80), trusted: paired, audio: connected };
     Radios {
         wifi: vec![net(t!("shot-home"), 82, true, true, true), net(t!("shot-home-5g"), 64, true, false, true), net(t!("shot-corner-caf"), 51, false, false, false), net(t!("shot-neighbours"), 40, true, false, false), net(t!("shot-library-guest"), 22, true, false, false)],
         wired: vec![crate::radio::Wired { device: "enp3s0".into(), name: t!("shot-wired-connection-1").into(), link: crate::radio::Link::Connected, address: "192.168.1.24".into(), speed: 1000 }],

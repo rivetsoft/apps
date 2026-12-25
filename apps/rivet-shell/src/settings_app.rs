@@ -23,6 +23,7 @@ mod displays;
 mod item_opts;
 mod launcher;
 mod nav;
+mod net_more;
 mod night;
 mod controls;
 mod appearance;
@@ -211,6 +212,7 @@ pub struct SettingsApp {
     burrow: burrow_page::State,
     profiles: profiles_page::State,
     vpn: vpn_page::State,
+    net: net_more::State,
     printers: printers_page::State,
     apps: Vec<DesktopApp>,
     /// The wallpaper folder's pictures and thumbnails.
@@ -460,6 +462,7 @@ impl SettingsApp {
             editor: (None, None),
             user: Default::default(),
             vpn: vpn_page::State::new(shot_mode),
+            net: net_more::State::new(shot_mode),
             printers: printers_page::State::new(shot_mode),
             // Checks: RIVET_SHELL_ACCOUNTS=add opens Add Account on the Online Accounts page.
             // Checks: RIVET_SHELL_CLOUD=none shows a computer not paired yet, =off paired with sync off.
@@ -1465,6 +1468,12 @@ enum Want {
     Profile(String),
     LauncherIcon,
     RivetIcon,
+    /// A certificate or key for the Wi-Fi network being typed in (which of the three).
+    NetFile(u8),
+    /// A WireGuard or OpenVPN file to import.
+    VpnFile,
+    /// A file to send to a Bluetooth device (its address).
+    BtFile(String),
     /// A folder for a plugin's setting: the plugin and the key.
     PluginFolder(String, String),
     /// Where to export a profile, and a profile to import.
@@ -1483,6 +1492,9 @@ impl SettingsApp {
             Want::Profile(screen) => self.chose_profile(&screen, &p),
             Want::LauncherIcon => self.s.launcher_custom = p.to_string_lossy().into_owned(),
             Want::RivetIcon => self.s.appmenu_custom = p.to_string_lossy().into_owned(),
+            Want::NetFile(which) => self.net.chose(which, &p),
+            Want::VpnFile => self.import_vpn(ctx, p),
+            Want::BtFile(mac) => self.conn.send_file(mac, p),
             Want::PluginFolder(id, key) => self.s.set_plugin(&id, &key, &p.to_string_lossy()),
             Want::ExportProfile => self.export_profile(ctx, p),
             Want::ImportProfile => self.import_profile(ctx, p),
