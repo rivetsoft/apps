@@ -57,6 +57,7 @@ pub const ITEMS: &[(&str, &str, &str)] = &[
     ("tray", "System Tray", "Apps' status icons (chat, sync, games…)"),
     ("notifications", "Notifications", "A bell, with a dot when there are new notifications"),
     ("clipboard", "Clipboard", "What you copied lately. Click to copy something again."),
+    ("keyboard", "Keyboard", "Shows or hides the on-screen keyboard."),
     ("quick-settings", "Quick Settings", "Sliders, toggles and the notification history"),
     ("power", "Power Menu", "Lock, suspend, log out, restart, shut down"),
     ("spacer", "Spacer", "Blank space between items. Add as many as you like, each with its own width."),

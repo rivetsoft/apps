@@ -259,6 +259,9 @@ impl SettingsApp {
         let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
         state.refresh(ui.ctx(), style, colors);
         let Some(mut o) = state.options.clone() else { return };
+        // Simple keeps the shape; the finish, tile color and the rest follow the style until
+        // Advanced sets them.
+        let simple = self.s.settings_simple;
         section(ui, "Dynamic icons", &mut |ui| {
             let mut on = o.on;
             if controls::switch(ui, &mut on, t!("set-dynamic-icons-on")).changed() {
@@ -282,6 +285,9 @@ impl SettingsApp {
             let r = o.resolve(style);
             let mut new = None;
             for (row, values, chosen) in rows(&o) {
+                if simple && row != "shape" {
+                    continue;
+                }
                 ui.add_space(12.0);
                 controls::subhead(
                     ui,

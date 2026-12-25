@@ -1117,6 +1117,18 @@ pub struct Settings {
     pub clip_on: bool,
     pub clip_length: u32,
     pub clip_keep: bool,
+    /// The on-screen keyboard (osk.rs): offered at all, shown when a text field takes the
+    /// keyboard, floating instead of docked along the bottom, its size in percent, typing by
+    /// resting the pointer on a key and for how long, and where a floating one was left (from
+    /// the left and from the bottom, in points).
+    pub osk: bool,
+    pub osk_auto: bool,
+    pub osk_float: bool,
+    pub osk_size: u32,
+    pub osk_dwell: bool,
+    pub osk_dwell_ms: u32,
+    pub osk_x: i32,
+    pub osk_y: i32,
     /// Show volume and brightness changes in a small pop-up.
     pub osd: bool,
     /// Show Caps Lock and Num Lock turning on and off there too.
@@ -1355,6 +1367,14 @@ impl Default for Settings {
             clip_on: true,
             clip_length: 50,
             clip_keep: false,
+            osk: false,
+            osk_auto: true,
+            osk_float: false,
+            osk_size: 100,
+            osk_dwell: false,
+            osk_dwell_ms: 800,
+            osk_x: 40,
+            osk_y: 40,
             osd: true,
             osd_keys: true,
             osd_place: OsdPlace::Bottom,
@@ -1713,6 +1733,14 @@ impl Settings {
                 "clip_length" => self.clip_length = v.parse::<u32>().unwrap_or(50).clamp(*crate::clip::LENGTH.start(), *crate::clip::LENGTH.end()),
                 "clip_keep" => self.clip_keep = b,
                 "osd" => self.osd = b,
+                "osk" => self.osk = b,
+                "osk_auto" => self.osk_auto = b,
+                "osk_float" => self.osk_float = b,
+                "osk_size" => self.osk_size = crate::osk::step_size(v.parse::<u32>().unwrap_or(100), 0),
+                "osk_dwell" => self.osk_dwell = b,
+                "osk_dwell_ms" => self.osk_dwell_ms = v.parse::<u32>().unwrap_or(800).clamp(300, 5000),
+                "osk_x" => self.osk_x = v.parse::<i32>().unwrap_or(40).clamp(0, 10_000),
+                "osk_y" => self.osk_y = v.parse::<i32>().unwrap_or(40).clamp(0, 10_000),
                 "comp_on" => self.comp_on = b,
                 "comp_gaps_in" => self.comp_gaps_in = v.parse::<u32>().unwrap_or(6).min(64),
                 "comp_gaps_out" => self.comp_gaps_out = v.parse::<u32>().unwrap_or(12).min(96),
@@ -1943,6 +1971,7 @@ impl Settings {
             rivet_lockscreen::look::one_line(&self.lock_note)
         ));
         t.push_str(&format!("osd_keys={}\nask_passwords={}\n", self.osd_keys, self.ask_passwords));
+        t.push_str(&format!("osk={}\nosk_auto={}\nosk_float={}\nosk_size={}\nosk_dwell={}\nosk_dwell_ms={}\nosk_x={}\nosk_y={}\n", self.osk, self.osk_auto, self.osk_float, self.osk_size, self.osk_dwell, self.osk_dwell_ms, self.osk_x, self.osk_y));
         t.push_str(&format!("clip_on={}\nclip_length={}\nclip_keep={}\n", self.clip_on, self.clip_length, self.clip_keep));
         t.push_str(&format!("after_screenshot={}\npicture_editor={}\n", self.after_shot.name(), self.picture_editor));
         t.push_str(&format!(

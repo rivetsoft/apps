@@ -41,6 +41,9 @@ pub struct ShotApp {
     behind: Option<(bool, egui::TextureHandle)>,
     behind_img: Option<egui::ColorImage>,
     glass: Vec<ui::Glass>,
+    /// RIVET_SHELL_OSK=1|symbols|float|shift: the on-screen keyboard, in RIVET_SHELL_OSK_LAYOUT's
+    /// layout (us without it).
+    osk: Option<crate::osk::Osk>,
 }
 
 /// RIVET_SHELL_BATTERY=none (a desktop) | charging | full | plugged | PERCENT (on battery): the
@@ -241,6 +244,11 @@ impl ShotApp {
         if let Some(n) = std::env::var("RIVET_SHELL_ACCENT").ok().and_then(|h| u32::from_str_radix(h.trim_start_matches('#'), 16).ok()) {
             s.accent = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
             s.follow_desktop_colors = false;
+        }
+        // Checks: the on-screen keyboard floating, and its size (RIVET_SHELL_OSK=float, RIVET_SHELL_OSK_SIZE=120).
+        s.osk_float = std::env::var("RIVET_SHELL_OSK").is_ok_and(|v| v.split(',').any(|w| w == "float"));
+        if let Some(n) = std::env::var("RIVET_SHELL_OSK_SIZE").ok().and_then(|v| v.parse().ok()) {
+            s.osk_size = crate::osk::step_size(n, 0);
         }
         // Checks: the on-screen display's place, size and bar colour (RIVET_SHELL_OSD_STYLE=top,large,tertiary).
         if let Ok(o) = std::env::var("RIVET_SHELL_OSD_STYLE") {
@@ -784,9 +792,10 @@ impl ShotApp {
         if popup.as_ref().is_some_and(|p| p.kind == PopupKind::Bluetooth) {
             status.bluetooth = Some(true);
         }
+        let osk = std::env::var("RIVET_SHELL_OSK").ok().and_then(|how| crate::osk::Osk::for_shot(&how, &std::env::var("RIVET_SHELL_OSK_LAYOUT").unwrap_or_else(|_| "us".into())));
         // Glass: as on a compositor that blurs, the wallpaper behind (RIVET_GLASS_BLUR=0 for one that doesn't).
         rivet_look::glass::set_blurs(true);
-        ShotApp { s, kit: Kit::new(false), status, extra, apps, wall: None, behind_img: wall_img.clone(), wall_img, popup, shot: rivet_kit::Shot::new(path), behind: None, glass: Vec::new() }
+        ShotApp { s, kit: Kit::new(false), status, extra, apps, wall: None, behind_img: wall_img.clone(), wall_img, popup, shot: rivet_kit::Shot::new(path), behind: None, glass: Vec::new(), osk }
     }
 }
 
@@ -897,7 +906,8 @@ impl eframe::App for ShotApp {
         let items = ui::dock_items(&s, &self.apps, &self.status.running);
         let (dsize, _) = ui::dock_size(&s, &items);
         let dock = Rect::from_min_size(Pos2::new(full.center().x - dsize.x / 2.0, bottom - dsize.y), dsize);
-        if s.dock {
+        // A docked keyboard takes the bottom edge, where the compositor would lift the dock clear.
+        if s.dock && !self.osk.as_ref().is_some_and(|_| !s.osk_float) {
             at(dock, &mut |ui, m, k| ui::dock(ui, m, k));
         }
         if self.extra.osd.is_some() {
@@ -910,6 +920,16 @@ impl eframe::App for ShotApp {
             };
             let r = Rect::from_center_size(Pos2::new(full.center().x, y), Vec2::new(w, h));
             at(r, &mut |ui, m, k| crate::cc::osd(ui, m, k));
+        }
+        if let Some(osk) = self.osk.as_mut() {
+            let (w, h) = crate::osk::size(&s);
+            let r = match w {
+                Some(w) => Rect::from_min_size(Pos2::new(full.center().x - w as f32 / 2.0, bottom - h as f32 - 40.0), Vec2::new(w as f32, h as f32)),
+                None => Rect::from_min_max(Pos2::new(full.left(), full.bottom() - h as f32), full.max),
+            };
+            at(r, &mut |ui, m, _| {
+                crate::osk::ui(ui, osk, m.s);
+            });
         }
         if !self.extra.cards.is_empty() {
             let h = crate::cc::cards_height(&self.extra.cards);

@@ -9,7 +9,7 @@ controls are drawn by hand. This page is the rule each of them follows, and what
 
 An audit of December 2026: what Rivet Shell, Softcore and the apps already do for each need,
 and what's missing. The first round of work takes the gaps in the order they're listed under
-each heading; the on-screen keyboard waits for a later round.
+each heading; the on-screen keyboard came in the round after (below).
 
 | Need | Rivet Shell | Softcore | The apps |
 | --- | --- | --- | --- |
@@ -21,7 +21,7 @@ each heading; the on-screen keyboard waits for a later round.
 | Keyboard | Launcher, pop-ups and Settings work from the keyboard. Panels and the dock can't be reached without a pointer. | Every window action has a key; default keys are listed in its manual. | Tab, arrows, Enter, Esc and Shift+F10 everywhere, with a focus ring (below). |
 | Sticky, slow and bounce keys | None. | None: xkbcommon doesn't do them, so the compositor has to. | Follow the compositor. |
 | Magnifier | None. | None. | Some apps zoom their own content (Reader, Long Shot, Terminal); nothing zooms the screen. |
-| On-screen keyboard | None of its own. | Takes `zwp_virtual_keyboard_v1` and input methods, so wvkbd or squeekboard work. | Follow the compositor. |
+| On-screen keyboard | Its own (below), turned on from the Accessibility page. | Takes `zwp_virtual_keyboard_v1` and input methods, so Rivet Shell's keyboard, wvkbd or squeekboard work. Mod+Alt+K shows and hides the shell's. | Follow the compositor. |
 
 ### Gaps, and the first round
 
@@ -42,8 +42,7 @@ each heading; the on-screen keyboard waits for a later round.
 - **Sticky, slow and bounce keys.** In Softcore's keyboard handling, with their settings in
   Softcore's settings and in the same Settings page.
 - **Later.** Reaching panels and the dock from the keyboard (a key that moves focus to the
-  panel), Softcore's own surfaces in the accessibility tree, and an on-screen keyboard of
-  Rivet's own. Until then, wvkbd or squeekboard work under Softcore.
+  panel) and Softcore's own surfaces in the accessibility tree.
 
 ## Turned on everywhere
 
@@ -148,6 +147,62 @@ popup is named by its `title`. The keyboard goes everywhere a pointer does: typi
 search, arrows move through what can be chosen, Tab goes from one part to the next, Enter opens,
 Ctrl and an arrow move a pinned app, the Menu key or Shift+F10 opens an app's right-click menu,
 and Esc closes a menu, empties the search or goes back before it closes the popup.
+
+## The on-screen keyboard
+
+Rivet Shell has an on-screen keyboard of its own (`apps/rivet-shell/src/osk.rs`), turned on
+from Settings, Accessibility. It is one more of the shell's layer surfaces and not a program
+beside it: the shell already has the surfaces drawn in software in the four styles, an
+AccessKit adapter per surface, the settings file and its page, `rivet-shell msg` and the
+panel's items, and a second program would have needed a copy of each.
+
+- **Typing.** Through `zwp_virtual_keyboard_v1`, as real key presses: the key goes down when
+  the pointer does and comes up when it lets go, so a held key repeats the way a held key on a
+  keyboard does (the app or the compositor repeats it). Shift, Ctrl, Alt, Super and AltGr are
+  sent as their own keys around the key they hold for, never as a modifier state, so Caps
+  Lock, Num Lock and the layout in use stay the compositor's, and its shortcuts (Super+Q)
+  work from the on-screen keyboard too. The surface never takes the keyboard, so what it
+  types goes to whatever window has it, the shell's own launcher included.
+- **The layout.** The keys are read from the keymap the compositor hands every client
+  (`wl_keyboard.keymap`), with xkbcommon: each key shows what the person's layout types with
+  it, plain, with Shift, with AltGr and with both, and a dead key shows its accent. So it
+  follows any xkb layout, not a list of them; us, de, fr and es are held to by tests. The same
+  keymap is the virtual keyboard's, so a key's number means the same to the compositor.
+  A layout with a third level gets an AltGr key, and one that needs the key beside the left
+  Shift (de, fr, es) gets it. Where no keymap came, the layout `XKB_DEFAULT_LAYOUT` names is
+  used. With several layouts in one keymap, it shows the one in use as of the last time the
+  compositor told the shell, which is when one of the shell's own pop-ups had the keyboard.
+- **Sticky keys.** One click on Shift, Ctrl, Alt, Super or AltGr holds it for the next key; a
+  second keeps it until a third lets go (a line under the word marks a kept one). Caps is the
+  layout's own Caps Lock key.
+- **The symbols page.** `?123` swaps the letters for the function keys, the signs (each typed
+  with the key and level the layout has it on; a sign the layout can't type is left out), and
+  Home, End, Page Up, Page Down, Insert and Delete. The arrows are on both pages.
+- **When it shows.** From the Keyboard panel item, `rivet-shell msg osk` (`show`, `hide`;
+  `osk type TEXT` types a text through it, for scripts and checks) and a key: Softcore binds
+  Mod+Alt+K, and any other compositor can bind the command. With "Show when a text field is
+  ready for typing" on, the shell is also the seat's input method (`zwp_input_method_v2`),
+  only to hear a text field take the keyboard through `text-input-v3` (GTK, Qt, and Rivet's
+  own apps through winit): the keyboard comes up, and goes when the field lets go, unless it
+  was brought up by hand. It commits no text that way. A seat has one input method, so where
+  fcitx5 or IBus runs, the compositor says no and the keyboard comes up by hand.
+- **Place and size.** Docked along the bottom with room made for it (an exclusive zone, so
+  windows move clear), or floating: a card dragged by the dots along its top, kept where it
+  was left. Five sizes, from 70% to 140%, from the keyboard's own − and + or from Settings.
+- **Dwell.** With "Type by resting the pointer on a key" on, a rest of half a second to two
+  seconds types the key, for people who point but can't press. A line along the key's foot
+  fills as the wait runs out, and resting on in the same spot doesn't type twice.
+- **Styles.** Drawn in the desktop's style: Modern's filled round keys, Retro's square
+  outlined ones that turn to the text's color when held, Glass's wells the desktop shows
+  through, and Aged Beige's raised buttons that press in.
+- **Names.** Every key is a button named for what it types now (so "A" with Shift held), the
+  sticky keys and Caps are switches that say whether they hold, and the controls along the top
+  are named by their tooltips. A screen reader's click presses a key once.
+- **Pictures and checks.** `RIVET_SHELL_OSK=1` (or a list of `float`, `symbols`, `shift`,
+  `ctrl`, `caps`) with `--screenshot` draws it, in `RIVET_SHELL_OSK_LAYOUT`'s layout.
+- **Not yet.** Touch: the shell's surfaces take a pointer, so a touch screen needs the
+  compositor to turn touches into a pointer. Word suggestions. Typing a character the layout
+  doesn't have.
 
 ## What AccessKit doesn't carry yet
 

@@ -42,6 +42,10 @@ use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notification_v1::{
 use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notifier_v1::ExtIdleNotifierV1;
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1::{self, ExtBackgroundEffectManagerV1};
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1;
+use wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
+use wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_method_v2::{self, ZwpInputMethodV2};
+use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
+use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1;
 use crate::idle::{self, Stage};
 
 #[path = "dnd.rs"]
@@ -112,6 +116,8 @@ enum Kind {
     Dim,
     /// A screen's corner the pointer opens the HUD from: nothing to see.
     Corner,
+    /// The on-screen keyboard (osk.rs).
+    Osk,
 }
 
 struct Surf {
@@ -336,6 +342,22 @@ pub struct Shell {
     /// compositor says it can blur now.
     blur_mgr: Option<ExtBackgroundEffectManagerV1>,
     blur_cap: bool,
+    // ---- the on-screen keyboard (osk.rs)
+    osk: crate::osk::Osk,
+    /// The compositor's virtual keyboards, and the one the on-screen keyboard types through
+    /// while it shows.
+    vk_mgr: Option<ZwpVirtualKeyboardManagerV1>,
+    vk: Option<ZwpVirtualKeyboardV1>,
+    /// The compositor's input methods, and the shell as one: only to hear when a text field
+    /// takes the keyboard. What it heard last, until the compositor says that's all.
+    im_mgr: Option<ZwpInputMethodManagerV2>,
+    im: Option<ZwpInputMethodV2>,
+    im_heard: Option<bool>,
+    /// The keymap the compositor sent, and which of its layouts is in use.
+    keymap: Option<String>,
+    kb_group: u32,
+    /// What the virtual keyboard's times count from.
+    osk_epoch: Instant,
 }
 
 fn mtime(p: &Path) -> Option<SystemTime> {
@@ -366,6 +388,9 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
     let ddm = DataDeviceManagerState::bind(&globals, &qh).ok();
     // Blur behind the shell's see-through parts, in their own shapes: left out where it's missing.
     let blur_mgr = globals.bind::<ExtBackgroundEffectManagerV1, _, _>(&qh, 1..=1, ()).ok();
+    // The on-screen keyboard: left out where the compositor takes no typing from a program.
+    let vk_mgr = globals.bind::<ZwpVirtualKeyboardManagerV1, _, _>(&qh, 1..=1, ()).ok();
+    let im_mgr = globals.bind::<ZwpInputMethodManagerV2, _, _>(&qh, 1..=1, ()).ok();
     idle::clear_stale_marker();
     let lock_on_sleep = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(settings.lock_on_sleep));
     let own_locker = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(settings.lock_cmd.trim().is_empty()));
@@ -539,6 +564,15 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
         press_serial: 0,
         blur_mgr,
         blur_cap: false,
+        osk: Default::default(),
+        vk_mgr,
+        vk: None,
+        im_mgr,
+        im: None,
+        im_heard: None,
+        keymap: None,
+        kb_group: 0,
+        osk_epoch: Instant::now(),
     };
     shell.set_notifications();
     shell.set_polkit();
@@ -587,7 +621,7 @@ impl Shell {
         let layer = match kind {
             Kind::Background => Layer::Background,
             Kind::Panel | Kind::Dock => Layer::Top,
-            Kind::Popup | Kind::Cards | Kind::Osd | Kind::Dim | Kind::Corner => Layer::Overlay,
+            Kind::Popup | Kind::Cards | Kind::Osd | Kind::Dim | Kind::Corner | Kind::Osk => Layer::Overlay,
         };
         let ns = match kind {
             Kind::Background => "rivet-shell-wallpaper",
@@ -598,6 +632,7 @@ impl Shell {
             Kind::Osd => "rivet-shell-osd",
             Kind::Dim => "rivet-shell-dim",
             Kind::Corner => "rivet-shell-corner",
+            Kind::Osk => "rivet-shell-keyboard",
         };
         let layer = self.layer_shell.create_layer_surface(&self.qh, surface, layer, Some(ns), output);
         let name = output.and_then(|o| self.output_state.info(o)).and_then(|i| i.name).unwrap_or_default();
@@ -661,6 +696,11 @@ impl Shell {
                 layer.set_size(HUD_CORNER, HUD_CORNER);
                 // In the very corner, over the panels' room too.
                 layer.set_exclusive_zone(-1);
+                layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+            }
+            Kind::Osk => {
+                shape_osk(&layer, s);
+                // It never takes the keyboard: what it types goes to whatever has it.
                 layer.set_keyboard_interactivity(KeyboardInteractivity::None);
             }
             Kind::Popup => {
@@ -1436,6 +1476,21 @@ impl Shell {
                         self.act(Act::NightLight(!on));
                     }
                     ("keep-awake", _) => self.act(Act::KeepAwake(self.inhibitor.is_none())),
+                    // The on-screen keyboard: shown or hidden, or a text typed through it.
+                    ("osk" | "keyboard", "" | "toggle") => self.osk_show(!self.osk.shown, false),
+                    ("osk" | "keyboard", "show") => self.osk_show(true, false),
+                    ("osk" | "keyboard", "hide") => self.osk_show(false, false),
+                    ("osk" | "keyboard", text) if text.starts_with("type ") => {
+                        if self.osk.board.is_none() {
+                            self.osk_board();
+                        }
+                        for o in self.osk.type_text(&text[5..]) {
+                            self.osk_do(o);
+                        }
+                        if !self.osk.shown && let Some(vk) = self.vk.take() {
+                            vk.destroy();
+                        }
+                    }
                     ("subpanel" | "sub-panel", _) => {
                         // "NAME" or "NAME open" (close, toggle, stay); no name: the first one.
                         let (name, what) = match arg.rsplit_once(' ') {
@@ -1781,7 +1836,7 @@ impl Shell {
                 Kind::Dock => dock_changed,
                 Kind::Background => desktop_changed,
                 Kind::Popup => board_open || (control_open && control_changed) || matches!(self.popup.as_ref().map(|p| &p.kind), Some(PopupKind::DockMenu { .. })) && dock_changed || (self.popup.as_ref().is_some_and(|p| shows_player(&p.kind)) && (st.media != prev.media || st.media_pos != prev.media_pos || st.players != prev.players)),
-                Kind::Cards | Kind::Osd | Kind::Dim | Kind::Corner => false,
+                Kind::Cards | Kind::Osd | Kind::Dim | Kind::Corner | Kind::Osk => false,
             };
             s.dirty |= shows;
         }
@@ -1936,6 +1991,135 @@ impl Shell {
             let (value, muted) = self.prev_status.volume.unwrap_or((50, false));
             self.show_osd(OsdKind::Volume, value, muted);
         }
+        self.sync_osk();
+    }
+
+    // ---------------------------------------------------------------- the on-screen keyboard
+
+    /// The keyboard's layout: the compositor's keymap, else the one the environment names.
+    fn osk_board(&mut self) {
+        self.osk.board = self.keymap.as_deref().and_then(|text| crate::osk::Board::from_text(text, self.kb_group)).or_else(crate::osk::Board::from_env);
+    }
+
+    /// The virtual keyboard, made with the layout's keymap the first time a key needs it.
+    fn osk_vk(&mut self) -> Option<&ZwpVirtualKeyboardV1> {
+        if self.vk.is_none() {
+            use std::os::fd::AsFd;
+            let (mgr, seat) = (self.vk_mgr.as_ref()?, self.seat.as_ref()?);
+            let board = self.osk.board.as_ref()?;
+            let file = keymap_file(&board.keymap).ok()?;
+            let vk = mgr.create_virtual_keyboard(seat, &self.qh, ());
+            vk.keymap(1, file.as_fd(), board.keymap.len() as u32);
+            self.vk = Some(vk);
+        }
+        self.vk.as_ref()
+    }
+
+    /// Show the keyboard or take it away. `auto`: because a text field took the keyboard, so
+    /// it goes when the field lets go.
+    fn osk_show(&mut self, on: bool, auto: bool) {
+        if on == self.osk.shown {
+            // Asked for by hand while it showed for a field: it stays.
+            self.osk.auto &= auto;
+            return;
+        }
+        if on {
+            if self.vk_mgr.is_none() || self.seat.is_none() {
+                eprintln!("rivet-shell: {}", t!("osk-no-typing"));
+                return;
+            }
+            self.osk_board();
+            if self.osk.board.is_none() {
+                eprintln!("rivet-shell: {}", t!("osk-no-layout"));
+                return;
+            }
+            let surf = self.new_surf(Kind::Osk, None, 0);
+            self.surfs.push(surf);
+            self.osk.shown = true;
+            self.osk.auto = auto;
+        } else {
+            for o in self.osk.reset() {
+                self.osk_do(o);
+            }
+            self.surfs.retain(|s| s.kind != Kind::Osk);
+            if let Some(vk) = self.vk.take() {
+                vk.destroy();
+            }
+            self.osk.shown = false;
+            self.osk.auto = false;
+        }
+        self.redraw_kinds(&[Kind::Panel]);
+    }
+
+    /// Carry out what the keyboard asked for.
+    fn osk_do(&mut self, o: crate::osk::Out) {
+        use crate::osk::Out;
+        match o {
+            Out::Key(code, down) => {
+                let time = self.osk_epoch.elapsed().as_millis() as u32;
+                if let Some(vk) = self.osk_vk() {
+                    vk.key(time, code, down as u32);
+                }
+            }
+            Out::Hide => self.osk_show(false, false),
+            Out::Float(on) => self.change_settings(|s| s.osk_float = on),
+            Out::Size(by) => self.change_settings(|s| s.osk_size = crate::osk::step_size(s.osk_size, by)),
+            Out::Move(by) => {
+                self.s.osk_x = (self.s.osk_x + by.x.round() as i32).max(0);
+                self.s.osk_y = (self.s.osk_y - by.y.round() as i32).max(0);
+                if let Some(surf) = self.surfs.iter().find(|s| s.kind == Kind::Osk) {
+                    shape_osk(&surf.layer, &self.s);
+                    surf.layer.commit();
+                }
+            }
+            Out::Moved => {
+                self.s.save();
+                self.s_mtime = crate::config::mtime();
+            }
+        }
+    }
+
+    /// After the settings or the seat changed: listen for text fields or stop, and give the
+    /// keyboard on screen its new shape.
+    fn sync_osk(&mut self) {
+        let listen = self.s.osk && self.s.osk_auto;
+        if listen && self.im.is_none() {
+            if let (Some(mgr), Some(seat)) = (&self.im_mgr, &self.seat) {
+                self.im = Some(mgr.get_input_method(seat, &self.qh, ()));
+            }
+        } else if !listen && let Some(im) = self.im.take() {
+            im.destroy();
+            if self.osk.auto {
+                self.osk_show(false, false);
+            }
+        }
+        if let Some(surf) = self.surfs.iter_mut().find(|s| s.kind == Kind::Osk) {
+            shape_osk(&surf.layer, &self.s);
+            surf.layer.commit();
+            surf.dirty = true;
+        }
+    }
+
+    /// The compositor's keymap changed (or came): the keyboard shows the new layout and types
+    /// with it.
+    fn osk_keymap(&mut self, text: String, group: u32) {
+        if self.keymap.as_deref() == Some(text.as_str()) && group == self.kb_group {
+            return;
+        }
+        self.keymap = Some(text);
+        self.kb_group = group;
+        if !self.osk.shown {
+            return;
+        }
+        let was = self.osk.board.as_ref().map(|b| b.keymap.clone());
+        self.osk_board();
+        // The same layout back (the compositor took the keyboard's own keymap): nothing to send.
+        if was != self.osk.board.as_ref().map(|b| b.keymap.clone())
+            && let Some(vk) = self.vk.take()
+        {
+            vk.destroy();
+        }
+        self.redraw_kinds(&[Kind::Osk]);
     }
 
     /// A new picture for a screen: its own when it has one, else the one the screens share.
@@ -2239,7 +2423,8 @@ impl Shell {
         let join_was = self.popup.as_ref().and_then(|p| p.join);
         let sweep = self.sweep_at.map(|t| t.elapsed().as_secs_f32() / crate::barlight::SWEEP).filter(|t| *t < 1.0);
         let extra = Extra { sweep: sweep.filter(|_| kind == Kind::Panel), light_moves: self.animates(), ..extra };
-        let Shell { surfs, s: settings, apps, popup, comp, walls, compositor, blur_mgr, blur_cap, qh, .. } = self;
+        let mut osk_out: Vec<crate::osk::Out> = Vec::new();
+        let Shell { surfs, s: settings, apps, popup, comp, walls, compositor, blur_mgr, blur_cap, qh, osk, .. } = self;
         // Glass: the shell's surfaces show what's behind them, blurred where the compositor can and
         // blur is on, and nearly solid where not.
         rivet_look::glass::set_blurs(settings.blur && *blur_cap);
@@ -2364,6 +2549,7 @@ impl Shell {
                     ui.painter().rect_filled(ui.max_rect(), egui::CornerRadius::ZERO, egui::Color32::from_black_alpha((dim * 150.0) as u8));
                 }
                 Kind::Corner => {}
+                Kind::Osk => osk_out = crate::osk::ui(ui, osk, settings),
             }
         });
         // Take in the frame's texture changes (fonts, icons) and mark them handled: egui
@@ -2424,6 +2610,7 @@ impl Shell {
             Kind::Osd => t!("wl-level"),
             Kind::Dim => t!("wl-screen-dimming"),
             Kind::Corner => t!("wl-screen-corner"),
+            Kind::Osk => t!("osk-name"),
         };
         surf.access.after(&mut out.platform_output, name);
         let mut delta = std::mem::take(&mut out.textures_delta);
@@ -2627,6 +2814,9 @@ impl Shell {
         for a in acts {
             self.act(a);
         }
+        for o in osk_out {
+            self.osk_do(o);
+        }
     }
 
     fn act(&mut self, a: Act) {
@@ -2773,6 +2963,7 @@ impl Shell {
                 self.night_tick();
             }
             Act::KeepAwake(on) => self.set_awake(on),
+            Act::Osk => self.osk_show(!self.osk.shown, false),
             Act::FloatingLayout => sys::toggle_floating(self.comp),
             Act::Dnd(on) => {
                 self.event("dnd", &[("on", if on { "true" } else { "false" })]);
@@ -3095,6 +3286,7 @@ impl SeatHandler for Shell {
         if self.seat.is_none() {
             self.seat = Some(seat.clone());
             self.set_idle();
+            self.sync_osk();
         }
         if self.data_device.is_none()
             && let Some(ddm) = &self.ddm
@@ -3337,7 +3529,18 @@ impl KeyboardHandler for Shell {
     fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, e: KeyEvent) {
         self.key(&e, false, false);
     }
-    fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, m: KbMods, _: RawModifiers, _: u32) {
+    fn update_keymap(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, keymap: smithay_client_toolkit::seat::keyboard::Keymap<'_>) {
+        self.osk_keymap(keymap.as_string(), self.kb_group);
+    }
+    fn update_modifiers(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, m: KbMods, _: RawModifiers, layout: u32) {
+        // The layout in use and Caps Lock, as the compositor has them, for the on-screen keyboard.
+        if let Some(text) = self.keymap.clone().filter(|_| layout != self.kb_group) {
+            self.osk_keymap(text, layout);
+        }
+        if self.osk.caps != m.caps_lock {
+            self.osk.caps = m.caps_lock;
+            self.redraw_kinds(&[Kind::Osk]);
+        }
         self.kb_mods = egui::Modifiers { alt: m.alt, ctrl: m.ctrl, shift: m.shift, mac_cmd: false, command: m.ctrl };
         for s in &mut self.surfs {
             s.modifiers = self.kb_mods;
@@ -3419,6 +3622,40 @@ fn shape_dock(layer: &LayerSurface, s: &Settings, apps: &[rivet_xdg::launch::Des
 }
 
 /// The notification cards: in the corner on the panel's side, clear of the panel.
+/// The on-screen keyboard's place: along the bottom edge with room made for it, or floating
+/// where it was left.
+fn shape_osk(layer: &LayerSurface, s: &Settings) {
+    let (w, h) = crate::osk::size(s);
+    match w {
+        Some(w) => {
+            layer.set_anchor(Anchor::BOTTOM | Anchor::LEFT);
+            layer.set_size(w, h);
+            layer.set_margin(0, 0, s.osk_y, s.osk_x);
+            layer.set_exclusive_zone(0);
+        }
+        None => {
+            layer.set_anchor(Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
+            layer.set_size(0, h);
+            layer.set_margin(0, 0, 0, 0);
+            layer.set_exclusive_zone(h as i32);
+        }
+    }
+}
+
+/// A keymap in a file the compositor can map: written, and unlinked so only the open file is
+/// left. A nul follows the text for compositors that read it as a C string; the size given is
+/// the text's.
+fn keymap_file(text: &str) -> std::io::Result<std::fs::File> {
+    use std::io::Write;
+    let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let path = dir.join(format!("rivet-shell-keymap-{}", std::process::id()));
+    let mut f = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&path)?;
+    let _ = std::fs::remove_file(&path);
+    f.write_all(text.as_bytes())?;
+    f.write_all(&[0])?;
+    Ok(f)
+}
+
 fn shape_cards(layer: &LayerSurface, s: &Settings, cards: &[crate::notes::Note]) {
     use crate::config::NotePlace;
     let anchor = match s.note_place {
@@ -3451,6 +3688,40 @@ impl Dispatch<ExtBackgroundEffectManagerV1, ()> for Shell {
 
 impl Dispatch<ExtBackgroundEffectSurfaceV1, ()> for Shell {
     fn event(_: &mut Self, _: &ExtBackgroundEffectSurfaceV1, _: <ExtBackgroundEffectSurfaceV1 as wayland_client::Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+
+impl Dispatch<ZwpVirtualKeyboardManagerV1, ()> for Shell {
+    fn event(_: &mut Self, _: &ZwpVirtualKeyboardManagerV1, _: <ZwpVirtualKeyboardManagerV1 as wayland_client::Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+
+impl Dispatch<ZwpVirtualKeyboardV1, ()> for Shell {
+    fn event(_: &mut Self, _: &ZwpVirtualKeyboardV1, _: <ZwpVirtualKeyboardV1 as wayland_client::Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+
+impl Dispatch<ZwpInputMethodManagerV2, ()> for Shell {
+    fn event(_: &mut Self, _: &ZwpInputMethodManagerV2, _: <ZwpInputMethodManagerV2 as wayland_client::Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+
+/// The shell as the seat's input method, to hear when a text field takes the keyboard: the
+/// on-screen keyboard comes up for it, and goes when the field lets go.
+impl Dispatch<ZwpInputMethodV2, ()> for Shell {
+    fn event(shell: &mut Self, im: &ZwpInputMethodV2, ev: zwp_input_method_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match ev {
+            zwp_input_method_v2::Event::Activate => shell.im_heard = Some(true),
+            zwp_input_method_v2::Event::Deactivate => shell.im_heard = Some(false),
+            zwp_input_method_v2::Event::Done => match shell.im_heard.take() {
+                Some(true) => shell.osk_show(true, true),
+                Some(false) if shell.osk.auto => shell.osk_show(false, false),
+                _ => {}
+            },
+            // Another input method has the seat (fcitx5, IBus): the keyboard comes up by hand.
+            zwp_input_method_v2::Event::Unavailable => {
+                im.destroy();
+                shell.im = None;
+            }
+            _ => {}
+        }
+    }
 }
 
 impl Dispatch<ZwpIdleInhibitManagerV1, ()> for Shell {

@@ -383,6 +383,8 @@ pub enum Act {
     NightLight(bool),
     Dnd(bool),
     KeepAwake(bool),
+    /// Show or hide the on-screen keyboard.
+    Osk,
     /// Float the windows of the workspace with the focus, or put them back in columns.
     FloatingLayout,
     NextProfile,

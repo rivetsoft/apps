@@ -18,8 +18,8 @@ pub(super) const GROUPS: &[(&str, &[Page])] = &[
     ("Look", &[Page::Wallpaper, Page::Appearance, Page::Applications]),
     ("Desktop", &[Page::Panel, Page::Dock, Page::Desktop, Page::Widgets, Page::Launcher, Page::Notifications, Page::Clipboard]),
     ("Connections", &[Page::Network, Page::Bluetooth, Page::Vpn]),
-    ("System", &[Page::Displays, Page::Sound, Page::Printers, Page::Accessibility, Page::DefaultApps, Page::Idle, Page::Profiles]),
-    ("Rivet", &[Page::BurrowBubble, Page::Plugins, Page::Softcore]),
+    ("System", &[Page::Displays, Page::Sound, Page::Printers, Page::Accessibility, Page::DefaultApps, Page::Idle]),
+    ("Rivet", &[Page::BurrowBubble, Page::Profiles, Page::Plugins, Page::Softcore]),
     ("", &[Page::About]),
 ];
 
@@ -206,7 +206,9 @@ fn tile_name(p: &egui::Painter, c: Pos2, name: &str, mut font: egui::FontId, col
 /// In Retro, the website's look: the field on a halftone sticker, the groups' names on tags and
 /// each page a sticker in one of the wallpaper's colors. Gives the page pressed.
 pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, icons: &mut IconTheme) -> Option<Page> {
-    const TILE: Vec2 = Vec2::new(112.0, 98.0);
+    // A tile grows with the text size, so a name keeps its one or two lines under the symbol.
+    let scale = fonts::scale();
+    let tile = Vec2::new(112.0 * scale, 98.0 + 50.0 * (scale - 1.0));
     let v = ui.visuals().clone();
     let retro = rivet_look::style::retro(ui.ctx());
     let drawn = rivet_look::style::drawn(ui.ctx());
@@ -215,8 +217,8 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
     egui::ScrollArea::vertical().id_salt("shell-overview").auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
         // As many tiles across as fit, up to six, in a column down the middle of the window.
-        let across = (((ui.available_width() - 48.0) / TILE.x).floor() as usize).clamp(2, 6);
-        let wide = across as f32 * TILE.x;
+        let across = (((ui.available_width() - 48.0) / tile.x).floor() as usize).clamp(2, 6);
+        let wide = across as f32 * tile.x;
         let left = ui.max_rect().left() + ((ui.available_width() - wide) / 2.0).max(0.0);
         // In a narrow window the heading would run under the Simple and Advanced switch at the
         // top right, so it starts below it.
@@ -268,9 +270,9 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
                 ui.painter().text(Pos2::new(left + 14.0, head.bottom() - 10.0), egui::Align2::LEFT_CENTER, name.to_uppercase(), fonts::ui_font(10.5), v.weak_text_color().gamma_multiply(0.8));
             }
             for row in pages.chunks(across) {
-                let (line, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), TILE.y), Sense::hover());
+                let (line, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), tile.y), Sense::hover());
                 for (i, page) in row.iter().enumerate() {
-                    let r = Rect::from_min_size(Pos2::new(left + i as f32 * TILE.x, line.top()), TILE).shrink(3.0);
+                    let r = Rect::from_min_size(Pos2::new(left + i as f32 * tile.x, line.top()), tile).shrink(3.0);
                     let id = ui.scope_id().with(("overview", *page as u8));
                     let resp = ui.interact(r, id, Sense::click()).role(Role::Button, page.label()).described(about(*page));
                     tiles.push((*page, r, id));
@@ -282,7 +284,7 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
                         ink::halftone_sticker(ui.painter(), t, &Sticker { fill: color, ink: edge, shadow: shade, radius: r_md() as f32, tilt: 0.0, lift: if hot { 6.0 } else { 4.0 }, line: 2.0 }, &dots);
                         let on = rivet_look::theme::on(color);
                         set_icon(ui.painter(), icons, *page, Pos2::new(t.center().x, t.top() + 32.0), 30.0, on);
-                        tile_name(ui.painter(), Pos2::new(t.center().x, t.bottom() - 17.0), page.label(), ink::heavy(12.5), on, t.width());
+                        tile_name(ui.painter(), Pos2::new(t.center().x, t.bottom() - 17.0 * scale), page.label(), ink::heavy(12.5), on, t.width());
                         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             picked = Some(*page);
                         }
@@ -293,7 +295,7 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
                     }
                     // The page's line symbol in the accent, as in the sidebar.
                     set_icon(ui.painter(), icons, *page, Pos2::new(r.center().x, r.top() + 36.0), 32.0, accent);
-                    tile_name(ui.painter(), Pos2::new(r.center().x, r.bottom() - 16.0), page.label(), fonts::ui_font(12.5), v.text_color(), r.width());
+                    tile_name(ui.painter(), Pos2::new(r.center().x, r.bottom() - 16.0 * scale), page.label(), fonts::ui_font(12.5), v.text_color(), r.width());
                     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         picked = Some(*page);
                     }
