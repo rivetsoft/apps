@@ -135,11 +135,21 @@ fn admin(program: &str, args: &[&str], secs: u32) -> Result<(), String> {
     as_root(program, args).map(|_| ())
 }
 
+/// A CUPS program where the system keeps it, never one found on this person's PATH: it is the
+/// path the password window names, and what runs as root.
+fn system_tool(name: &str) -> Option<PathBuf> {
+    ["/usr/sbin", "/usr/bin", "/sbin", "/bin", "/usr/local/sbin", "/usr/local/bin"].iter().map(|d| std::path::Path::new(d).join(name)).find(|p| p.is_file())
+}
+
 fn as_root(program: &str, args: &[&str]) -> Result<String, String> {
-    let path = tool(program).ok_or_else(|| t!("printers-program-is-missing", program = program))?;
-    let out = Command::new("pkexec").arg(path).args(args).stdin(Stdio::null()).output().map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { t!("printers-needs-an-administrator-without-pkexec").to_string() } else { e.to_string() })?;
+    let path = system_tool(program).ok_or_else(|| t!("printers-program-is-missing", program = program))?;
+    let pkexec = system_tool("pkexec").ok_or_else(|| t!("printers-needs-an-administrator-without-pkexec").to_string())?;
+    // Five minutes to type the password, so a password window nobody answers can't leave the
+    // page waiting for good.
+    let out = Command::new("timeout").arg("300").arg(pkexec).arg(path).args(args).stdin(Stdio::null()).output().map_err(|e| e.to_string())?;
     match out.status.code() {
         Some(0) => Ok(String::from_utf8_lossy(&out.stdout).into_owned()),
+        Some(124) => Err(t!("printers-took-too-long").to_string()),
         // pkexec's own: the password window was closed, or the password was refused.
         Some(126) | Some(127) => Err(t!("printers-needs-an-administrators-password").to_string()),
         _ => Err(short(&String::from_utf8_lossy(&out.stderr))),
@@ -299,33 +309,55 @@ pub fn read() -> Printers {
 
 // ------------------------------------------------------------------ changing
 
+/// Whether a queue's name can go to a command as it is: one CUPS could have made, which no
+/// command reads as an option.
+fn queue_ok(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 127 && !name.starts_with('-') && !name.chars().any(|c| c.is_whitespace() || c.is_control() || matches!(c, '/' | '\\' | '#' | '?' | '\'' | '"'))
+}
+
+/// Whether a job's id is a queue's name and a number.
+fn job_ok(job: &str) -> bool {
+    queue_of(job).is_some_and(queue_ok)
+}
+
+fn checked(ok: bool) -> Result<(), String> {
+    if ok { Ok(()) } else { Err(t!("printers-it-didnt-work").to_string()) }
+}
+
 /// This person's default, which takes no password.
 pub fn set_default(name: &str) -> Result<(), String> {
+    checked(queue_ok(name))?;
     run("lpoptions", &["-d", name], 20).map(|_| ()).map_err(|e| short(&e))
 }
 
 pub fn set_paused(name: &str, paused: bool) -> Result<(), String> {
+    checked(queue_ok(name))?;
     admin(if paused { "cupsdisable" } else { "cupsenable" }, &[name], 30)
 }
 
 pub fn remove(name: &str) -> Result<(), String> {
+    checked(queue_ok(name))?;
     admin("lpadmin", &["-x", name], 30)
 }
 
 pub fn cancel(job: &str) -> Result<(), String> {
+    checked(job_ok(job))?;
     admin("cancel", &[job], 30)
 }
 
 pub fn hold(job: &str, held: bool) -> Result<(), String> {
+    checked(job_ok(job))?;
     admin("lp", &["-i", job, "-H", if held { "hold" } else { "resume" }], 30)
 }
 
-/// CUPS' own test page, where it is installed.
+/// CUPS' own test page, where it is installed (looked for once).
 pub fn test_page_file() -> Option<&'static str> {
-    ["/usr/share/cups/data/default-testpage.pdf", "/usr/share/cups/data/testprint", "/usr/local/share/cups/data/default-testpage.pdf", "/usr/local/share/cups/data/testprint"].into_iter().find(|f| std::path::Path::new(f).is_file())
+    static FILE: std::sync::OnceLock<Option<&'static str>> = std::sync::OnceLock::new();
+    *FILE.get_or_init(|| ["/usr/share/cups/data/default-testpage.pdf", "/usr/share/cups/data/testprint", "/usr/local/share/cups/data/default-testpage.pdf", "/usr/local/share/cups/data/testprint"].into_iter().find(|f| std::path::Path::new(f).is_file()))
 }
 
 pub fn test_page(name: &str) -> Result<(), String> {
+    checked(queue_ok(name))?;
     let file = test_page_file().ok_or_else(|| t!("printers-it-didnt-work").to_string())?;
     run("lp", &["-d", name, file], 30).map(|_| ()).map_err(|e| short(&e))
 }
@@ -333,7 +365,7 @@ pub fn test_page(name: &str) -> Result<(), String> {
 /// CUPS' web page for one queue, or its page for administration.
 pub fn web_page(name: Option<&str>) -> String {
     match name {
-        Some(n) => format!("http://localhost:631/printers/{n}"),
+        Some(n) => format!("http://localhost:631/printers/{}", n.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>()),
         None => "http://localhost:631/admin".to_string(),
     }
 }
@@ -405,7 +437,9 @@ pub fn address(typed: &str) -> Option<Found> {
         return None;
     }
     let (uri, host) = match typed.split_once("://") {
-        Some((_, rest)) => (typed.to_string(), rest.split(['/', '?']).next().unwrap_or(rest)),
+        // Ways to reach a printer on the network; a file or a program isn't one.
+        Some((scheme, rest)) if ["ipp", "ipps", "http", "https", "socket", "lpd", "dnssd"].contains(&scheme.to_ascii_lowercase().as_str()) => (typed.to_string(), rest.split(['/', '?']).next().unwrap_or(rest)),
+        Some(_) => return None,
         None => (format!("ipp://{typed}/ipp/print"), typed),
     };
     let host = host.rsplit('@').next().unwrap_or(host);
@@ -416,7 +450,11 @@ pub fn address(typed: &str) -> Option<Found> {
 fn queue_name(from: &str, taken: &[String]) -> String {
     let mut name: String = from.chars().map(|c| if c.is_alphanumeric() || c == '-' { c } else { '_' }).collect();
     name = name.split('_').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("_");
-    name = name.trim_start_matches('-').chars().take(100).collect();
+    name = name.trim_start_matches('-').to_string();
+    // CUPS takes up to 127 bytes; room is left for a number after it.
+    while name.len() > 120 {
+        name.pop();
+    }
     if name.is_empty() {
         name = "Printer".to_string();
     }
@@ -509,6 +547,12 @@ mod tests {
         assert_eq!(address("socket://10.0.0.5:9100").map(|f| (f.uri, f.name)), Some(("socket://10.0.0.5:9100".into(), "10.0.0.5".into())));
         assert_eq!(address("two words"), None);
         assert_eq!(address("-x"), None);
+        assert_eq!(address("file:///etc/passwd"), None);
+        assert!(address("IPPS://laser.local/ipp/print").is_some());
+        assert!(queue_name(&"打".repeat(80), &[]).len() <= 120);
+        assert!(queue_ok("Office_Laser") && queue_ok("Büro") && !queue_ok("-x") && !queue_ok("a b") && !queue_ok("a/b") && !queue_ok(""));
+        assert!(job_ok("Home-Office-2") && !job_ok("-x-2") && !job_ok("Office") && !job_ok("Office-"));
+        assert_eq!(web_page(Some("Büro 2")), "http://localhost:631/printers/B%C3%BCro%202");
         assert_eq!(queue_name("Office Laser #2", &[]), "Office_Laser_2");
         assert_eq!(queue_name("Laser", &["laser".to_string()]), "Laser_2");
         assert_eq!(queue_name("///", &[]), "Printer");

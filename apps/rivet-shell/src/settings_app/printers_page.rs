@@ -271,7 +271,11 @@ impl SettingsApp {
                 section(ui, "Printers", &mut |ui| {
                     quiet(ui, t!("set-printers-cups-isnt-running"));
                     hint(ui, t!("set-printers-install-cups-then-start-it"));
-                    controls::command(ui, t!("set-printers-start-cups"), "sudo systemctl enable --now cups");
+                    // The command is systemd's; elsewhere the hint above is all there is.
+                    static SYSTEMD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+                    if *SYSTEMD.get_or_init(|| std::path::Path::new("/run/systemd/system").is_dir() || std::env::args().any(|a| a == "--screenshot")) {
+                        controls::command(ui, t!("set-printers-start-cups"), "sudo systemctl enable --now cups");
+                    }
                 });
                 return;
             }
