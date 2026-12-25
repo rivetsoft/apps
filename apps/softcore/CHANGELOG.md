@@ -2,7 +2,7 @@
 
 ## 0.10.0
 
-A magnifier, sticky, slow and bounce keys, and a lock screen that always gets your password, not some menu left open.
+Your windows come back after a login, each where you left it. Also a magnifier, sticky, slow and bounce keys, and a lock screen that always gets your password, not some menu left open.
 
 - **A magnifier.** Mod+Alt+8 turns zoom on and off, and Mod+Alt+= and Mod+Alt+- zoom in and out. The view follows the pointer, pushed along as it nears the edge, and jumps to a window as it takes the focus. The new Zoom settings have `zoom_follows`, `zoom_step` and `zoom_max`, and `softcore msg zoom in|out|off|toggle|set N` drives it from a script.
 - **Sticky, slow and bounce keys.** In the Keyboard settings, `sticky_keys` makes Shift, Ctrl, Alt and Super pressed alone apply to the next key (twice to keep one on), `slow_keys` counts a key only once it's held for `slow_keys_delay`, and `bounce_keys` ignores a key pressed again within `bounce_keys_delay` of letting it go.
@@ -19,6 +19,7 @@ A magnifier, sticky, slow and bounce keys, and a lock screen that always gets yo
 - **A lock screen that goes is started again.** If the lock screen's program dies while the screens are locked, Softcore starts one after a moment (`rivet-shell msg lock`, else `rivet-shell lock`), so the screens aren't left black with nowhere to type the password.
 - **Shared windows go black while locked.** A window being shared or copied shows black while the screens are locked, and comes back when they unlock.
 - **`softcore msg lock-state`** says whether the screens are locked and whether the lock screen is there.
+- **Your windows come back after a login.** Softcore keeps which windows are open and where each stands: its display, workspace, column, width, tabs, or where it floats. At the next login a notification asks whether to reopen them (Restore, Not Now); Restore starts the apps again and puts each window back in its place. Apps start again as they would from the launcher: Rivet Files and Rivet Edit reopen what they had open, and other apps open what they are set to. Full screen isn't put back. `session_restore=always` skips the question and `off` turns it off; in Rivet Shell's Settings it is Reopen windows when you log in, on the Softcore page's Session card. An app that doesn't come back within a minute is given up on and isn't started again. `softcore msg session` shows what is kept, and `session save`, `restore` and `forget` drive it from a script.
 
 ## 0.9.0
 

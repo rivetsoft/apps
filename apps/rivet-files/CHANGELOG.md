@@ -2,7 +2,7 @@
 
 ## 0.16.0
 
-Get plugins right from Preferences, and an archive of more than 100,000 files asks before it moves in.
+Get plugins right from Preferences, your tabs come back after a login, and an archive of more than 100,000 files asks before it moves in.
 
 - With a screen reader, the zoom buttons in the status bar read as Zoom in and Zoom out, and the new tab button as New tab, instead of "plus" and "minus".
 - With a screen reader, toolbar buttons that do something once (Back, Reload, Home) read as plain buttons, and the view or panel that is on reads as pressed.
@@ -18,6 +18,9 @@ Get plugins right from Preferences, and an archive of more than 100,000 files as
 - A video, a sound file or a HEIC, AVIF or JPEG XL picture that keeps its helper program busy without end no longer holds up the preview: the helper is ended after 10 to 30 seconds.
 - Extract Here stops an archive that unpacks to more than 10 GB or 100,000 files and leaves nothing of it; Files asks before extracting it anyway.
 - The Plugins page in Preferences has a Get Plugins tab: the plugins in the list for Rivet Files, each with what it may see and change, to install or update without leaving the app. What you install stays off until you turn it on.
+- A Rivet Files window left open no longer wakes the processor 33 times a second to look for clipboard work.
+- Scrolling a big folder takes about a sixth less processor time: icons are looked up, not searched for.
+- **Tabs come back after a login.** When Softcore reopens your windows, Rivet Files opens the folders its tabs had, with the same tab in front.
 
 ## 0.15.1
 

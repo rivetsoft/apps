@@ -2,7 +2,7 @@
 
 ## 0.14.0
 
-A Start Menu for people who'd rather click, a power dialog with second thoughts built in, an on-screen keyboard and a new Accessibility page.
+A Start Menu for people who'd rather click, a power dialog with second thoughts built in, a launcher that finds your files, an on-screen keyboard and a new Accessibility page.
 
 - `rivet-shell msg zoom in|out|off|toggle` zooms the screen: Softcore's magnifier, or Hyprland's zoom. Other compositors have none, and nothing happens.
 - With a screen reader, lists, sliders and fields in Settings read with the label beside them, and the Copy buttons next to commands read as buttons.
@@ -52,6 +52,11 @@ A Start Menu for people who'd rather click, a power dialog with second thoughts 
 - Settings: Printers in Simple no longer shows a terminal command when CUPS is not running. Advanced still has it.
 - Settings: Online Accounts shows "Your own apps" in Advanced only.
 - **Lock before sleep.** On Softcore the computer waits to sleep until Softcore says the screens are locked, with your own lock program too, not for a fixed moment.
+- A desktop left alone asks less of the computer: the network, Bluetooth, VPNs and the power mode are read again when something about them changes and once a minute, not every 10 seconds, so Rivet Shell starts about a sixth as many helper programs while nothing happens.
+- The launcher finds files: type a few words and the files in Documents, Desktop, Downloads and your Rivet Notes vaults that have them in their name or their text show under Files, with the words around the match. Enter opens one, and Ctrl+Enter or its right-click menu shows it in the file manager.
+- It reads plain text, Markdown, code, OpenDocument and Office files, and PDFs when Rivet Reader's PDF engine is installed. Hidden folders, anything a `.gitignore` leaves out, and keys, keyrings and browser profiles are never read, and nothing it reads leaves the computer.
+- The index is built in the background at the lowest priority, waits while the computer runs on its battery or is busy, and stays under 256 MB. The Files card on Settings' Launcher page has the switch, folders to add or leave out, and Rebuild Index.
+- **Reopen windows when you log in.** Under Softcore, the Softcore page has a Session card with the choice: ask first, always, or off.
 
 ## 0.13.0
 
