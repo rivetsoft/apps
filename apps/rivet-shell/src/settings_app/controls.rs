@@ -29,6 +29,8 @@ pub(super) enum Icon {
     /// A panel under a panel.
     Layers,
     Trash,
+    /// Opens a thing's own settings under it.
+    Sliders,
 }
 
 fn draw_icon(p: &egui::Painter, icon: Icon, c: Pos2, col: Color32) {
@@ -90,6 +92,12 @@ fn draw_icon(p: &egui::Painter, icon: Icon, c: Pos2, col: Color32) {
             p.line_segment([at(-5.0, -3.5), at(5.0, -3.5)], t);
             p.add(Shape::line(vec![at(-1.8, -3.5), at(-1.8, -5.3), at(1.8, -5.3), at(1.8, -3.5)], t));
             p.add(Shape::line(vec![at(-3.8, -3.5), at(-3.1, 5.3), at(3.1, 5.3), at(3.8, -3.5)], t));
+        }
+        Icon::Sliders => {
+            for (y, knob) in [(-3.0, 2.0), (3.0, -2.0)] {
+                p.line_segment([at(-5.5, y), at(5.5, y)], s);
+                p.circle_filled(at(knob, y), 2.2, col);
+            }
         }
         Icon::Layers => {
             p.rect_stroke(Rect::from_min_max(at(-6.0, -5.0), at(6.0, -0.5)), 1.5, s, egui::StrokeKind::Middle);

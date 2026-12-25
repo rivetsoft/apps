@@ -13,6 +13,9 @@ mod auth;
 mod bar;
 mod barlight;
 mod battery_pop;
+mod bluez;
+#[cfg(test)]
+mod testbus;
 mod board;
 mod browser;
 mod chrome;
@@ -40,6 +43,7 @@ mod mpris;
 mod night;
 mod overview;
 mod upower;
+mod netcfg;
 mod notes;
 mod osk;
 mod notes_pop;
