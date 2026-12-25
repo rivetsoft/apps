@@ -7,6 +7,7 @@ mod apps;
 mod doctor;
 mod mcp;
 mod plugins;
+mod system;
 mod tui;
 
 use std::process::ExitCode;
@@ -41,6 +42,10 @@ Usage:
   rivetctl catalog [refresh]        Where the catalog of apps came from, or fetch it now
   rivetctl plugin [COMMAND]         Plugins for Rivet Notes, Edit and Files: list, available,
                                     install, update, remove, on and off (rivetctl plugin help)
+  rivetctl system-update [--check] [--yes]
+                                    Update the system itself (pacman and Flatpak on Rivet
+                                    Mixtape); --check only lists what would change. Elsewhere
+                                    it names your system's updater until: system-update on
   rivetctl mcp                      Serve the Model Context Protocol on standard input and
                                     output, for AI assistants
   rivetctl -h, --help               This help
@@ -48,7 +53,7 @@ Usage:
 
 Options:
   --json     Print JSON instead (list, install, update, remove, pin, unpin, channel, doctor,
-             catalog)
+             catalog, system-update --check)
   --held     Include the apps held back from release
 
 Apps go in ~/.local/bin and your app launcher, for you alone, from
@@ -88,6 +93,10 @@ pub struct Opts {
     pub json: bool,
     pub held: bool,
     pub all: bool,
+    /// system-update: only look.
+    pub check: bool,
+    /// system-update: don't ask first.
+    pub yes: bool,
     pub channel: Option<String>,
     pub words: Vec<String>,
 }
@@ -97,6 +106,8 @@ fn parse(args: Vec<String>) -> Result<Opts, String> {
         json: false,
         held: false,
         all: false,
+        check: false,
+        yes: false,
         channel: None,
         words: Vec::new(),
     };
@@ -106,6 +117,8 @@ fn parse(args: Vec<String>) -> Result<Opts, String> {
             "--json" => o.json = true,
             "--held" => o.held = true,
             "--all" => o.all = true,
+            "--check" => o.check = true,
+            "--yes" | "-y" => o.yes = true,
             "--help" | "--version" => {}
             "--channel" => {
                 o.channel = Some(
@@ -692,6 +705,7 @@ fn main() -> ExitCode {
         Some("build") => return cli_build(&o),
         Some("doctor") => return cli_doctor(&o),
         Some("catalog") => return cli_catalog(&o),
+        Some("system-update" | "system-upgrade") => return system::cli(&o),
         Some("mcp") => return mcp::serve(),
         Some("plugin" | "plugins") => return plugins::cli(&o),
         Some(other) => return fail(format!("unknown command {other} (see rivetctl --help)")),

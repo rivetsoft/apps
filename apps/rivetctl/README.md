@@ -37,6 +37,7 @@ rivetctl channel notes alpha                 # stable, alpha, edge, or default t
 rivetctl build fetch@main                    # from source at a branch, tag or commit
 rivetctl doctor                              # what the installed apps do without, and how to install it
 rivetctl catalog refresh                     # fetch the list of apps now (rivetctl catalog: where it came from)
+rivetctl system-update                       # on Rivet Mixtape: the system's own updates (--check only lists them)
 ```
 
 `--json` prints JSON instead, for `list`, `install`, `update`, `remove`, `channel` and

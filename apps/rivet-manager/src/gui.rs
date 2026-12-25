@@ -36,6 +36,7 @@ mod building;
 mod cloud;
 mod plugins;
 mod intro;
+mod system;
 
 /// What a key, a menu row or Quick Actions can ask for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -75,15 +76,20 @@ pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum View {
     Apps,
+    /// The system's own updates: on Rivet Mixtape, or where the person turned them on.
+    System,
     Plugins,
     Doctor,
     Cloud,
     Settings,
 }
 
-/// The views, in the toolbar's switch and the View menu.
-fn views() -> [(View, &'static str); 5] {
-    [(View::Apps, t!("view-apps")), (View::Plugins, t!("view-plugins")), (View::Doctor, t!("view-doctor")), (View::Cloud, t!("view-cloud")), (View::Settings, t!("view-settings"))]
+/// The views, in the toolbar's switch and the View menu; System only where Rivet Manager
+/// updates the system.
+fn views(system: bool) -> Vec<(View, &'static str)> {
+    let mut all = vec![(View::Apps, t!("view-apps")), (View::System, t!("view-system")), (View::Plugins, t!("view-plugins")), (View::Doctor, t!("view-doctor")), (View::Cloud, t!("view-cloud")), (View::Settings, t!("view-settings"))];
+    all.retain(|(v, _)| *v != View::System || system);
+    all
 }
 
 /// Which apps the Apps view shows.
@@ -326,6 +332,9 @@ pub struct ManagerApp {
     doctor_rx: Option<Receiver<Report>>,
     cloud: cloud::CloudPage,
     plugins: plugins::PluginsPage,
+    system: system::SystemPage,
+    /// Another `rivet-manager` asked for the System view (1), or for the update to start (2).
+    goto: Arc<std::sync::atomic::AtomicU8>,
     accounts: rivet_accounts::ui::page::Page,
     /// The introduction's step, while it shows.
     intro: Option<usize>,
@@ -341,7 +350,7 @@ pub struct ManagerApp {
 }
 
 impl ManagerApp {
-    pub fn new(cc: &eframe::CreationContext, screenshot: Option<PathBuf>, raise: Arc<AtomicBool>) -> ManagerApp {
+    pub fn new(cc: &eframe::CreationContext, screenshot: Option<PathBuf>, raise: Arc<AtomicBool>, goto: Arc<std::sync::atomic::AtomicU8>) -> ManagerApp {
         let mut s = Settings::load();
         let demo = screenshot.is_some();
         if demo {
@@ -356,6 +365,7 @@ impl ManagerApp {
             Ok("doctor") => View::Doctor,
             Ok("cloud") => View::Cloud,
             Ok("plugins") => View::Plugins,
+            Ok("system") => View::System,
             _ => View::Apps,
         };
         let mut app = ManagerApp {
@@ -388,6 +398,9 @@ impl ManagerApp {
             doctor_rx: None,
             cloud: if demo { cloud::CloudPage::sample() } else { cloud::CloudPage::new(&cc.egui_ctx) },
             plugins: if demo { plugins::PluginsPage::sample() } else { plugins::PluginsPage::new() },
+            // Checks: RIVET_MANAGER_SYSTEM names the System view's scene (gui/system.rs).
+            system: if demo { system::SystemPage::sample(&cc.egui_ctx) } else { system::SystemPage::new(&cc.egui_ctx) },
+            goto,
             // Checks: RIVET_MANAGER_ACCOUNTS=add opens Add Account on the Online Accounts page.
             accounts: if demo { rivet_accounts::ui::page::Page::sample_named(&std::env::var("RIVET_MANAGER_ACCOUNTS").unwrap_or_default()) } else { Default::default() },
             // Checks: RIVET_MANAGER_INTRO names the step shown, from 1.
@@ -828,7 +841,7 @@ impl ManagerApp {
             self.item(m, &keys::QUIT, true);
         });
         m.menu(t!("menu-view"), |m| {
-            for (view, label) in views() {
+            for (view, label) in views(self.system.shown()) {
                 if m.radio(label, "", self.view == view) {
                     self.view = view;
                     self.leave_intro();
@@ -891,7 +904,7 @@ impl ManagerApp {
             self.brand(ui, w >= BRAND_NAME_FROM);
             ui.add_space(toolbar::GROUP_GAP + 8.0);
             let mut view = self.view;
-            let views = views();
+            let views = views(self.system.shown());
             if w >= VIEWS_FROM {
                 ui.scope_builder(rivet_look::a11y::area(Role::TabList, t!("view-switch")), |ui| widgets::segmented(ui, &mut view, &views));
             } else {
@@ -1480,6 +1493,7 @@ impl ManagerApp {
                             });
                         });
                     });
+                    self.system.settings_card(ui);
                     if crate::catalog::builds_here() {
                         prefs::card(ui, t!("settings-source"), |ui| {
                             ui.checkbox(&mut self.s.build_from_source, t!("settings-build-source"));
@@ -1972,6 +1986,23 @@ impl eframe::App for ManagerApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
         self.poll();
+        self.system.poll();
+        match self.goto.load(Ordering::Relaxed) {
+            0 => {}
+            // The tray or a notification asked for the System view, once it's known to be there.
+            n if self.system.shown() => {
+                self.goto.store(0, Ordering::Relaxed);
+                self.leave_intro();
+                self.view = View::System;
+                if n == 2 {
+                    self.system.update();
+                }
+            }
+            _ => {}
+        }
+        if self.view == View::System && !self.system.shown() {
+            self.view = View::Apps;
+        }
         if self.view == View::Doctor && self.loaded && self.doctor.is_none() && self.doctor_rx.is_none() {
             self.run_doctor();
         }
@@ -2015,6 +2046,7 @@ impl eframe::App for ManagerApp {
                     View::Apps => self.apps_view(ui),
                     View::Doctor => self.doctor_view(ui),
                     View::Cloud => self.cloud.show(ui),
+                    View::System => self.system.show(ui),
                     View::Plugins => self.plugins.show(ui),
                     View::Settings => self.settings_view(ui),
                 }

@@ -450,3 +450,29 @@ settings-build-hint = Tarda más que descargar y necesita Rust, un compilador de
 settings-build-files = Los archivos de compilación ocupan { $size }
 settings-build-remove = Eliminar
 tray-building = Compilando { $app }…
+
+## System updates.
+
+view-system = Sistema
+system-update = Actualizar ahora
+system-check-again = Comprobar de nuevo
+system-restart = Reiniciar ahora
+system-updated = El sistema está actualizado.
+system-looking = Buscando actualizaciones del sistema…
+system-on-checked = { $system }, comprobado { $ago }
+system-check-failed = No se pudieron buscar actualizaciones del sistema: { $error }.
+system-flatpak-check-failed = No se pudieron buscar actualizaciones de Flatpak: { $error }
+settings-system = Actualizaciones del sistema
+settings-system-other = { $updater } actualiza este sistema.
+settings-system-open = Abrir { $updater }
+settings-system-open-failed = No se pudo abrir { $updater }: { $error }
+settings-system-on = Actualizar el sistema desde Rivet Manager
+settings-system-mixtape = Una sola actualización cubre los paquetes del sistema, el escritorio Rivet y las aplicaciones Flatpak.
+settings-system-through = Las actualizaciones pasan por { $program }, y las aplicaciones Flatpak se actualizan con ellas.
+settings-system-needs-packagekit = Necesita PackageKit, que no está instalado aquí.
+settings-system-image = Este sistema se actualiza como una imagen entera, así que Rivet Manager le deja las actualizaciones.
+tray-system-ready = Hay actualizaciones del sistema listas: { $summary }
+tray-system-update = Actualizar el sistema…
+notify-system = Hay actualizaciones del sistema listas
+notify-system-update = Actualizar
+help-system = Abre la ventana en la vista Sistema

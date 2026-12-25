@@ -313,3 +313,31 @@ build-failed-above = { $app }を{ $reference }（{ $commit }）からビルド�
 build-doesnt-start = ビルドできましたが、{ $path }が起動しません
 build-wrong-version = ビルドできましたが、プログラムのバージョンが{ $want }ではなく{ $got }です
 build-needs-newer-rust = ソースからのビルドにはRust { $version }以降が必要です。更新してからもう一度お試しください
+
+## System updates.
+
+system-summary-size = { $count }件のアップデート、ダウンロード{ $size }
+system-summary = { $count }件のアップデート
+system-up-to-date = システムは最新です。
+system-step-keyring = 先にキーリングを更新しています…
+system-step-packages = システムを更新しています…
+system-step-flatpak = Flatpakアプリを更新しています…
+system-reboot-ahead-kernel = このアップデートには新しいカーネルが含まれます。完了したら再起動してください。
+system-reboot-ahead-core = このアップデートはシステムの中核部分を変更します。完了したら再起動してください。
+system-reboot-kernel = 新しいカーネルを使うには再起動してください。
+system-reboot-core = アップデートを完了するには再起動してください。
+system-snapshots = { $program }がここでスナップショットを保存しています。このアップデートで問題が起きたら、前のスナップショットに戻せます。
+system-pacnew = 変更した設定ファイル{ $count }件の横に、マージ用の新しいバージョンがあります：{ $files }
+system-locked-by = { $program }がパッケージマネージャーを使用中です。終わってからもう一度お試しください。
+system-lock-stale = パッケージマネージャーのロックが残っています。何もインストールしていなければ、ターミナルで{ $command }を実行してから、もう一度お試しください。
+system-declined = パスワードが入力されなかったため、何も更新されませんでした。
+system-cant-ask = ここでは{ $program }からパスワードを求められません。ターミナルで{ $command }を実行してください。
+system-failed = アップデートが止まりました：{ $detail }。完了するには、ターミナルで{ $command }を実行してください。
+system-failed-plain = アップデートが止まりました。理由を確認するには、ターミナルで{ $command }を実行してください。
+system-flatpak-failed = Flatpakアプリを更新できませんでした：{ $detail }
+system-restart-failed = ここからは再起動できませんでした。ターミナルで{ $command }を実行してください。
+system-missing-program = { $program }がインストールされていません
+system-no-repos = pacmanにリポジトリがありません
+system-download-failed = { $repo }のパッケージ一覧をダウンロードできませんでした
+system-run = { $program }を実行できませんでした：{ $error }
+system-run-failed = { $program }は理由を示しませんでした
