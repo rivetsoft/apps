@@ -105,3 +105,36 @@ cant-copy = couldn't copy { $path }: { $error }
 cant-remove = couldn't remove { $path }: { $error }
 # $id is the plugin's id, as typed.
 not-here = no plugin called { $id } is installed
+
+## Get Plugins, the second tab of the Plugins page: the plugins in the list for this app
+
+# The tab beside Installed.
+get-plugins = Get Plugins
+# The heading over the list. $app is the app's name, such as Rivet Notes.
+get-for = Plugins for { $app }
+# While the list is being read.
+getting-list = Getting the plugin list…
+# When the list has no plugin for this app. $app is the app's name.
+none-listed = No plugins listed for { $app } yet
+# The button under a list that couldn't be read.
+try-again = Try Again
+# The button that installs a plugin.
+install = Install
+# In place of that button while it installs.
+installing = Installing…
+# The button beside an installed plugin with a newer version. $version is that version, such as 1.2.0.
+update-to = Update to { $version }
+# Beside a plugin that is already installed.
+is-installed = Installed
+# A small tag beside one of Rivetsoft's own plugins.
+tag-official = Official
+# Under a plugin's description. $version is its version, $author who made it.
+get-by = Version { $version } by { $author }
+# After that, when it adds to other apps too. $apps is their names, such as Rivet Edit.
+get-also-for = Also for { $apps }
+# A link to where the plugin's source can be read.
+get-source = Source
+# Under a plugin that couldn't be installed. $name is its name, $why a sentence saying why.
+couldnt-install = Couldn't install { $name }: { $why }
+# At the foot of the tab.
+get-foot = A plugin you install stays off until you turn it on under Installed.
