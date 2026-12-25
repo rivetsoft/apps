@@ -3,7 +3,7 @@
 pkgname=rivet-snip
 pkgver=0.3.0
 pkgrel=1
-pkgdesc='Clip and mark up screenshots'
+pkgdesc='Clip and mark up screenshots, and record the screen'
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')

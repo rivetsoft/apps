@@ -3,7 +3,7 @@
 
 ## The command line: rivet-snip --help, and what it prints. Keep the commands, their options, FILE and SECONDS as they are; the descriptions are lined up after them by the program.
 
-help-title = Rivet Snip: スクリーンショットを切り抜いて書き込む
+help-title = Rivet Snip: スクリーンショットを切り抜いて書き込み、画面を録画する
 help-usage = 使い方:
 help-desktop-entry = Rivet Snipをアプリランチャーに追加（このユーザー用）
 help-help = このヘルプ
