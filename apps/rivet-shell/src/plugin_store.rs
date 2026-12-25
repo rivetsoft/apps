@@ -22,6 +22,8 @@ use crate::plugins::{MOVED, Manifest, found, user_dir};
 /// listing before proposing it); its revocations are `revoked.json` beside it.
 fn shell_store() -> Store {
     Store {
+        name: "shell",
+        index: store::INDEX.into(),
         list: "https://raw.githubusercontent.com/rivetsoft/plugins/main/shell/registry.json".into(),
         env: "RIVET_SHELL_REGISTRY",
         dir: user_dir(),

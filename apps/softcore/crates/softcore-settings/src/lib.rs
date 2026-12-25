@@ -166,6 +166,33 @@ impl Sweep {
     }
 }
 
+/// Whether the windows open when the session ended are opened again when the next one starts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SessionRestore {
+    Off,
+    /// A notification asks first.
+    #[default]
+    Ask,
+    Always,
+}
+
+impl SessionRestore {
+    pub const NAMES: &'static [&'static str] = &["off", "ask", "always"];
+
+    pub fn parse(v: &str) -> Option<SessionRestore> {
+        match v {
+            "off" => Some(SessionRestore::Off),
+            "ask" => Some(SessionRestore::Ask),
+            "always" => Some(SessionRestore::Always),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        Self::NAMES[self as usize]
+    }
+}
+
 /// How a window appears, closes or is minimized.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WindowEffect {

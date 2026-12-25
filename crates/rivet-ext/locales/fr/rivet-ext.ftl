@@ -71,3 +71,21 @@ cant-place = impossible de placer l’extension dans { $path } : { $error }
 cant-copy = impossible de copier { $path } : { $error }
 cant-remove = impossible de supprimer { $path } : { $error }
 not-here = aucune extension nommée { $id } n’est installée
+
+## Get Plugins, the second tab of the Plugins page: the plugins in the list for this app
+
+get-plugins = Obtenir des extensions
+get-for = Extensions pour { $app }
+getting-list = Récupération de la liste des extensions…
+none-listed = Pas encore d’extension pour { $app } dans la liste
+try-again = Réessayer
+install = Installer
+installing = Installation…
+update-to = Mettre à jour vers { $version }
+is-installed = Installée
+tag-official = Officielle
+get-by = Version { $version } par { $author }
+get-also-for = Aussi pour { $apps }
+get-source = Code source
+couldnt-install = Impossible d’installer { $name } : { $why }
+get-foot = Une extension installée reste désactivée jusqu’à ce que vous l’activiez dans Installées.

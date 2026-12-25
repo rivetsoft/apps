@@ -336,10 +336,13 @@ pub fn add(archive: &Path, sources: &[PathBuf], folder: &str, existing: &[String
         return Err(t!("cant-add").into());
     }
     let archive = std::path::absolute(archive).map_err(|e| e.to_string())?;
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    // The folder comes from the archive's own list: one that climbs out of it is no place in it.
+    if folder.starts_with('/') || folder.split('/').any(|part| part == "..") {
+        return Err(t!("cant-add").into());
+    }
     // A folder laid out as the archive will be, of links to the sources: each tool follows
     // them, so what is stored is the files themselves, at the right place and name.
-    let stage = std::env::temp_dir().join(format!(".rivet-add-{}-{nanos}", std::process::id()));
+    let stage = private_dir(&std::env::temp_dir(), ".rivet-add").map_err(|e| e.to_string())?;
     let result = (|| {
         let inner = stage.join(folder);
         std::fs::create_dir_all(&inner).map_err(|e| e.to_string())?;
@@ -378,6 +381,23 @@ pub fn add(archive: &Path, sources: &[PathBuf], folder: &str, existing: &[String
     })();
     let _ = std::fs::remove_dir_all(&stage);
     result
+}
+
+/// A new folder in `base` that only this person can look in. Made, never taken over: a folder
+/// or a link someone else left under the name (in /tmp, say) is passed by for another name.
+fn private_dir(base: &Path, tag: &str) -> std::io::Result<PathBuf> {
+    use std::os::unix::fs::DirBuilderExt;
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    let mut last = None;
+    for i in 0..16u32 {
+        let dir = base.join(format!("{tag}-{}-{}", std::process::id(), nanos.wrapping_add(i)));
+        match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => last = Some(e),
+            Err(e) => return Err(e),
+        }
+    }
+    Err(last.unwrap_or_else(|| std::io::Error::other("no free name")))
 }
 
 /// Unpack `archive` into `into`. Like most file managers: an archive with a single
@@ -749,6 +769,37 @@ mod tests {
         assert_eq!(std::fs::read_dir(base.join("x")).unwrap().count(), 0);
         let made = extract(&arc, &base.join("x"), &AtomicBool::new(false), &free_name).unwrap();
         assert_eq!((made.clone(), std::fs::read_to_string(&made).unwrap()), (base.join("x/notes.txt"), "hello".to_string()));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// The folder things are laid out in before they are added is this person's alone, and
+    /// never one that was already there; a folder that climbs out of the archive is refused.
+    #[test]
+    fn adding_stages_in_a_folder_of_its_own() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = std::env::temp_dir().join(format!("rivet-archive-stage-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let one = private_dir(&base, ".rivet-add").unwrap();
+        assert_eq!(std::fs::metadata(&one).unwrap().permissions().mode() & 0o777, 0o700);
+        // Every name it would try is taken, one by a link to somewhere else: none is used.
+        let _ = std::fs::remove_dir_all(&one);
+        let elsewhere = base.join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        for _ in 0..4 {
+            let made = private_dir(&base, ".rivet-add").unwrap();
+            std::fs::remove_dir(&made).unwrap();
+            std::os::unix::fs::symlink(&elsewhere, &made).unwrap();
+            let next = private_dir(&base, ".rivet-add").unwrap();
+            assert!(next != made && next.symlink_metadata().unwrap().file_type().is_dir());
+        }
+        assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0);
+
+        let cancel = AtomicBool::new(false);
+        std::fs::write(base.join("a.txt"), "a").unwrap();
+        assert!(add(&base.join("new.zip"), &[base.join("a.txt")], "../out", &[], &cancel).is_err());
+        assert!(add(&base.join("new.zip"), &[base.join("a.txt")], "/tmp", &[], &cancel).is_err());
+        assert!(!base.join("new.zip").exists());
         let _ = std::fs::remove_dir_all(&base);
     }
 

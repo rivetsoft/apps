@@ -1,0 +1,28 @@
+[package]
+name = "rivet-search"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Finding files by their names and what's in them, with no interface: an indexer that runs as a helper process, its size-bounded index in the cache folder, and the client that asks it"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+# Where the home, cache and documents folders are, and how busy the processor is.
+rivet-xdg = { path = "../rivet-xdg" }
+# The battery: the indexer waits while the computer runs on it.
+rivet-meter = { path = "../rivet-meter" }
+# The text of PDFs, when PDFium is installed.
+rivet-doc = { path = "../rivet-doc" }
+# .gitignore and .ignore files, read as git reads them.
+ignore = "0.4"
+# Substring search over the index.
+memchr = "2"
+# The index is read where it lies in the page cache, not copied onto the heap.
+memmap2 = "0.9"
+# OpenDocument and Office files are zips of XML.
+zip = { version = "9", default-features = false, features = ["deflate"] }
+# inotify, priorities and poll.
+libc = "0.2.191"
+# The lines the helper and the shell send each other, and the status file.
+serde_json = "1"

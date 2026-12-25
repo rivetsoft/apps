@@ -264,6 +264,8 @@ pub struct Extra {
     /// The clipboard history, newest first (None: off, or the compositor doesn't share the
     /// clipboard).
     pub clip: Option<Vec<crate::clip::Clip>>,
+    /// The files the launcher's words find (None: finding files is off, or nothing is typed).
+    pub files: Option<std::sync::Arc<rivet_search::Answer>>,
     /// A program that marks pictures up is installed, so copied pictures have Edit Image.
     pub can_edit: bool,
     /// The focused app's menus, for the app menu item.
@@ -430,6 +432,8 @@ pub enum Act {
     Favorite(String),
     /// Leave an app out of the launcher.
     Hide(String),
+    /// Open the folder a file is in, in the file manager.
+    ShowFile(std::path::PathBuf),
     /// Close every window with one of these app ids.
     CloseWindows(Vec<String>),
     /// A notification's card clicked (its default action).

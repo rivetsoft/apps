@@ -278,6 +278,8 @@ pub struct State {
     pub foreign: crate::foreign::Foreign,
     /// VR headsets on offer to be leased (wp-drm-lease), on displays of Softcore's own.
     pub lease: Option<crate::lease::Lease>,
+    /// The last session's windows, on their way back (`session`).
+    pub session: crate::session::Session,
 }
 
 impl State {
@@ -487,6 +489,7 @@ impl State {
             pacing: Default::default(),
             foreign: Default::default(),
             lease: None,
+            session: Default::default(),
         }
     }
 
@@ -750,6 +753,11 @@ impl State {
         // A dialog of the window with the whole display floats over it, which stays full
         // screen.
         let over = full.is_some_and(|(f, new)| Self::is_dialog_of(&new.window, &f.window));
+        // One of the last session's windows goes back where it was, whatever its rule says
+        // about where windows like it open.
+        let dialog = self.wins.get(&id).and_then(|w| w.window.toplevel()).is_some_and(|t| t.parent().is_some());
+        let kept = if dialog { None } else { crate::session::claim(self, &app_id, &title) };
+        let mut focus = focus;
         if let Some(name) = &rule.scratchpad {
             // Put away as it opens; shown at once when it is what the scratchpad key is
             // waiting for.
@@ -758,6 +766,21 @@ impl State {
                 self.scratch_wanted = None;
                 self.layout.toggle_scratchpad(Some(name));
             }
+        } else if let Some(kept) = kept {
+            self.layout.set_bar_rule(id, rule.title_bar);
+            match &kept.stand {
+                Some(at) => {
+                    // The window that had the focus has it again; until it comes, the first
+                    // one back is what there is to look at.
+                    focus = kept.focused || self.layout.active_workspace().is_none_or(|w| w.is_empty());
+                    self.layout.open_restored(id, at, focus);
+                }
+                None => {
+                    focus = false;
+                    self.layout.put_away(id, None);
+                }
+            }
+            crate::session::placed(self);
         } else {
             self.layout.set_bar_rule(id, rule.title_bar);
             let open = crate::layout::Open { floating, output: rule.output.as_deref(), workspace: rule.workspace.as_ref(), width: rule.width, maximized: rule.maximized == Some(true), focus, over };
@@ -773,6 +796,7 @@ impl State {
     }
 
     pub fn unmap_window(&mut self, id: WinId) -> Option<Window> {
+        crate::session::closing(self);
         crate::render::start_closing(self, id, crate::effects::Moment::Close);
         if self.all_keys == Some(id) {
             self.all_keys = None;

@@ -23,6 +23,6 @@ error-picture = The picture couldn't be read ({ $error }).
 # Why a document couldn't be opened: the helper wouldn't start. $error is the system's reason, in English.
 error-helper-start = The part of Reader that reads documents couldn't start ({ $error }).
 # Shown under "NAME couldn't be opened" when reading the document ended the helper.
-error-helper-stopped = Reading it stopped Reader's document reader. The file may be damaged.
+error-helper-stopped = This file stopped Reader's document reader. It may be damaged.
 # The same, when a page took more than a minute and was given up on.
 error-helper-slow = A page took more than a minute to read, so Reader gave up on it.

@@ -223,7 +223,7 @@ panel's items, and a second program would have needed a copy of each.
 
 ## Touchscreens and pens
 
-Fingers work across the desktop, with no setting to turn on.
+Touch works across the desktop, with no setting to turn on.
 
 - **Rivet Shell's own surfaces** (the panels, the dock, the launcher, quick settings and the
   other pop-ups, notifications, the power dialog, the Start Menu and the on-screen keyboard)
@@ -234,8 +234,8 @@ Fingers work across the desktop, with no setting to turn on.
   used. A finger on a panel or the dock that hides counts as the pointer being there. The
   hot corner is the pointer's; Softcore's edge swipes are the finger's way to the overview.
   The lock screen and the login screen get taps as clicks from the compositor.
-- **Softcore** gives each finger to the app under it, or clicks for an app that doesn't take
-  touch, keeps three fingers for the strip, the workspaces and the overview, and one finger
+- **Softcore** gives each touch to the app under it, or clicks for an app that doesn't take
+  touch, keeps three fingers for the strip, the workspaces and the overview, and a swipe
   in from the top or bottom edge for the overview and the launcher. A pen gets pressure,
   tilt, its buttons and its eraser through tablet-v2. Its manual's "Touch and pens" has
   the settings, and which display a touchscreen or a tablet lies over.

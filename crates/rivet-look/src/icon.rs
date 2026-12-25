@@ -14,7 +14,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, Vec2};
 use resvg::tiny_skia::{self as sk, FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, PathSegment, Pixmap, Point, Transform};
 use resvg::usvg;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 include!(concat!(env!("OUT_DIR"), "/icon_set.rs"));
 
@@ -22,7 +22,19 @@ impl Icon {
     /// The icon standing in for a built-in key (`s:back`) or a freedesktop icon name (`edit-copy`),
     /// if one does.
     pub fn for_key(key: &str) -> Option<Icon> {
-        Icon::ALL.into_iter().find(|i| i.aliases().contains(&key))
+        // Asked for every icon a frame draws, so looked up, not searched for: the first icon
+        // with the key, as a search through them in order finds.
+        static BY_KEY: OnceLock<HashMap<&'static str, Icon>> = OnceLock::new();
+        let by_key = BY_KEY.get_or_init(|| {
+            let mut m = HashMap::new();
+            for icon in Icon::ALL {
+                for key in icon.aliases() {
+                    m.entry(*key).or_insert(icon);
+                }
+            }
+            m
+        });
+        by_key.get(key).copied()
     }
 
     /// The icon by its name.
@@ -949,6 +961,12 @@ mod tests {
         assert_eq!(Icon::for_key("s:back"), Some(Icon::Back));
         assert_eq!(Icon::for_key("s:nothing"), None);
         assert_eq!(Icon::for_key("edit-copy"), Some(Icon::Copy));
+        // Every key reaches the first icon that answers to it, as a search in order would.
+        for icon in Icon::ALL {
+            for key in icon.aliases() {
+                assert_eq!(Icon::for_key(key), Icon::ALL.into_iter().find(|i| i.aliases().contains(key)), "{key}");
+            }
+        }
     }
 }
 

@@ -2576,13 +2576,7 @@ static LINK_REFUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBo
 /// An attachment the desktop would run, or show as a page with scripts of its own, when
 /// opened: Open leaves these alone, and Save still keeps them.
 fn runs_when_opened(name: &str) -> bool {
-    const RUN: &[&str] = &[
-        "desktop", "sh", "bash", "zsh", "fish", "csh", "ksh", "py", "pyc", "pl", "rb", "php", "js", "mjs", "lua", "jar", "appimage", "run", "bin", "elf", "out", "exe", "msi", "bat", "cmd", "com", "scr", "ps1", "vbs", "lnk",
-        "url", "deb", "rpm", "flatpakref", "flatpakrepo", "snap", "html", "htm", "xhtml", "mht", "mhtml", "svg", "svgz",
-    ];
-    let name = name.trim().to_lowercase();
-    // Without an ending the desktop looks inside the file to decide, so it could be anything.
-    name.rsplit_once('.').is_none_or(|(_, end)| end.is_empty() || RUN.contains(&end))
+    rivet_xdg::launch::runs_when_opened(name)
 }
 
 /// The name an attachment is opened under: its own, without folders, and never hidden or

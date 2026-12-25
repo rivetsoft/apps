@@ -65,3 +65,21 @@ cant-place = 无法将插件放入 { $path }：{ $error }
 cant-copy = 无法复制 { $path }：{ $error }
 cant-remove = 无法删除 { $path }：{ $error }
 not-here = 未安装名为 { $id } 的插件
+
+## Get Plugins, the second tab of the Plugins page: the plugins in the list for this app
+
+get-plugins = 获取插件
+get-for = { $app } 的插件
+getting-list = 正在获取插件列表…
+none-listed = 列表中还没有 { $app } 的插件
+try-again = 重试
+install = 安装
+installing = 正在安装…
+update-to = 更新到 { $version }
+is-installed = 已安装
+tag-official = 官方
+get-by = 版本 { $version }，作者：{ $author }
+get-also-for = 也适用于 { $apps }
+get-source = 源代码
+couldnt-install = 无法安装 { $name }：{ $why }
+get-foot = 安装的插件保持关闭，直到你在“已安装”中将其打开。

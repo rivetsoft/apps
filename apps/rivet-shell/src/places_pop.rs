@@ -120,6 +120,11 @@ fn type_icon(kit: &mut Kit, ctx: &egui::Context, mime: &str, px: f32) -> Option<
     MIME.icon_names(mime).iter().find_map(|n| kit.named_icon(ctx, n, px)).or_else(|| kit.named_icon(ctx, "text-x-generic", px))
 }
 
+/// The icon of a file's type.
+pub fn file_icon(kit: &mut Kit, ctx: &egui::Context, path: &std::path::Path, px: f32) -> Option<egui::TextureHandle> {
+    type_icon(kit, ctx, &mime_of(path), px)
+}
+
 pub fn downloads(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     ui.spacing_mut().item_spacing.y = 0.0;
     let v = ui.visuals().clone();

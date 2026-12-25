@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::{Bind, BorderStyle, DEFAULT_BINDS, InputRule, LayerRule, ModKey, Options, OutputRule, ScratchpadRule, Scroll, SpringStrength, Sweep, Theme, TitleBars, WindowEffect, WindowLayout, WindowRule, Wobbly, WorkspaceRule, parse_bind, parse_color};
+use crate::{Bind, BorderStyle, SessionRestore, DEFAULT_BINDS, InputRule, LayerRule, ModKey, Options, OutputRule, ScratchpadRule, Scroll, SpringStrength, Sweep, Theme, WindowEffect, Wobbly, TitleBars, WindowLayout, WindowRule, WorkspaceRule, parse_bind, parse_color};
 
 /// The page of a settings window a key belongs on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,10 +18,11 @@ pub enum Group {
     Gestures,
     Pen,
     Zoom,
+    Session,
 }
 
 impl Group {
-    pub const ALL: [Group; 9] = [Group::Windows, Group::Columns, Group::Look, Group::Motion, Group::Keyboard, Group::Pointer, Group::Gestures, Group::Pen, Group::Zoom];
+    pub const ALL: [Group; 10] = [Group::Windows, Group::Columns, Group::Look, Group::Motion, Group::Keyboard, Group::Pointer, Group::Gestures, Group::Pen, Group::Zoom, Group::Session];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -34,6 +35,7 @@ impl Group {
             Group::Gestures => "Gestures",
             Group::Pen => "Pen",
             Group::Zoom => "Zoom",
+            Group::Session => "Session",
         }
     }
 }
@@ -204,15 +206,16 @@ pub const SETTINGS: &[Setting] = &[
     s("gesture_speed", Group::Gestures, "Gesture speed", "How far things move for how far the fingers go on the touchpad. 1 is one to one.", Kind::Float { min: 0.25, max: 4.0, step: 0.25 }, "1"),
     s("touch_gestures", Group::Gestures, "Touchscreen gestures", "Three fingers on a touchscreen move the strip, the workspaces and the overview. Off: apps get every finger.", Kind::Bool, "true"),
     s("touch_clicks", Group::Gestures, "Taps click in apps without touch", "A finger on an app that doesn't take touch works as the pointer: a tap is a click, a drag is a drag.", Kind::Bool, "true"),
-    s("touch_edge_top", Group::Gestures, "Swipe down from the top edge", "One finger from the top edge of a touchscreen. overview: opens and closes the overview. launcher: opens the launcher.", Kind::Choice(&["nothing", "overview", "launcher"]), "overview"),
-    s("touch_edge_bottom", Group::Gestures, "Swipe up from the bottom edge", "One finger from the bottom edge of a touchscreen.", Kind::Choice(&["nothing", "overview", "launcher"]), "launcher"),
+    s("touch_edge_top", Group::Gestures, "Swipe down from the top edge", "A swipe from the top edge of a touchscreen. overview: opens and closes the overview. launcher: opens the launcher.", Kind::Choice(&["nothing", "overview", "launcher"]), "overview"),
+    s("touch_edge_bottom", Group::Gestures, "Swipe up from the bottom edge", "A swipe from the bottom edge of a touchscreen.", Kind::Choice(&["nothing", "overview", "launcher"]), "launcher"),
     s("touch_output", Group::Gestures, "Touchscreen's display", "The display a touchscreen lies over, by its name, such as eDP-1. Empty: the laptop's own screen, else the first.", Kind::Text, ""),
     s("pen_output", Group::Pen, "Tablet's display", "The display a pen tablet draws on, by its name, such as DP-1. Empty: the laptop's own screen, else the first.", Kind::Text, ""),
     s("pen_button_1", Group::Pen, "First pen button", "What the button nearer the tip clicks as in apps that don't take pens. Apps that take pens get the button itself.", Kind::Choice(&["right", "middle", "back", "forward", "nothing"]), "right"),
-    s("pen_button_2", Group::Pen, "Second pen button", "What the button further from the tip clicks as in apps that don't take pens.", Kind::Choice(&["right", "middle", "back", "forward", "nothing"]), "middle"),
+    s("pen_button_2", Group::Pen, "Second pen button", "What the button farther from the tip clicks as in apps that don't take pens.", Kind::Choice(&["right", "middle", "back", "forward", "nothing"]), "middle"),
     s("zoom_follows", Group::Zoom, "Zoom follows", "pointer: the view moves when the pointer nears its edge. focus: it jumps to a window as it takes the focus. both: whichever moved last.", Kind::Choice(&["both", "pointer", "focus"]), "both"),
     s("zoom_step", Group::Zoom, "Zoom step", "How much each zoom in or out adds to the size, where 1 is the usual size.", Kind::Float { min: 0.1, max: 2.0, step: 0.1 }, "0.5"),
     s("zoom_max", Group::Zoom, "Maximum zoom", "How many times larger the screen can get.", Kind::Float { min: 1.5, max: 20.0, step: 0.5 }, "8"),
+    s("session_restore", Group::Session, "Reopen windows when you log in", "The apps that were open when you logged out start again, each window back in its place. ask: a notification asks first. always: without asking.", Kind::Choice(SessionRestore::NAMES), "ask"),
 ];
 
 pub fn setting(key: &str) -> Option<&'static Setting> {
@@ -291,6 +294,8 @@ pub struct Config {
     pub inactive_opacity: f32,
     pub shadows: bool,
     pub xwayland: bool,
+    /// Whether last session's windows are opened again, each where it was.
+    pub session_restore: SessionRestore,
     /// Pause apps none of whose windows has been in sight for `freeze_after` seconds.
     pub freeze_background: bool,
     pub freeze_after: u32,
@@ -416,6 +421,7 @@ impl Default for Config {
             inactive_opacity: 1.0,
             shadows: true,
             xwayland: true,
+            session_restore: SessionRestore::Ask,
             freeze_background: false,
             freeze_after: 120,
             shadow_size: 28,
@@ -691,6 +697,7 @@ impl Config {
             "inactive_opacity" => self.inactive_opacity = v.parse().unwrap_or(1.0),
             "shadows" => self.shadows = boolean(),
             "xwayland" => self.xwayland = boolean(),
+            "session_restore" => self.session_restore = SessionRestore::parse(v).unwrap_or_default(),
             "freeze_background" => self.freeze_background = boolean(),
             "freeze_after" => self.freeze_after = int().unwrap_or(120).max(10) as u32,
             "shadow_size" => self.shadow_size = int().unwrap_or(28),

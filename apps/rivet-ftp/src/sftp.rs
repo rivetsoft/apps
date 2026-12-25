@@ -287,6 +287,7 @@ impl Proc {
     fn run_seeing(&mut self, cmds: &[String], seen: &mut dyn FnMut(&str)) -> Result<Vec<String>, String> {
         let mut script = String::new();
         for c in cmds {
+            one_line(c)?;
             script.push_str(c);
             script.push('\n');
         }
@@ -432,6 +433,13 @@ fn speed_limit_args(speed_limit_kbit: u32) -> Vec<String> {
 /// Marks a refused login in an error message (turned into `Reply::AuthFailed`).
 const AUTH: &str = "\u{1}auth:";
 
+/// sftp reads a command a line at a time, and no escape puts a line break inside a name: one
+/// would end the command there and leave the rest to be read as the next. Such a command is
+/// never sent.
+fn one_line(cmd: &str) -> Result<(), String> {
+    if cmd.contains(['\n', '\r']) { Err(t!("sftp-name-newline").into()) } else { Ok(()) }
+}
+
 /// A path as one sftp argument: every character that sftp would treat as a separator, quote or
 /// pattern is escaped, so names such as `odd name [1].txt` are taken literally.
 fn q(p: &str) -> String {
@@ -448,6 +456,16 @@ fn q(p: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A name with a line break in it (a file can have one) is refused before sftp sees it:
+    /// what follows the break would be a command of its own.
+    #[test]
+    fn a_name_with_a_line_break_is_never_sent() {
+        let put = |name: &str| format!("-put -p {} {}", q(&format!("/home/sam/{name}")), q(&format!("/srv/{name}")));
+        assert!(one_line(&put("odd name [1].txt")).is_ok());
+        assert!(one_line(&put("notes\n-rm -r important")).is_err());
+        assert!(one_line(&put("notes\r.txt")).is_err());
+    }
 
     #[test]
     fn speed_limit_arguments() {

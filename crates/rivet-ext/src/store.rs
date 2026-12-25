@@ -10,13 +10,18 @@
 //!
 //! Two lists use this: the apps' (`apps/registry.json`, [Store::apps]) and Rivet Shell's
 //! (`shell/registry.json`), which the shell sets up with its own folder and its own check of
-//! what it installs.
+//! what it installs. Both are read from the marketplace index (`index.json` in rivetsoft/plugins:
+//! every listing of both lists, each with the list it's from and the apps it's for), and from
+//! the list itself when the index can't be had.
 
 use rivet_i18n::t;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::manifest::{Manifest, Permission, Requires};
+
+/// The marketplace index: every listing of the apps' list and Rivet Shell's, in one file.
+pub const INDEX: &str = "https://raw.githubusercontent.com/rivetsoft/plugins/main/index.json";
 
 /// The biggest download taken: a plugin is a script or a small program.
 const MAX_BYTES: &str = "33554432";
@@ -186,10 +191,20 @@ fn requires(q: &serde_json::Value) -> Option<Requires> {
 /// release that could be installed, is left out rather than failing the rest; so is a release
 /// that isn't usable.
 pub fn parse(text: &str, local: bool, official_home: &str) -> Result<Vec<Listing>, String> {
+    parse_list(text, local, official_home, "")
+}
+
+/// [parse], for one list of the marketplace index: a listing that names another list (`"list":
+/// "shell"` when this is the apps') is left out. A listing that names none is this list's, so a
+/// list's own file reads the same.
+pub fn parse_list(text: &str, local: bool, official_home: &str, list: &str) -> Result<Vec<Listing>, String> {
     let v: serde_json::Value = serde_json::from_str(text).map_err(|_| t!("list-unreadable").to_string())?;
     let rows = v.get("plugins").and_then(|p| p.as_array()).ok_or(t!("list-unreadable"))?;
     let mut out: Vec<Listing> = Vec::new();
     for r in rows {
+        if !list.is_empty() && r.get("list").is_some_and(|l| l.as_str() != Some(list)) {
+            continue;
+        }
         let f = |k: &str| r.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
         let mut releases: Vec<Release> = Vec::new();
         for rel in r.get("releases").and_then(|x| x.as_array()).into_iter().flatten().filter_map(|x| parse_release(x, local)) {
@@ -278,7 +293,11 @@ pub type Check<'a> = &'a dyn Fn(&str, &Path, &str) -> Result<String, String>;
 /// A list and the folder what's installed from it goes in.
 #[derive(Clone, Debug)]
 pub struct Store {
-    /// The list's address.
+    /// The list's name in the marketplace index: `apps` or `shell`.
+    pub name: &'static str,
+    /// The marketplace index's address, read first. Empty: only the list is read.
+    pub index: String,
+    /// The list's address, read when the index can't be; its revocations are beside it.
     pub list: String,
     /// The variable that points at another list (a file or an address), for checks and for an
     /// author trying a listing before proposing it. Its revocations are `revoked.json` beside it.
@@ -300,6 +319,8 @@ impl Store {
     /// `~/.local/share/rivet-plugins`. `RIVET_PLUGINS_REGISTRY` reads another.
     pub fn apps() -> Store {
         Store {
+            name: "apps",
+            index: INDEX.into(),
             list: "https://raw.githubusercontent.com/rivetsoft/plugins/main/apps/registry.json".into(),
             env: "RIVET_PLUGINS_REGISTRY",
             dir: crate::places::user_dir(),
@@ -365,8 +386,15 @@ impl Store {
     /// the release that runs on these apps (see [choose]). The revocations beside it are read too.
     pub fn fetch(&self, have: &[(&str, &str)]) -> Result<Vec<Listing>, String> {
         let (from, local) = self.source();
-        let text = if local { std::fs::read_to_string(&from).map_err(|e| t!("cant-read", path = from.as_str(), error = e.to_string()))? } else { self.get(&from).ok_or(t!("no-list"))? };
-        let list = parse(&text, local, &self.official_home)?;
+        let text = if local {
+            std::fs::read_to_string(&from).map_err(|e| t!("cant-read", path = from.as_str(), error = e.to_string()))?
+        } else {
+            // The index first; the list itself when the index can't be had. A list named in the
+            // variable is read as it is.
+            let index = Some(&self.index).filter(|i| !i.is_empty() && from == self.list);
+            index.and_then(|i| self.get(i)).filter(|t| parse_list(t, false, &self.official_home, self.name).is_ok()).or_else(|| self.get(&from)).ok_or(t!("no-list"))?
+        };
+        let list = parse_list(&text, local, &self.official_home, self.name)?;
         let revoked = self.check_revoked().unwrap_or_else(|| self.revoked());
         Ok(chosen(list, have, &revoked))
     }
@@ -551,6 +579,7 @@ pub fn app_name(id: &str) -> String {
         "ftp" => "Rivet FTP".into(),
         "longshot" => "Rivet Long Shot".into(),
         "shell" => "Rivet Shell".into(),
+        "softcore" => "Softcore".into(),
         "rivetctl" => "rivetctl".into(),
         _ => {
             let mut c = id.chars();
@@ -560,6 +589,29 @@ pub fn app_name(id: &str) -> String {
             }
         }
     }
+}
+
+/// Sample listings, for screenshots of Get Plugins.
+pub fn sample() -> Vec<Listing> {
+    let l = |id: &str, name: &str, description: &str, author: &str, apps: &[&str], version: &str, permissions: &[Permission]| Listing {
+        id: id.into(),
+        name: name.into(),
+        description: description.into(),
+        author: author.into(),
+        apps: apps.iter().map(|a| a.to_string()).collect(),
+        version: version.into(),
+        permissions: permissions.to_vec(),
+        official: author == "Rivetsoft",
+        ..Default::default()
+    };
+    vec![
+        l("case", "Change Case", "Turns the selected text uppercase, lowercase or Title Case", "Rivetsoft", &["notes", "edit"], "1.0", &[Permission::Read, Permission::Write]),
+        l("image-shrink", "Image Shrink", "Makes the chosen pictures smaller, as copies beside them", "Dana Ortiz", &["files"], "0.4.1", &[]),
+        l("link-check", "Link Check", "Finds the links in the open file that no longer answer", "Dana Ortiz", &["notes", "edit"], "1.2.0", &[Permission::Read, Permission::Network]),
+        l("sort-lines", "Sort Lines", "Sorts the selected lines, and takes out the ones that repeat", "Sam Rivera", &["edit"], "2.1.0", &[Permission::Read, Permission::Write]),
+        l("word-goal", "Word Goal", "A daily word count goal in Peek, and how close today's notes are to it", "Sam Rivera", &["notes"], "0.3", &[Permission::Read]),
+        l("zip-here", "Zip Here", "Makes a .zip of the chosen files beside them", "Sam Rivera", &["files"], "1.0.2", &[]),
+    ]
 }
 
 fn no_curl(e: std::io::Error) -> String {
@@ -735,6 +787,31 @@ mod tests {
         assert_eq!(v("0.8.5").as_deref(), Some("1.0.0"));
         let only_one = Listing { releases: vec![l.releases[2].clone()], ..l.clone() };
         assert!(choose(&only_one, &[("notes", "0.9.0")], &[]).is_none());
+    }
+
+    #[test]
+    fn the_index_gives_each_list_its_own_listings() {
+        let text = format!(
+            r#"{{"format":1,"plugins":[
+            {{"id":"notes","list":"shell","apps":["shell"],"name":"Notes","official":true,"releases":[{{"version":"1.2","download":"https://x.org/n.tar.gz","sha256":"{a}","api":1,"min_versions":{{"shell":"0.7.0"}}}}]}},
+            {{"id":"notes","list":"apps","apps":["notes"],"name":"Notes Extras","releases":[{{"version":"0.1","download":"https://x.org/e.tar.gz","sha256":"{a}","api":1}}]}},
+            {{"id":"case","list":"apps","apps":["notes","edit"],"name":"Change Case","permissions":["read","write","launch"],"releases":[{{"version":"1.0","download":"https://x.org/c.tar.gz","sha256":"{a}","api":1}}]}}
+            ],"revoked":[]}}"#,
+            a = sum('a')
+        );
+        let names = |list: &str| parse_list(&text, false, "", list).unwrap().iter().map(|l| l.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names("apps"), ["Change Case", "Notes Extras"]);
+        assert_eq!(names("shell"), ["Notes"]);
+        // Rivet Shell's one version is its app's in the index, and is held to as before.
+        let shell = parse_list(&text, false, "", "shell").unwrap();
+        assert!(choose(&shell[0], &[("shell", "0.7.0")], &[]).is_some() && choose(&shell[0], &[("shell", "0.6.0")], &[]).is_none());
+        // The shell's permissions are the shell's to read.
+        let apps = parse_list(&text, false, "", "apps").unwrap();
+        assert_eq!(apps[0].permissions, [Permission::Read, Permission::Write]);
+        // A list's own file names no list, and reads the same either way.
+        let own = text.replace(r#""list":"shell","#, "").replace(r#""list":"apps","#, "");
+        assert_eq!(parse_list(&own, false, "", "apps").unwrap().len(), parse(&own, false, "").unwrap().len());
+        assert_eq!(app_name("softcore"), "Softcore");
     }
 
     #[test]

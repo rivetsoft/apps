@@ -251,6 +251,7 @@ impl NotesApp {
         self.resolved_notice(ctx);
         self.zen_bar(ctx);
         self.reading_view(ctx);
+        self.link_question(ctx);
         self.quick_panel(ctx);
         self.prompts(ctx);
         if let Some(p) = self.share.as_mut()
