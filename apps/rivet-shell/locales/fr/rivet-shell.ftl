@@ -1026,7 +1026,7 @@ wl-screen-corner = Coin de l’écran
 
 ## Settings
 
-settings-system-user = Système et utilisateur
+settings-system-user = Profil
 settings-online-accounts = Comptes en ligne
 settings-import-export = Importer / Exporter
 settings-wallpaper = Fond d’écran
@@ -1047,6 +1047,9 @@ settings-displays = Écrans
 settings-idle-lock = Inactivité et verrouillage
 settings-plugins = Plugins
 settings-about = À propos
+settings-about-docs = Documentation
+settings-about-report-a-problem = Signaler un problème
+set-shortcuts-softcore-has-these-keys = Softcore a déjà des touches pour cela.
 settings-shortcuts = Raccourcis
 settings-simple = Simple
 settings-advanced = Avancé
@@ -1090,6 +1093,7 @@ settings-notifications-the-battery-bar-running-app-dots-n = Notifications, la ba
 settings-not-used = Non utilisée
 settings-not-on-a-panel = { $item } n’est sur aucun panneau. Ajoutez-le avec « Ajouter un élément » pour changer son affichage.
 settings-not-installed = { $name } (non installé)
+settings-install-in-rivet-manager = Installer dans Rivet Manager
 settings-update-rivets-colors = Mettre à jour les couleurs de Rivet
 settings-updates-rivets-colors-in-matugen-and-recolors-th = Met à jour les couleurs de Rivet dans matugen et recolore le bureau tout de suite
 settings-template-updated-remaking-the-colors-now = Modèle mis à jour. Les couleurs sont recalculées.
@@ -1192,8 +1196,8 @@ settings-puts-back-the-widgets-a-new-setup-has-where-it-h = Remet les widgets d�
 settings-to-open-it-with-a-key-bind-this-in-your-composit = Pour l’ouvrir avec une touche, associez ceci dans les réglages de votre compositeur.
 settings-open-the-hud = Ouvrir le HUD
 settings-open-in = Ouvrir dans { $name }
-settings-the-weathers-place-and-units-are-on-the-system-u = Le lieu et les unités de la météo sont sur la page Système et utilisateur.
-settings-choose-the-weathers-place-on-the-system-user-pag = Choisissez le lieu de la météo sur la page Système et utilisateur.
+settings-the-weather-widget-has-no-place-yet = Le widget météo n’a pas encore de lieu.
+settings-weather-place-and-units = Lieu et unités de la météo
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = Un panneau, un dock, des widgets et un fond d’écran pour les bureaux Wayland.
 settings-couldnt-save-the-style = Impossible d’enregistrer le style : { $e }
 # The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
@@ -2050,12 +2054,12 @@ set-sound-couldnt-be-read = Impossible de lire le son : { $e }.
 
 ## Settings: apps in the theme's colors
 
-set-themed-apps-none-of-kitty-ghostty-alacritty-foot-zed-or-btop = Aucun de kitty, Ghostty, Alacritty, foot, Zed ou btop n’est installé.
+set-themed-apps-none-of-kitty-ghostty-alacritty-foot-zed-or-btop = Ni kitty, ni Ghostty, ni Alacritty, ni foot, ni Zed n’est installé.
 set-themed-apps-each-one-turned-on-changes-with-the-wallpaper = Chacun de ceux activés change avec le fond d’écran.
 set-themed-apps-it-shows-in-windows-opened-after-a-change = {" "}Visible dans les fenêtres ouvertes après un changement.
 set-themed-apps-add-the-line = Ajouter la ligne
 set-themed-apps-install-qt6ct-to-give-qt-apps-such-as-ladybird-t = Installez qt6ct pour donner les couleurs du thème aux apps Qt comme Ladybird.
-set-themed-apps-qt-apps-in-the-themes-colors = Apps Qt aux couleurs du thème
+set-themed-apps-qt-apps-in-the-themes-colors = Apps conçues avec Qt aux couleurs du thème
 set-themed-apps-use-these-colors = Utiliser ces couleurs
 set-themed-apps-sets-the-color-scheme-in-qt6ct-everything-else-i = Définit le jeu de couleurs dans qt6ct. Le reste de ses réglages ne change pas.
 set-themed-apps-qt6ct-has-colors-of-its-own-chosen = qt6ct a ses propres couleurs choisies.
@@ -2296,7 +2300,8 @@ section-softcore = Softcore
 section-output = Sortie
 section-input = Entrée
 section-terminals-and-editors = Terminaux et éditeurs
-section-qt-apps = Apps Qt
+section-other-apps = Autres apps
+section-apps-built-with-qt = Apps conçues avec Qt
 section-you = Vous
 section-weather = Météo
 section-connections = Connexions

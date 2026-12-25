@@ -369,7 +369,7 @@ fn contents(ui: &mut egui::Ui, r: Rect, kind: &DashKind, tab: &mut Tab, m: &mut 
                 let line = r.shrink(6.0);
                 if m.extra.weather.state == crate::weather::State::NoPlace {
                     if crate::board::hint(ui, line, t!("board-choose-a-place-in-settings"), "overview-weather") {
-                        m.acts.extend([Act::Close, Act::SettingsPage("System User")]);
+                        m.acts.extend([Act::Close, Act::SettingsPage("Profile")]);
                     }
                 } else {
                     note(&p, text);

@@ -13,14 +13,26 @@ impl SettingsApp {
         // Screenshots show every one, as if all were installed.
         let shot = self.shot.is_some();
         let here: Vec<&themed::App> = themed::APPS.iter().filter(|a| shot || a.installed()).collect();
-        section(ui, "Terminals and editors", &mut |ui| {
+        // Terminals and editors in one card; the system monitor and the chat apps in the next,
+        // which is there only when one of them is.
+        let (tools, rest): (Vec<&themed::App>, Vec<&themed::App>) = here.into_iter().partition(|a| matches!(a.id, "kitty" | "ghostty" | "alacritty" | "foot" | "zed"));
+        section(ui, "Terminals and editors", &mut |ui| self.themed_rows(ui, &tools));
+        if !rest.is_empty() {
+            section(ui, "Other apps", &mut |ui| self.themed_rows(ui, &rest));
+        }
+    }
+
+    /// A card's apps, a switch each, with what is still to do under one that's on.
+    fn themed_rows(&mut self, ui: &mut egui::Ui, here: &[&themed::App]) {
+        let shot = self.shot.is_some();
+        {
             if here.is_empty() {
                 hint(ui, t!("set-themed-apps-none-of-kitty-ghostty-alacritty-foot-zed-or-btop"));
                 return;
             }
             hint(ui, t!("set-themed-apps-each-one-turned-on-changes-with-the-wallpaper"));
             ui.add_space(4.0);
-            for a in &here {
+            for a in here {
                 let mut on = self.s.themed_apps.iter().any(|id| id == a.id);
                 if controls::switch(ui, &mut on, crate::word(&format!("themed-{}", a.id), a.name)).changed() {
                     self.s.themed_apps.retain(|id| id != a.id);
@@ -58,7 +70,7 @@ impl SettingsApp {
                 ui.add_space(4.0);
                 ui.add(egui::Label::new(egui::RichText::new(format!("{n}.")).size(12.0 * rivet_look::fonts::scale()).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
             }
-        });
+        }
     }
 
     /// Qt apps, through qt6ct and qt5ct (`rivet_look::qt`): one switch, and the one step left
@@ -79,7 +91,7 @@ impl SettingsApp {
                 s
             }
         };
-        section(ui, "Qt apps", &mut |ui| {
+        section(ui, "Apps built with Qt", &mut |ui| {
             if state == State::Missing {
                 hint(ui, t!("set-themed-apps-install-qt6ct-to-give-qt-apps-such-as-ladybird-t"));
                 return;
