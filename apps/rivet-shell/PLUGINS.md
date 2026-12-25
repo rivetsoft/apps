@@ -13,7 +13,7 @@ happens (Settings, Plugins, Hooks).
 
 | Folder | What |
 | --- | --- |
-| `PREFIX/share/rivet-shell/plugins/NAME/` (beside the program, when that isn't your own plugins folder, and each of `$XDG_DATA_DIRS`) | The one that comes with the shell: Disk Space |
+| `PREFIX/share/rivet-shell/plugins/NAME/` (beside the program, when that isn't your own plugins folder, and each of `$XDG_DATA_DIRS`) | The ones that come with the shell: Disk Space and the Start Menu |
 | `~/.local/share/rivet-shell/included/NAME/` | The same, for an install into `~/.local/bin`: the install puts it here, and the shell writes it on startup if it isn't there yet |
 | `~/.local/share/rivet-shell/plugins/NAME/` | The ones you installed (official or third-party, see Installing one), and your own |
 | `$RIVET_SHELL_PLUGINS/NAME/` | While you write one |
@@ -195,6 +195,139 @@ The shell's events, when listed in `events=` (and for hooks):
 In the environment (poll plugins, hooks) each comes as `RIVET_` and its name in capitals:
 `RIVET_EVENT=idle RIVET_STAGE=screen-off`. Every plugin also gets `RIVET_PLUGIN` (its id) and
 `RIVET_PLUGIN_DIR` (its folder).
+
+## API 2: popups, menu slots and calls
+
+A plugin written for this shell says so in its `plugin.conf`:
+
+```ini
+shell_api=2
+mode=stream
+# what it may ask the shell for (see Calls)
+permissions=apps,launch,recent
+# where turning it on puts its item: the start or the end of the first panel
+place=start
+```
+
+`shell_api=` is the shell's own plugin API, apart from `api=`, which is the apps' (a plugin for
+both says each). A plugin without `shell_api=` is API 1 and is spoken to exactly as above. One
+that asks for a newer API than the shell's isn't run, and Settings, Plugins says it needs a
+newer Rivet Shell; so is one whose `shell_api=` or `api=` isn't a number. An API 2 plugin's
+`start` event carries `"api":2`, the shell's own. Everything below is for stream plugins; a poll
+plugin's answers to calls are dropped.
+
+`permissions=` is shared with the apps too: each reads its own names in it and passes over the
+other's. The shell's are `apps`, `launch`, `pins`, `recent`, `user`, `power` and `keys`, and
+Settings, Plugins shows them under the plugin before it's turned on.
+
+What a plugin prints is read a line at a time, and a line may be at most 1 MB (a poll plugin's
+whole answer too): a longer one is skipped. In a popup or a menu entry, a text is cut at 500
+characters.
+
+### Its own popup
+
+With `popup` in what it says, clicking the plugin's item opens a popup at the panel's edge
+instead of its `menu`. The plugin says what's in it; the shell draws it in every style, fills
+in what only it knows (the apps and their icons, your name and picture, the power actions this
+computer allows), and does the searching, the keyboard and the screen reader's names itself.
+`"popup":null` takes it away again.
+
+```json
+{"popup":{"title":"Start","width":560,"height":620,"back":"","banner":"Rivet","body":[
+  {"kind":"search","hint":"Search apps and files"},
+  {"kind":"section","title":"Pinned","button":{"id":"all","label":"All Apps"}},
+  {"kind":"apps","id":"pinned","apps":["firefox","rivet-files"],"columns":6,"reorder":true,
+   "marked":["firefox","rivet-files"],
+   "menu":[{"id":"unpin","label":"Unpin from Start","when":"marked"}]},
+  {"kind":"strip","items":[{"kind":"user"},{"kind":"power","actions":["lock","suspend","logout","restart","shutdown"]}]}
+]}}
+```
+
+| Key | What |
+| --- | --- |
+| `title` | Its name for the screen reader |
+| `width`, `height` | In points: 280 to 900 wide (560 when left out), 200 to 1000 high (620) |
+| `back` | A node's `id`: Esc with nothing typed tells the plugin `back` for it instead of closing |
+| `banner` | Words down the left side, drawn in Aged Beige only |
+| `body` | The nodes, top to bottom: at most 400, nested two deep |
+
+| Node `kind` | Keys | What |
+| --- | --- | --- |
+| `search` | `hint` | A search field the keyboard types into as soon as the popup opens. While something is typed, the shell shows what matches in place of the body: apps by name or category, then the popup's own `rows` |
+| `section` | `title`, `button` (`id`, `label`, `back`) | A heading, with a button at its end; `back` puts an arrow before the button's label |
+| `apps` | `id`, `apps`, `layout`, `group`, `columns`, `reorder`, `marked`, `menu`, `empty` | Apps by desktop id (without `apps`: every app the launcher shows). `layout` is `grid` or `list`, `group` is `none`, `category` or `alpha`. With `reorder`, they can be dragged into another order. `menu` adds entries to an app's right-click menu, each shown `always`, or only for apps that are (`marked`) or aren't (`unmarked`) in `marked`. `empty` is shown when there are none |
+| `rows` | `id`, `rows`, `empty` | Rows in the form of the item's `menu` |
+| `choice` | `id`, `options` (`id`, `label`), `value` | Up to six buttons side by side, one chosen |
+| `text` | `text`, `quiet` | A line of text |
+| `scroll` | `body` | Nodes that scroll, filling the room that's left |
+| `strip` | `items` | A row along the bottom, for `user` and `power` |
+| `user` | | Your picture and name |
+| `power` | `actions` | Buttons for `lock`, `suspend`, `logout`, `restart`, `shutdown`, the ones this computer offers. Each asks for a second click before it ends the session, as the power menu does, and the shell does it: the plugin is never asked |
+
+A node of a kind the shell doesn't know is left out, so a newer plugin still shows. What you do
+in the popup is told to the plugin as a `view` event, with the node's `id` and an `action`:
+
+| `action` | With | When |
+| --- | --- | --- |
+| `launch` | `app` | An app was opened (the shell has already started it) |
+| `click` | `value`: a row's `id` (none for a section's button) | A button or row was chosen |
+| `choose` | `value` | Another option of a `choice` |
+| `move` | `app`, `to` (its new place, from 0) | An app was dragged in a `reorder` node |
+| `menu` | `value` (the entry's `id`), `app` | One of the node's `menu` entries |
+| `back` | | Esc, with `back` set |
+
+What's typed in the search stays with the shell: the plugin is told what was chosen, never the
+keys. The plugin answers with a new `popup` when it wants the popup to change. When the popup opens,
+the plugin is told `{"event":"popup","open":true}`.
+
+### Entries in the shell's menus
+
+`slots` puts entries in the shell's own menus. Choosing one tells the plugin
+`{"event":"slot","menu":"…","id":"…"}`, with `app` in an app's menu.
+
+```json
+{"slots":[{"menu":"app","id":"pin","label":"Pin to Start","except":["firefox"]},
+          {"menu":"rivet","under":"Start Menu","id":"open","label":"Open Start"}]}
+```
+
+| `menu` | Where |
+| --- | --- |
+| `app` | An app's right-click menu in the launcher, the dock and other plugins' popups. `only` and `except` (lists of desktop ids) choose the apps it shows for |
+
+A plugin's entries come after the shell's own and show with its name after them,
+`Shut Down (Weather)`, so none passes for the shell's; only the plugins that come with the shell
+go without. A label (and `under`) is cut at 60 characters.
+| `rivet` | The Rivet menu of the panel's App Menu item; entries with the same `under` make a submenu |
+| `power` | The power menu, in its List style |
+
+Each list replaces the one before; `"slots":[]` takes them all away. At most 40.
+
+### Calls
+
+A stream plugin asks the shell for something with a line of its own:
+`{"call":"recent","id":7}`. The answer comes on its input, with the same `id` as `reply`:
+`{"reply":7,"call":"recent","files":[…],"apps":[…]}`. Every call is answered, with `error` when
+it can't be done: `no-such-call` for a call this shell doesn't have, `not-permitted` for one its
+`permissions=` doesn't allow. A plugin has at most 32 calls waiting for their answers; more are
+answered `busy`, and once it has as many `busy` answers unread too, dropped. Read your input.
+
+| Call | Permission | With | Answer |
+| --- | --- | --- | --- |
+| `apps` | `apps` | | `apps`: each app's `id`, `name`, `icon`, `categories` and `hidden` (left out of the launcher) |
+| `launch` | `launch` | `app` (a desktop id), or `path` (a document or folder, opened in its app; never a program, script or `.desktop` file) | |
+| `pins` | `pins` | | `pins`: the dock's pinned apps, in order |
+| `pin`, `unpin` | `pins` | `app` | Pinned to the dock, or taken off it |
+| `recent` | `recent` | | `files` (`path`, `name`, `icon`) from the desktop's history and `apps` started from the shell, newest first |
+| `user` | `user` | | `name`, `login`, `avatar` (a picture's path, or empty) |
+| `power` | `power` | `action`: `lock`, `suspend`, `logout`, `restart`, `shutdown` | Lock and suspend happen at once. Logging out, restarting and shutting down open the power menu asking the person, always (`"asked":true`): the plugin never ends the session itself. `not-offered` where the power menu doesn't offer it, with its checks |
+| `open`, `close` | | | Opens or closes the plugin's popup |
+| `key` | `keys` | `keys`: `Super`, or empty | On Softcore, tapping Super on its own opens the plugin's popup (empty: no longer). `not-softcore` elsewhere, `bad-id` for a plugin whose folder's name isn't small letters, digits, `-` and `_`. Softcore keeps a Super binding someone else set |
+
+`rivet-shell msg plugin ID [open|close|toggle]` does the same from a terminal or a key binding
+(`toggle` when left out).
+
+The Start Menu that comes with the shell is an API 2 plugin: its program is
+`rivet-shell start-menu`, and its `plugin.conf` is in `data/plugins/start-menu`.
 
 ## Installing one
 

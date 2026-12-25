@@ -3,7 +3,11 @@
 **Status: phase 1 built.** The shared crate (`crates/rivet-ext`) and its first apps, Rivet Notes,
 Rivet Edit and Rivet Files' right-click menu, are in; Manager, rivetctl and the shared list are
 designed here and still to build (Phases, at the end). Rivet Shell's plugins (`apps/rivet-shell/PLUGINS.md`) keep working as
-they are, and the way they join this is below.
+they are, and the way they join this is below. The shell's own plugin API is versioned apart from
+this one, as `shell_api=` beside `api=`: its API 2 (popups, entries in the shell's menus, calls to the
+shell) is in PLUGINS.md. `permissions=` is one list for both: the shell's names (`apps`, `launch`,
+`pins`, `recent`, `user`, `power`, `keys`; `rivet_ext::manifest::SHELL_PERMISSIONS`) are passed over
+here, and the apps' by the shell.
 
 This page is API 1 and everything around it: the manifest, the runtime, the sandbox and
 installing. API 2, the extensions API (events, reading and changing the open document, status

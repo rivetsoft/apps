@@ -13,7 +13,7 @@ pub fn load() -> Config {
     if GREETER.load(std::sync::atomic::Ordering::Relaxed) {
         without_bindings(&mut c);
     }
-    let unknown: Vec<String> = c.binds.iter().flat_map(|b| b.keys().into_iter().filter(|(_, k)| crate::input::key_sym(k).is_none()).map(move |(_, k)| format!("bind.{}: there is no key called {k:?}", b.shown))).collect();
+    let unknown: Vec<String> = c.binds.iter().flat_map(|b| b.keys().into_iter().filter(|(_, k)| !is_tap(k) && crate::input::key_sym(k).is_none()).map(move |(_, k)| format!("bind.{}: there is no key called {k:?}", b.shown))).collect();
     c.errors.extend(unknown);
     c
 }
