@@ -57,7 +57,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -867,7 +867,7 @@ impl Plugins {
             }
             let (tx, rx) = mpsc::channel();
             let retired = Arc::new(AtomicBool::new(false));
-            let shared = Shared { id: m.id.clone(), items: self.items.clone(), calls: self.calls.clone(), generation: self.generation.clone(), wake: self.wake.clone(), retired: retired.clone() };
+            let shared = Shared { id: m.id.clone(), items: self.items.clone(), calls: self.calls.clone(), generation: self.generation.clone(), wake: self.wake.clone(), retired: retired.clone(), owed: Arc::new(AtomicUsize::new(0)) };
             shared.update(|it| (it.name, it.keyword, it.api) = (m.name.clone(), m.keyword.clone(), m.api.min(API)));
             let (man, set) = (m.clone(), env_of(values, &m.id));
             let theirs = set.clone();
@@ -915,7 +915,13 @@ struct Shared {
     generation: Arc<AtomicU64>,
     wake: Arc<dyn Fn() + Send + Sync>,
     retired: Arc<AtomicBool>,
+    /// Its calls taken but not yet answered on its input: one that doesn't read its answers
+    /// can't make the shell keep more than `MOST_OWED` of them.
+    owed: Arc<AtomicUsize>,
 }
+
+/// The most calls a plugin may have waiting for their answers; more are dropped.
+const MOST_OWED: usize = 32;
 
 impl Shared {
     fn update(&self, f: impl FnOnce(&mut Item)) {
@@ -953,9 +959,10 @@ impl Shared {
         {
             let api = self.items.lock().ok().and_then(|i| item(&i, &self.id).map(|it| it.api)).unwrap_or(1);
             if api >= 2 && !self.retired.load(Ordering::Relaxed) {
-                if let Ok(mut c) = self.calls.lock()
-                    && c.len() < 200
+                if self.owed.load(Ordering::Relaxed) < MOST_OWED
+                    && let Ok(mut c) = self.calls.lock()
                 {
+                    self.owed.fetch_add(1, Ordering::Relaxed);
                     c.push((self.id.clone(), v));
                 }
                 (self.wake)();
@@ -1070,7 +1077,12 @@ fn stream(m: Manifest, set: Vec<(String, String)>, rx: Receiver<Tell>, shared: S
         loop {
             match rx.recv_timeout(Duration::from_millis(500)) {
                 Ok(Tell::Event(e)) => tell(&e.json()),
-                Ok(Tell::Line(l)) => tell(&l),
+                Ok(Tell::Line(l)) => {
+                    tell(&l);
+                    if shared.owed.load(Ordering::Relaxed) > 0 {
+                        shared.owed.fetch_sub(1, Ordering::Relaxed);
+                    }
+                }
                 Err(RecvTimeoutError::Timeout) => {
                     if done.load(Ordering::Relaxed) || !matches!(child.try_wait(), Ok(None)) {
                         let _ = child.kill();
@@ -1321,5 +1333,20 @@ requires=rivet-ftp|Rivet FTP
         assert_eq!(gone.needs(), Some("Rivet Nothing"));
         let sh = Manifest { requires: Requires::parse("sh|A shell"), ..m };
         assert_eq!(sh.needs(), None);
+    }
+
+    #[test]
+    fn a_plugin_that_doesnt_read_its_answers_has_few_calls_kept() {
+        let items = Arc::new(Mutex::new(vec![("p".to_string(), Item { api: 2, ..Default::default() })]));
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let sh = Shared { id: "p".into(), items, calls: calls.clone(), generation: Arc::new(AtomicU64::new(0)), wake: Arc::new(|| {}), retired: Arc::new(AtomicBool::new(false)), owed: Arc::new(AtomicUsize::new(0)) };
+        for _ in 0..100 {
+            sh.said("P", r#"{"call":"apps"}"#, false);
+        }
+        assert_eq!(calls.lock().unwrap().len(), MOST_OWED);
+        // Each answer written frees a place.
+        sh.owed.fetch_sub(1, Ordering::Relaxed);
+        sh.said("P", r#"{"call":"apps"}"#, false);
+        assert_eq!(calls.lock().unwrap().len(), MOST_OWED + 1);
     }
 }

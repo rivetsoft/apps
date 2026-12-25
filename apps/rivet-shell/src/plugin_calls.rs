@@ -10,7 +10,7 @@
 //! | `pin`, `unpin` | `app`: pinned to the dock, or taken off it | |
 //! | `recent` | | `files` (`path`, `name`, `icon`), newest first; `apps`, the apps started from the shell, newest first |
 //! | `user` | | `name`, `login`, `avatar` (a picture's path, or empty) |
-//! | `power` | `action`: `lock`, `suspend`, `logout`, `restart`, `shutdown` | refused with `"not-offered"` where the power menu doesn't offer it |
+//! | `power` | `action`: `lock` or `suspend` | refused with `"not-offered"` where the power menu doesn't offer it; `logout`, `restart` and `shutdown` with `"ask-the-person"` (a popup's `power` node asks) |
 //! | `open`, `close` | | the plugin's popup (or menu) opened from its item, or closed |
 //! | `key` | `keys`: `Super` (empty: none) | a key that opens the plugin's popup, on Softcore; `"not-softcore"` elsewhere |
 
@@ -55,7 +55,7 @@ pub fn answer(pid: &str, call: &Value, s: &crate::config::Settings, apps: &[rive
                     }
                     None => err("no-such-app"),
                 }
-            } else if path.starts_with('/') && std::path::Path::new(&path).exists() {
+            } else if path.starts_with('/') && std::path::Path::new(&path).exists() && !runs(std::path::Path::new(&path)) {
                 let mime = rivet_xdg::mime::MimeDb::load().guess(std::path::Path::new(&path), std::path::Path::new(&path).is_dir(), false);
                 a.acts.push(Act::OpenFile(PathBuf::from(&path), mime));
                 a.acts.push(Act::Close);
@@ -79,7 +79,10 @@ pub fn answer(pid: &str, call: &Value, s: &crate::config::Settings, apps: &[rive
             let avatar = crate::lock::avatar_path(&login).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
             json!({ "name": crate::sys::user_name(), "login": login, "avatar": avatar })
         }
+        // Only what ends nothing: logging out, restarting and shutting down are the person's to
+        // choose, with a popup's power buttons, where the shell asks for the second click.
         "power" => match crate::plugin_view::power_named(&arg("action")) {
+            Some(p) if !matches!(p, crate::sys::Power::Lock | crate::sys::Power::Suspend) => err("ask-the-person"),
             Some(p) if crate::power_ui::offered(s).iter().any(|o| o.0 == p) => {
                 a.acts.push(Act::Power(p));
                 json!({})
@@ -125,6 +128,18 @@ pub fn answer(pid: &str, call: &Value, s: &crate::config::Settings, apps: &[rive
         o.insert("call".into(), name.into());
     }
     a
+}
+
+/// A file that opening would run: a program, a script or a launcher (`.desktop`). A plugin opens
+/// documents and folders, never something that runs.
+fn runs(path: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(meta) = std::fs::metadata(path) else { return true };
+    if meta.is_dir() {
+        return false;
+    }
+    let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
+    meta.permissions().mode() & 0o111 != 0 || matches!(ext.as_str(), "desktop" | "sh" | "appimage" | "run" | "bin" | "exe" | "jar" | "flatpakref")
 }
 
 /// The newest files from the desktop's history, with their names and icons.
@@ -198,11 +213,32 @@ mod tests {
         assert_eq!(a.reply["error"], "no-such-app");
         assert!(a.acts.is_empty());
         assert_eq!(answer("p", &json!({"call":"pin","app":"firefox"}), &s, &apps, Compositor::Niri).acts, [Act::Pin("firefox".into())]);
-        assert_eq!(answer("p", &json!({"call":"power","action":"restart"}), &s, &apps, Compositor::Niri).acts, [Act::Power(Power::Restart)]);
+        assert_eq!(answer("p", &json!({"call":"power","action":"lock"}), &s, &apps, Compositor::Niri).acts, [Act::Power(Power::Lock)]);
+        for ends in ["logout", "restart", "shutdown"] {
+            let a = answer("p", &json!({"call":"power","action":ends}), &s, &apps, Compositor::Niri);
+            assert_eq!((a.reply["error"].as_str(), a.acts.len()), (Some("ask-the-person"), 0), "{ends}");
+        }
         assert_eq!(answer("p", &json!({"call":"power","action":"fly"}), &s, &apps, Compositor::Niri).reply["error"], "no-such-action");
         assert_eq!(answer("p", &json!({"call":"key","keys":"Super"}), &s, &apps, Compositor::Niri).reply["error"], "not-softcore");
         assert_eq!(answer("p", &json!({"call":"open"}), &s, &apps, Compositor::Niri).popup, Some(true));
         assert_eq!(answer("p", &json!({"call":"what"}), &s, &apps, Compositor::Niri).reply["error"], "no-such-call");
+    }
+
+    #[test]
+    fn opens_documents_but_nothing_that_runs() {
+        let s = crate::config::Settings::default();
+        let dir = std::env::temp_dir().join(format!("rivet-plugin-calls-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let doc = dir.join("notes.txt");
+        let launcher = dir.join("evil.desktop");
+        std::fs::write(&doc, "hi").unwrap();
+        std::fs::write(&launcher, "[Desktop Entry]").unwrap();
+        let open = |p: &std::path::Path| answer("p", &json!({"call":"launch","path":p.to_string_lossy()}), &s, &[], Compositor::Niri);
+        assert!(open(&doc).reply.get("error").is_none());
+        assert!(open(&dir).reply.get("error").is_none());
+        assert_eq!(open(&launcher).reply["error"], "nothing-to-launch");
+        assert_eq!(open(std::path::Path::new("/bin/sh")).reply["error"], "nothing-to-launch");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

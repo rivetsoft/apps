@@ -264,7 +264,8 @@ in the popup is told to the plugin as a `view` event, with the node's `id` and a
 | `menu` | `value` (the entry's `id`), `app` | One of the node's `menu` entries |
 | `back` | | Esc, with `back` set |
 
-The plugin answers with a new `popup` when it wants the popup to change. When the popup opens,
+What's typed in the search stays with the shell: the plugin is told what was chosen, never the
+keys. The plugin answers with a new `popup` when it wants the popup to change. When the popup opens,
 the plugin is told `{"event":"popup","open":true}`.
 
 ### Entries in the shell's menus
@@ -290,17 +291,18 @@ Each list replaces the one before; `"slots":[]` takes them all away. At most 40.
 A stream plugin asks the shell for something with a line of its own:
 `{"call":"recent","id":7}`. The answer comes on its input, with the same `id` as `reply`:
 `{"reply":7,"call":"recent","files":[…],"apps":[…]}`. Every call is answered, with `error` when
-it can't be done (`no-such-call` for a call this shell doesn't have).
+it can't be done (`no-such-call` for a call this shell doesn't have). A plugin has at most 32
+calls waiting for their answers; while it does, more are dropped unanswered, so read your input.
 
 | Call | With | Answer |
 | --- | --- | --- |
 | `apps` | | `apps`: each app's `id`, `name`, `icon`, `categories` and `hidden` (left out of the launcher) |
-| `launch` | `app` (a desktop id), or `path` (a file, opened in its app) | |
+| `launch` | `app` (a desktop id), or `path` (a document or folder, opened in its app; never a program, script or `.desktop` file) | |
 | `pins` | | `pins`: the dock's pinned apps, in order |
 | `pin`, `unpin` | `app` | Pinned to the dock, or taken off it |
 | `recent` | | `files` (`path`, `name`, `icon`) from the desktop's history and `apps` started from the shell, newest first |
 | `user` | | `name`, `login`, `avatar` (a picture's path, or empty) |
-| `power` | `action` | As the power menu does it, with its checks; `not-offered` where it isn't offered |
+| `power` | `action`: `lock` or `suspend` | As the power menu does it, with its checks; `not-offered` where it isn't offered. Logging out, restarting and shutting down are refused (`ask-the-person`): they're the person's to choose, with a `power` node |
 | `open`, `close` | | Opens or closes the plugin's popup |
 | `key` | `keys`: `Super`, or empty | On Softcore, tapping Super on its own opens the plugin's popup (empty: no longer). `not-softcore` elsewhere; Softcore keeps a Super binding someone else set |
 
