@@ -251,7 +251,34 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
                 let _ = device.config_tap_set_enabled(state.config.tap_to_click);
                 let _ = device.config_scroll_set_natural_scroll_enabled(state.config.natural_scroll);
             }
+            // A tablet's pad (pads.rs): libinput's own events, and the tablet it goes with.
+            match &event {
+                InputEvent::Special(pad) => {
+                    let device = smithay::reexports::input::event::EventTrait::device(pad);
+                    let desc = crate::pads::describe(&device);
+                    let handle = state.pads.iter().find(|p| p.handle.descriptor() == desc).map(|p| p.handle.clone());
+                    if let (Some(handle), Some((input, mode))) = (handle, crate::pads::from_libinput(pad)) {
+                        let time = smithay::backend::input::InputTime::from_micros(smithay::reexports::input::event::tablet_pad::TabletPadEventTrait::time_usec(pad));
+                        state.pad_input(&handle, input, Some(mode), time);
+                    }
+                    return;
+                }
+                InputEvent::DeviceAdded { device } if device.has_capability(smithay::reexports::input::DeviceCapability::TabletPad) => {
+                    state.pad_added(crate::pads::describe(device), crate::pads::group_of(device));
+                }
+                InputEvent::DeviceRemoved { device } if device.has_capability(smithay::reexports::input::DeviceCapability::TabletPad) => {
+                    state.pad_removed(&crate::pads::describe(device));
+                }
+                _ => {}
+            }
+            let tablet = match &event {
+                InputEvent::DeviceAdded { device } if device.has_capability(smithay::reexports::input::DeviceCapability::TabletTool) => Some((smithay::input::tablet::TabletDescriptor::from(device), crate::pads::group_of(device))),
+                _ => None,
+            };
             state.process_input(event, None);
+            if let Some((tablet, group)) = tablet {
+                state.tablet_added(&tablet, group);
+            }
         })
         .map_err(|e| format!("couldn't watch the input devices: {e}"))?;
 
