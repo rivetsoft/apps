@@ -1,0 +1,7 @@
+- A program whose menu names itself as its parent, or whose menus name each other in a ring, is refused instead of leaving Softcore frozen.
+- A program can no longer stop Softcore by placing a surface above itself, by offering a graphics buffer in a format that is no format, or by asking twice for a copy of the pointer.
+- A program can no longer stop Softcore by shrinking a shared-memory pool to nothing, by handing a virtual keyboard a keymap file shorter than it says, or by asking for a screen copy of a region with a size below zero.
+- Menus and panels that ask for sizes, offsets or margins in the billions are kept within reach instead of wrapping around.
+- Activation tokens are forgotten once they are too old to use, so a program that asks for them without end no longer makes Softcore's memory grow.
+- A program that keeps thousands of buffers open no longer leaves Softcore without files to open for the next window: Softcore asks for as many as it is allowed, and the programs it starts keep the usual limit.
+- A window that claims to be millions of pixels across no longer stops Softcore when it closes on a machine that draws in software.

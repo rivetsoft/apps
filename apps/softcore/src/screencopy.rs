@@ -65,10 +65,20 @@ impl GlobalDispatch2<ZwlrScreencopyManagerV1, State> for Global {
 
 /// The part of a display a region asks for, in its pixels, inside it. None when nothing is
 /// left.
-fn region_pixels(logical: Rectangle<i32, smithay::utils::Logical>, scale: f64, full: (i32, i32)) -> Option<Rectangle<i32, Physical>> {
-    let r = logical.to_f64().to_physical(scale).to_i32_round::<i32>();
-    let r = r.intersection(Rectangle::from_size(full.into()))?;
-    (r.size.w > 0 && r.size.h > 0).then_some(r)
+fn region_pixels((x, y, w, h): (i32, i32, i32, i32), scale: f64, full: (i32, i32)) -> Option<Rectangle<i32, Physical>> {
+    // A program may ask for any 32-bit numbers: a size below zero, or a corner so far out that
+    // the far edge is past what an i32 holds. Worked out as floats, and cut to the display
+    // before anything is an integer again.
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    let edge = |from: i32, len: i32, most: i32| {
+        let start = (from as f64 * scale).round().clamp(0.0, most as f64);
+        let end = ((from as f64 + len as f64) * scale).round().clamp(0.0, most as f64);
+        (start as i32, end as i32 - start as i32)
+    };
+    let ((x, w), (y, h)) = (edge(x, w, full.0), edge(y, h, full.1));
+    (w > 0 && h > 0).then(|| Rectangle::new((x, y).into(), (w, h).into()))
 }
 
 fn start(state: &mut State, frame: New<ZwlrScreencopyFrameV1>, cursor: i32, output: &WlOutput, region: Option<(i32, i32, i32, i32)>, data_init: &mut DataInit<'_, State>) {
@@ -81,7 +91,7 @@ fn start(state: &mut State, frame: New<ZwlrScreencopyFrameV1>, cursor: i32, outp
     };
     let region = match region {
         None => None,
-        Some((x, y, w, h)) => match region_pixels(Rectangle::new((x, y).into(), (w, h).into()), output.current_scale().fractional_scale(), (full.w, full.h)) {
+        Some((x, y, w, h)) => match region_pixels((x, y, w, h), output.current_scale().fractional_scale(), (full.w, full.h)) {
             Some(r) => Some(r),
             None => {
                 let obj = data_init.init(frame, FrameData { output: String::new(), region: None, cursor: false, size: (0, 0), used: Mutex::new(true) });
@@ -242,9 +252,25 @@ mod tests {
 
     #[test]
     fn a_region_is_cut_to_the_display_in_its_pixels() {
-        let r = |x, y, w, h| Rectangle::<i32, smithay::utils::Logical>::new((x, y).into(), (w, h).into());
+        let r = |x, y, w, h| (x, y, w, h);
         assert_eq!(region_pixels(r(10, 20, 100, 50), 2.0, (2560, 1600)), Some(Rectangle::new((20, 40).into(), (200, 100).into())));
         assert_eq!(region_pixels(r(1200, 700, 200, 200), 1.0, (1280, 800)), Some(Rectangle::new((1200, 700).into(), (80, 100).into())));
         assert_eq!(region_pixels(r(2000, 0, 10, 10), 1.0, (1280, 800)), None);
+    }
+
+    #[test]
+    fn a_region_of_any_numbers_is_cut_to_the_display_or_refused() {
+        let all = Some(Rectangle::new((0, 0).into(), (1280, 800).into()));
+        // Sizes below zero and of none: no region, where making one used to stop Softcore.
+        for (w, h) in [(-5, -5), (0, 10), (10, 0), (i32::MIN, i32::MIN), (-1, i32::MAX)] {
+            assert_eq!(region_pixels((0, 0, w, h), 1.0, (1280, 800)), None, "{w}x{h}");
+        }
+        // Corners and sizes whose sum is past what an i32 holds.
+        assert_eq!(region_pixels((i32::MAX, i32::MAX, i32::MAX, i32::MAX), 2.0, (1280, 800)), None);
+        assert_eq!(region_pixels((i32::MIN, i32::MIN, i32::MAX, i32::MAX), 1.5, (1280, 800)), None);
+        assert_eq!(region_pixels((0, 0, i32::MAX, i32::MAX), 3.0, (1280, 800)), all);
+        assert_eq!(region_pixels((-10, -10, i32::MAX, i32::MAX), 1.0, (1280, 800)), all);
+        assert_eq!(region_pixels((1279, 799, i32::MAX, i32::MAX), 1.0, (1280, 800)), Some(Rectangle::new((1279, 799).into(), (1, 1).into())));
+        assert_eq!(region_pixels((i32::MAX - 1, 0, 2, 1), 1.0, (1280, 800)), None);
     }
 }

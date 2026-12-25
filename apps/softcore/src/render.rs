@@ -957,7 +957,10 @@ fn picture_area(state: &State, outer: Rect) -> Rect {
 /// `parts`, placed from `pic`'s corner, drawn into a picture of `pic`'s size: the one in
 /// `slot` while it is that size, else a new one, kept there for the next frame.
 fn render_picture(renderer: &mut GlesRenderer, parts: &[Elem], pic: Rect, scale: Scale<f64>, slot: &mut Option<GlesTexture>) -> Option<GlesTexture> {
-    let size: smithay::utils::Size<i32, Physical> = smithay::utils::Size::<i32, Logical>::from((pic.w, pic.h)).to_physical_precise_round(scale);
+    let size: smithay::utils::Size<i32, Physical> = smithay::utils::Size::<i32, Logical>::from((pic.w.max(0), pic.h.max(0))).to_physical_precise_round(scale);
+    if !crate::capture::drawable(size) {
+        return None;
+    }
     let mut texture = match slot.take().filter(|t| t.size().w == size.w && t.size().h == size.h) {
         Some(t) => t,
         None => renderer.create_buffer(Fourcc::Abgr8888, (size.w, size.h).into()).ok()?,

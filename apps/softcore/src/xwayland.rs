@@ -146,6 +146,7 @@ fn run(state: &mut State) {
     let Some(x11) = state.x11.as_mut() else { return };
     let fds: Vec<i32> = x11.listeners.iter().map(|l| l.as_raw_fd()).collect();
     let mut c = std::process::Command::new(PROGRAM);
+    crate::limits::restore(&mut c);
     c.arg(format!(":{}", x11.display));
     for fd in &fds {
         c.arg("-listenfd").arg(fd.to_string());
