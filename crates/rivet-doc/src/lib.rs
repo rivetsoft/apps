@@ -6,6 +6,7 @@
 //! PDFium is not safe to call from two threads at once, so every document lives on one thread,
 //! the [worker], and the window talks to it with messages. A [cover] is drawn in a process of its own.
 
+pub mod apart;
 pub mod cover;
 pub mod dark;
 pub mod find;
@@ -175,8 +176,16 @@ pub enum OpenError {
     NeedsPassword { wrong: bool },
     /// A PDF, and PDFium couldn't be loaded.
     NoPdfium(String),
+    /// A comic book that unpacks to more than the usual limit: the person is asked first.
+    TooBig,
     /// Anything else, as a sentence.
     Failed(String),
+}
+
+/// The question to ask before opening a comic book past the usual limit: its title, the line
+/// under it and the button that goes on.
+pub fn past_limit_question(name: &str) -> (String, String, String) {
+    rivet_archive::past_limit_question(name)
 }
 
 /// A document open on the worker thread.
@@ -230,12 +239,20 @@ fn starts_pdf(path: &Path) -> bool {
 
 /// Open a document. Call it on the worker thread: the document stays there.
 pub fn open(path: &Path, password: Option<&str>) -> Result<Box<dyn Document>, OpenError> {
+    open_with(path, password, false, &std::sync::atomic::AtomicBool::new(false))
+}
+
+/// [`open`], for a window: a comic book that unpacks to more than the usual limit fails
+/// with [`OpenError::TooBig`] unless `past_limit` says the person chose to go on, and setting
+/// `stop` ends the unpacking.
+pub fn open_with(path: &Path, password: Option<&str>, past_limit: bool, stop: &std::sync::atomic::AtomicBool) -> Result<Box<dyn Document>, OpenError> {
     if !path.is_file() {
         return Err(OpenError::Failed(t!("error-no-file").into()));
     }
     let e = ending(path);
     if COMIC_ENDS.contains(&e.as_str()) {
-        return comic::open(path).map(|d| Box::new(d) as Box<dyn Document>);
+        let limit = if past_limit { rivet_archive::Limit::NONE } else { rivet_archive::Limit::USUAL };
+        return comic::open(path, limit, stop).map(|d| Box::new(d) as Box<dyn Document>);
     }
     if PICTURE_ENDS.contains(&e.as_str()) {
         return picture::open(path).map(|d| Box::new(d) as Box<dyn Document>);
@@ -246,9 +263,26 @@ pub fn open(path: &Path, password: Option<&str>) -> Result<Box<dyn Document>, Op
 /// A folder of its own for this process under the cache folder, for pages taken out of an
 /// archive; removed by the comic that made it.
 pub(crate) fn scratch_dir(tag: &str) -> PathBuf {
-    let cache = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".cache"));
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    cache.join("rivet-reader").join(format!("{tag}-{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
+    scratch_home().join(format!("{tag}-{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
+}
+
+fn scratch_home() -> PathBuf {
+    let cache = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".cache"));
+    cache.join("rivet-reader")
+}
+
+/// Remove the folders [`scratch_dir`] made for the process numbered `pid`, which ended
+/// without removing them itself.
+pub(crate) fn clear_scratch(pid: u32) {
+    let Ok(rd) = std::fs::read_dir(scratch_home()) else { return };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let parts: Vec<&str> = name.split('-').collect();
+        if parts.len() == 3 && parts[1] == pid.to_string() && e.file_type().is_ok_and(|t| t.is_dir()) {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
 }
 
 /// Names in the order a person counts them: "page 2" before "page 10".

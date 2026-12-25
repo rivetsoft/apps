@@ -288,6 +288,7 @@ join = Entrar no { $service }
 meeting = Reunião
 copy-link = Copiar link
 link-copied = Link copiado
+link-refused = De um evento, só abrem links da web, de e-mail, de telefone e de mapa.
 call = Ligar
 pin = PIN { $pin }
 joining-show = Mostrar dados para entrar

@@ -4419,6 +4419,7 @@ name = "rivet-greeter"
 version = "0.4.1"
 dependencies = [
  "eframe",
+ "libc",
  "rivet-kit",
  "rivet-lockscreen",
  "rivet-look",

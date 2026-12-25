@@ -112,9 +112,17 @@ pub fn answers_line(people: &[Person]) -> String {
     parts.join(" · ")
 }
 
+/// Set when a link in an event was one Calendar doesn't open, for the window to say so once.
+pub(super) static LINK_REFUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn open(url: &str, checking: bool) {
-    if !checking && rivet_html::opens_outside(url) {
+    if checking {
+        return;
+    }
+    if rivet_html::opens_outside(url) {
         let _ = rivet_xdg::launch::open_url(url);
+    } else {
+        LINK_REFUSED.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 

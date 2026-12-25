@@ -567,3 +567,49 @@ settings-build-files = Build files take { $size }
 settings-build-remove = Remove
 # The tray's menu and tooltip while it builds an update.
 tray-building = Building { $app }…
+
+## System updates: the System view (on Rivet Mixtape, or where the person turned it on), its card
+## on Settings, Updates, and the tray's row and notification. The engine's own words (progress,
+## errors, the restart and snapshot lines) are in rivet-install's catalog.
+
+# A view's name in the toolbar, beside Apps, Plugins and Doctor.
+view-system = System
+# Buttons on the System view.
+system-update = Update Now
+system-check-again = Check Again
+# Shown after an update when the computer should restart; restarts it.
+system-restart = Restart Now
+# The System view's headline after an update.
+system-updated = The system is updated.
+system-looking = Looking for system updates…
+# Under the headline. $system is the system's name, like "CachyOS"; $ago is from ago-*, like "3 minutes ago".
+system-on-checked = { $system }, checked { $ago }
+# $error is one of rivet-install's system-* clauses.
+system-check-failed = Couldn't look for system updates: { $error }.
+# The packages were listed but Flatpak couldn't be asked. $error is Flatpak's own text.
+system-flatpak-check-failed = Couldn't look for Flatpak updates: { $error }
+# A card's heading on Settings, Updates.
+settings-system = System updates
+# $updater is another program's name, like "GNOME Software" or "Discover".
+settings-system-other = { $updater } updates this system.
+# A button.
+settings-system-open = Open { $updater }
+settings-system-open-failed = Couldn't open { $updater }: { $error }
+# A checkbox.
+settings-system-on = Update the system from Rivet Manager
+# Hints under the checkbox, one for each kind of system.
+settings-system-mixtape = One update covers the system's packages, the Rivet desktop and Flatpak apps.
+# $program is PackageKit or pkg.
+settings-system-through = Updates go through { $program }, and Flatpak apps update with them.
+settings-system-needs-packagekit = Needs PackageKit, which isn't installed here.
+settings-system-image = This system updates as a whole image, so Rivet Manager leaves updates to it.
+# The tray's tooltip. $summary is rivet-install's system-summary line, like "12 updates, 240 MB to download".
+tray-system-ready = System updates are ready: { $summary }
+# A row in the tray's menu; opens the System view.
+tray-system-update = Update the System…
+# A notification's title; its body is the summary line.
+notify-system = System updates are ready
+# A button on that notification; opens Rivet Manager and starts the update.
+notify-system-update = Update
+# rivet-manager --help.
+help-system = Open the window on its System view

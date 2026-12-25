@@ -1,0 +1,1 @@
+- A CardDAV account's password only ever goes to the server its address book is on, whatever addresses the server's listing names.

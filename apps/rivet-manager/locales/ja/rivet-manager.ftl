@@ -438,3 +438,29 @@ settings-build-hint = ダウンロードより時間がかかり、Rust、Cコ�
 settings-build-files = ビルドファイル：{ $size }
 settings-build-remove = 削除
 tray-building = { $app }をビルドしています…
+
+## System updates.
+
+view-system = システム
+system-update = 今すぐアップデート
+system-check-again = もう一度確認
+system-restart = 今すぐ再起動
+system-updated = システムを更新しました。
+system-looking = システムのアップデートを確認しています…
+system-on-checked = { $system }、{ $ago }に確認
+system-check-failed = システムのアップデートを確認できませんでした：{ $error }。
+system-flatpak-check-failed = Flatpakのアップデートを確認できませんでした：{ $error }
+settings-system = システムのアップデート
+settings-system-other = このシステムは{ $updater }が更新します。
+settings-system-open = { $updater }を開く
+settings-system-open-failed = { $updater }を開けませんでした：{ $error }
+settings-system-on = Rivet Managerでシステムを更新する
+settings-system-mixtape = 1回のアップデートで、システムのパッケージ、Rivetデスクトップ、Flatpakアプリを更新します。
+settings-system-through = アップデートは{ $program }を通して行われ、Flatpakアプリも一緒に更新されます。
+settings-system-needs-packagekit = PackageKitが必要ですが、ここにはインストールされていません。
+settings-system-image = このシステムはイメージ全体で更新されるため、Rivet Managerはアップデートをシステムに任せます。
+tray-system-ready = システムのアップデートがあります：{ $summary }
+tray-system-update = システムをアップデート…
+notify-system = システムのアップデートがあります
+notify-system-update = アップデート
+help-system = ウィンドウをシステム表示で開く

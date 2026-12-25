@@ -25,6 +25,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/release.yml
+      - .github/workflows/sign-sums.yml
       - utilities/lib/release-softcore.sh
       - utilities/lib/freebsd-release.sh
       - utilities/lib/freebsd-attach.sh
@@ -180,6 +181,31 @@ jobs:
             dist/*.sha256
             dist/notes-*.md
 
+      # The checksum files alone, by the release they belong to, for the job that signs them. A
+      # renamed app's download under its old name (Rivet Welcome's) isn't signed: only the
+      # program from before the rename reads it, and that one checks no signature.
+      - name: Hand the sums to the signing job
+        env:
+          APP: ${{ steps.app.outputs.id }}
+        run: |
+          set -eu
+          . utilities/lib/apps.sh
+          app_select "$APP"
+          to=sums/$([ "$GITHUB_EVENT_NAME" = push ] && echo "$GITHUB_REF_NAME" || echo rehearsal)
+          mkdir -p "$to"
+          for f in dist/*.sha256; do
+            case "$(basename "$f")" in
+              "${OLD_NAME:-/}"-*) ;;
+              *) cp "$f" "$to/" ;;
+            esac
+          done
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sums-release
+          path: sums/
+          if-no-files-found: error
+
   # Which FreeBSD downloads to build: the tagged app's, the app's asked for (a rehearsal), Notes'
   # and each changed app's on a pull request, or each published release's a backfill names
   # (freebsd-backfill.sh). Softcore's draft is made by its own job.
@@ -317,6 +343,22 @@ jobs:
             dist/*-freebsd.tar.gz.sha256
           if-no-files-found: error
 
+      # A backfill's download belongs to the release it was built from.
+      - name: Hand the sum to the signing job
+        env:
+          TAG: ${{ matrix.tag }}
+        run: |
+          set -eu
+          if [ "$TAG" != - ]; then to=sums/$TAG; elif [ "$GITHUB_EVENT_NAME" = push ]; then to=sums/$GITHUB_REF_NAME; else to=sums/rehearsal; fi
+          mkdir -p "$to"
+          cp dist/*-freebsd.tar.gz.sha256 "$to/"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sums-freebsd-${{ strategy.job-index }}
+          path: sums/
+          if-no-files-found: error
+
   # Softcore's download: the archive alone, built against Ubuntu 24.04's glibc (2.39) and
   # libraries, so it runs there and on anything newer (Ubuntu 22.04's PipeWire is too old for the
   # pipewire crate's bindings). utilities/lib/release-softcore.sh builds it.
@@ -421,3 +463,29 @@ jobs:
             dist/*.tar.gz
             dist/*.sha256
             dist/notes-*.md
+
+      - name: Hand the sum to the signing job
+        run: |
+          set -eu
+          to=sums/$([ "$GITHUB_EVENT_NAME" = push ] && echo "$GITHUB_REF_NAME" || echo rehearsal)
+          mkdir -p "$to"
+          cp dist/*.sha256 "$to/"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sums-softcore
+          path: sums/
+          if-no-files-found: error
+
+  # Each download's checksum file, signed (sign-sums.yml; docs/signed-downloads.md): after every
+  # build that worked, so a FreeBSD download that failed leaves the Linux one signed, and running
+  # that job again signs it too. A pull request and a run by hand rehearse it with a key of their own.
+  sign:
+    name: Sign the downloads
+    needs: [release, softcore, freebsd]
+    if: "!cancelled() && (needs.release.result == 'success' || needs.softcore.result == 'success' || needs.freebsd.result == 'success')"
+    permissions:
+      contents: write
+    uses: ./.github/workflows/sign-sums.yml
+    secrets:
+      SIGNING_KEY: ${{ secrets.RIVET_RELEASE_SIGNING_KEY }}

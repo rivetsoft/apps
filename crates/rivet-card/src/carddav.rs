@@ -41,6 +41,20 @@ pub(crate) fn absolute(base: &str, href: &str) -> String {
     }
 }
 
+/// An href from an address book's own listing, made whole on the book's own site. Contacts are
+/// only ever fetched, changed and deleted where their address book is: an href that names
+/// another site is read as its path there, so the account's password or token never goes to an
+/// address a listing made up, and a server that names itself another way still syncs.
+fn own_href(book: &str, href: &str) -> String {
+    let url = absolute(book, href);
+    let same = match (rivet_accounts::net::origin(&url), rivet_accounts::net::origin(book)) {
+        (Some(a), Some(b)) => a == b,
+        // A name this can't read (one not written in ASCII) is the same site only as written.
+        _ => origin(&url).eq_ignore_ascii_case(origin(book)),
+    };
+    if same { url } else { format!("{}{}", origin(book), &url[origin(&url).len()..]) }
+}
+
 /// An address as compared: its path, decoded, without a trailing slash.
 fn key(url: &str) -> String {
     let path = &url[origin(url).len()..];
@@ -117,7 +131,7 @@ impl Remote for Dav<'_> {
         let mut out = Vec::new();
         for r in list.all("response") {
             let Some(href) = r.text_of("href") else { continue };
-            let whole = absolute(&self.url, &href);
+            let whole = own_href(&self.url, &href);
             if key(&whole) == me || r.all("resourcetype").iter().any(|t| t.child("collection").is_some()) {
                 continue;
             }
@@ -191,5 +205,18 @@ mod tests {
         let d = Dav { url: "https://dav.example/books/me/".into(), login: &Login::default() };
         assert_eq!(d.file_for("https://dav.example/books/me/Ada%20L.vcf"), "Ada_L.vcf");
         assert_eq!(d.file_for("https://dav.example/books/me/abc"), "abc.vcf");
+    }
+
+    #[test]
+    fn a_listing_never_sends_the_sign_in_to_another_site() {
+        let book = "https://dav.example/books/me/";
+        assert_eq!(own_href(book, "/books/me/a.vcf"), "https://dav.example/books/me/a.vcf");
+        assert_eq!(own_href(book, "https://DAV.example:443/books/me/a.vcf"), "https://DAV.example:443/books/me/a.vcf");
+        for elsewhere in ["https://other.example/books/me/a.vcf", "http://dav.example/books/me/a.vcf", "https://dav.example:8443/books/me/a.vcf", "https://dav.example.other.example/books/me/a.vcf"] {
+            assert_eq!(own_href(book, elsewhere), "https://dav.example/books/me/a.vcf", "{elsewhere}");
+        }
+        assert_eq!(own_href("https://bücher.example/me/", "https://bücher.example/me/a.vcf"), "https://bücher.example/me/a.vcf");
+        assert_eq!(own_href("https://bücher.example/me/", "https://other.example/me/a.vcf"), "https://bücher.example/me/a.vcf");
+        assert_eq!(own_href(book, "//other.example/a.vcf"), "https://dav.example//other.example/a.vcf", "a path, on the book's own site");
     }
 }
