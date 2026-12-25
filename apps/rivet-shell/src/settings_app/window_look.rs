@@ -12,6 +12,14 @@ fn name(p: &std::path::Path) -> String {
     p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
+/// A row's name, with Softcore's mark when the row sets Softcore's `key`.
+fn labelled(ui: &mut egui::Ui, text: &str, key: &str) {
+    ui.horizontal(|ui| {
+        ui.label(text);
+        super::softcore_page::trace_mark(ui, key, text);
+    });
+}
+
 impl SettingsApp {
     pub(super) fn window_look_section(&mut self, ui: &mut egui::Ui) {
         // Checks: RIVET_SHELL_COMP=1 shows it turned on.
@@ -83,19 +91,19 @@ impl SettingsApp {
                     return;
                 }
                 rivet_look::prefs::grid(ui, "window-look", |ui| {
-                    ui.label(t!("set-window-look-gaps-between-windows"));
+                    labelled(ui, t!("set-window-look-gaps-between-windows"), "gaps");
                     ui.add(egui::Slider::new(&mut s.comp_gaps_in, 0..=32).suffix(format!(" {}", t!("set-window-look-px")))).accessible_name(t!("set-window-look-gaps-between-windows"));
                     ui.end_row();
-                    ui.label(t!("set-window-look-gaps-at-the-screens-edges"));
+                    labelled(ui, t!("set-window-look-gaps-at-the-screens-edges"), "gaps_out");
                     ui.add(egui::Slider::new(&mut s.comp_gaps_out, 0..=64).suffix(format!(" {}", t!("set-window-look-px")))).accessible_name(t!("set-window-look-gaps-at-the-screens-edges"));
                     ui.end_row();
-                    ui.label(t!("set-window-look-border"));
+                    labelled(ui, t!("set-window-look-border"), "border");
                     ui.add(egui::Slider::new(&mut s.comp_border, 0..=8).suffix(format!(" {}", t!("set-window-look-px")))).accessible_name(t!("set-window-look-border"));
                     ui.end_row();
-                    ui.label(t!("set-window-look-rounded-corners"));
+                    labelled(ui, t!("set-window-look-rounded-corners"), "radius");
                     ui.add(egui::Slider::new(&mut s.comp_radius, 0..=24).suffix(format!(" {}", t!("set-window-look-px")))).accessible_name(t!("set-window-look-rounded-corners"));
                     ui.end_row();
-                    ui.label(t!("set-window-look-unfocused-windows"));
+                    labelled(ui, t!("set-window-look-unfocused-windows"), "inactive_opacity");
                     let mut pct = (s.comp_inactive_opacity * 100.0).round() as u32;
                     if ui.add(egui::Slider::new(&mut pct, 50..=100).suffix(t!("set-window-look-opaque"))).accessible_name(t!("set-window-look-unfocused-windows")).changed() {
                         s.comp_inactive_opacity = pct as f32 / 100.0;
@@ -110,7 +118,10 @@ impl SettingsApp {
                     }
                     ui.end_row();
                     ui.label("");
-                    super::controls::switch(ui, &mut s.comp_shadows, t!("set-window-look-shadows-under-windows"));
+                    ui.horizontal(|ui| {
+                        super::controls::switch(ui, &mut s.comp_shadows, t!("set-window-look-shadows-under-windows"));
+                        super::softcore_page::trace_mark(ui, "shadows", t!("set-window-look-shadows-under-windows"));
+                    });
                     ui.end_row();
                 });
             }

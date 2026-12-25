@@ -1,0 +1,1 @@
+- AI tools work only in vaults you have opened in Rivet Notes. A folder that isn't one is no longer read or written, and a new vault is opened in Notes first.

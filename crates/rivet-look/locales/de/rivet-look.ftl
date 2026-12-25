@@ -217,6 +217,7 @@ move-up = Nach oben
 move-down = Nach unten
 remove = Entfernen
 loading = Wird geladen
+picked = { $choice }, ausgewählt
 font-hint = Schriftname eingeben …
 font-none = Keine passende Schrift
 toolbar-remove = Aus der Werkzeugleiste entfernen

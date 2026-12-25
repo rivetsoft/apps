@@ -153,6 +153,7 @@ packaging rivet-desktop
 packaging rivet-wallpapers
 without rivet-greeter The login screen: a computer's screen starts signed in, through rivet-computer-session
 without greetd What starts Rivet Greeter, which a computer goes without
+without rivet-manager The system's updater on a desktop: a computer is made again from a newer image instead, and rivetctl is there for the apps
 without rivet-keyring pacman's key for the [rivet] repository: a computer installs nothing from it
 without xdg-desktop-portal Nothing in a computer asks for one: its apps open and save through Rivet Files, and the screen's live view comes from Softcore itself
 without xdg-desktop-portal-gtk The dialogs of the portal above, which a computer goes without

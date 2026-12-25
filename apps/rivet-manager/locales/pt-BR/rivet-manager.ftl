@@ -81,6 +81,7 @@ card-allow-updates = Permitir atualizações
 card-keep-version = Manter esta versão
 card-remove = Remover…
 card-more = Mais para { $app }
+card-action = { $action }, { $app }
 card-icon = Ícone do { $app }
 
 ## An app's card: the tag after its name, when its version isn't from the channel the person picked.
@@ -471,6 +472,7 @@ settings-system-mixtape = Uma só atualização cobre os pacotes do sistema, o d
 settings-system-through = As atualizações passam pelo { $program }, e os aplicativos Flatpak são atualizados junto.
 settings-system-needs-packagekit = Precisa do PackageKit, que não está instalado aqui.
 settings-system-image = Este sistema é atualizado como uma imagem inteira, então o Rivet Manager deixa as atualizações com ele.
+settings-system-live = Uma sessão live não é atualizada. As atualizações do sistema começam depois que ele for instalado.
 tray-system-ready = Há atualizações do sistema prontas: { $summary }
 tray-system-update = Atualizar o sistema…
 notify-system = Há atualizações do sistema prontas

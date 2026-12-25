@@ -1,0 +1,3 @@
+- Settings' Accessibility page has its icon on the home page and in the sidebar.
+- In a narrow Settings window, the Text size choices go onto a second row instead of off the edge, and at a bigger text size the page title keeps to one line with Simple and Advanced above it.
+- With a screen reader, the Settings window is called by its title, High contrast, Reduce motion and the other switches are one Tab stop each, and each Softcore setting's mark says which setting it goes to.

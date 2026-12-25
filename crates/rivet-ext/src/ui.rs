@@ -6,16 +6,33 @@ use rivet_ext_protocol::view::{Node, Tone};
 use rivet_look::fonts;
 
 use crate::host::{Host, Row};
-use crate::manifest::{Permission, SettingKind};
+use crate::manifest::SettingKind;
 use rivet_i18n::t;
+
+mod get;
 
 /// The icons of the Plugins page in Preferences' sidebar, first found wins.
 pub const ICONS: &[&str] = &["application-x-addon-symbolic", "preferences-plugin-symbolic", "system-run-symbolic"];
 
-/// The Plugins page: each plugin with something for this app, its switch (one for every app it
-/// adds to), what it may see and change, and its settings while it's on. `app` is the app's
+/// The Plugins page, in two tabs. Installed: each plugin with something for this app, its switch
+/// (one for every app it adds to), what it may see and change, and its settings while it's on.
+/// Get Plugins: the ones in the list for this app, to install or update. `app` is the app's
 /// name, `Rivet Notes`.
 pub fn page(ui: &mut egui::Ui, host: &mut Host, app: &str) {
+    let shared = get::state(ui.ctx(), host);
+    let mut tab = get::lock(&shared).tab;
+    if rivet_look::widgets::segmented(ui, &mut tab, &[(get::Tab::Installed, t!("installed")), (get::Tab::Get, t!("get-plugins"))]).changed() {
+        get::lock(&shared).tab = tab;
+    }
+    ui.add_space(16.0);
+    match tab {
+        get::Tab::Installed => installed(ui, host, app),
+        get::Tab::Get => get::show(ui, host, app, &shared),
+    }
+}
+
+/// The Installed tab of the Plugins page.
+fn installed(ui: &mut egui::Ui, host: &mut Host, app: &str) {
     let weak = ui.visuals().weak_text_color();
     let status = rivet_look::theme::status(ui.ctx());
     let mut turn: Option<(String, bool)> = None;
@@ -39,14 +56,7 @@ pub fn page(ui: &mut egui::Ui, host: &mut Host, app: &str) {
                 (None, None) => m.description.clone(),
             };
             let row = rivet_look::widgets::switch_row_with(ui, &mut on, p.revoked.is_none() && (p.needs.is_none() || p.on), &m.name, &hint, |ui| {
-                if m.can(Permission::Write) {
-                    rivet_look::widgets::tag(ui, t!("tag-changes"), status.warning);
-                } else if m.can(Permission::Read) {
-                    rivet_look::widgets::tag(ui, t!("tag-reads"), status.info);
-                }
-                if m.can(Permission::Network) {
-                    rivet_look::widgets::tag(ui, t!("tag-network"), status.warning);
-                }
+                get::permission_tags(ui, |p| m.can(p));
                 if p.no_sandbox && !waits {
                     rivet_look::widgets::tag(ui, t!("tag-no-sandbox"), status.warning);
                 }

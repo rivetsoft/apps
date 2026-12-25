@@ -70,11 +70,16 @@ pub fn centred(s: &Settings) -> bool {
     s.power_style == PowerStyle::Dialog
 }
 
+/// Plugins' entries in the power menu (its List style).
+fn slots(m: &crate::ui::Model) -> Vec<(String, String, crate::plugins::Event)> {
+    if m.s.power_style == PowerStyle::Menu { crate::plugins::slots_in(&m.extra.plugins, "power", &[]) } else { Vec::new() }
+}
+
 /// The card's size on a screen of `full`.
-pub fn size(s: &Settings, full: Rect, ctx: &egui::Context) -> Vec2 {
+pub fn size(s: &Settings, m: &crate::ui::Model, full: Rect, ctx: &egui::Context) -> Vec2 {
     let n = shown(s).len();
     match s.power_style {
-        PowerStyle::Menu => Vec2::new(240.0, n as f32 * (ROW_H + 4.0) - 4.0 + PAD * 2.0),
+        PowerStyle::Menu => Vec2::new(240.0, (n + slots(m).len()) as f32 * (ROW_H + 4.0) - 4.0 + PAD * 2.0 + if slots(m).is_empty() { 0.0 } else { 9.0 }),
         PowerStyle::Row => Vec2::new(row_w(n) + PAD * 2.0, TILE + CAPTION + PAD * 2.0 - 4.0),
         PowerStyle::Dialog => crate::power_dialog::size(ctx, full, n),
     }
@@ -118,6 +123,24 @@ pub fn menu(ui: &mut egui::Ui, confirm: &mut Option<Power>, m: &mut Model) {
                 icon(&p, Pos2::new(r.left() + 20.0, r.center().y), 1.0, pw, col);
                 let text = if asking { t!("power-ui-click-again-to", action = label) } else { label.to_string() };
                 p.text(Pos2::new(r.left() + 42.0, r.center().y), Align2::LEFT_CENTER, text, ui_font(14.0), col);
+            }
+            // After the actions, a line, then what plugins put here.
+            let top = area.top() + acts.len() as f32 * (ROW_H + 4.0);
+            let extra = slots(m);
+            if !extra.is_empty() {
+                p.hline(area.left() + 8.0..=area.right() - 8.0, top + 2.0, egui::Stroke::new(1.0, mix(v.panel_fill, v.text_color(), 0.1)));
+            }
+            for (k, (pid, label, ev)) in extra.into_iter().enumerate() {
+                let r = Rect::from_min_size(Pos2::new(area.left(), top + 9.0 + k as f32 * (ROW_H + 4.0)), Vec2::new(area.width(), ROW_H));
+                let resp = ui.interact(r, egui::Id::unique(("power-slot", k)), Sense::click()).role(Role::MenuItem, label.as_str());
+                if resp.hovered() {
+                    hover_fill(&p, r, &v);
+                }
+                p.text(Pos2::new(r.left() + 42.0, r.center().y), Align2::LEFT_CENTER, &label, ui_font(14.0), v.text_color());
+                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    m.acts.push(Act::Plugin(pid, ev));
+                    m.acts.push(Act::Close);
+                }
             }
         }
         PowerStyle::Row => {

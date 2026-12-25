@@ -261,6 +261,7 @@ join = 加入 { $service }
 meeting = 会议
 copy-link = 复制链接
 link-copied = 已复制链接
+link-refused = 日程中只能打开网页、邮件、电话和地图链接。
 call = 拨打
 pin = PIN { $pin }
 joining-show = 显示加入详情

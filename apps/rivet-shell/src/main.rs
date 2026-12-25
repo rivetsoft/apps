@@ -13,6 +13,9 @@ mod auth;
 mod bar;
 mod barlight;
 mod battery_pop;
+mod bluez;
+#[cfg(test)]
+mod testbus;
 mod board;
 mod browser;
 mod chrome;
@@ -40,13 +43,16 @@ mod mpris;
 mod night;
 mod overview;
 mod upower;
+mod netcfg;
 mod notes;
 mod input_source;
 mod osk;
 mod notes_pop;
 mod panels;
 mod places_pop;
+mod plugin_calls;
 mod plugin_store;
+mod plugin_view;
 mod plugins;
 mod profile;
 mod polkit;
@@ -60,6 +66,7 @@ mod shot;
 mod softcore;
 mod softcore_live;
 mod softcore_pop;
+mod start_menu;
 mod sound_pop;
 mod style;
 mod sys;
@@ -312,6 +319,8 @@ fn main() -> ExitCode {
             println!("rivet-shell {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
+        // The Start Menu plugin's program (data/plugins/start-menu), run by the shell.
+        Some("start-menu") => start_menu::run(),
         Some("--install-desktop-entry") => match install_desktop_entry() {
             Ok(p) => {
                 println!("{}", t!("cli-added", path = p.display().to_string()));

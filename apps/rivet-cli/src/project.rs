@@ -108,6 +108,9 @@ pub struct Release {
     /// rivetctl = "0.6.0" }`): older ones list it as needing an update first (docs/catalog.md).
     #[serde(default)]
     pub min_client: BTreeMap<String, String>,
+    /// Versions pulled for a bug or security hole (`rivet yank`): never offered or installed.
+    #[serde(default)]
+    pub yanked: Vec<String>,
     /// The version its downloads are signed from (docs/signed-downloads.md): Rivet Manager and
     /// rivetctl install that version and later ones only with a good signature.
     pub signed_from: Option<String>,
@@ -464,6 +467,11 @@ impl Project {
             }
         }
 
+        for v in &r.yanked {
+            if !crate::catalog::is_version(v) {
+                say(format!("yanked: \"{v}\" isn't a version like 0.13.0"));
+            }
+        }
         if r.tag != "v" && !r.tag.ends_with("-v") {
             say(format!("release tag \"{}\" ends in -v (or is v alone)", r.tag));
         }
