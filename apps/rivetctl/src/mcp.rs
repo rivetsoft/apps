@@ -4,7 +4,8 @@
 //!
 //! Installing, updating and removing change the computer, so each takes `confirm`. Without
 //! `confirm: true` the tool says what it would do and does nothing, so an assistant can show
-//! that to the person first.
+//! that to the person first. With it, the person is asked through the assistant's program when
+//! that program can ask (MCP elicitation), so the assistant's word isn't the only one.
 //!
 //! Every installed app with tools (`rivet_tools::known`) has them listed here too, named for the
 //! app (`notes_search`), each listed and called through the app's own `PROGRAM mcp`. The
@@ -402,6 +403,22 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
     })
 }
 
+/// Asks the person before one of rivetctl's own tools changes the computer, as the apps' tools
+/// do: `confirm: true` is the assistant's word that they agreed, and an assistant can be talked
+/// into giving it by something it read. A program that can ask (MCP elicitation) puts the
+/// question to the person; with one that can't, `confirm` is all there is, as before. The
+/// refusal to give, or None to go ahead. A call without `confirm` changes nothing, so asks nothing.
+fn ask_own(name: &str, args: &Value, switches: &Switches, asker: &mut dyn Asker) -> Option<Value> {
+    let tool = tools().into_iter().find(|t| t.name == name)?;
+    if !flag(args, "confirm") || !switches.needs_ok(tool.effect) {
+        return None;
+    }
+    match asker.ask(&server::question("rivetctl", tool.title, args)) {
+        Some(false) => Some(refused("The person said no, so nothing changed.".to_string())),
+        Some(true) | None => None,
+    }
+}
+
 /// The name rivetctl gives itself to the apps' tool servers.
 const CLIENT: client::Client = client::Client {
     name: "rivetctl",
@@ -503,7 +520,11 @@ impl Provider for Controller {
 
     fn call(&self, name: &str, args: &Value, asker: &mut dyn Asker) -> Reply {
         if tools().iter().any(|t| t.name == name) {
-            if let Some(no) = server::switched_off("rivetctl", name, &(self.switches)(None)) {
+            let own = (self.switches)(None);
+            if let Some(no) = server::switched_off("rivetctl", name, &own) {
+                return Ok(no);
+            }
+            if let Some(no) = ask_own(name, args, &own, asker) {
                 return Ok(no);
             }
             return call(name, args);
@@ -679,6 +700,39 @@ mod tests {
         assert_eq!(r[2]["id"], "a");
         assert_eq!(r[3]["error"]["code"], -32601);
         assert_eq!(r[4]["error"]["code"], -32602);
+    }
+
+    /// `confirm: true` is the assistant's word. Where its program can ask, the person's word is
+    /// what counts; where it can't, confirm goes ahead as it always has.
+    #[test]
+    fn its_own_changes_ask_the_person_when_the_program_can() {
+        let on = Switches::default();
+        let go = json!({ "app": "notes", "confirm": true });
+        // A dry run, or a tool that only reads, asks nothing.
+        let mut asker = Says(Some(false), Vec::new());
+        assert!(ask_own("install_app", &json!({ "app": "notes" }), &on, &mut asker).is_none());
+        assert!(ask_own("list_apps", &json!({ "confirm": true }), &on, &mut asker).is_none());
+        assert!(asker.1.is_empty());
+        // Confirmed by the assistant, refused by the person: nothing happens.
+        let no = ask_own("install_app", &go, &on, &mut asker).expect("refused");
+        assert_eq!(no["isError"], true);
+        assert!(no["content"][0]["text"].as_str().unwrap().contains("said no"));
+        assert!(asker.1[0].starts_with("Let an AI assistant install an app in rivetctl?") && asker.1[0].contains("\"notes\""), "{}", asker.1[0]);
+        // Agreed, or a program that can't ask: it goes ahead.
+        assert!(ask_own("install_app", &go, &on, &mut Says(Some(true), Vec::new())).is_none());
+        assert!(ask_own("install_app", &go, &on, &mut Says(None, Vec::new())).is_none());
+        // With Ask before a change off, a change isn't asked about and a removal still is.
+        let quiet = Switches { ask: false, ..Switches::default() };
+        let mut asker = Says(Some(false), Vec::new());
+        assert!(ask_own("install_app", &go, &quiet, &mut asker).is_none());
+        assert!(ask_own("turn_plugin", &json!({ "plugin": "case", "on": true, "confirm": true }), &quiet, &mut asker).is_none());
+        assert!(ask_own("remove_app", &go, &quiet, &mut asker).is_some());
+        assert!(ask_own("remove_plugin", &json!({ "plugin": "case", "confirm": true }), &quiet, &mut asker).is_some());
+        assert_eq!(asker.1.len(), 2);
+        // Through the controller, a no stops the call before anything is looked up or fetched.
+        let c = controller(Switches::default(), Switches::default());
+        let r = c.call("remove_app", &go, &mut Says(Some(false), Vec::new())).unwrap();
+        assert_eq!(r["isError"], true);
     }
 
     #[test]
