@@ -18,8 +18,9 @@
 //!   window, or went again at once, is in no later session: it is never started twice. A
 //!   restore that Softcore itself didn't live through is not begun again unasked.
 //!
-//! The apps are started with `RIVET_SESSION_RESTORE=1`, so those that keep what they had open
-//! (`rivet_xdg::session`) open that again.
+//! The apps are started with `RIVET_SESSION_RESTORE` set to the run each window was
+//! (`rivet_xdg::session::instance`), or `1` for one kept before runs were, so those that keep
+//! what they had open (`rivet_xdg::session`) open what that run had again.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
