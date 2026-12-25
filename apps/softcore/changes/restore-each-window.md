@@ -1,0 +1,1 @@
+- Restoring a session gives each copy of an app its own open folders and files back, so two Files windows no longer come back showing the same folder.
