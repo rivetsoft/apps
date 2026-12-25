@@ -265,6 +265,12 @@ leaves it to the compositor. Each is off until turned on, and changes take effec
 - `bounce_keys`: a key pressed again within `bounce_keys_delay` milliseconds (300) of being
   let go is ignored.
 
+### The on-screen keyboard
+
+Mod+Alt+K shows and hides Rivet Shell's on-screen keyboard (it runs `rivet-shell msg osk`),
+which types through the virtual keyboard Softcore gives trusted programs. Turn the keyboard
+on, and pick how it shows, in Rivet Shell's Settings, on the Accessibility page.
+
 They apply to keyboards, not to on-screen or virtual keyboards. The modifiers are told by
 evdev's codes, so a layout that moves Ctrl to Caps Lock (`ctrl:nocaps`) isn't sticky there yet.
 With `--headless`, `softcore msg debug key CODE press|release` sends a key by its evdev code
