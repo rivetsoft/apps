@@ -353,8 +353,15 @@ impl EditApp {
             return;
         }
         // What's asked about: a word, or (for a plugin) the one character that isn't space.
-        let chars: Vec<char> = t.text.chars().collect();
-        let word_at = |ch: usize| crate::ops::word_at(&chars, ch).or_else(|| (plugins && chars.get(ch).is_some_and(|c| !c.is_whitespace())).then_some((ch, ch + 1)));
+        // Looked for in its own line, and only when asked: this runs every frame.
+        let word_at = |ch: usize| {
+            let ch = ch.min(t.text.char_count());
+            let line = super::view::line_around(&t.text, ch);
+            let chars: Vec<char> = super::view::slice(&t.text, line.start, line.end).chars().collect();
+            let at = ch - line.start;
+            let found = crate::ops::word_at(&chars, at).or_else(|| (plugins && chars.get(at).is_some_and(|c| !c.is_whitespace())).then_some((at, at + 1)));
+            found.map(|(a, b)| (a + line.start, b + line.start))
+        };
         // K (Vim) or the Show Hover command: about the word at the cursor, until it moves.
         if self.nav.pending == Some(NavCmd::Hover) {
             self.nav.pending = None;

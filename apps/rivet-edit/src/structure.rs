@@ -25,6 +25,11 @@ use crate::text::{Change, Text};
 /// Files bigger than this get no tree, as they get no colors.
 pub const MAX_TREE: usize = 1_500_000;
 
+/// The folds are worked out this long after the last edit: they take a walk over the whole
+/// tree (most of this thread's work in a file of 20,000 lines), and only show beside the text
+/// when the pointer is there.
+const FOLDS_AFTER: Duration = Duration::from_millis(120);
+
 /// A place the code folds: line `header` (from 0) stays, and lines `header + 1..=last` hide.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fold {
@@ -346,7 +351,16 @@ fn spawn(ctx: eframe::egui::Context) -> Option<Worker> {
         .spawn(move || {
             let mut parser = Parser::new();
             let mut last: Option<(Lang, String, Tree)> = None;
-            while let Ok(mut job) = jobs.recv() {
+            // An edit that came in while the last one's folds were waiting their turn.
+            let mut next: Option<Job> = None;
+            loop {
+                let mut job = match next.take() {
+                    Some(job) => job,
+                    None => match jobs.recv() {
+                        Ok(job) => job,
+                        Err(_) => return,
+                    },
+                };
                 // Only the newest text matters.
                 while let Ok(newer) = jobs.try_recv() {
                     job = newer;
@@ -377,6 +391,16 @@ fn spawn(ctx: eframe::egui::Context) -> Option<Worker> {
                     return;
                 }
                 ctx.request_repaint();
+                // So not after every key while someone types: once the typing pauses.
+                match jobs.recv_timeout(FOLDS_AFTER) {
+                    Ok(newer) => {
+                        next = Some(newer);
+                        last = Some((job.lang, job.text, tree));
+                        continue;
+                    }
+                    Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                }
                 let folds = fold_points(&tree, &job.text);
                 if done.send(Parsed { generation: job.generation, tree: tree.clone(), folds: Some(folds) }).is_err() {
                     return;
