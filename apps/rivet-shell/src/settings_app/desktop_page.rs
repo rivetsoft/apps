@@ -95,6 +95,7 @@ impl SettingsApp {
                 super::softcore_page::rows(ui, "softcore-input", &super::softcore_page::INPUT, accent);
             });
         }
+        section(ui, "Input methods", &mut |ui| input_methods(ui));
     }
 }
 
@@ -109,5 +110,75 @@ fn corners(ui: &mut egui::Ui, value: &mut Corner) {
             segmented(ui, value, &choices[..3]);
             segmented(ui, value, &choices[3..]);
         });
+    }
+}
+
+/// Which input method there is (fcitx5 or IBus), and under Softcore whether it starts with
+/// the session. Looked for every couple of seconds while the page shows.
+fn input_methods(ui: &mut egui::Ui) {
+    use crate::input_source::{self, Engine, Found};
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static FOUND: Mutex<Option<(Instant, Found)>> = Mutex::new(None);
+    let found = {
+        let mut kept = FOUND.lock().unwrap_or_else(|e| e.into_inner());
+        match *kept {
+            Some((at, f)) if at.elapsed() < Duration::from_secs(2) => f,
+            _ => {
+                let f = input_source::found();
+                *kept = Some((Instant::now(), f));
+                f
+            }
+        }
+    };
+    ui.ctx().request_repaint_after(Duration::from_secs(2));
+    // The one running, else the one installed, fcitx5 first.
+    let engine = if found.fcitx5_running {
+        Some(Engine::Fcitx5)
+    } else if found.ibus_running {
+        Some(Engine::Ibus)
+    } else if found.fcitx5 {
+        Some(Engine::Fcitx5)
+    } else if found.ibus {
+        Some(Engine::Ibus)
+    } else {
+        None
+    };
+    let Some(engine) = engine else {
+        hint(ui, t!("set-input-none"));
+        return;
+    };
+    let name = if engine == Engine::Fcitx5 { "fcitx5" } else { "IBus" };
+    let is_running = if engine == Engine::Fcitx5 { found.fcitx5_running } else { found.ibus_running };
+    ui.label(if is_running { t!("set-input-running", name = name) } else { t!("set-input-not-running", name = name) });
+    if super::softcore_page::available() {
+        let path = softcore_settings::config_file();
+        if let Ok(mut file) = softcore_settings::SettingsFile::load(&path) {
+            let mut on = input_source::starts(&file, engine);
+            ui.add_space(6.0);
+            if controls::switch(ui, &mut on, t!("set-input-start", name = name)).changed() {
+                input_source::set_start(&mut file, engine, on);
+                if let Err(e) = file.save() {
+                    eprintln!("rivet-shell: couldn't write {}: {e}", path.display());
+                }
+                // Now too, not only at the next login.
+                if on
+                    && !is_running
+                    && let Some((command, xmodifiers)) = input_source::session_lines(engine)
+                {
+                    let mut words = command.split(' ');
+                    if let Some(program) = words.next() {
+                        let _ = std::process::Command::new(program).args(words).env("XMODIFIERS", xmodifiers).stdin(std::process::Stdio::null()).spawn();
+                    }
+                }
+            }
+            hint(ui, t!("set-input-start-hint"));
+        }
+    }
+    if let Some(program) = input_source::configure(engine) {
+        ui.add_space(6.0);
+        if controls::button(ui, controls::Icon::Out, t!("set-input-configure")).clicked() {
+            let _ = std::process::Command::new(program).stdin(std::process::Stdio::null()).spawn();
+        }
     }
 }

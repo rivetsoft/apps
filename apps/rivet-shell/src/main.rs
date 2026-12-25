@@ -41,6 +41,7 @@ mod night;
 mod overview;
 mod upower;
 mod notes;
+mod input_source;
 mod osk;
 mod notes_pop;
 mod panels;

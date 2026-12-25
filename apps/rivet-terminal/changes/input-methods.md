@@ -1,0 +1,2 @@
+- Typing Chinese, Japanese and Korean through an input method (fcitx5, IBus): what is being composed shows at the cursor, underlined, and the list of candidates opens beside it.
+- A window with the keyboard in a text field no longer redraws itself many times a second while an input method (fcitx5, IBus) runs.

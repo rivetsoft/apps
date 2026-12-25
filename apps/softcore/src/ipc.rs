@@ -190,6 +190,8 @@ fn request(state: &mut State, args: &[String]) -> Result<Value, String> {
         }
         ["workspaces"] => Ok(workspaces(state)),
         ["workspace-homes"] => Ok(workspace_homes(state)),
+        ["keyboard-layouts"] => keyboard_layouts(state, None),
+        ["keyboard-layout", which] => keyboard_layouts(state, Some(which)),
         ["lid"] => {
             let panels: Vec<Value> = state.outputs.iter().map(|o| o.name()).chain(state.off_outputs.iter().map(|o| o.name.clone())).filter(|n| crate::lid::is_panel(n)).map(|n| json!({"name": n, "on": state.output_named(&n).is_some()})).collect();
             Ok(json!({"closed": state.lid_closed, "off_when_docked": state.config.lid_off_when_docked, "panels": panels}))
@@ -227,6 +229,16 @@ fn request(state: &mut State, args: &[String]) -> Result<Value, String> {
                         return Ok(Value::Null);
                     }
                     Err(_) => Err(format!("{code:?} isn't a key's code")),
+                },
+                // A pointer's button, by its evdev code (272 is the left one).
+                ["button", code, how @ ("press" | "release")] => match code.parse::<u32>() {
+                    Ok(code) => {
+                        state.backend = Some(crate::backend::Backend::Headless(h));
+                        let time = smithay::backend::input::InputTime::from_millis(state.start.elapsed().as_millis() as u32);
+                        state.pointer_button(code, if *how == "press" { smithay::backend::input::ButtonState::Pressed } else { smithay::backend::input::ButtonState::Released }, time);
+                        return Ok(Value::Null);
+                    }
+                    Err(_) => Err(format!("{code:?} isn't a button's code")),
                 },
                 ["lid", "closed"] => {
                     state.backend = Some(crate::backend::Backend::Headless(h));
@@ -327,6 +339,30 @@ fn workspaces_of(layout: &crate::layout::Layout, urgent: &dyn Fn(crate::layout::
         }
     }
     Value::Array(out)
+}
+
+/// The keyboard's layouts (`xkb_layout=us,de`) by name and which is in use, after switching to
+/// another when asked: the next, the one before, or one by its number from 0.
+fn keyboard_layouts(state: &mut State, switch: Option<&str>) -> Result<Value, String> {
+    use smithay::input::keyboard::Layout;
+    let Some(keyboard) = state.seat.get_keyboard() else { return Err("there is no keyboard".into()) };
+    if let Some(which) = switch {
+        let count = keyboard.with_xkb_state(state, |context| context.xkb().lock().unwrap().layouts().count() as u32);
+        let to = match which {
+            "next" | "prev" => None,
+            n => Some(n.parse::<u32>().ok().filter(|n| *n < count).ok_or_else(|| format!("{n:?} isn't next, prev or a layout's number below {count}"))?),
+        };
+        keyboard.with_xkb_state(state, |mut context| match (which, to) {
+            (_, Some(n)) => context.set_layout(Layout(n)),
+            ("prev", _) => context.cycle_prev_layout(),
+            _ => context.cycle_next_layout(),
+        });
+    }
+    Ok(keyboard.with_xkb_state(state, |context| {
+        let xkb = context.xkb().lock().unwrap();
+        let names: Vec<&str> = xkb.layouts().map(|l| xkb.layout_name(l)).collect();
+        json!({"names": names, "current": xkb.active_layout().0})
+    }))
 }
 
 /// Each workspace, the display it is on and the one it belongs on (by that display's make,
@@ -527,7 +563,7 @@ pub fn client(args: &[String]) -> i32 {
     let words: Vec<&String> = args.iter().filter(|a| *a != "-j" && *a != "--json").collect();
     if words.is_empty() {
         eprintln!(
-            "softcore msg: say what to ask: outputs, workspaces, workspace-homes, lid, windows, focused-window, focused-output, action NAME, screenshot [FILE], switcher, casts, cast start output NAME|window ID [--cursor], cast stop ID, zoom [in|out|off|toggle|set N], pick-cast [--types output,window] [--app NAME], pick-screenshot [--now] FILE, pick-color, inhibit-idle, app-shortcuts APP ID=KEYS..., event-stream, version"
+            "softcore msg: say what to ask: outputs, workspaces, workspace-homes, keyboard-layouts, keyboard-layout next|prev|NUMBER, lid, windows, focused-window, focused-output, action NAME, screenshot [FILE], switcher, casts, cast start output NAME|window ID [--cursor], cast stop ID, zoom [in|out|off|toggle|set N], pick-cast [--types output,window] [--app NAME], pick-screenshot [--now] FILE, pick-color, inhibit-idle, app-shortcuts APP ID=KEYS..., event-stream, version"
         );
         return 2;
     }

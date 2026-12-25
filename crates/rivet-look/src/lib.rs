@@ -34,6 +34,7 @@ pub mod list;
 pub mod live;
 pub mod icon;
 pub mod icons;
+pub mod ime;
 pub mod mdi;
 pub mod nerd;
 pub mod palette;

@@ -219,6 +219,7 @@ pub fn setup(ctx: &egui::Context, live: bool) {
         ctx.add_plugin(FocusRing::default());
         ctx.add_plugin(Names);
         ctx.add_plugin(crate::clip::TextMenu::default());
+        ctx.add_plugin(crate::ime::Quiet::default());
         if live {
             WINDOWS.lock().unwrap_or_else(|e| e.into_inner()).push(ctx.clone());
         }
