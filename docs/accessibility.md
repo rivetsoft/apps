@@ -29,9 +29,10 @@ each heading; the on-screen keyboard waits for a later round.
   nameless, starting with Rivet Files, Rivet Shell's Settings and Rivet Manager. Later: the
   rest of the apps, Softcore's own surfaces (switcher, overview, title bar tabs), and a check
   per app like `rivet-kit/tests/access.rs`.
-- **Magnifier.** A Softcore zoom that follows the pointer and the focused window, with
-  `rivet-shell msg zoom` bound to keys like the other defaults (Super+Alt+8, Super+Alt+=,
-  Super+Alt+-), and the same command on Hyprland.
+- **Magnifier.** A Softcore zoom that follows the pointer and the focused window, on
+  Softcore's own keys (Super+Alt+8, Super+Alt+=, Super+Alt+-, as in GNOME), so it works
+  without the shell, and `rivet-shell msg zoom` for scripts, which drives Softcore's zoom or
+  Hyprland's.
 - **High contrast and text size.** One switch and one text scale for the whole desktop, in
   Rivet Shell's Settings, kept in the look file every app already watches so they change live,
   and told to other apps through Softcore's portal. High contrast also makes backgrounds plain
