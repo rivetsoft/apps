@@ -77,10 +77,23 @@ impl RivetApp {
             return;
         }
         let fill = ctx.global_style().visuals.panel_fill;
-        egui::Panel::top("menubar").show_separator_line(false)
-            .frame(egui::Frame::NONE.fill(fill).inner_margin(egui::Margin::symmetric(6, if csd { 4 } else { 2 })))
+        // With its own title bar, the row is as tall as every Rivet title bar, and the buttons
+        // go to its edge.
+        let decor = rivet_look::decor::current();
+        let margin = if csd {
+            let y = ((decor.points() - 24.0) / 2.0) as i8;
+            let left = decor.side == rivet_look::decor::Side::Left;
+            egui::Margin { left: if left { 0 } else { 6 }, right: if left { 6 } else { 0 }, top: y, bottom: y }
+        } else {
+            egui::Margin::symmetric(6, 2)
+        };
+        let panel = egui::Panel::top("menubar").show_separator_line(false)
+            .frame(egui::Frame::NONE.fill(fill).inner_margin(margin))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
+                    if csd {
+                        ui.set_min_height(24.0);
+                    }
                     // The window's buttons sit where every Rivet title bar has them (rivet-look's decor).
                     let left = csd && rivet_look::decor::current().side == rivet_look::decor::Side::Left;
                     if left {
@@ -111,7 +124,7 @@ impl RivetApp {
                     }
                     if csd {
                         // The remaining space is the drag handle, with the title centred.
-                        let btn_w = if left { 0.0 } else { buttons_width() };
+                        let btn_w = if left { 0.0 } else { buttons_width() + ui.spacing().item_spacing.x };
                         let avail = ui.available_width() - btn_w;
                         let (rect, resp) = ui.allocate_exact_size(Vec2::new(avail.max(10.0), 24.0), Sense::CLICK | Sense::DRAG);
                         let resp = resp.role(Role::TitleBar, self.last_title.as_str());
@@ -136,13 +149,18 @@ impl RivetApp {
                     }
                 });
             });
+        if csd {
+            let active = ctx.input(|i| i.viewport().focused.unwrap_or(true));
+            rivet_look::decor::paint_rule(ui.painter(), panel.response.rect, active || decor.unfocused == rivet_look::decor::Unfocused::Same);
+        }
     }
 
     /// The window's own buttons, drawn and placed as every Rivet title bar's (rivet-look's decor).
     fn window_buttons(&mut self, ui: &mut egui::Ui, _ctx: &egui::Context) {
         use rivet_look::decor::{self, Button};
         let bar = decor::current();
-        let (rect, _) = ui.allocate_exact_size(Vec2::new(buttons_width(), 24.0), Sense::hover());
+        let (row, _) = ui.allocate_exact_size(Vec2::new(buttons_width(), 24.0), Sense::hover());
+        let rect = Rect::from_center_size(row.center(), Vec2::new(row.width(), bar.points()));
         let ctx = ui.ctx().clone();
         let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
         let active = ctx.input(|i| i.viewport().focused.unwrap_or(true));
@@ -1549,7 +1567,7 @@ pub(super) use rivet_look::quick::fuzzy_score;
 /// The room the window's buttons take on the 24-point bar.
 fn buttons_width() -> f32 {
     let bar = rivet_look::decor::current();
-    rivet_look::decor::buttons_width(Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 24.0)), &bar) + 4.0
+    rivet_look::decor::buttons_width(Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, bar.points())), &bar)
 }
 
 fn painted_stand_in(fallback: &str) -> Option<rivet_look::glyphs::Glyph> {
