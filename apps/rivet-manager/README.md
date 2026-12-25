@@ -17,6 +17,12 @@ keeps its settings, the versions you kept and the tray; `rivet-welcome` still st
   with what's installed, what's out, and Install, Update, Open or Remove. An app
   released after this version (a tag like `rivet-something-v0.1.0` with a Linux archive) shows
   up too, so nothing waits for Rivet Manager to learn its name.
+- **System updates on Rivet Mixtape.** There Rivet Manager is the system updater: its System
+  view lists what would change and how much it downloads, and one Update Now covers Arch's,
+  CachyOS's and Rivet's packages and Flatpak apps, with a restart asked for when the kernel
+  changes. On other systems it names the updater you already have and leaves the job to it,
+  unless you turn Manager's own on in Settings, Updates (through PackageKit, or pkg on FreeBSD).
+  [How it works](../../docs/system-updates.md).
 - **Utilities, together.** Rivet Icons, Rivet Cursors and Rivet Fetch have their own section
   below the apps.
 - **Installs the way the archives do.** It downloads the release archive for this computer,

@@ -341,3 +341,40 @@ build-failed-above = { $app } não compilou a partir de { $reference } ({ $commi
 build-doesnt-start = compilou, mas { $path } não inicia
 build-wrong-version = compilou, mas o programa diz que é { $got } em vez de { $want }
 build-needs-newer-rust = compilar do código-fonte precisa do Rust { $version } ou mais novo: atualize-o e tente de novo
+
+## System updates.
+
+system-summary-size = { $count ->
+    [one] 1 atualização, { $size } para baixar
+   *[other] { $count } atualizações, { $size } para baixar
+}
+system-summary = { $count ->
+    [one] 1 atualização
+   *[other] { $count } atualizações
+}
+system-up-to-date = O sistema está atualizado.
+system-step-keyring = Atualizando o chaveiro primeiro…
+system-step-packages = Atualizando o sistema…
+system-step-flatpak = Atualizando os aplicativos Flatpak…
+system-reboot-ahead-kernel = Esta atualização traz um kernel novo. Reinicie quando ela terminar.
+system-reboot-ahead-core = Esta atualização muda partes centrais do sistema. Reinicie quando ela terminar.
+system-reboot-kernel = Reinicie para usar o kernel novo.
+system-reboot-core = Reinicie para concluir a atualização.
+system-snapshots = { $program } guarda snapshots aqui. Se esta atualização der errado, volte para um de antes dela.
+system-pacnew = { $count ->
+    [one] Um arquivo de configuração que você alterou tem uma versão nova ao lado dele para mesclar: { $files }
+   *[other] { $count } arquivos de configuração que você alterou têm versões novas ao lado deles para mesclar: { $files }
+}
+system-locked-by = { $program } está usando o gerenciador de pacotes. Tente de novo quando ele terminar.
+system-lock-stale = Um gerenciador de pacotes deixou a trava para trás. Se nada estiver sendo instalado, execute { $command } em um terminal e tente de novo.
+system-declined = A senha não foi informada, então nada foi atualizado.
+system-cant-ask = { $program } não pode pedir sua senha aqui. Execute { $command } em um terminal.
+system-failed = A atualização parou: { $detail }. Execute { $command } em um terminal para concluí-la.
+system-failed-plain = A atualização parou. Execute { $command } em um terminal para ver o motivo.
+system-flatpak-failed = Os aplicativos Flatpak não foram atualizados: { $detail }
+system-restart-failed = Não foi possível reiniciar daqui. Execute { $command } em um terminal.
+system-missing-program = { $program } não está instalado
+system-no-repos = o pacman não lista nenhum repositório
+system-download-failed = não foi possível baixar a lista de pacotes de { $repo }
+system-run = não foi possível executar { $program }: { $error }
+system-run-failed = { $program } não disse o motivo
