@@ -24,6 +24,13 @@ pub fn marker() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("rivet-shell.locked")
 }
 
+/// Whether this person's lock screen left its mark: an ordinary file of their own. Where the
+/// mark is in /tmp (no runtime folder), someone else's file there says nothing.
+pub fn marked() -> bool {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::symlink_metadata(marker()).is_ok_and(|m| m.is_file() && m.uid() == unsafe { libc::getuid() })
+}
+
 /// Exit codes the shell tells apart.
 pub const EXIT_TAKEN: u8 = screen::EXIT_TAKEN;
 /// It wouldn't lock: the system's password check can't be trusted.
