@@ -5,6 +5,10 @@
 //! one for the next key, a second keeps it, a third lets go. A held key repeats, because the
 //! key really is held down for as long as the pointer is.
 //!
+//! On a touchscreen each finger is its own: a key goes down as its finger lands, and a second
+//! finger landing before the first has lifted types the first key and then its own, so two
+//! thumbs can run ahead of each other and nothing is lost or swapped.
+//!
 //! It comes up from its panel item, 'rivet-shell msg osk' and, where the compositor has
 //! input-method-v2 and no other input method runs, when a text field takes the keyboard.
 //! Design in docs/accessibility.md.
@@ -432,6 +436,8 @@ pub struct Osk {
     pub caps: bool,
     /// The key held down by the pointer, and the keys that went down with it.
     held: Option<(usize, Vec<u32>)>,
+    /// The finger holding that key, on a touchscreen.
+    finger: Option<u64>,
     dwell: Option<Dwell>,
     /// Where on the keyboard a drag took hold.
     drag_from: Option<Pos2>,
@@ -514,6 +520,38 @@ impl Osk {
         }
     }
 
+    /// A finger on a touchscreen came down on this key (none: beside them all), moved, or
+    /// lifted. A key that types is down while its finger is, until the next finger lands;
+    /// a sticky key and the page key turn as the finger lands.
+    fn touched(&mut self, id: u64, phase: egui::TouchPhase, on: Option<(usize, What)>, flat: &[(What, Rect)], out: &mut Vec<Out>) {
+        let held_what = |osk: &Osk| osk.held.as_ref().and_then(|(i, _)| flat.get(*i)).map(|f| f.0);
+        match phase {
+            egui::TouchPhase::Start => {
+                let Some((idx, what)) = on else { return };
+                let what_held = held_what(self);
+                self.up(what_held, out);
+                self.finger = None;
+                if matches!(what, What::Mod(_) | What::Page) {
+                    self.tap(what, out);
+                } else {
+                    self.down(idx, what, out);
+                    self.finger = Some(id);
+                }
+            }
+            egui::TouchPhase::Move => {}
+            egui::TouchPhase::End if self.finger == Some(id) => {
+                let what_held = held_what(self);
+                self.up(what_held, out);
+                self.finger = None;
+            }
+            egui::TouchPhase::Cancel if self.finger == Some(id) => {
+                self.up(None, out);
+                self.finger = None;
+            }
+            egui::TouchPhase::End | egui::TouchPhase::Cancel => {}
+        }
+    }
+
     /// A key pressed and let go at once: a click from a screen reader, or a rest of the pointer.
     fn tap(&mut self, what: What, out: &mut Vec<Out>) {
         match what {
@@ -575,6 +613,7 @@ impl Osk {
         self.up(None, &mut out);
         self.stick = Default::default();
         self.dwell = None;
+        self.finger = None;
         self.drag_from = None;
         out
     }
@@ -810,7 +849,8 @@ pub fn ui(ui: &mut egui::Ui, osk: &mut Osk, s: &Settings) -> Vec<Out> {
                     What::Mod(_) | What::Caps => resp.role(Role::Switch, said).toggled(lit),
                     _ => resp.role(Role::Button, said),
                 };
-                let down = resp.is_pointer_button_down_on() || osk.held.as_ref().is_some_and(|(h, _)| *h == idx);
+                // Under fingers, the key that is down is the one held, not the one the first finger's pointer rests on.
+                let down = (resp.is_pointer_button_down_on() && osk.finger.is_none()) || osk.held.as_ref().is_some_and(|(h, _)| *h == idx);
                 if resp.is_pointer_button_down_on() {
                     now_down = Some(idx);
                 }
@@ -841,6 +881,20 @@ pub fn ui(ui: &mut egui::Ui, osk: &mut Osk, s: &Settings) -> Vec<Out> {
             }
         }
     });
+
+    // ---- fingers on a touchscreen, each on a key of its own
+    let touches: Vec<(u64, egui::TouchPhase, Pos2)> = ui.input(|i| i.events.iter().filter_map(|e| if let egui::Event::Touch { id, phase, pos, .. } = e { Some((id.0, *phase, *pos)) } else { None }).collect());
+    if !touches.is_empty() || osk.finger.is_some() {
+        for (id, phase, pos) in touches {
+            let on = flat.iter().position(|(_, r)| r.expand(GAP / 2.0).contains(pos)).map(|i| (i, flat[i].0));
+            osk.touched(id, phase, on, &flat, &mut out);
+        }
+        // The pointer the first finger works is not a second press of the same key.
+        osk.dwell = None;
+        // Drawn again with what the fingers just did: the keys were drawn before it was known.
+        ui.ctx().request_repaint();
+        return out;
+    }
 
     // ---- the pointer holding a key: it is down for as long as the pointer is
     let was = osk.held.as_ref().map(|(i, _)| *i);
@@ -981,6 +1035,36 @@ mod tests {
         assert_eq!(out, [Out::Key(30, false), Out::Key(42, false)]);
         assert_eq!(o.combo(), 0, "Shift was for that one key");
         assert!(o.reset().is_empty(), "nothing left held");
+    }
+
+    #[test]
+    fn two_thumbs_type_in_the_order_they_land() {
+        use egui::TouchPhase::{Cancel, End, Start};
+        let Some(mut o) = osk("us") else { return };
+        let flat: Vec<(What, Rect)> = [What::Code(35), What::Code(23), What::Mod(Mod::Shift), What::Page].into_iter().map(|w| (w, Rect::NOTHING)).collect();
+        let on = |i: usize| Some((i, flat[i].0));
+        let mut out = Vec::new();
+        // Shift for one key, then H and I with the second thumb down before the first is up.
+        o.touched(1, Start, on(2), &flat, &mut out);
+        o.touched(1, End, on(2), &flat, &mut out);
+        assert!(out.is_empty() && o.combo() == SHIFT);
+        o.touched(1, Start, on(0), &flat, &mut out);
+        o.touched(2, Start, on(1), &flat, &mut out);
+        o.touched(1, End, on(0), &flat, &mut out);
+        o.touched(2, End, on(1), &flat, &mut out);
+        assert_eq!(out, [Out::Key(42, true), Out::Key(35, true), Out::Key(35, false), Out::Key(42, false), Out::Key(23, true), Out::Key(23, false)], "Hi");
+        // A finger beside the keys does nothing, and one taken back lets its key go.
+        out.clear();
+        o.touched(3, Start, None, &flat, &mut out);
+        o.touched(3, End, None, &flat, &mut out);
+        assert!(out.is_empty());
+        o.touched(4, Start, on(0), &flat, &mut out);
+        o.touched(4, Cancel, None, &flat, &mut out);
+        assert_eq!(out, [Out::Key(35, true), Out::Key(35, false)]);
+        assert!(o.held.is_none() && o.finger.is_none());
+        // The page key turns as the finger lands.
+        o.touched(5, Start, on(3), &flat, &mut out);
+        assert!(o.symbols);
     }
 
     #[test]

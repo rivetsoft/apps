@@ -17,7 +17,7 @@ mod schema;
 
 pub use file::SettingsFile;
 pub use rules::{InputRule, LayerRule, Match, ScratchpadRule, WindowRule, WorkspaceRef, WorkspaceRule, glob, parse_input_rule};
-pub use schema::{Config, Group, Kind, SETTINGS, Setting, check, config_file, setting};
+pub use schema::{Config, EdgeSwipe, Group, Kind, SETTINGS, Setting, check, config_file, setting};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dir {
@@ -1107,6 +1107,19 @@ mod tests {
         assert_eq!((c.input_output("Wacom Intuos Pro M Pen"), c.input_output("Wacom Intuos Pro M Pad")), (Some("HDMI-A-1"), Some("DP-2")));
         assert_eq!(c.input_output("Some Mouse"), None);
         assert_eq!(Config::from_text("gesture_up_down=sideways\n").errors.len(), 1);
+    }
+
+    #[test]
+    fn edges_pens_and_the_display_for_every_touchscreen_read() {
+        let d = Config::default();
+        assert_eq!((d.touch_edge_top, d.touch_edge_bottom, d.pen_buttons), (EdgeSwipe::Overview, EdgeSwipe::Launcher, [Some(0x111), Some(0x112)]));
+        assert_eq!((d.device_output("Any Touchscreen", false), d.device_output("Any Pen", true)), (None, None));
+        let c = Config::from_text("touch_edge_top=nothing\ntouch_edge_bottom=overview\ntouch_output=eDP-1\npen_output=DP-2\npen_button_1=middle\npen_button_2=nothing\ninput.*Wacom*=output=HDMI-A-1\n");
+        assert!(c.errors.is_empty(), "{:?}", c.errors);
+        assert_eq!((c.touch_edge_top, c.touch_edge_bottom, c.pen_buttons), (EdgeSwipe::Nothing, EdgeSwipe::Overview, [Some(0x112), None]));
+        // A device's own line first, then the display for them all.
+        assert_eq!((c.device_output("ELAN Touchscreen", false), c.device_output("Huion Pen", true), c.device_output("Wacom One Pen", true)), (Some("eDP-1"), Some("DP-2"), Some("HDMI-A-1")));
+        assert_eq!(Config::from_text("pen_button_1=left\ntouch_edge_top=sideways\n").errors.len(), 2);
     }
 
     #[test]
