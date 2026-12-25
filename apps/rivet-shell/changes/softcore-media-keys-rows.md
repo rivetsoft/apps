@@ -1,1 +1,1 @@
-- In Settings, volume, brightness, music and wallpaper each have their own key row under Softcore, so you can give any of them keys of your own.
+- On Settings' Advanced page, volume, brightness, music and wallpaper each get their own rows under Keys, so you can give any of them keys of your own.

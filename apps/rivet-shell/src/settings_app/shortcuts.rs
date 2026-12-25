@@ -127,13 +127,6 @@ fn has_own_key(binds: &[(String, String)], cmd: &str) -> bool {
     binds.iter().any(|(keys, c)| c == cmd && keys.contains("XF86"))
 }
 
-/// Whether only a keyboard's own keys run `cmd`.
-#[cfg(test)]
-fn media_only(c: &Config, cmd: &str) -> bool {
-    let mut all = c.binds.iter().filter(|b| matches!(&b.action, Action::Spawn(s) if s.trim() == cmd));
-    all.clone().next().is_some() && all.all(|b| b.key.starts_with("xf86"))
-}
-
 fn id(b: &Bind) -> String {
     keys_id(&b.keys())
 }
@@ -604,11 +597,10 @@ mod tests {
 
     #[test]
     fn the_keyboards_own_keys_are_left_alone() {
-        let c = Config::default();
-        assert!(media_only(&c, "rivet-shell msg volume up"));
-        assert!(!media_only(&c, LAUNCHER));
-        // A command with no keys at all can be given some.
-        assert!(!media_only(&c, "rivet-shell msg quick"));
+        let binds = commands(&Config::default());
+        assert!(has_own_key(&binds, "rivet-shell msg volume up"));
+        assert!(!has_own_key(&binds, LAUNCHER));
+        assert!(!has_own_key(&binds, "rivet-shell msg quick"));
     }
 
     #[test]

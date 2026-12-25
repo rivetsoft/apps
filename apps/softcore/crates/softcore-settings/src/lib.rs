@@ -552,7 +552,7 @@ impl Action {
             Action::Overview(Some(false)) => "Close the overview".into(),
             Action::ToggleShortcutsInhibit => "Give this window every key, or take them back".into(),
             Action::ShortcutsInhibit(true) => "Give this window every key".into(),
-            Action::ShortcutsInhibit(false) => "Take every key back".into(),
+            Action::ShortcutsInhibit(false) => "Take the keys back from this window".into(),
             Action::PowerOffMonitors => "Displays off".into(),
             Action::PowerOnMonitors => "Displays on".into(),
             Action::ReloadConfig => "Read the settings again".into(),
