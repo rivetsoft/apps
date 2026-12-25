@@ -1,17 +1,17 @@
-# Rivet Shell profiles
+# Rivet Shell setups
 
-A profile is a named snapshot of Rivet Shell's setup, to back up or to use on another computer.
-Rivet Shell's Settings has an Import / Export page, in the System group:
+A saved setup is a named snapshot of how Rivet Shell is set up, to back up or to use on another computer. (It was called a profile until Profile became the page with your picture; the file and its format keep that name.)
+Rivet Shell's Settings has an Import / Export page, in the Rivet group:
 
 - **Export…** writes the setup to one file (`NAME.rivet-profile`), and **Import…** opens one.
   No server needed.
 - **With Burrow Bubble paired**, **Save to Burrow Bubble** keeps the setup on your server under
-  the profile name, replacing one with the same name. The list shows every profile there with
+  the setup name, replacing one with the same name. The list shows every setup there with
   the computer and day it came from; **Preview** pulls one down, and **Delete** removes it. The web
   app lists them too (Preferences, Shell profiles). This is apart from settings sync: nothing
-  changes on a computer until you apply a profile there.
-- **Opening a profile** shows what it would change, part by part, before anything does. **Apply**
-  uses it and keeps the setup it replaced; **Undo** puts that back, until the next profile is
+  changes on a computer until you apply a setup there.
+- **Opening a setup** shows what it would change, part by part, before anything does. **Apply**
+  uses it and keeps the setup it replaced; **Undo** puts that back, until the next setup is
   applied.
 
 The code is `apps/rivet-shell/src/profile.rs` (what goes in, applying, Undo) and
@@ -19,7 +19,7 @@ The code is `apps/rivet-shell/src/profile.rs` (what goes in, applying, Undo) and
 `src/shell_profiles.rs` in
 [rivetsoft/burrow-bubble](https://github.com/rivetsoft/burrow-bubble).
 
-## What a profile holds
+## What a setup holds
 
 Lines of Rivet Shell's settings file (`~/.config/rivet-shell/settings`), by the part of the shell
 they're for, as the preview names them. A name ending in a dot stands for every line it begins.
@@ -37,10 +37,10 @@ they're for, as the preview names them. A name ending in a dot stands for every 
 | Plugins | `plugins` (which are on) and `plugin.` (each plugin's settings) |
 
 **Pictures go along.** `wallpaper`, `launcher_custom` and `appmenu_custom` can name a picture on
-this computer. The picture itself goes in the profile (PNG, JPEG, WebP or SVG; a wallpaper up to
-20 MB, an icon up to 1 MB), and applying the profile puts it in
+this computer. The picture itself goes in the file (PNG, JPEG, WebP or SVG; a wallpaper up to
+20 MB, an icon up to 1 MB), and applying the setup puts it in
 `~/.config/rivet-shell/profile-pictures/`, under a name made from the setting and the picture,
-never one the profile gives. A picture that's missing or too big stays behind, the preview says
+never one the file gives. A picture that's missing or too big stays behind, the preview says
 so, and the computer keeps its own. An icon's name (not a file) goes as it is.
 
 **Screens are matched.** Panels and widgets put on one screen keep that screen when this computer
@@ -55,29 +55,29 @@ order (a panel on the second screen there goes on the second screen here).
 | `wallpaper_dir`, `wallpaper_dirs` | Folders on this computer |
 | `quick_vpn`, `zerotier_networks` | This computer's network |
 | `idle_*`, `lock_on_sleep` | Idle and power times suit the hardware (a laptop, a desktop) |
-| `hook.`, `lock_cmd`, `picture_editor` | Commands to run: a profile from elsewhere never brings one in |
+| `hook.`, `lock_cmd`, `picture_editor` | Commands to run: a setup from elsewhere never brings one in |
 
 Rivet Shell keeps no keyboard shortcuts of its own (`keys.*`) yet: its keys are Softcore's
-bindings, in Softcore's settings file, which a profile doesn't touch.
+bindings, in Softcore's settings file, which a setup doesn't touch.
 
 A test in `profile.rs` fails when a setting is added to the settings file without being put in
 one of these two lists.
 
 ## Applying, and Undo
 
-Applying replaces this computer's portable settings with the profile's and leaves every other
-line as it is. Only lines of the parts above are taken from a profile, whoever made it; a line
+Applying replaces this computer's portable settings with the setup's and leaves every other
+line as it is. Only lines of the parts above are taken from a setup, whoever made it; a line
 naming a file, a command or a screen setting is dropped as the file is read. The only things
 written are the shell's settings file, the pictures folder above, the kept setup
 (`~/.config/rivet-shell/profile-backup`) and the desktop's style, through the same call the
 Appearance page makes.
 
 The kept setup is this computer's own portable settings and style from just before. Undo puts
-those back and leaves what changed since outside a profile (a display, an idle time) as it is.
+those back and leaves what changed since outside a setup (a display, an idle time) as it is.
 
 ## The file
 
-A profile is JSON:
+A setup file is JSON:
 
 ```json
 {
