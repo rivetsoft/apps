@@ -1,0 +1,4 @@
+- **An on-screen keyboard.** Turn it on from Settings, Accessibility. It types into whatever window has the keyboard, with the keys of your own layout (German, French, Spanish or any other), Shift and Caps Lock, a symbols page with the function keys, arrows, and Ctrl, Alt, Super and AltGr that hold for the next key. A held key repeats.
+- The keyboard comes up when a text field is ready for typing, where the compositor says so, and from the new Keyboard panel item, `rivet-shell msg osk` or Mod+Alt+K on Softcore. It docks along the bottom or floats where you drag it, in five sizes.
+- Dwell typing: rest the pointer on a key and it types, with no button to press.
+- A screen reader reads each key by name and can press it. The keyboard takes the pointer for now; touch screens come later.

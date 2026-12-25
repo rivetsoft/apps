@@ -1,0 +1,1 @@
+- Mod+Alt+K shows and hides Rivet Shell's on-screen keyboard.
