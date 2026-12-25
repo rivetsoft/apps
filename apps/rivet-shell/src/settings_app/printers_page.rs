@@ -258,6 +258,7 @@ impl SettingsApp {
             section(ui, "Printers", &mut |ui| quiet(ui, t!("set-printers-reading")));
             return;
         }
+        let simple = self.s.settings_simple;
         let error_on = |card: &str| error.as_ref().filter(|(on, _)| on == card).map(|(_, e)| e.as_str());
         match &all {
             Printers::Missing => {
@@ -270,6 +271,11 @@ impl SettingsApp {
             Printers::Stopped => {
                 section(ui, "Printers", &mut |ui| {
                     quiet(ui, t!("set-printers-cups-isnt-running"));
+                    // Simple says where the command is; Advanced shows it.
+                    if simple {
+                        hint(ui, t!("set-printers-advanced-has-the-command"));
+                        return;
+                    }
                     hint(ui, t!("set-printers-install-cups-then-start-it"));
                     // The command is systemd's; elsewhere the hint above is all there is.
                     static SYSTEMD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

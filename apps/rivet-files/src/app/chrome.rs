@@ -515,6 +515,7 @@ impl RivetApp {
             _ => (true, false, item.label().into()),
         };
         let resp = self.tool_button_resp(ui, ctx, icons, fb, &tip, enabled, selected);
+        let resp = if matches!(item, EditLocation | Search | ViewIcons | ViewList | ViewCompact | ViewColumns | ShowHidden | Sidebar | Peek | Filters) { resp.toggled(selected) } else { resp };
         if item == Filters {
             let fg = ui.visuals().text_color();
             super::filterview::paint_funnel(ui.painter(), resp.rect.center(), 15.0, fg);
@@ -1058,12 +1059,12 @@ impl RivetApp {
     /// mirrored, with "places" at the outer edge either way.
     fn status_sidebar_buttons(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let (sb, tree) = (self.s.show_sidebar, self.s.sidebar_tree);
-        if self.tool_button(ui, ctx, &["user-bookmarks-symbolic", "starred-symbolic", "bookmark-new-symbolic"], "★", t!("tip-show-places"), true, sb && !tree) {
+        if self.tool_button_resp(ui, ctx, &["user-bookmarks-symbolic", "starred-symbolic", "bookmark-new-symbolic"], "★", t!("tip-show-places"), true, sb && !tree).toggled(sb && !tree).clicked() {
             self.s.show_sidebar = true;
             self.s.sidebar_tree = false;
             self.dirty_settings = true;
         }
-        if self.tool_button(ui, ctx, &["view-list-tree-symbolic", "folder-symbolic", "view-list-symbolic"], "🌲", t!("tip-show-tree"), true, sb && tree) {
+        if self.tool_button_resp(ui, ctx, &["view-list-tree-symbolic", "folder-symbolic", "view-list-symbolic"], "🌲", t!("tip-show-tree"), true, sb && tree).toggled(sb && tree).clicked() {
             self.s.show_sidebar = true;
             self.s.sidebar_tree = true;
             self.dirty_settings = true;
@@ -1196,6 +1197,7 @@ impl RivetApp {
         if term {
             super::tui_panel(ui, resp.response.rect, outer, if self.s.sidebar_tree { t!("sidebar-folders") } else { t!("sidebar-places") });
         }
+        rivet_look::a11y::name_panel_edge(ui, "sidebar", t!("sidebar-width"));
         let w = resp.response.rect.width();
         if (w - self.s.sidebar_width).abs() > 1.0 && ctx.input(|i| !i.pointer.any_down()) {
             self.s.sidebar_width = w;

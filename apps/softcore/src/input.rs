@@ -14,6 +14,16 @@ use crate::state::State;
 use crate::ui::Panel;
 
 impl State {
+    /// The binding of Super alone, for the Super key let go (`sym`: which side), when nothing
+    /// that has the keyboard to itself is open.
+    fn tap_action(&self, sym: Keysym) -> Option<Action> {
+        if self.lock.locked || self.shooter.is_some() || self.switcher.is_some() || self.ui.panel != Panel::None {
+            return None;
+        }
+        let side = if sym == Keysym::Super_R { "super_r" } else { "super_l" };
+        self.config.binds.iter().find(|b| b.then.is_empty() && b.mods == crate::config::Mods::default() && (b.key == crate::config::SUPER_TAP || b.key == side)).map(|b| b.action.clone())
+    }
+
     fn bind_matches(&self, b: &Bind, mods: &ModifiersState, sym: Keysym) -> bool {
         bind_matches(b, self.mod_is_alt(), (mods.ctrl, mods.shift, mods.alt, mods.logo), sym)
     }
@@ -188,8 +198,19 @@ impl State {
         let serial = SERIAL_COUNTER.next_serial();
         let keyboard = self.seat.get_keyboard().unwrap();
         let key_state = if pressed { KeyState::Pressed } else { KeyState::Released };
+        let mut tapped = None;
         let action = keyboard.input(self, code, key_state, serial, time, |state, mods, handle| {
             let raw = code.raw();
+            // Super on its own, pressed and let go: a binding of Super alone runs, and the
+            // key still reaches the app as it was.
+            let sym = handle.raw_latin_sym_or_raw_current_sym().unwrap_or_else(|| handle.modified_sym());
+            if pressed {
+                let alone = matches!(sym, Keysym::Super_L | Keysym::Super_R) && !mods.ctrl && !mods.shift && !mods.alt;
+                state.super_tap = alone.then_some(raw);
+            } else if state.super_tap == Some(raw) {
+                state.super_tap = None;
+                tapped = state.tap_action(sym);
+            }
             if !pressed {
                 return match state.suppressed_keys.iter().position(|k| *k == raw) {
                     Some(i) => {
@@ -201,7 +222,6 @@ impl State {
                 };
             }
             // The key as it is without Shift, so Mod+Shift+1 is "1" and not "!".
-            let sym = handle.raw_latin_sym_or_raw_current_sym().unwrap_or_else(|| handle.modified_sym());
             match state.key_pressed(raw, mods, sym, handle.modified_sym()) {
                 Some(action) => {
                     state.suppressed_keys.push(raw);
@@ -213,12 +233,17 @@ impl State {
         if let Some(Some(action)) = action {
             self.do_action(action);
         }
+        if let Some(action) = tapped {
+            self.do_action(action);
+        }
         // Letting go of Super or Ctrl switches, now that the modifier state includes it.
         crate::switcher::on_mods(self);
     }
 
     /// A pointer button pressed or let go: a mouse's, or a finger's or a pen's working as one.
     pub fn pointer_button(&mut self, button: u32, state: ButtonState, time: smithay::backend::input::InputTime) {
+        // Super held for a click (moving a window) isn't Super tapped.
+        self.super_tap = None;
         let pointer = self.seat.get_pointer().unwrap();
         let serial = SERIAL_COUNTER.next_serial();
         let pressed = state == ButtonState::Pressed;
@@ -384,6 +409,10 @@ pub fn bind_matches(b: &Bind, alt_mod: bool, held: (bool, bool, bool, bool), sym
 
 /// Whether these modifiers and this key are the key pressed with exactly what is held.
 pub fn combo_matches(mods: &crate::config::Mods, key: &str, alt_mod: bool, held: (bool, bool, bool, bool), sym: Keysym) -> bool {
+    // Super alone runs when it's let go (`tap_action`), never when it's pressed.
+    if crate::config::is_tap(key) && *mods == crate::config::Mods::default() {
+        return false;
+    }
     let want_alt = mods.alt || (mods.modkey && alt_mod);
     let want_logo = mods.logo || (mods.modkey && !alt_mod);
     held == (mods.ctrl, mods.shift, want_alt, want_logo) && key_sym(key) == Some(sym)

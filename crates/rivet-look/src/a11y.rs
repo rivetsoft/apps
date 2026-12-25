@@ -217,7 +217,7 @@ pub fn setup(ctx: &egui::Context, live: bool) {
     if !ctx.data(|d| d.get_temp::<bool>(Id::unique("rivet-a11y-setup")).is_some()) {
         ctx.data_mut(|d| d.insert_temp(Id::unique("rivet-a11y-setup"), true));
         ctx.add_plugin(FocusRing::default());
-        ctx.add_plugin(Names);
+        ctx.add_plugin(Names::default());
         ctx.add_plugin(crate::clip::TextMenu::default());
         if live {
             WINDOWS.lock().unwrap_or_else(|e| e.into_inner()).push(ctx.clone());
@@ -258,17 +258,124 @@ pub fn picture_only(ui: &egui::Ui) {
 /// each frame's tree is built: a field, list or slider with its label to its left in a grid
 /// (`prefs::grid`'s "label, control" rows) is labelled by that label, and something that takes
 /// a click and has a name but no role is a button. A control that names itself is left alone.
-struct Names;
+/// A panel's edge (egui's splitter, worth a fraction of the window) is read as a whole percent
+/// instead, which Orca says once ("33 percent") rather than as a long fraction and a percent.
+#[derive(Default)]
+struct Names {
+    /// The splitters given percents in the last tree, whose new values come back as percents.
+    splitters: std::collections::HashSet<egui::accesskit::NodeId>,
+}
 
 impl egui::Plugin for Names {
     fn debug_name(&self) -> &'static str {
         "rivet-names"
     }
 
-    fn output_hook(&mut self, _: &egui::Context, output: &mut egui::FullOutput) {
-        if let Some(tree) = output.platform_output.accesskit_update.as_mut() {
-            name_from_labels(tree);
+    fn input_hook(&mut self, _: &egui::Context, input: &mut egui::RawInput) {
+        use egui::accesskit::{Action, ActionData};
+        for e in &mut input.events {
+            if let egui::Event::AccessKitActionRequest(r) = e
+                && r.action == Action::SetValue
+                && self.splitters.contains(&r.target_node)
+                && let Some(ActionData::NumericValue(v)) = r.data.as_mut()
+            {
+                *v /= 100.0;
+            }
         }
+    }
+
+    fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
+        if let Some(tree) = output.platform_output.accesskit_update.as_mut() {
+            if let Some(title) = ctx.input(|i| i.viewport().title.clone()).filter(|t| !t.trim().is_empty()) {
+                window_named(tree, &title);
+            }
+            name_from_labels(tree);
+            menu_items(tree);
+            self.splitters = splitters_in_percent(tree);
+        }
+    }
+}
+
+/// Turns each splitter worth a fraction (0 to 1) into a whole percent, and gives the ids changed.
+pub fn splitters_in_percent(tree: &mut egui::accesskit::TreeUpdate) -> std::collections::HashSet<egui::accesskit::NodeId> {
+    let mut changed = std::collections::HashSet::new();
+    for (id, n) in tree.nodes.iter_mut() {
+        if n.role() != Role::Splitter || n.max_numeric_value().is_none_or(|m| m > 1.0) {
+            continue;
+        }
+        let Some(v) = n.numeric_value() else { continue };
+        // From 0 to 100, so the percent Orca works out from the range is the value itself and
+        // it says it once. egui still holds the panel to the sizes it can take.
+        n.set_numeric_value((v * 100.0).round());
+        n.set_min_numeric_value(0.0);
+        n.set_max_numeric_value(100.0);
+        n.set_numeric_value_step(1.0);
+        changed.insert(*id);
+    }
+    changed
+}
+
+/// Name the edge that resizes the panel `salt` (the name given to `egui::Panel::left` and the
+/// rest) in `ui`, the `Ui` it is shown in: egui calls every one "Resize panel".
+pub fn name_panel_edge(ui: &egui::Ui, salt: impl egui::AsIdSalt, name: &str) {
+    let id = ui.scope_id().with_salt(egui::IdSalt::new(salt)).with("__resize");
+    let name = name.to_string();
+    ui.ctx().accesskit_node_builder(id, |n| n.set_label(name));
+}
+
+/// The window is called by its title, as the window list shows it: egui leaves it nameless,
+/// and Orca says only "frame".
+pub fn window_named(tree: &mut egui::accesskit::TreeUpdate, title: &str) {
+    for (_, n) in tree.nodes.iter_mut() {
+        if n.role() == Role::Window && n.label().is_none_or(|l| l.trim().is_empty()) {
+            n.set_label(title);
+        }
+    }
+}
+
+/// What's in a menu reads as a menu's items, not as buttons: egui draws a menu's entries with
+/// its ordinary buttons, check boxes and radio buttons.
+pub fn menu_items(tree: &mut egui::accesskit::TreeUpdate) {
+    use egui::accesskit::NodeId;
+    let parent: std::collections::HashMap<NodeId, NodeId> = tree.nodes.iter().flat_map(|(id, n)| n.children().iter().map(move |c| (*c, *id))).collect();
+    let roles: std::collections::HashMap<NodeId, Role> = tree.nodes.iter().map(|(id, n)| (*id, n.role())).collect();
+    let in_menu = |mut id: NodeId| {
+        for _ in 0..64 {
+            let Some(p) = parent.get(&id) else { return false };
+            match roles.get(p) {
+                Some(Role::Menu) => return true,
+                Some(Role::Window) | None => return false,
+                _ => id = *p,
+            }
+        }
+        false
+    };
+    let items: Vec<NodeId> = tree.nodes.iter().filter(|(_, n)| matches!(n.role(), Role::Button | Role::CheckBox | Role::Switch | Role::RadioButton | Role::Link)).map(|(id, _)| *id).filter(|id| in_menu(*id)).collect();
+    // egui's menu bar is a menu too: one whose entries sit side by side is a menu bar.
+    let bars: Vec<NodeId> = tree
+        .nodes
+        .iter()
+        .filter(|(_, n)| n.role() == Role::Menu)
+        .map(|(id, _)| *id)
+        .filter(|menu| {
+            let tops: Vec<(f64, f64)> = tree.nodes.iter().filter(|(id, _)| items.contains(id) && parent.get(id) == Some(menu)).filter_map(|(_, n)| n.bounds().map(|b| (b.y0, b.x0))).collect();
+            tops.len() >= 2 && tops.iter().all(|(y, _)| (y - tops[0].0).abs() < 2.0) && tops.iter().any(|(_, x)| (x - tops[0].1).abs() > 2.0)
+        })
+        .collect();
+    for (id, n) in tree.nodes.iter_mut() {
+        if bars.contains(id) {
+            n.set_role(Role::MenuBar);
+        }
+        if !items.contains(id) {
+            continue;
+        }
+        let role = match n.role() {
+            Role::CheckBox | Role::Switch => Role::MenuItemCheckBox,
+            Role::RadioButton => Role::MenuItemRadio,
+            _ if n.toggled().is_some() => Role::MenuItemCheckBox,
+            _ => Role::MenuItem,
+        };
+        n.set_role(role);
     }
 }
 
@@ -331,6 +438,9 @@ struct FocusRing {
     tab_from: Option<Option<Id>>,
     /// The control that takes Tab itself, as it said in the last frame ([`takes_tab`]).
     takes_tab: Option<Id>,
+    /// Passes left to move the keyboard into the menu Shift+F10 opened, so a screen reader says
+    /// the menu and its first item rather than the window.
+    enter_menu: u8,
 }
 
 /// The largest control a capsule ring suits: past a button's height, a capsule's corners would
@@ -363,11 +473,20 @@ impl egui::Plugin for FocusRing {
         let Some(r) = ctx.memory(|m| m.focused()).and_then(|id| ctx.read_response(id)) else { return };
         let at = ctx.data(|d| d.get_temp::<Option<(Id, egui::Pos2)>>(Id::unique("rivet-menu-at"))).flatten().filter(|(id, _)| *id == r.id).map_or(r.interact_rect.center(), |(_, at)| at);
         input.events.retain(|e| !matches!(e, egui::Event::Key { key: Key::F10, .. }));
+        self.enter_menu = 4;
         let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE };
         input.events.extend([egui::Event::PointerMoved(at), press(true), press(false)]);
     }
 
     fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
+        if self.enter_menu > 0 {
+            self.enter_menu -= 1;
+            // The menu opened in the pass before: Down takes the keyboard to its first item.
+            if self.enter_menu < 3 && egui::Popup::is_any_open(ui.ctx()) {
+                self.enter_menu = 0;
+                ui.ctx().memory_mut(|m| m.move_focus(egui::FocusDirection::Down));
+            }
+        }
         // The keyboard has moved by now if the Tab moved it; if it stayed, the control took the
         // Tab as typing (a lock filter egui keeps to itself).
         if let Some(from) = self.tab_from.take() {

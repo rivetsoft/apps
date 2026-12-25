@@ -36,7 +36,7 @@ fn valid(key: &str, value: &str) -> Result<(), String> {
     }
     if let Some(combo) = key.strip_prefix("bind.") {
         let (_, k) = parse_combo(combo)?;
-        if crate::input::key_sym(&k).is_none() {
+        if !softcore_settings::is_tap(&k) && crate::input::key_sym(&k).is_none() {
             return Err(format!("there is no key called {k:?}"));
         }
         return if value.is_empty() { Ok(()) } else { parse_bind(combo, value).map(|_| ()) };
@@ -119,5 +119,14 @@ pub fn run(args: &[String]) -> i32 {
             eprint!("{HELP}");
             2
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn super_alone_can_be_bound() {
+        assert!(super::valid("bind.Super", "spawn rivet-shell msg plugin start-menu").is_ok());
+        assert!(super::valid("bind.Mod+Qq", "close").is_err());
     }
 }

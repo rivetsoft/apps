@@ -416,6 +416,16 @@ impl Host {
         &self.app
     }
 
+    /// The app's own version.
+    pub fn version(&self) -> &str {
+        &self.version
+    }
+
+    /// A screenshot's host: its plugins are given to it, and nothing is saved or fetched.
+    pub fn is_sample(&self) -> bool {
+        self.state_path.is_none()
+    }
+
     /// Every plugin with something for this app, on or not.
     pub fn plugins(&self) -> &[Plugin] {
         &self.plugins

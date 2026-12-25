@@ -360,6 +360,19 @@ impl RivetApp {
             Dialog::Resize(_) => {
                 close = self.resize_dialog(ctx);
             }
+            Dialog::ExtractPastLimit { archive, into } => {
+                let (archive, into) = (archive.clone(), into.clone());
+                let name = archive.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let (title, line, yes) = rivet_archive::past_limit_question(&name);
+                match rivet_look::dialog::confirm(ctx, "extractpastlimit", &rivet_look::dialog::Question::new(&title, &yes).line(&line)) {
+                    Some(rivet_look::dialog::Answer::Yes) => {
+                        self.ops.push(crate::archive::spawn_extract(vec![archive], into, crate::archive::Limit::NONE));
+                        close = true;
+                    }
+                    Some(rivet_look::dialog::Answer::No) => close = true,
+                    None => {}
+                }
+            }
             Dialog::ConfirmEmptyTrash => {
                 let n = std::fs::read_dir(places::trash_dir().join("files")).map(|r| r.count()).unwrap_or(0);
                 let line = t!("empty-trash-line", count = n);

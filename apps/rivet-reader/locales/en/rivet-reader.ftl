@@ -166,6 +166,8 @@ pages-name = Pages
 scroll-name = Position in the document
 # While a document opens. $name is its file name.
 opening = Opening { $name }…
+# The button under “Opening NAME…” that gives up on it.
+opening-stop = Stop
 # The window with no document open.
 empty-title = No document open
 empty-line = Open a PDF or a comic, or drop one here.

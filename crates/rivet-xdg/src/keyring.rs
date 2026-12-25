@@ -49,8 +49,7 @@ pub fn lookup(attrs: &[(&str, &str)]) -> Option<String> {
 pub fn store(label: &str, attrs: &[(&str, &str)], secret: &str) -> Result<(), String> {
     if let Some(d) = test_dir() {
         let _ = label;
-        std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-        return std::fs::write(test_file(&d, attrs), secret).map_err(|e| e.to_string());
+        return store_plain(&d, attrs, secret).map_err(|e| e.to_string());
     }
     let mut child = Command::new("secret-tool").args(["store", "--label", label]).args(flat(attrs)).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|_| rivet_i18n::t!("keyring-needs-secret-tool").to_string())?;
     child.stdin.take().ok_or("no stdin")?.write_all(secret.as_bytes()).map_err(|e| e.to_string())?;
@@ -63,6 +62,19 @@ pub fn store(label: &str, attrs: &[(&str, &str)], secret: &str) -> Result<(), St
     }
 }
 
+/// A secret as a file in the stand-in folder, which only the person can read: a variable left
+/// set outside a test still never leaves a secret where another user of the computer reads it.
+fn store_plain(dir: &std::path::Path, attrs: &[(&str, &str)], secret: &str) -> std::io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+    if !dir.is_dir() {
+        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    }
+    let file = test_file(dir, attrs);
+    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&file)?;
+    f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    f.write_all(secret.as_bytes())
+}
+
 /// Forget the secret with these attributes.
 pub fn clear(attrs: &[(&str, &str)]) {
     if let Some(d) = test_dir() {
@@ -70,4 +82,26 @@ pub fn clear(attrs: &[(&str, &str)]) {
         return;
     }
     let _ = Command::new("secret-tool").arg("clear").args(flat(attrs)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn the_stand_in_keeps_each_secret_to_the_person() {
+        let dir = std::env::temp_dir().join(format!("rivet-keyring-test-{}", std::process::id())).join("kept");
+        let attrs = [("service", "rivet-test"), ("account", "google:ada@example.org")];
+        let file = test_file(&dir, &attrs);
+        store_plain(&dir, &attrs, "sample-not-a-secret").unwrap();
+        assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+        // One left readable by an older version is closed when it's written again.
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        store_plain(&dir, &attrs, "another-sample").unwrap();
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "another-sample");
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+    }
 }

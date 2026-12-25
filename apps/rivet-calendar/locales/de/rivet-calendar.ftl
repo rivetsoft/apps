@@ -288,6 +288,7 @@ join = { $service } beitreten
 meeting = Besprechung
 copy-link = Link kopieren
 link-copied = Link kopiert
+link-refused = Aus einem Termin lassen sich nur Web-, E-Mail-, Telefon- und Kartenlinks öffnen.
 call = Anrufen
 pin = PIN { $pin }
 joining-show = Einwahldetails anzeigen

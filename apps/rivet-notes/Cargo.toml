@@ -21,6 +21,7 @@ rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-merge = { path = "../../crates/rivet-merge" }
 # Markdown read for showing (the reading view, Peek), shared with Burrow Bubble.
 rivet-md = { path = "../../crates/rivet-md" }
+rivet-html = { path = "../../crates/rivet-html" }
 # Spell checking with the system's dictionaries.
 rivet-spell = { path = "../../crates/rivet-spell" }
 rivet-team = { path = "../../crates/rivet-team", default-features = false }

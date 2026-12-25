@@ -79,6 +79,20 @@ fn turn_off(s: &mut Settings, id: &str) {
     s.turn_off_plugin(id);
 }
 
+/// A plugin just turned on whose `plugin.conf` says where its item goes (`place=start` or
+/// `end`): on the first panel there, unless a panel has it already.
+pub(crate) fn place(s: &mut Settings, m: &crate::plugins::Manifest) {
+    let item = format!("plugin:{}", m.id);
+    if s.panels.iter().any(|p| p.has(&item)) || s.panels.is_empty() {
+        return;
+    }
+    match m.place.as_str() {
+        "start" => s.panels[0].zones[0].insert(0, item),
+        "end" => s.panels[0].zones[2].push(item),
+        _ => {}
+    }
+}
+
 impl SettingsApp {
     /// The list and the job, as far as they've come.
     fn store_tick(&mut self, ui: &egui::Ui) {
@@ -315,13 +329,15 @@ impl SettingsApp {
                 egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        let can = why.is_none() && (on || needs.is_none());
+                        let can = why.is_none() && (on || (needs.is_none() && !m.too_new()));
                         if rivet_look::widgets::switch(ui, &mut on, can, &m.id).changed() {
                             // Off: its item comes off the panels too.
                             turn_off(s, &m.id);
                             if on {
                                 s.plugins.push(m.id.clone());
                                 s.plugins.sort();
+                                // A plugin that says where its item goes is put there.
+                                place(s, m);
                             }
                         }
                         // The buttons on the right keep the width they took last frame, so the text wraps before them.
@@ -350,8 +366,28 @@ impl SettingsApp {
                                 by.push(t!("set-plugins-version", version = m.version.as_str()));
                             }
                             hint(ui, &by.join(" · "));
+                            if !m.permissions.is_empty() {
+                                let names: Vec<&str> = m
+                                    .permissions
+                                    .iter()
+                                    .filter_map(|p| match p.as_str() {
+                                        "apps" => Some(t!("set-plugins-permission-apps")),
+                                        "launch" => Some(t!("set-plugins-permission-launch")),
+                                        "pins" => Some(t!("set-plugins-permission-pins")),
+                                        "recent" => Some(t!("set-plugins-permission-recent")),
+                                        "user" => Some(t!("set-plugins-permission-user")),
+                                        "power" => Some(t!("set-plugins-permission-power")),
+                                        "keys" => Some(t!("set-plugins-permission-keys")),
+                                        _ => None,
+                                    })
+                                    .collect();
+                                hint(ui, &t!("set-plugins-asks-for", list = names.join(", ")));
+                            }
                             if let Some(app) = needs {
                                 hint(ui, &t!("set-plugins-needs", app = app));
+                            }
+                            if m.too_new() {
+                                hint(ui, t!("set-plugins-needs-a-newer-rivet-shell"));
                             }
                             if let Some(why) = why {
                                 ui.label(egui::RichText::new(t!("set-plugins-revoked-why", why = why.to_string())).color(danger).size(12.0 * rivet_look::fonts::scale()));

@@ -108,6 +108,12 @@ pub struct Release {
     /// rivetctl = "0.6.0" }`): older ones list it as needing an update first (docs/catalog.md).
     #[serde(default)]
     pub min_client: BTreeMap<String, String>,
+    /// Versions pulled for a bug or security hole (`rivet yank`): never offered or installed.
+    #[serde(default)]
+    pub yanked: Vec<String>,
+    /// The version its downloads are signed from (docs/signed-downloads.md): Rivet Manager and
+    /// rivetctl install that version and later ones only with a good signature.
+    pub signed_from: Option<String>,
     /// The glibc the release program is linked for, when newer than the default 2.31.
     pub glibc: Option<String>,
     /// Its release carries a FreeBSD download too (alpha), built by the Release workflow. Yes when
@@ -450,12 +456,22 @@ impl Project {
                 say(format!("runs-on: \"{s}\" isn't a system ({})", crate::catalog::SYSTEMS.join(", ")));
             }
         }
+        if let Some(v) = &r.signed_from
+            && !crate::catalog::is_version(v)
+        {
+            say(format!("signed-from: \"{v}\" is a version like 0.13.0"));
+        }
         for (client, v) in &r.min_client {
             if !crate::catalog::CLIENTS.contains(&client.as_str()) || !crate::catalog::is_version(v) {
                 say(format!("min-client: {client} = \"{v}\" is one of {} with a version like 0.13.0", crate::catalog::CLIENTS.join(", ")));
             }
         }
 
+        for v in &r.yanked {
+            if !crate::catalog::is_version(v) {
+                say(format!("yanked: \"{v}\" isn't a version like 0.13.0"));
+            }
+        }
         if r.tag != "v" && !r.tag.ends_with("-v") {
             say(format!("release tag \"{}\" ends in -v (or is v alone)", r.tag));
         }

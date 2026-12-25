@@ -1,0 +1,1 @@
+- A link in a note to a file opens only when the file is inside the vault and opening it can't run it. A link to another app's own kind of address (`zotero:`, `obsidian:`) asks first, with a box to always open that kind. Web, mail, phone and map links open as before.

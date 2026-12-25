@@ -302,7 +302,10 @@ impl SettingsApp {
             hint(ui, t!("set-look-opts-quick-settings-the-launcher-notifications-and-th"));
             if softcore {
                 ui.add_space(6.0);
-                super::controls::switch(ui, &mut self.s.border_windows, t!("set-look-opts-windows"));
+                ui.horizontal(|ui| {
+                    super::controls::switch(ui, &mut self.s.border_windows, t!("set-look-opts-windows"));
+                    super::softcore_page::trace_mark(ui, "retro_outline", t!("set-look-opts-windows"));
+                });
                 hint(ui, t!("set-look-opts-in-retro-the-ink-line-round-each-window-modern-w"));
             }
         });

@@ -163,6 +163,7 @@ impl RivetApp {
         if term {
             super::tui_panel(ui, resp.response.rect, outer, t!("peek-title"));
         }
+        rivet_look::a11y::name_panel_edge(ui, "peek", t!("peek-width"));
         let w = resp.response.rect.width();
         if (w - self.s.peek_width).abs() > 1.0 && ctx.input(|i| !i.pointer.any_down()) {
             self.s.peek_width = w;

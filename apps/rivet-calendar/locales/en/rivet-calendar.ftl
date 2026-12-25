@@ -376,6 +376,8 @@ join = Join { $service }
 meeting = Meeting
 copy-link = Copy Link
 link-copied = Link copied
+# Shown along the bottom when a link in an event is a file or another app's own kind of address.
+link-refused = Only web, mail, phone and map links open from an event.
 # A phone number's tooltip.
 call = Call
 # A phone meeting's PIN.

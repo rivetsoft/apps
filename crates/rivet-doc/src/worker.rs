@@ -8,7 +8,9 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
 
 use crate::dark::{DarkLook, Table};
 use crate::{Area, Bitmap, Document, Info, Kind, Link, OpenError, OutlineItem, PageText};
@@ -31,7 +33,9 @@ pub struct Job {
 }
 
 pub enum Request {
-    Open { doc: DocId, path: PathBuf, password: Option<String> },
+    /// `past_limit`: the person was asked about a comic book that unpacks to a great deal, and
+    /// said to open it.
+    Open { doc: DocId, path: PathBuf, password: Option<String>, past_limit: bool },
     Close { doc: DocId },
     /// The pages the window shows now, with those just above and below.
     Showing { doc: DocId, pages: HashSet<usize> },
@@ -58,11 +62,32 @@ pub enum Reply {
     /// What a search found on one page: each match's boxes. `searched` pages are done of the
     /// document's; `done` when it has been round them all.
     Found { doc: DocId, serial: u64, page: usize, hits: Vec<Vec<Area>>, searched: usize, done: bool },
+    /// A document open in the helper process is gone with it: the helper stopped, or took too
+    /// long and was given up on. `why` says which, as a sentence.
+    Lost { doc: DocId, why: String },
 }
 
 pub struct Worker {
-    tx: Sender<Request>,
+    tx: Tx,
     rx: Receiver<Reply>,
+}
+
+enum Tx {
+    /// A thread in this program.
+    Thread(Sender<Request>, Opening),
+    /// A helper process, looked after by a thread here.
+    Apart(Sender<crate::apart::Event>),
+}
+
+/// The document being opened now, and the flag that stops it: closing a document that is
+/// still being unpacked ends the unpacking, without waiting for the thread to get to it.
+pub(crate) type Opening = Arc<Mutex<Opens>>;
+
+#[derive(Default)]
+pub(crate) struct Opens {
+    now: Option<(DocId, Arc<AtomicBool>)>,
+    /// Documents closed since the thread started: one closed before its turn is never opened.
+    closed: HashSet<DocId>,
 }
 
 struct Search {
@@ -79,12 +104,45 @@ impl Worker {
     pub fn start(wake: impl Fn() + Send + 'static) -> Worker {
         let (tx, requests) = channel();
         let (answers, rx) = channel();
-        std::thread::Builder::new().name("rivet-doc".into()).spawn(move || run(requests, answers, wake)).expect("a thread for documents");
-        Worker { tx, rx }
+        let opening = Opening::default();
+        let shared = opening.clone();
+        std::thread::Builder::new().name("rivet-doc".into()).spawn(move || run(requests, answers, wake, shared, &crate::apart::Beat::default())).expect("a thread for documents");
+        Worker { tx: Tx::Thread(tx, opening), rx }
+    }
+
+    /// The same, with the documents in a process of their own: the program again, started as
+    /// a helper (its `main` calls [`helper`](crate::apart::helper) first). A document that
+    /// stops the helper, or keeps it too long over one page, costs only that document, and
+    /// the window is told with [`Reply::Lost`] or a failed opening.
+    pub fn start_apart(wake: impl Fn() + Send + 'static) -> Worker {
+        Worker::apart(wake, crate::apart::this_program(), crate::apart::PATIENCE)
+    }
+
+    /// [`start_apart`](Worker::start_apart), with another program as the helper: for checks
+    /// that run from a test program.
+    pub fn start_apart_as(program: PathBuf, wake: impl Fn() + Send + 'static) -> Worker {
+        let start = move || std::process::Command::new(&program).arg(crate::apart::HELPER_ARG).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).spawn();
+        Worker::apart(wake, Box::new(start), crate::apart::PATIENCE)
+    }
+
+    pub(crate) fn apart(wake: impl Fn() + Send + 'static, start: crate::apart::Start, patience: std::time::Duration) -> Worker {
+        let (tx, events) = channel();
+        let (answers, rx) = channel();
+        let own = tx.clone();
+        std::thread::Builder::new().name("rivet-doc-helper".into()).spawn(move || crate::apart::relay(events, own, answers, wake, start, patience)).expect("a thread for documents");
+        Worker { tx: Tx::Apart(tx), rx }
     }
 
     pub fn send(&self, r: Request) {
-        let _ = self.tx.send(r);
+        match &self.tx {
+            Tx::Thread(tx, opening) => {
+                note_close(opening, &r);
+                let _ = tx.send(r);
+            }
+            Tx::Apart(tx) => {
+                let _ = tx.send(crate::apart::Event::Ask(r));
+            }
+        }
     }
 
     pub fn try_recv(&self) -> Option<Reply> {
@@ -92,7 +150,19 @@ impl Worker {
     }
 }
 
-fn run(requests: Receiver<Request>, answers: Sender<Reply>, wake: impl Fn()) {
+/// A document closed while it is still being opened stops opening, without waiting for the
+/// thread to get to the request.
+pub(crate) fn note_close(opening: &Opening, r: &Request) {
+    if let Request::Close { doc } = r {
+        let mut opens = opening.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, stop)) = opens.now.as_ref().filter(|(now, _)| now == doc) {
+            stop.store(true, Ordering::Relaxed);
+        }
+        opens.closed.insert(*doc);
+    }
+}
+
+pub(crate) fn run(requests: Receiver<Request>, answers: Sender<Reply>, wake: impl Fn(), opening: Opening, beat: &crate::apart::Beat) {
     let mut docs: HashMap<DocId, Box<dyn Document>> = HashMap::new();
     let mut sizes: HashMap<DocId, Vec<[f32; 2]>> = HashMap::new();
     let mut showing: HashMap<DocId, HashSet<usize>> = HashMap::new();
@@ -107,6 +177,7 @@ fn run(requests: Receiver<Request>, answers: Sender<Reply>, wake: impl Fn()) {
     loop {
         // Wait when there's nothing to do; then take everything that has come in.
         if queue.is_empty() && search.is_none() {
+            beat.idle();
             match requests.recv() {
                 Ok(r) => queue.push_back(r),
                 Err(_) => return,
@@ -118,8 +189,17 @@ fn run(requests: Receiver<Request>, answers: Sender<Reply>, wake: impl Fn()) {
         let mut rest = VecDeque::with_capacity(queue.len());
         for r in queue.drain(..) {
             match r {
-                Request::Open { doc, path, password } => {
-                    let result = crate::open(&path, password.as_deref()).map(|mut d| {
+                Request::Open { doc, path, password, past_limit } => {
+                    beat.busy();
+                    let stop = Arc::new(AtomicBool::new(false));
+                    let given_up = {
+                        let mut opens = opening.lock().unwrap_or_else(|e| e.into_inner());
+                        opens.now = Some((doc, stop.clone()));
+                        opens.closed.contains(&doc)
+                    };
+                    let opened = if given_up { Err(OpenError::Failed(String::new())) } else { crate::open_with(&path, password.as_deref(), past_limit, &stop) };
+                    opening.lock().unwrap_or_else(|e| e.into_inner()).now = None;
+                    let result = opened.map(|mut d| {
                         let opened = Opened { kind: d.kind(), sizes: d.page_sizes(), outline: d.outline(), info: d.info() };
                         sizes.insert(doc, opened.sizes.clone());
                         docs.insert(doc, d);
@@ -164,6 +244,7 @@ fn run(requests: Receiver<Request>, answers: Sender<Reply>, wake: impl Fn()) {
             .or_else(|| queue.iter().position(|r| matches!(r, Request::Render(j) if !j.thumb)))
             .or_else(|| (!queue.is_empty()).then_some(0));
         if let Some(i) = next {
+            beat.busy();
             let r = queue.remove(i).expect("present");
             let reply = match r {
                 Request::Text { doc, page } => {
@@ -195,6 +276,7 @@ fn run(requests: Receiver<Request>, answers: Sender<Reply>, wake: impl Fn()) {
         }
         // Nothing else waiting: one more page of the search.
         if let Some(s) = search.as_mut() {
+            beat.busy();
             let Some(d) = docs.get_mut(&s.doc) else {
                 search = None;
                 continue;

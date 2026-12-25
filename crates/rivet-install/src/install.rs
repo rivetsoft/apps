@@ -234,6 +234,9 @@ fn job(e: &Entry, r: &Release, saw: Option<Option<&Version>>, set: &dyn Fn(Stage
         return Err(t!("error-needs-client", app = e.title.as_str(), program = h.title, version = v.to_string()));
     }
     let want = catalog::release_version(e, r).ok_or(t!("error-not-this-apps-release"))?;
+    if e.yanked.contains(&want) {
+        return Err(t!("error-yanked", app = e.title.as_str(), version = want.to_string()));
+    }
     let (asset, sum) = catalog::archive(e, r).ok_or_else(|| t!("error-no-download", release = r.name.as_str(), os = catalog::os(), arch = catalog::arch()))?;
     let sum = sum.ok_or_else(|| t!("error-no-checksum", release = r.name.as_str()))?;
     let _lock = lock(&e.id)?;
@@ -260,7 +263,7 @@ fn job(e: &Entry, r: &Release, saw: Option<Option<&Version>>, set: &dyn Fn(Stage
     let file = dir.join(&asset.name);
     // A download that stopped keeps what came, so the next try carries on from there.
     fetch(asset, &file, set)?;
-    let result = install_from(e, &dir, &file, sum, &want, set);
+    let result = install_from(e, &dir, &file, sum, catalog::signature(r, sum), &want, set);
     let _ = std::fs::remove_dir_all(&dir);
     result
 }
@@ -271,6 +274,7 @@ fn install_from(
     dir: &Path,
     file: &Path,
     sum: &Asset,
+    sig: Option<&Asset>,
     want: &Version,
     set: &dyn Fn(Stage),
 ) -> Result<Version, String> {
@@ -278,6 +282,7 @@ fn install_from(
     let sum_file = dir.join(&sum.name);
     fetch(sum, &sum_file, &|_| {})?;
     verify(file, &sum_file)?;
+    vouched(e, want, file, &sum_file, sig, dir, &crate::signed::keys())?;
     set(Stage::Installing);
     let unpacked = dir.join("unpacked");
     std::fs::create_dir_all(&unpacked).map_err(|err| err.to_string())?;
@@ -640,6 +645,22 @@ fn verify(file: &Path, sum_file: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The checksum the archive was just checked against, held to its signature (`signed`), which
+/// is fetched when the release has one and this program has a key to check it with.
+fn vouched(e: &Entry, want: &Version, file: &Path, sum_file: &Path, sig: Option<&Asset>, dir: &Path, keys: &[[u8; 32]]) -> Result<bool, String> {
+    let sum = std::fs::read_to_string(sum_file).map_err(|_| t!("error-bad-checksum-file"))?;
+    let sig = match sig.filter(|_| !keys.is_empty()) {
+        Some(s) => {
+            let to = dir.join(&s.name);
+            fetch(s, &to, &|_| {})?;
+            Some(std::fs::read_to_string(&to).map_err(|_| t!("error-signature-bad"))?)
+        }
+        None => None,
+    };
+    let archive = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    crate::signed::check(e, want, &archive, &sum, sig.as_deref(), keys)
+}
+
 /// The installer: in the archive's one folder, or at its top.
 fn find_installer(dir: &Path) -> Option<PathBuf> {
     let top = dir.join("install.sh");
@@ -919,6 +940,29 @@ mod tests {
         let _ = std::fs::remove_file(p);
         std::fs::write(p, format!("#!/bin/sh\necho '{says}'\n")).unwrap();
         std::fs::set_permissions(p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    }
+
+    /// After its checksum, a download is held to its signature: one that has to be signed and
+    /// isn't stops here, before anything is unpacked.
+    #[test]
+    fn an_unsigned_download_stops_before_its_unpacked() {
+        let dir = std::env::temp_dir().join(format!("rivet-install-vouched-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("rivet-notes-0.5.0-x86_64-linux.tar.gz");
+        let sum_file = dir.join("rivet-notes-0.5.0-x86_64-linux.tar.gz.sha256");
+        std::fs::write(&sum_file, format!("{}  rivet-notes-0.5.0-x86_64-linux.tar.gz\n", "ab".repeat(32))).unwrap();
+        let mut notes = catalog::known().into_iter().find(|e| e.id == "notes").unwrap();
+        let (new, old) = (Version::parse("0.5.0").unwrap(), Version::parse("0.4.2").unwrap());
+        let key = [[7u8; 32]];
+        // Not signed yet, or a program with no key: the checksum is all there is, as before.
+        assert_eq!(vouched(&notes, &new, &file, &sum_file, None, &dir, &key), Ok(false));
+        notes.signed_from = Version::parse("0.5.0");
+        assert_eq!(vouched(&notes, &new, &file, &sum_file, None, &dir, &[]), Ok(false));
+        assert_eq!(vouched(&notes, &old, &file, &sum_file, None, &dir, &key), Ok(false), "a release from before signing");
+        let said = vouched(&notes, &new, &file, &sum_file, None, &dir, &key).unwrap_err();
+        assert!(said.contains("isn't signed"), "{said}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Rivet Welcome updating to Rivet Manager, failing: Rivet Welcome is put back as it was,

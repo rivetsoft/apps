@@ -119,6 +119,7 @@ side-outline = Plan
 pages-name = Pages
 scroll-name = Position dans le document
 opening = Ouverture de { $name }…
+opening-stop = Arrêter
 empty-title = Aucun document ouvert
 empty-line = Ouvrez un PDF ou une BD, ou déposez-le ici.
 empty-open = Ouvrir…

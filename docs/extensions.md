@@ -3,7 +3,11 @@
 **Status: phase 1 built.** The shared crate (`crates/rivet-ext`) and its first apps, Rivet Notes,
 Rivet Edit and Rivet Files' right-click menu, are in; Manager, rivetctl and the shared list are
 designed here and still to build (Phases, at the end). Rivet Shell's plugins (`apps/rivet-shell/PLUGINS.md`) keep working as
-they are, and the way they join this is below.
+they are, and the way they join this is below. The shell's own plugin API is versioned apart from
+this one, as `shell_api=` beside `api=`: its API 2 (popups, entries in the shell's menus, calls to the
+shell) is in PLUGINS.md. `permissions=` is one list for both: the shell's names (`apps`, `launch`,
+`pins`, `recent`, `user`, `power`, `keys`; `rivet_ext::manifest::SHELL_PERMISSIONS`) are passed over
+here, and the apps' by the shell.
 
 This page is API 1 and everything around it: the manifest, the runtime, the sandbox and
 installing. API 2, the extensions API (events, reading and changing the open document, status
@@ -327,7 +331,19 @@ Built in phase 2, on what Rivet Shell already does:
   remove ID... | on ID... | off ID...` (an archive, a folder or an address installs that instead of
   an id), with `--json`, and its MCP server `list_plugins`, `install_plugin`, `turn_plugin` and
   `remove_plugin`, each changing nothing without `confirm: true`.
-- **In an app**, Preferences, Plugins gets Get Plugins, which lists the plugins for that app.
+- **The index (built).** `index.json` in rivetsoft/plugins is both lists in one file, made from
+  them by its `scripts/build-index.mjs`: each listing with its `list` (`apps` or `shell`), its
+  `apps` (`shell` for one from Rivet Shell's list), `official`, and each release's `api` and
+  `min_versions` by app, with both lists' revocations. `Store::fetch` reads it first
+  (`store::INDEX`, `parse_list`, which keeps the listings of the store's own list) and the list
+  itself when the index can't be had, so the apps' store and Rivet Shell's read one file. The two
+  lists stay as they are, and `revoked.json` is still read beside each.
+- **In an app (built)**, Preferences, Plugins has two tabs, Installed and Get Plugins
+  (`rivet_ext::ui::page`, so Notes, Edit and Files draw the same page). Get Plugins lists the
+  index's plugins for that app with what each may see and change, and installs or updates one on
+  a thread of its own, checked against the list's checksum, into `~/.local/share/rivet-plugins`.
+  A revoked release isn't offered, and what's installed stays off until it's turned on under
+  Installed. Rivet Shell's Get Plugins window is the shell's own, over the same store.
 - **`rivet plugin pack`** packs an apps plugin as it packs a Shell one (it checks `program=` or a
   declarative contribution instead of `exec=`), and `rivet check` lints a plugin folder.
 - **The website** gets a page per plugin, made from the lists as the Plugins page is now: what it
@@ -391,8 +407,9 @@ screenshots, categories, tags, license, homepage and repository, the permissions
 installing, and a package with a pinned checksum and a slot for a signature. The marketplace itself
 isn't built. What it still needs:
 
-- **One index.** `shell/registry.json` and `apps/registry.json` become one list (Phase 3, below),
-  with `apps: ["shell"]` for Shell-only plugins, made from each release's `plugin.conf` rather than
+- **One index.** The first step is built: `index.json` holds both lists, with `apps: ["shell"]`
+  for Shell-only plugins, made from the lists (Installing, above). What's left: the two lists
+  become one (Phase 3, below), made from each release's `plugin.conf` rather than
   written by hand: an author submits a package, and the listing's fields are copied from it. The
   index is served as one signed file with the icons and screenshots beside it, as Rivet Manager's
   app catalog is (docs/catalog.md), so Manager, rivetctl and the apps fetch one file and check it.

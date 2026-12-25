@@ -345,12 +345,33 @@ fn segments<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T
             v.text_color()
         };
         ui.painter().text(cell.center(), egui::Align2::CENTER_CENTER, *text, ui_font(13.0), col);
+        let by_keyboard = resp.clicked() && !resp.clicked_by(egui::PointerButton::Primary);
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !on {
             *value = *val;
             whole.mark_changed();
+            if by_keyboard {
+                let now = ui.input(|i| i.time);
+                ui.ctx().data_mut(|d| d.insert_temp(whole.id.with("picked"), (text.to_string(), now)));
+            }
         }
     }
+    say_picked(ui, &whole, r);
     whole
+}
+
+/// Says the choice just picked from the keyboard, for a second: Orca says a radio button's
+/// change only when it saw the Space itself, which it can't under most Wayland compositors.
+fn say_picked(ui: &mut egui::Ui, whole: &egui::Response, r: Rect) {
+    let key = whole.id.with("picked");
+    let Some((text, at)) = ui.ctx().data(|d| d.get_temp::<(String, f64)>(key)) else { return };
+    let now = ui.input(|i| i.time);
+    if now - at > 1.5 {
+        ui.ctx().data_mut(|d| d.remove::<(String, f64)>(key));
+        return;
+    }
+    ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(1.6 - (now - at)));
+    let said = ui.interact(Rect::from_min_size(r.min, Vec2::splat(1.0)), key.with((&text, at.to_bits())), egui::Sense::hover());
+    said.role(Role::Label, rivet_i18n::t!("picked", choice = text.as_str())).announce();
 }
 
 /// Up to two initials for a name: the first letters of its first and last words; for an
@@ -624,6 +645,33 @@ mod tests {
         assert_eq!(avatar_color("Sam@Example.org"), avatar_color("sam@example.org"));
         let all: std::collections::HashSet<_> = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].iter().map(|k| avatar_color(k)).collect();
         assert!(all.len() > 3);
+    }
+
+    #[test]
+    fn space_picks_a_segment_and_keeps_the_keyboard_on_it() {
+        use egui::Key;
+        let ctx = egui::Context::default();
+        let mut pick = 0;
+        let choices = [(0, "Installed"), (1, "Updates"), (2, "All")];
+        let key = |key| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() };
+        let run = |ctx: &egui::Context, events: Vec<egui::Event>, pick: &mut i32| {
+            let raw = egui::RawInput { events, screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 300.0))), ..Default::default() };
+            let mut out = ctx.run_ui(raw, |ui| {
+                segmented(ui, pick, &choices);
+            });
+            out.textures_delta.clear();
+        };
+        run(&ctx, vec![], &mut pick);
+        run(&ctx, vec![key(Key::Tab)], &mut pick);
+        run(&ctx, vec![key(Key::Tab)], &mut pick);
+        run(&ctx, vec![], &mut pick);
+        let on = ctx.memory(|m| m.focused());
+        assert!(on.is_some());
+        run(&ctx, vec![key(Key::Space), egui::Event::Key { key: Key::Space, physical_key: None, pressed: false, repeat: false, modifiers: Default::default() }], &mut pick);
+        run(&ctx, vec![], &mut pick);
+        run(&ctx, vec![], &mut pick);
+        assert_eq!(pick, 1);
+        assert_eq!(ctx.memory(|m| m.focused()), on, "the keyboard stays on the picked choice");
     }
 
     #[test]

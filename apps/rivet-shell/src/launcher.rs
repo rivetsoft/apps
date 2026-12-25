@@ -51,13 +51,19 @@ fn pitch(s: &Settings) -> (f32, f32) {
 /// the panel, its edge and how far from it to open, whether it joins the panel, and where
 /// along it (the end the panel's Apps button is at, else the middle: NaN).
 pub fn home(s: &Settings, output: &str) -> Option<(usize, (crate::config::Edge, f32), bool, f32)> {
-    let idx = s.panels.iter().position(|p| p.on(output))?;
+    home_for(s, output, "launcher")
+}
+
+/// `home` for any item: the first panel on this screen that has it (else the first panel),
+/// and the end it's at.
+pub fn home_for(s: &Settings, output: &str, item: &str) -> Option<(usize, (crate::config::Edge, f32), bool, f32)> {
+    let idx = s.panels.iter().position(|p| p.on(output) && p.has(item)).or_else(|| s.panels.iter().position(|p| p.on(output)))?;
     let c = &s.panels[idx];
     let look = s.panel_look(idx);
     let reach = crate::panels::reach(&s.panels, idx, output);
     // As the panel's own popups open (bar.rs).
     let from = if look.attach { reach - c.gap() } else { reach + 4.0 };
-    let at = match c.zones.iter().position(|z| z.iter().any(|i| i == "launcher")) {
+    let at = match c.zones.iter().position(|z| z.iter().any(|i| i == item)) {
         Some(0) => 0.0,
         Some(2) => f32::MAX,
         _ => f32::NAN,
@@ -714,7 +720,7 @@ struct Menu {
 
 /// What an app's menu offers: the favorites, when the launcher has them, the dock, with the
 /// same pins as the dock's own menu, and hiding it from the launcher.
-fn menu_items(m: &Model, app: &DesktopApp, faving: bool, fav: bool) -> Vec<(&'static str, Act)> {
+fn menu_items(m: &Model, app: &DesktopApp, faving: bool, fav: bool) -> Vec<(String, Act)> {
     let id = app.id.trim_end_matches(".desktop").to_string();
     let mut items = Vec::new();
     if faving {
@@ -723,12 +729,16 @@ fn menu_items(m: &Model, app: &DesktopApp, faving: bool, fav: bool) -> Vec<(&'st
     let pinned = m.s.dock_apps.iter().any(|d| find_app(m.apps, d).is_some_and(|a| a.id == app.id));
     items.push(if pinned { (t!("launcher-unpin-from-dock"), Act::Unpin(id)) } else { (t!("launcher-pin-to-dock"), Act::Pin(id)) });
     items.push((t!("launcher-hide-from-launcher"), Act::Hide(app.id.trim_end_matches(".desktop").to_string())));
+    let mut items: Vec<(String, Act)> = items.into_iter().map(|(l, a)| (l.to_string(), a)).collect();
+    // What plugins put in apps' menus.
+    let id = app.id.trim_end_matches(".desktop");
+    items.extend(crate::plugins::slots_in(&m.extra.plugins, "app", &[("app", id)]).into_iter().map(|(pid, label, ev)| (label, Act::Plugin(pid, ev))));
     items
 }
 
 /// An app's menu in the launcher, under its row or tile: opened by a right-click here, or by
 /// the menu key on the selected app.
-fn app_menu(resp: &egui::Response, app: &DesktopApp, items: impl FnOnce() -> Vec<(&'static str, Act)>, menu: &mut Option<Menu>, chosen: &mut Option<Act>) {
+fn app_menu(resp: &egui::Response, app: &DesktopApp, items: impl FnOnce() -> Vec<(String, Act)>, menu: &mut Option<Menu>, chosen: &mut Option<Act>) {
     if resp.secondary_clicked() {
         *menu = Some(Menu { app: app.id.clone(), item: None });
         egui::Popup::open_id(&resp.ctx, menu_id());

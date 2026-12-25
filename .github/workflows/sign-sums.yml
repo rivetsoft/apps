@@ -1,0 +1,99 @@
+name: Sign the downloads' sums
+
+# Signs each download's checksum file, so Rivet Manager and rivetctl can tell a download the
+# release workflows built from one put in a release some other way (docs/signed-downloads.md).
+# Called by Release and Edge builds after their builds, which hand over the checksum files as
+# artifacts named sums-*, each holding TAG/NAME.sha256 for the release TAG they belong to. This
+# job checks out nothing and runs nothing from the repository: it holds the signing key, and only
+# ever reads those small files. Each gets NAME.sha256.sig beside it in its release: an Ed25519
+# signature of the file's bytes, in base64, as catalog.json.sig is.
+#
+# The folder "rehearsal" (a pull request, or a run by hand that makes no release) is signed with
+# a key made for the run and thrown away, checked, and uploaded nowhere.
+on:
+  workflow_call:
+    secrets:
+      SIGNING_KEY:
+        description: "RIVET_RELEASE_SIGNING_KEY: an Ed25519 private key, PEM"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    name: Sign the sums
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Adds the signatures to the releases.
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # Pinned to a commit: this job holds the key.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: sums-*
+          path: sums
+          merge-multiple: true
+
+      - name: Sign them
+        env:
+          # Never on a pull request: its rehearsal uses a key of its own.
+          SIGNING_KEY: ${{ github.event_name != 'pull_request' && secrets.SIGNING_KEY || '' }}
+        run: |
+          set -eu
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          # The public keys rivet-install carries, read as text from this commit.
+          gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/crates/rivet-install/src/signed.rs?ref=$GITHUB_SHA" > "$work/signed.rs"
+          keys=$(python3 -c 'import re,sys; t=open(sys.argv[1]).read(); m=re.search(r"pub const KEYS: &\[&str\] = &\[(.*?)\];", t, re.S); print(" ".join(re.findall(r"\"([A-Za-z0-9+/=]+)\"", m.group(1))))' "$work/signed.rs")
+          # sign KEY DIR: NAME.sha256.sig for each NAME.sha256 in DIR, each checked after.
+          sign() {
+            openssl pkey -in "$1" -pubout > "$work/public.pem"
+            for f in "$2"/*.sha256; do
+              # One line, HASH and the download's name: what rivet-install holds the download to.
+              grep -Eqx '[0-9a-f]{64} [ *][A-Za-z0-9._+-]+' "$f" && [ "$(wc -l < "$f")" = 1 ] || { echo "::error::$f isn't a checksum file"; exit 1; }
+              openssl pkeyutl -sign -rawin -inkey "$1" -in "$f" | base64 -w0 > "$f.sig"
+              base64 -d "$f.sig" > "$work/sig"
+              openssl pkeyutl -verify -rawin -pubin -inkey "$work/public.pem" -in "$f" -sigfile "$work/sig" >/dev/null
+              echo "Signed $f"
+            done
+          }
+          [ -d sums ] || { echo "::warning::No checksum files came from the builds, so nothing was signed."; exit 0; }
+          for dir in sums/*/; do
+            dir=${dir%/}
+            tag=${dir#sums/}
+            ls "$dir"/*.sha256 >/dev/null 2>&1 || continue
+            if [ "$tag" = rehearsal ]; then
+              openssl genpkey -algorithm ed25519 -out "$work/rehearsal.pem"
+              sign "$work/rehearsal.pem" "$dir"
+              echo "A rehearsal: signed with a key made for this run, and uploaded nowhere."
+              continue
+            fi
+            if [ -z "${SIGNING_KEY:-}" ]; then
+              if [ -n "$keys" ]; then
+                echo "::error::rivet-install holds downloads to a signature (signed::KEYS), and RIVET_RELEASE_SIGNING_KEY isn't set, so $tag would go out unsigned."
+                exit 1
+              fi
+              echo "::warning::RIVET_RELEASE_SIGNING_KEY isn't set: $tag goes out unsigned (docs/signed-downloads.md)."
+              continue
+            fi
+            printf '%s\n' "$SIGNING_KEY" > "$work/key.pem"
+            public=$(openssl pkey -in "$work/key.pem" -pubout -outform DER | tail -c 32 | base64 -w0)
+            if [ -n "$keys" ]; then
+              case " $keys " in
+                *" $public "*) ;;
+                *) echo "::error::RIVET_RELEASE_SIGNING_KEY's public key ($public) isn't one of signed::KEYS, so Rivet Manager and rivetctl would refuse $tag."; exit 1 ;;
+              esac
+            else
+              echo "::notice::Signed, but rivet-install carries no key yet: add $public to signed::KEYS to check it."
+            fi
+            sign "$work/key.pem" "$dir"
+            rm -f "$work/key.pem"
+            gh release upload "$tag" "$dir"/*.sha256.sig --clobber
+            echo "Added the signatures to $tag."
+          done

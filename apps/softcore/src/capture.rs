@@ -154,7 +154,11 @@ fn draw<R>(state: &mut State, renderer: &mut GlesRenderer, source: &Source, curs
             let surface = win.window.toplevel()?.wl_surface().clone();
             let at = Point::from((0, 0)) - win.window.geometry().loc;
             let mut e = Vec::new();
-            render::surface_elements(renderer, &surface, at, Scale::from(scale), 1.0, &mut e);
+            // A window being shared or copied is black while the screens are locked, as the
+            // displays are, and comes back when they unlock.
+            if !state.lock.locked {
+                render::surface_elements(renderer, &surface, at, Scale::from(scale), 1.0, &mut e);
+            }
             (e, [0.0, 0.0, 0.0, 1.0], scale)
         }
     };

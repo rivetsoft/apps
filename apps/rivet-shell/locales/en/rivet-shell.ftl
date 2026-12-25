@@ -373,7 +373,7 @@ config-unfold = Unfold
 config-soft-focus = Soft focus
 config-grow = Grow
 config-menu = Menu
-config-large-grid = Large Grid
+config-dialog = Dialog
 config-row = Row
 config-pills = Pills
 config-dots = Dots
@@ -643,16 +643,56 @@ power-ui-log-out = Log Out
 power-ui-restart = Restart
 power-ui-shut-down = Shut Down
 power-ui-up-hours = Up { $hours } h { $minutes } min
+# One line under each action's name in the power dialog, saying what it does.
+power-ui-lock-hint = Your apps stay open behind your password.
+power-ui-suspend-hint = The computer sleeps until you wake it.
+power-ui-log-out-hint = Closes your apps and signs you out.
+power-ui-restart-hint = Closes your apps and starts the computer again.
+power-ui-shut-down-hint = Closes your apps and turns the computer off.
 
-## Profiles
+## The power dialog
 
-profile-this-isnt-a-rivet-shell-profile = This isn't a Rivet Shell profile.
-profile-this-profile-is-from-a-newer-rivet-shell-update = This profile is from a newer Rivet Shell. Update Rivet Shell to use it.
-profile-this-profiles-settings-are-too-long = This profile's settings are too long.
-profile-this-file-is-too-big-to-be-a-rivet-shell-profile = This file is too big to be a Rivet Shell profile.
+# The line over the list of actions in Aged Beige's light dialog, in the words of a 1990s shut-down dialog.
+power-dialog-question = What do you want the computer to do?
+# The heading of Aged Beige's dark dialog, in the words of an early-2000s one.
+power-dialog-turn-off = Turn Off Computer
+# The countdown before the computer shuts down. $seconds is the whole seconds left, 30 to 0.
+power-dialog-shutting-down-in =
+    { $seconds ->
+        [one] Shutting down in { $seconds } second
+       *[other] Shutting down in { $seconds } seconds
+    }
+# The countdown before the computer restarts. $seconds is the whole seconds left, 30 to 0.
+power-dialog-restarting-in =
+    { $seconds ->
+        [one] Restarting in { $seconds } second
+       *[other] Restarting in { $seconds } seconds
+    }
+# Under the countdown, and under Log Out when it asks first.
+power-dialog-unsaved = Unsaved work in open apps may be lost.
+# Button: stops the countdown and closes the dialog.
+power-dialog-cancel = Cancel
+# Button: shuts down without waiting for the countdown.
+power-dialog-shut-down-now = Shut Down Now
+# Button: restarts without waiting for the countdown.
+power-dialog-restart-now = Restart Now
+# The key that picks each action in the power dialog, shown on a small key beside it: one
+# letter, different for each of the five, that a keyboard in this language can type.
+power-dialog-key-lock = L
+power-dialog-key-suspend = S
+power-dialog-key-log-out = O
+power-dialog-key-restart = R
+power-dialog-key-shut-down = U
+
+## Setups (Import / Export): a saved setup was called a profile, and its ids still are
+
+profile-this-isnt-a-rivet-shell-profile = This isn't a Rivet Shell setup file.
+profile-this-profile-is-from-a-newer-rivet-shell-update = This setup is from a newer Rivet Shell. Update Rivet Shell to use it.
+profile-this-profiles-settings-are-too-long = This setup's settings are too long.
+profile-this-file-is-too-big-to-be-a-rivet-shell-profile = This file is too big to be a Rivet Shell setup.
 profile-couldnt-open-the-file = Couldn't open the file: { $why }
-profile-couldnt-save = Couldn't save the profile: { $why }
-profile-couldnt-save-pictures = Couldn't save the profile's pictures: { $why }
+profile-couldnt-save = Couldn't save the setup: { $why }
+profile-couldnt-save-pictures = Couldn't save the setup's pictures: { $why }
 profile-couldnt-keep-a-copy = Couldn't keep a copy of your setup now, so nothing changed: { $why }
 profile-this-computer = This computer
 
@@ -704,6 +744,37 @@ radio-it-didnt-work = it didn't work
 radio-wrong-password = Couldn't join { $name }: wrong password?
 radio-couldnt-join = Couldn't join { $name }: { $why }
 radio-couldnt-connect = Couldn't connect: { $why }
+# An error under the list of Bluetooth devices. { $why } is one of the bt- reasons below, or BlueZ's own words.
+radio-couldnt-pair = Couldn't pair: { $why }
+# A reason, after "Couldn't pair: ". The page adds the period.
+bt-pairing-was-turned-down = the pairing was turned down
+bt-the-code-didnt-match = the code didn't match
+bt-the-device-didnt-answer = the device didn't answer
+bt-the-device-is-no-longer-in-range = the device is no longer in range
+# An error after sending a file over Bluetooth. { $why } is the Bluetooth service's own words. The page adds the period.
+bt-the-device-didnt-take-the-file = The device didn't take the file: { $why }
+bt-the-file-wasnt-sent = The file wasn't sent
+# A headset's sound profile in a list: for listening. The codec's name may follow in parentheses.
+bt-sound-music = Music
+# A headset's sound profile in a list: its microphone works, and the sound is poorer.
+bt-sound-calls = Calls, with its microphone
+bt-sound-le-audio = LE Audio
+bt-sound-off = Off
+# { $why } is NetworkManager's own words. The page adds the period.
+net-couldnt-start-the-hotspot = Couldn't start the hotspot: { $why }
+# A hint under the VPN list. networkmanager-openvpn is a package's name: keep it as it is.
+net-install-networkmanager-openvpn-to-import-ovpn-files = Install networkmanager-openvpn to import OpenVPN files.
+# Shown above Apply when IPv4 or IPv6 is set to Manual and the Address field is empty.
+net-manual-needs-an-address = Type an address to use Manual.
+net-that-address-doesnt-look-right = An address looks like 192.168.1.24/24 or fd00::24/64.
+net-that-gateway-doesnt-look-right = The gateway is one address, like 192.168.1.1.
+net-that-dns-server-doesnt-look-right = DNS servers are addresses with commas between, like 1.1.1.1, 9.9.9.9.
+# An error. The page adds the period.
+net-this-connection-isnt-saved = This connection isn't saved on this computer
+# An error after Share. The page adds the period.
+net-this-network-cant-be-shared-as-a-code = The network's password couldn't be read, so there is no code to show
+# An error after choosing a file that isn't a VPN file. The page adds the period.
+net-vpn-files-end-in-conf-or-ovpn = Choose a WireGuard .conf or OpenVPN .ovpn file
 
 ## Sample words in screenshots
 
@@ -1348,13 +1419,106 @@ set-connect-none-paired-yet-pair-one-from-the-devices-nearby = None paired yet. 
 set-connect-looking-for-devices = Looking for devices…
 set-connect-none-found-make-the-device-discoverable-then-loo = None found. Make the device discoverable, then look again.
 set-connect-looking = Looking…
-set-connect-pairing-here-works-for-devices-that-dont-ask-for = Pairing here works for devices that don't ask for a code.
 set-connect-pairing = Pairing…
 set-connect-pair = Pair
 set-connect-removes-the-pairing-so-the-device-has-to-be-pair = Removes the pairing, so the device has to be paired again.
 set-connect-gbps = { $speed } Gb/s
 set-connect-mbps = { $speed } Mb/s
 set-connect-ethernet-device = Ethernet ({ $device })
+# Button on a network's or device's row: opens its settings under it.
+set-net-details = Details
+# Switch in a connection's details.
+set-net-join-by-itself = Connect automatically
+# A connection that is paid for by how much is used.
+set-net-metered = Metered
+# Tooltip.
+set-net-apps-that-check-hold-back-big-downloads-on-a-metered = Apps that check hold back big downloads on a metered connection.
+set-net-automatic = Automatic
+set-net-automatic-dhcp = Automatic (DHCP)
+# A choice for IPv4 and IPv6: the person types the addresses.
+set-net-manual = Manual
+set-net-off = Off
+set-net-yes = Yes
+set-net-no = No
+set-net-none = None
+# An IP address.
+set-net-address = Address
+set-net-gateway = Gateway
+set-net-dns-servers = DNS servers
+# Greyed-out words in the empty DNS servers field: the network's own servers are used.
+set-net-from-the-network = From the network
+set-net-proxy = Proxy
+# The web address of a proxy's setup (PAC) file.
+set-net-setup-address = Setup address
+# Tooltip.
+set-net-where-the-proxys-setup-file-is-empty-the-network-s = The address of the proxy's setup file. Leave it empty to use the network's.
+# Button.
+set-net-apply = Apply
+# Button: shows a Wi-Fi network as a QR code.
+set-net-share = Share
+# Button: closes a connection's details.
+set-net-close = Close
+# Tooltip.
+set-net-shows-a-code-a-phones-camera-reads-to-join = Shows a code a phone's camera reads to join.
+# What a screen reader calls the QR code. { $name } is the network's name.
+set-net-code-to-join = Code to join { $name }
+# Under the QR code. { $name } is the network's name.
+set-net-point-a-phones-camera-at-the-code-to-join = Point a phone's camera at the code to join { $name }.
+# Button under the list of Wi-Fi networks.
+set-net-join-another-network = Join Another Network
+# Tooltip.
+set-net-for-a-network-that-hides-its-name-or-signs-you-in = For a network that hides its name or signs you in with a username.
+set-net-network-name = Network name
+set-net-security = Security
+# A choice of Wi-Fi security.
+set-net-password-wpa3-only = Password, WPA3 only
+# A choice of Wi-Fi security: WPA2 or WPA3 Enterprise, as at a university or an office.
+set-net-enterprise = Enterprise
+# Label of a list: PEAP, TTLS, or a certificate.
+set-net-sign-in-with = Sign in with
+set-net-a-certificate-tls = A certificate (TLS)
+# Label of a list: MSCHAPv2 or PAP.
+set-net-password-sent-as = Password sent as
+set-net-username = Username
+# A file.
+set-net-your-certificate = Your certificate
+# A file: the private key that goes with the certificate.
+set-net-your-key = Your key
+set-net-keys-password = Key's password
+# A file the network's owner hands out.
+set-net-networks-certificate = Network's certificate
+# Tooltip of a folder button.
+set-net-choose-a-file = Choose a file
+set-net-without-its-certificate-the-network-isnt-checked-bef = Without its certificate, the network isn't checked before your password is sent.
+set-net-hotspot = Hotspot
+# Greyed-out words in the hotspot's empty password field.
+set-net-8-characters-or-more = 8 characters or more
+set-net-shares-this-computers-connection-wi-fi-leaves-its-ow = Shares this computer's connection. Wi-Fi leaves its own network while the hotspot is on.
+# After "Connected · " on a Bluetooth device's row.
+set-bt-battery = Battery { $pct }%
+# Switch in a Bluetooth device's details.
+set-bt-connect-by-itself = Connect automatically
+# Tooltip.
+set-bt-the-device-connects-when-its-on-and-in-range = The device connects without asking when it's on and in range.
+# While pairing. { $name } is the device, { $code } six digits.
+set-bt-does-name-show-code = Does { $name } show { $code }?
+# Button.
+set-bt-dont-pair = Don't Pair
+# While pairing a keyboard. { $code } is digits to type on it.
+set-bt-type-code-on-name-then-press-enter = Type { $code } on { $name }, then press Enter there.
+# Greyed-out words in an empty field.
+set-bt-the-devices-pin = The device's PIN, often 0000
+# Greyed-out words in an empty field.
+set-bt-the-code-the-device-shows = The code the device shows
+# Label of a headset's list of sound profiles.
+set-bt-sound = Sound
+# Button, and the file picker's title.
+set-bt-send-a-file = Send a File
+# bluez-obex and bluez-obexd are packages' names: keep them as they are.
+set-bt-install-bluez-obex-to-send-files = Install bluez-obex (bluez-obexd on some systems) to send files.
+set-bt-sending = Sending…
+set-bt-sending-pct = Sending… { $pct }%
+set-bt-sent = Sent.
 
 ## Settings: controls
 
@@ -1615,7 +1779,8 @@ set-item-opts-scroll-to-switch = Scroll to switch
 set-item-opts-one-workspace-per-step = One workspace per step
 set-item-opts-menu-layout = Menu layout
 set-item-opts-a-list-under-the-item = A list under the item.
-set-item-opts-large-tiles-in-the-middle-of-the-screen-with-you = Large tiles in the middle of the screen, with your name and the computer's uptime.
+set-item-opts-a-dialog-in-the-middle-of-the-screen = A dialog in the middle of the screen, with your name and a line about each action.
+set-item-opts-restart-and-shut-down-count-down = Log Out asks first. Restart and Shut Down count down from 30 seconds.
 set-item-opts-a-compact-row-of-symbols-under-the-item = A compact row of symbols under the item.
 set-item-opts-ask-before-leaving = Ask before leaving
 set-item-opts-log-out-restart-and-shut-down-need-a-second-clic = Log out, restart and shut down need a second click
@@ -1747,7 +1912,7 @@ set-look-opts-radius-pt = { $n } pt
 set-nav-your-picture-and-the-place-the-weather-is-for = Your picture, and the place the weather is for
 set-nav-accounts-every-rivet-app-can-use = Accounts every Rivet app can use
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Your own server, and what the apps sync with it
-set-nav-your-setup-as-a-profile-export-it-import-one-or = Your setup as a profile: export it, import one, or keep it on Burrow Bubble
+set-nav-your-setup-as-a-profile-export-it-import-one-or = Your setup, saved to a file: export it, import one, or keep it on Burrow Bubble
 set-nav-the-desktop-picture-and-how-a-new-one-appears = The desktop picture and how a new one appears
 set-nav-colors-text-and-the-look-of-panels-and-windows = Colors, text, and the look of panels and windows
 set-nav-other-apps-that-take-the-themes-colors = Other apps that take the theme's colors
@@ -1953,7 +2118,7 @@ set-plugins-getting-the-plugins-other-people-have-shared = Getting the plugins o
 set-plugins-try-again = Try Again
 set-plugins-plugins-other-people-share-will-be-listed-here = Plugins other people share will be listed here.
 set-plugins-a-plugin-can-do-anything-you-can-so-turn-on-only = A plugin can do anything you can, so turn on only ones you trust.
-set-plugins-no-plugins-yet-put-one-in-your-plugins-folder-an = No plugins yet. Put one in your plugins folder and it shows here.
+set-plugins-no-plugins-yet-put-one-in-your-plugins-folder-an = No plugins yet. Find some with Get Plugins.
 set-plugins-working = Working…
 set-plugins-remove = Remove…
 set-plugins-on-a-panel = On a panel
@@ -1990,27 +2155,29 @@ set-presets-changed-in-advanced-pick-one-to-use-it-instead = Changed in Advanced
 set-profiles-page-studio = Studio
 set-profiles-page-laptop = Laptop
 set-profiles-page-living-room = Living room
-set-profiles-page-reading-the-servers-profiles = Reading the server's profiles…
+set-profiles-page-reading-the-servers-profiles = Reading the server's setups…
 set-profiles-page-exporting = Exporting…
 set-profiles-page-opening = Opening…
 set-profiles-page-looking-for-burrow-bubble = Looking for Burrow Bubble…
-set-profiles-page-profile-name = Profile name
+set-profiles-page-profile-name = Setup name
 set-profiles-page-export = Export…
 set-profiles-page-import = Import…
 set-profiles-page-screens-network-and-idle-times-stay-with-each-co = Screens, network and idle times stay with each computer.
-set-profiles-page-export-profile = Export Profile
-set-profiles-page-import-profile = Import Profile
+set-profiles-page-export-profile = Export Setup
+set-profiles-page-import-profile = Import Setup
 set-profiles-page-undo = Undo
 set-profiles-page-its-the-same-as-your-setup-now = It's the same as your setup now.
 set-profiles-page-its-wallpaper-didnt-come-with-it-so-yours-stays = Its wallpaper didn't come with it, so yours stays.
 set-profiles-page-apply = Apply
 set-profiles-page-cancel = Cancel
 set-profiles-page-your-setup-now-is-kept-so-you-can-undo-this = Your setup now is kept, so you can undo this.
-set-profiles-page-pair-this-computer-on-the-burrow-bubble-page-to = Pair this computer on the Burrow Bubble page to keep profiles on your server.
+set-profiles-page-pair-this-computer-on-the-burrow-bubble-page-to = Pair this computer to keep setups on your server.
+# A button under the line above: opens the Burrow Bubble page.
+set-profiles-page-open-burrow-bubble = Open Burrow Bubble
 set-profiles-page-save-to-burrow-bubble = Save to Burrow Bubble
 set-profiles-page-reading = Reading…
-set-profiles-page-no-profiles-on-the-server-yet = No profiles on the server yet.
-set-profiles-page-delete-profile = Delete Profile
+set-profiles-page-no-profiles-on-the-server-yet = No setups on the server yet.
+set-profiles-page-delete-profile = Delete Setup
 set-profiles-page-keep-it = Keep It
 set-profiles-page-delete = Delete
 set-profiles-page-preview = Preview
@@ -2019,7 +2186,7 @@ set-profiles-page-downloading = Downloading…
 set-profiles-page-deleting = Deleting…
 set-profiles-page-applied-but-style = Applied { $name }, but couldn't change the style: { $e }
 set-profiles-page-put-back = Put back the setup from before { $name }.
-set-profiles-page-rivet-shell-profiles = Rivet Shell profiles
+set-profiles-page-rivet-shell-profiles = Rivet Shell setups
 set-profiles-page-puts-back-from-before = Puts back your setup from before { $name } was applied on { $day }.
 set-profiles-page-settings-change = { $n ->
     [one] 1 setting changes
@@ -2147,6 +2314,17 @@ set-vpn-page-not-joined = Not joined
 set-vpn-page-joining = Joining…
 set-vpn-page-forget = Forget
 set-vpn-page-takes-the-network-off-this-list = Takes the network off this list.
+# Button, and the file picker's title.
+set-vpn-page-import-a-file = Import a File
+# Tooltip.
+set-vpn-page-a-wireguard-conf-or-openvpn-ovpn-file = A WireGuard .conf or OpenVPN .ovpn file.
+# Tooltip.
+set-vpn-page-a-wireguard-conf-file = A WireGuard .conf file.
+set-vpn-page-none-yet-import-a-wireguard-or-openvpn-file = None yet. Import a WireGuard or OpenVPN file.
+# Tooltip of Forget.
+set-vpn-page-removes-the-connection-from-this-computer = Removes the connection from this computer.
+# The kind of file, in the file picker.
+set-vpn-page-vpn-files = VPN files
 set-vpn-page-network-id = Network ID
 set-vpn-page-join-network = Join Network
 set-vpn-page-a-networks-id-is-16-letters-and-digits-from-whoe = A network's ID is 16 letters and digits, from whoever runs the network.
@@ -2328,6 +2506,7 @@ section-wired = Wired
 section-wi-fi = Wi-Fi
 section-my-devices = My devices
 section-devices-nearby = Devices nearby
+section-hotspot = Hotspot
 section-default-apps = Default apps
 section-displays = Displays
 section-icons = Icons
@@ -2449,11 +2628,17 @@ find-wired-connection-words = ethernet cable lan network address ip speed connec
 find-bluetooth = Bluetooth
 find-bluetooth-words = wireless turn on off adapter
 find-paired-devices = Paired devices
-find-paired-devices-words = bluetooth headphones keyboard mouse connect disconnect forget
+find-paired-devices-words = bluetooth headphones keyboard mouse connect disconnect forget battery trust sound profile send file
 find-pair-a-device = Pair a device
-find-pair-a-device-words = bluetooth new discover scan look
+find-pair-a-device-words = bluetooth new discover scan look pin passkey code
 find-vpn-connections = VPN connections
-find-vpn-connections-words = wireguard openvpn networkmanager connect disconnect private tunnel
+find-vpn-connections-words = wireguard openvpn networkmanager connect disconnect private tunnel import conf ovpn file forget
+find-join-another-network = Join another network
+find-join-another-network-words = hidden enterprise wpa2 wpa3 peap ttls tls certificate eduroam username
+find-network-details = Network details
+find-network-details-words = ipv4 ipv6 dhcp manual static address gateway dns proxy metered automatic share qr code
+find-hotspot = Hotspot
+find-hotspot-words = share internet connection tether access point wifi qr code
 find-tailscale = Tailscale
 find-tailscale-words = vpn tailnet exit node connect
 find-zerotier-networks = ZeroTier networks
@@ -2516,6 +2701,10 @@ find-icon-theme = Icon theme
 find-icon-theme-words = icons apps tray papirus adwaita breeze system installed set
 find-terminals-and-editors-in-the-theme-s-colors = Terminals and editors in the theme's colors
 find-terminals-and-editors-in-the-theme-s-colors-words = applications apps kitty ghostty alacritty foot zed btop terminal editor colour scheme match wallpaper
+find-discord-and-btop-in-the-theme-s-colors = Discord and btop in the theme's colors
+find-discord-and-btop-in-the-theme-s-colors-words = applications apps discord betterdiscord vencord vesktop equibop btop chat system monitor colour scheme match wallpaper
+find-apps-built-with-qt-in-the-theme-s-colors = Apps built with Qt in the theme's colors
+find-apps-built-with-qt-in-the-theme-s-colors-words = applications apps qt qt6ct qt5ct kde vlc keepassxc colour scheme match wallpaper
 find-browsers-in-the-theme-s-color = Browsers in the theme's color
 find-browsers-in-the-theme-s-color-words = applications apps chromium chrome brave edge helium web browser theme colour match wallpaper
 find-secondary-and-tertiary-colors = Secondary and tertiary colors
@@ -2593,7 +2782,7 @@ find-brightness-in-the-panel-words = screen backlight icon percent scroll
 find-battery-in-the-panel = Battery in the panel
 find-battery-in-the-panel-words = power charge icon percent hide charged full
 find-power-menu-layout = Power menu layout
-find-power-menu-layout-words = style shut down shutdown restart reboot log out lock suspend menu grid row confirm ask
+find-power-menu-layout-words = style shut down shutdown restart reboot log out lock suspend menu dialog row confirm ask countdown
 find-dock-in-the-panel = Dock in the panel
 find-dock-in-the-panel-words = pinned apps taskbar launcher favorites favourites open running panel item
 find-system-tray = System tray
@@ -2659,7 +2848,7 @@ find-ask-for-the-password-for-administrator-rights-words = polkit authentication
 find-widgets-side = Widgets side
 find-widgets-side-words = left right
 find-your-picture = Your picture
-find-your-picture-words = avatar face photo profile user account name lock login
+find-your-picture-words = avatar face photo profile system user account name lock login
 find-weather-place-and-units = Weather place and units
 find-weather-place-and-units-words = city town location celsius fahrenheit forecast
 find-online-accounts = Online Accounts
@@ -2839,6 +3028,8 @@ find-title-bars-words = decorations window buttons close minimize maximize traff
 section-windows = Windows
 section-keyboard-and-touchpad = Keyboard and touchpad
 set-softcore-page-a-softcore-setting = A Softcore setting. Click to see it on the Softcore page.
+# What a screen reader calls Softcore's mark beside a setting. $setting is the setting's name.
+set-softcore-page-see-setting = See { $setting } on the Softcore page
 
 ## What rivet-shell prints on the command line
 # $error is the system's own message, in English.
@@ -2969,6 +3160,7 @@ set-printers-printing-needs-cups = CUPS, which handles printing, isn't installed
 set-printers-install-the-cups-package = Install the cups package to add printers.
 set-printers-cups-isnt-running = CUPS, which handles printing, isn't running
 set-printers-install-cups-then-start-it = Install the cups package if it's missing, then start it.
+set-printers-advanced-has-the-command = Switch to Advanced for the command that starts it.
 # Label beside the command that starts CUPS.
 set-printers-start-cups = Start CUPS
 set-printers-no-printers-yet = No printers yet. Add one below.
@@ -3027,6 +3219,49 @@ find-reduce-motion-words = accessibility a11y animations animation motion sickne
 section-zoom = Zoom
 section-typing = Typing
 set-access-zoom-keys = Super+Alt+8 turns it on or off; Super+Alt+= and Super+Alt+- zoom in and out.
+
+## The Start Menu, and plugins' own popups
+
+plugin-start-menu-name = Start Menu
+plugin-start-menu-description = Your apps, pins, recent files and power buttons in one menu
+start-menu-start = Start
+start-menu-search-hint = Search apps and files
+start-menu-pinned = Pinned
+start-menu-all-apps = All Apps
+start-menu-pins-go-here = Pinned apps go here. Right-click an app to pin it.
+start-menu-recent = Recent
+start-menu-recent-files-show-up-here = Files you open show up here.
+start-menu-back = Back
+start-menu-by-category = Categories
+start-menu-a-to-z = A to Z
+start-menu-pin-to-start = Pin to Start
+start-menu-unpin-from-start = Unpin from Start
+view-type-to-search = Type to search
+view-apps = Apps
+view-other-results = Other results
+view-drag-or-ctrl-arrows-to-move = Drag it, or press Ctrl and an arrow key, to move it
+view-category-accessories = Accessories
+view-category-development = Development
+view-category-education = Education
+view-category-games = Games
+view-category-graphics = Graphics
+view-category-internet = Internet
+view-category-office = Office
+view-category-science = Science
+view-category-sound-and-video = Sound and Video
+view-category-settings = Settings
+view-category-system = System
+view-category-other = Other
+set-plugins-needs-a-newer-rivet-shell = Needs a newer Rivet Shell
+plugin-slot-from = { $label } ({ $plugin })
+set-plugins-asks-for = Asks for: { $list }
+set-plugins-permission-apps = your apps
+set-plugins-permission-launch = opening apps and files
+set-plugins-permission-pins = the dock's pinned apps
+set-plugins-permission-recent = recent files
+set-plugins-permission-user = your name and picture
+set-plugins-permission-power = locking and the power buttons
+set-plugins-permission-keys = the Super key
 osk-name = On-screen keyboard
 osk-keys = Keys
 osk-shift = Shift

@@ -107,6 +107,14 @@ pub fn may_ask_for_focus(trusted: bool, has_serial: bool, focused: bool) -> bool
     trusted || (has_serial && focused)
 }
 
+/// Whether a client's menu (an xdg popup's grab) is given the keyboard. A sandboxed app gets
+/// it only while the keyboard or the pointer is already on one of its surfaces (`focused`),
+/// which is where a menu the person opened comes from. Apps outside a sandbox, the shell's
+/// panels among them, open menus from surfaces that never have the keyboard.
+pub fn may_take_keyboard(trusted: bool, focused: bool) -> bool {
+    trusted || focused
+}
+
 /// The sandbox a client came in through, if it did.
 pub fn sandbox_of(client: &Client) -> Option<&SecurityContext> {
     client.get_data::<ClientState>().and_then(|c| c.sandbox.as_ref())
@@ -238,6 +246,13 @@ mod tests {
         assert!(!may_ask_for_focus(false, true, false));
         assert!(!may_ask_for_focus(false, false, true));
         assert!(!may_ask_for_focus(false, false, false));
+    }
+
+    #[test]
+    fn a_sandboxed_app_in_the_background_gets_no_menu_grab() {
+        assert!(may_take_keyboard(true, false), "the panel's menus open from a surface without the keyboard");
+        assert!(may_take_keyboard(false, true), "a sandboxed app's own menu, where the person is");
+        assert!(!may_take_keyboard(false, false));
     }
 
     #[test]

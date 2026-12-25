@@ -44,12 +44,12 @@ From Rivet Shell's Settings, where each hint is now one short sentence.
 
 ### Import / Export: backing up the setup and using it on another computer
 
-A profile holds the panels and their items, the dock, widgets, the launcher, the look (style,
+A saved setup holds the panels and their items, the dock, widgets, the launcher, the look (style,
 accent, light or dark, fonts), the wallpaper itself and which plugins are on. Screens and their
 scale, the network, idle and power times, and any command (hooks, the lock command, the picture
 editor) stay with each computer. Export… writes it to one file and Import… opens one; with Burrow
 Bubble paired, Save to Burrow Bubble keeps it on your server and the list there pulls one down.
-Opening a profile shows what it changes, part by part; Apply keeps the setup it replaces, and Undo
+Opening a setup shows what it changes, part by part; Apply keeps the setup it replaces, and Undo
 puts that back. The full list is in docs/shell-profiles.md.
 
 ### Plugins: hooks
@@ -420,13 +420,17 @@ Hyprland, Sway and mango nothing of Softcore's is looked for or run. The guide s
 
 ### Settings: the overview, and the Network, Bluetooth and Sound pages
 
-`settings_app/nav.rs` (the overview), `settings_app/connect.rs` (Network, Bluetooth), `settings_app/sound.rs`.
+`settings_app/nav.rs` (the overview), `settings_app/connect.rs` (Network, Bluetooth), `settings_app/net_more.rs` with `netcfg.rs` (a connection's details, joining a network that isn't listed, the hotspot), `bluez.rs` (pairing codes, batteries, sending a file), `settings_app/sound.rs`.
 
 - Settings opens on an overview: every page as a tile, in the sidebar's groups, with search above. Opening a page brings the sidebar; All Settings at its top goes back. Typing in the overview's search shows the results in the sidebar, and clearing it returns to the overview.
 - A page shows only when the computer can use it: Network needs NetworkManager (`nmcli`), Bluetooth needs BlueZ (`bluetoothctl`) and an adapter, Sound needs `pactl` (PipeWire or PulseAudio).
 - Network, Wired: one row for each wired adapter, saying whether a cable is in and, when connected, the link's speed and this computer's address, with Connect or Disconnect. The card is left out on a computer with no wired adapter, and the Wi-Fi card is left out on one with no Wi-Fi.
-- Network, Wi-Fi: the switch, the networks in range, Join (a new secured network asks for its password first), Disconnect, and Forget for a network the computer remembers. VPNs and setting an address by hand are not on the page yet.
-- Bluetooth: the switch, My devices (paired: Connect, Disconnect, Forget) and Devices nearby (Pair). Pairing works for devices that need no code; a device that shows a code to confirm or type has to be paired another way for now.
+- Network, Wi-Fi: the switch, the networks in range, Join (a new secured network asks for its password first), Disconnect, and Forget for a network the computer remembers.
+- Network, Details (on a wired connection in use and on every saved Wi-Fi network): Connect automatically, Metered (Automatic, Yes, No), IPv4 as Automatic (DHCP), Manual or Off with the address (with its prefix, `192.168.1.24/24`; `/24` is assumed when none is typed), the gateway and DNS servers, and in Advanced the same for IPv6 and the proxy (None, or Automatic with the address of a setup file; NetworkManager has no setting for a proxy typed in by host and port, so there isn't one here). Apply writes only what changed and has the adapter take it up at once. DNS servers typed here replace the network's.
+- Network, Share (in a saved Wi-Fi network's details): a QR code a phone's camera reads to join. NetworkManager is asked for the password, which may ask for the person's own. Enterprise networks have no code.
+- Network, Join Another Network: for a network that hides its name, and for WPA2 or WPA3 Enterprise (PEAP, TTLS with MSCHAPv2 or PAP, or TLS with a certificate, key and the key's password). The network's certificate is optional, and the form says what leaving it out means. Join on a listed Enterprise network opens the same form with its name filled in. WPA3 Enterprise's 192-bit mode is not offered. A network that can't be joined isn't kept.
+- Network, Hotspot: shown when the Wi-Fi adapter can be an access point. A name and a password of 8 characters or more, then the switch; while it's on, the card shows both and a QR code. On an adapter with one radio, Wi-Fi leaves the network it was on. The hotspot is NetworkManager's connection called Hotspot and never starts by itself.
+- Bluetooth: the switch, My devices (paired: Connect, Disconnect, Forget) and Devices nearby (Pair). Pair asks what the device needs: whether both show the same six digits, a code to type on the device (a keyboard), or the device's own PIN to type here (older devices, often 0000). A connected device shows its battery when it reports one. Details on a paired device: Connect automatically (BlueZ's "trusted"), Sound for a headset or speaker (music, or calls with its microphone, with the codecs PipeWire offers; needs `pactl`), and Send a File, which needs BlueZ's OBEX service (the `bluez-obex` package, `bluez-obexd` on Debian, Ubuntu and Fedora) and says so when it's missing. The panel's Bluetooth popup still pairs only devices that need no code.
 - Sound: Output and Input each list the devices, with Use to choose one; choosing an output moves the apps playing to it. Volume and Mute under each list act on the one in use. Apps lists what is playing, with a volume each and, when there is more than one output, which output it plays on.
 - The pages read only while they are showing, and use the same code as the panel's Network, Bluetooth and Sound popups.
 - Getting around with the keyboard: Tab moves between controls and Enter or Space uses one; while the keyboard is in use, what it's on has a ring in the accent, and a page scrolls to it. In the sidebar, Up and Down go through the pages, opening each (up from the first is All Settings). In the overview, the arrow keys go from tile to tile, Down from the search field reaches the first one, and Up from the top row goes back to the field. Anywhere: Ctrl+Page Down and Ctrl+Page Up (or Alt+Down and Alt+Up) open the next and previous page; Alt+Left, or Esc when nothing is being typed and no menu is open, goes back to All Settings; Ctrl+F is search.
@@ -436,7 +440,7 @@ Hyprland, Sway and mango nothing of Softcore's is looked for or run. The guide s
 `vpn.rs`, `settings_app/vpn_page.rs`, `quick.rs` (the VPN toggle).
 
 - Three kinds in one page, each shown only when its program is installed: NetworkManager's VPN connections (`nmcli`), Tailscale (`tailscale`) and ZeroTier (`zerotier-cli`).
-- Connections: every WireGuard or other VPN connection NetworkManager keeps, with Connect or Disconnect. Rivet does not add or import connections yet: add them with NetworkManager's own tools. A tunnel another program brought up (wg-quick, for one) is listed as connected with no button, because NetworkManager only watches it.
+- Connections: every WireGuard or other VPN connection NetworkManager keeps, with Connect or Disconnect, and Forget for one that is off. Import a File takes a WireGuard `.conf` (its file name becomes the interface's name, so 15 letters or fewer) or, when NetworkManager's OpenVPN plugin (`networkmanager-openvpn`) is installed, an OpenVPN `.ovpn`; without the plugin the card says what to install. An imported WireGuard connection connects by itself, as NetworkManager sets it up. A tunnel another program brought up (wg-quick, for one) is listed as connected with no button, because NetworkManager only watches it.
 - Tailscale: Connect and Disconnect, the tailnet's name and this computer's address, and Exit node when the tailnet offers any. If Tailscale refuses because this user isn't its operator, the card shows Allow, which asks for the password once and makes this user the operator. Signing in is still done with `tailscale login` in a terminal.
 - ZeroTier: its networks can only be read with ZeroTier's key, which belongs to root. Allow asks for the password once and puts a copy of the key in the home folder, readable by this user only, which is the way ZeroTier documents. After that: each joined network with Leave, a field to join one by its 16-character ID, and the networks left earlier with Join and Forget. Rivet remembers those in its own settings, since ZeroTier forgets a network when it is left. A new network usually has to be approved by whoever runs it before it connects; the row says so.
 - Quick settings: a VPN block appears when there is at least one VPN that can be switched. It turns one on and off: the first there is, or the one chosen under Quick settings on the VPN page when there are several. Its arrow opens the VPN page. For a ZeroTier network, off means leaving it and on means joining it again.

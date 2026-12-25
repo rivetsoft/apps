@@ -72,6 +72,9 @@ pub fn request(method: &str, url: &str, login: &Login, headers: &[(&str, &str)],
         let r = once(method, &url, &login, headers, body, Some(&pin))?;
         let next = r.header("Location").filter(|_| matches!(r.status, 301 | 302 | 303 | 307 | 308)).map(|l| crate::net::join(&url, l));
         let Some(next) = next else { return Ok(r) };
+        if secure(&url) && !secure(&next) {
+            return Err("The server sent this request on to an address that isn't secure.".into());
+        }
         if crate::net::origin(&next) != start {
             login = Login { reach: login.reach, ..Login::default() };
         }
@@ -83,7 +86,30 @@ pub fn request(method: &str, url: &str, login: &Login, headers: &[(&str, &str)],
 /// One request to one address. `pin` is set when the caller checked the address: curl then
 /// follows no redirect itself, connects to the address checked and reads a capped answer.
 fn once(method: &str, url: &str, login: &Login, headers: &[(&str, &str)], body: Option<&str>, pin: Option<&str>) -> Result<Resp, String> {
-    let mut cfg = format!("url = {}\nrequest = {}\nsilent\nshow-error\nmax-time = 60\ndump-header = \"-\"\nproto = \"=http,https\"\nproto-redir = \"=http,https\"\n", quoted(url), quoted(method));
+    let cfg = config(method, url, login, headers, body, pin);
+    let mut child = Command::new("curl").args(["-K", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|_| "Reaching the server needs curl, which isn't installed.".to_string())?;
+    child.stdin.take().ok_or("no input")?.write_all(cfg.as_bytes()).map_err(|e| e.to_string())?;
+    let out = match pin {
+        Some(_) => capped(child)?,
+        None => child.wait_with_output().map_err(|e| e.to_string())?,
+    };
+    if !out.status.success() && out.stdout.is_empty() {
+        let why = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("The server didn't answer ({}).", why.trim().trim_start_matches("curl: ")));
+    }
+    Ok(parse_response(&String::from_utf8_lossy(&out.stdout)))
+}
+
+/// Whether an address is on https.
+fn secure(url: &str) -> bool {
+    url.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://"))
+}
+
+/// curl's config for one request. A request that starts on https is never sent on to http: a
+/// redirect keeps the method and the body, which for a sign-in is the code or the token.
+fn config(method: &str, url: &str, login: &Login, headers: &[(&str, &str)], body: Option<&str>, pin: Option<&str>) -> String {
+    let redirects = if secure(url) { "=https" } else { "=http,https" };
+    let mut cfg = format!("url = {}\nrequest = {}\nsilent\nshow-error\nmax-time = 60\ndump-header = \"-\"\nproto = \"=http,https\"\nproto-redir = \"{redirects}\"\n", quoted(url), quoted(method));
     match pin {
         Some(pin) => cfg.push_str(&format!("{pin}max-filesize = {MAX_ANSWER}\n")),
         None => cfg.push_str("location\n"),
@@ -100,17 +126,7 @@ fn once(method: &str, url: &str, login: &Login, headers: &[(&str, &str)], body: 
     if let Some(b) = body {
         cfg.push_str(&format!("data-binary = {}\n", quoted(b)));
     }
-    let mut child = Command::new("curl").args(["-K", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|_| "Reaching the server needs curl, which isn't installed.".to_string())?;
-    child.stdin.take().ok_or("no input")?.write_all(cfg.as_bytes()).map_err(|e| e.to_string())?;
-    let out = match pin {
-        Some(_) => capped(child)?,
-        None => child.wait_with_output().map_err(|e| e.to_string())?,
-    };
-    if !out.status.success() && out.stdout.is_empty() {
-        let why = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("The server didn't answer ({}).", why.trim().trim_start_matches("curl: ")));
-    }
-    Ok(parse_response(&String::from_utf8_lossy(&out.stdout)))
+    cfg
 }
 
 /// curl's output, read up to [MAX_ANSWER] and a little for the headers: an answer that sends no
@@ -174,6 +190,18 @@ mod tests {
     #[test]
     fn curl_config_strings_are_escaped() {
         assert_eq!(quoted("a\"b\\c\nd"), "\"a\\\"b\\\\c\\nd\"");
+    }
+
+    #[test]
+    fn a_request_on_https_is_never_sent_on_to_http_and_its_secrets_stay_in_the_config() {
+        let login = Login { user: "ada".into(), pass: "sample \"pass\"".into(), ..Default::default() };
+        let cfg = config("POST", "https://dav.example/token", &login, &[("Accept", "application/json")], Some("refresh_token=sample"), None);
+        assert!(cfg.contains("proto-redir = \"=https\"\n") && cfg.contains("location\n"), "{cfg}");
+        assert!(cfg.contains("user = \"ada:sample \\\"pass\\\"\"\n") && cfg.contains("data-binary = \"refresh_token=sample\"\n"), "{cfg}");
+        let plain = config("GET", "http://127.0.0.1:8080/dav", &Login::default(), &[], None, None);
+        assert!(plain.contains("proto-redir = \"=http,https\"\n"), "{plain}");
+        let token = config("GET", "HTTPS://dav.example/", &Login { token: "sample-token".into(), ..Default::default() }, &[], None, Some("resolve = \"dav.example:443:192.0.2.1\"\n"));
+        assert!(token.contains("proto-redir = \"=https\"\n") && token.contains("header = \"Authorization: Bearer sample-token\"\n") && !token.contains("location"), "{token}");
     }
 
     #[test]

@@ -25,3 +25,7 @@ cant-write-here = ここに書き込めませんでした: { $error }
 program-wont-start = { $program }を起動できませんでした: { $error }
 program-cant-read = { $program }でファイルを読み込めませんでした
 single-file = このファイルの中身は1つだけです。すべて展開してください
+
+past-limit-title = それでも { $name } を展開しますか？
+past-limit-line = 展開すると { $size } または { $files } 個のファイルを超えます。空き容量を確認してください。
+past-limit-yes = それでも展開

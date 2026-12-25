@@ -119,6 +119,7 @@ side-outline = 目次
 pages-name = ページ
 scroll-name = ドキュメント内の位置
 opening = { $name }を開いています…
+opening-stop = 中止
 empty-title = ドキュメントが開かれていません
 empty-line = PDFやコミックを開くか、ここにドロップしてください。
 empty-open = 開く…

@@ -548,6 +548,13 @@ stay as they are and can be used.
 `softcore msg overview-state` says whether it is open, and the event stream says
 `OverviewOpenedOrClosed` when that changes, both as niri does.
 
+`softcore msg lock-state` says whether the screens are locked (`locked`) and whether the
+lock screen's program is there (`lock_screen`). While locked, a window being shared or
+copied is black, as the displays are. If the lock screen goes while the screens are locked,
+Softcore starts one after a moment (`rivet-shell msg lock`, else `rivet-shell lock`;
+`SOFTCORE_LOCK_SCREEN` names another command), and again every few seconds while there is
+none.
+
 ## Fingers and pens
 
 Three fingers on a touchpad move the strip. Sideways, the columns follow them; up and down,

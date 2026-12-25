@@ -49,7 +49,7 @@ curl -fsSL https://rivetsoft.org/rivet.asc | sudo pacman-key --add - \
 ## The whole desktop
 
 `rivet-desktop` brings everything: Softcore, Rivet Shell, Rivet Greeter with greetd, every
-released app below except Rivet Manager (pacman keeps the apps up to date instead), Rivet's
+released app below, Rivet Manager included as the system's updater ([System updates](system-updates.md)), Rivet's
 wallpapers (`rivet-wallpapers`), its key (`rivet-keyring`), the Noto fonts Rivet's look is
 drawn in and the desktop portals. Extras such as PipeWire, NetworkManager, Bluetooth and
 matugen are optional: `pacman -Qi rivet-desktop` lists them.
@@ -104,7 +104,7 @@ you choose another, and Rivet Greeter shows it for anyone who hasn't left a wall
 | `rivet-manager` | `rivet-manager` | Rivet Manager (it replaces the `rivet-welcome` package) |
 | `rivetctl` | `rivetctl` | rivetctl |
 | `rivet-cli` | `rivet` | Rivet CLI (alpha; it needs Rivet Files 0.14.0 or later, whose package no longer has a `rivet` program) |
-| `rivet-desktop` | | All of the above but Rivet Manager, with greetd, the wallpapers and the key |
+| `rivet-desktop` | | All of the above, with greetd, the wallpapers and the key |
 | `rivet-wallpapers` | | Rivet's wallpapers |
 | `rivet-cursors` | `rivet-cursors` | Rivet's cursor themes, Modern, Retro, Glass and Beige, for any desktop ([cursors.md](cursors.md)). Built with Softcore, from its next release on |
 | `rivet-keyring` | | The key the repository is signed with |
@@ -146,6 +146,11 @@ Rivet Manager installs apps into your home folder (`~/.local/bin`), and pacman i
 for everyone (`/usr/bin`). When an app is installed both ways, the copy in your home folder is
 the one that runs. Choose one way per app: remove the app in Rivet Manager before installing its
 package, or remove the package before installing the app with Rivet Manager.
+
+With `rivet-desktop` installed, Rivet Manager is the system's updater: its System view runs
+`pacman -Syu` for Arch's, CachyOS's and Rivet's packages, the apps' packages among them, and
+updates Flatpak apps after ([System updates](system-updates.md)). The apps it lists as
+installed by pacman are left to that update.
 
 ## Remove
 

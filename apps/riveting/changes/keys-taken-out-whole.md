@@ -1,0 +1,1 @@
+- **Keys stay out of a Rivet's results.** A key or a 1Password value with a quote or a backslash in it is taken out of what a tool returns however the result writes it, and what 1Password's own tools say when they fail has the values taken out too.

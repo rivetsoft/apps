@@ -1,0 +1,1 @@
+- An archive that unpacks to more than 10 GB or 100,000 files is stopped and nothing of it is left; Vice asks before extracting it anyway.

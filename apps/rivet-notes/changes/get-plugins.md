@@ -1,0 +1,1 @@
+- The Plugins page in Preferences has a Get Plugins tab: the plugins in the list for Rivet Notes, each with what it may see and change, to install or update without leaving the app. What you install stays off until you turn it on.

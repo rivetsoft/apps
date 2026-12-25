@@ -601,8 +601,20 @@ impl Bind {
     }
 }
 
-/// `Mod+Shift+Q` into its parts.
+/// The key a bare `Super` binds: Super pressed and let go on its own, with nothing in between.
+pub const SUPER_TAP: &str = "super";
+
+/// Whether a binding's key is Super tapped alone (`Super`, or one side's `Super_L`/`Super_R`),
+/// which runs when it's let go rather than pressed.
+pub fn is_tap(key: &str) -> bool {
+    matches!(key, SUPER_TAP | "super_l" | "super_r")
+}
+
+/// `Mod+Shift+Q` into its parts. `Super` alone is Super tapped on its own (`SUPER_TAP`).
 pub fn parse_combo(text: &str) -> Result<(Mods, String), String> {
+    if matches!(text.trim().to_ascii_lowercase().as_str(), "super" | "win" | "logo") {
+        return Ok((Mods::default(), SUPER_TAP.to_string()));
+    }
     let mut mods = Mods::default();
     let mut key = None;
     for part in text.split('+').map(str::trim) {
@@ -1105,6 +1117,16 @@ mod tests {
         assert!(c.errors.is_empty(), "{:?}", c.errors);
         assert!(c.sticky_keys && c.slow_keys && c.bounce_keys && c.slow_keys_delay == 500 && c.bounce_keys_delay == 150);
         assert_eq!(Config::from_text("slow_keys_delay=10\nbounce_keys_delay=9000\nsticky_keys=maybe\n").errors.len(), 3);
+    }
+
+    #[test]
+    fn super_alone_is_a_tap() {
+        assert_eq!(parse_combo("Super"), Ok((Mods::default(), SUPER_TAP.to_string())));
+        assert_eq!(parse_combo("Super+E"), Ok((Mods { logo: true, ..Default::default() }, "e".to_string())));
+        let c = Config::from_text("bind.Super=spawn rivet-shell msg plugin start-menu\n");
+        assert!(c.errors.is_empty(), "{:?}", c.errors);
+        assert!(c.binds.iter().any(|b| is_tap(&b.key) && b.mods == Mods::default()));
+        assert!(is_tap("super_l") && !is_tap("e"));
     }
 
     #[test]

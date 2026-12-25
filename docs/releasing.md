@@ -20,6 +20,7 @@ the `[package.metadata.rivet]` of its Cargo.toml, and what happens after a relea
 | Portable build | `rivet-files-0.10.0-x86_64-linux.tar.gz` | `rivet-notes-0.4.1-x86_64-linux.tar.gz` |
 | AppImage | `Rivet_Files-0.10.0-x86_64.AppImage` | `Rivet_Notes-0.4.1-x86_64.AppImage` |
 | Checksums | a `.sha256` beside each file | the same |
+| Signatures | a `.sha256.sig` beside each `.sha256`, added by the workflow's signing job once `RIVET_RELEASE_SIGNING_KEY` is set (docs/signed-downloads.md) | the same |
 | Source | GitHub's "Source code" archives at the tag | the same |
 | Notes | the README's first screenshot, the version's section of `CHANGELOG.md`, how to install, then the "Follow along" line with Rivetsoft's Mastodon, Bluesky, X and YouTube (`release_follow` in `apps.sh`) | the same |
 
@@ -235,6 +236,47 @@ Rivet Welcome 0.4.0 and older (which never offer an edge build). Later versions 
 `DIST-edge` by name, take the version from the archive's name, and tell edge builds apart by
 commit. When someone goes back from Edge to Stable or Alpha, the release replaces the
 edge build, though its number is lower.
+
+## Old releases' downloads
+
+Old builds don't get fixes, so they don't stay downloadable for ever. A release loses its
+downloads (the AppImage, the archives, their checksums and every other attached file) only when it
+is **both** published more than 6 months ago **and** not among its app's 6 newest versions. The
+tag, GitHub's source archives and the release notes stay, and the notes get one line saying the
+downloads are gone, with a link to the app's current release.
+
+Never touched, however old:
+
+- each app's current release on each channel, and the one before it (what Rivet Manager and
+  rivetctl go back to);
+- the `rivet-welcome-v*` bridge releases;
+- the rolling releases: `catalog`, `arch` and every `*-edge`;
+- any release the catalog, an Arch PKGBUILD or an AUR PKGBUILD points at.
+
+It stops before removing anything when GitHub's list of releases or a recipe can't be read, when
+a recipe points at a release the list doesn't have, or when an app's tag prefix could take
+another's tags; and it reads each release again just before, leaving it alone if it changed. A
+list that misses releases only ever keeps more.
+
+[The Prune old releases workflow](../.github/workflows/prune-releases.yml) runs on the first of
+each month, listing what it will remove before it does. Run by hand (Actions → Prune old releases)
+it only lists, unless "dry run" is unticked. On a computer, `rivet prune-releases --dry-run` shows
+the same list and changes nothing.
+
+## Pulling a release
+
+When a released version has a bug or security hole bad enough that nobody should install it,
+release the fix first, then:
+
+    rivet yank notes 0.4.1              # fixed in the newest release; --fixed X names another
+    rivet yank notes 0.4.1 --dry-run    # says what it would do
+
+It puts "Don't use this release: a problem in it is fixed in X" at the top of the release's notes at once, adds the
+version to `yanked` in the app's `[package.metadata.rivet.release]` and writes the catalog. Commit
+those in a pull request: once it's merged and the catalog is published, Rivet Manager and rivetctl
+never offer or install that version ([catalog.md](catalog.md)). Ones from before `yanked` pass over
+it, but they offer the newest release, which is the fix or later. Arch packages are built from the
+app's PKGBUILD, so move that on too (`rivet arch-pkgbuild notes`).
 
 ## Holding an app back
 

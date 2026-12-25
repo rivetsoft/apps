@@ -119,6 +119,7 @@ side-outline = Sumário
 pages-name = Páginas
 scroll-name = Posição no documento
 opening = Abrindo { $name }…
+opening-stop = Parar
 empty-title = Nenhum documento aberto
 empty-line = Abra um PDF ou um quadrinho, ou solte um aqui.
 empty-open = Abrir…

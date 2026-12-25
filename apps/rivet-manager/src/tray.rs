@@ -30,12 +30,17 @@ pub const BUS_NAME: &str = "io.github.ulinaaron.RivetManager.Tray";
 const M_OPEN: i32 = 1;
 const M_CHECK: i32 = 2;
 const M_UPDATE: i32 = 3;
+const M_SYSTEM: i32 = 4;
 const M_QUIT: i32 = 5;
 
 enum Cmd {
     Open,
     Check,
     UpdateAll,
+    /// Open the window on its System view; true starts the update too.
+    OpenSystem(bool),
+    /// What the last look for system updates found: its one-line summary, and what tells it from the last one announced.
+    System(Option<(String, String)>),
     Quit,
     Checked(Result<(), String>),
     Rows(Vec<Row>),
@@ -47,6 +52,8 @@ enum Cmd {
 struct TrayState {
     /// "Rivet Files 0.7.0"…
     updates: Vec<String>,
+    /// The system's own updates, where Rivet Manager installs them: "12 updates, 240 MB to download".
+    system: Option<String>,
     checking: bool,
     /// What it's installing now.
     busy: Option<String>,
@@ -64,10 +71,15 @@ impl TrayState {
         if let Some(e) = &self.error {
             return t!("tray-check-failed", error = e.as_str());
         }
-        match self.updates.len() {
-            0 => t!("tray-up-to-date").into(),
-            1 => t!("tray-one-ready", apps = self.updates[0].as_str()),
-            n => t!("tray-many-ready", count = n, apps = self.updates.join(", ")),
+        let apps = match self.updates.len() {
+            0 => None,
+            1 => Some(t!("tray-one-ready", apps = self.updates[0].as_str())),
+            n => Some(t!("tray-many-ready", count = n, apps = self.updates.join(", "))),
+        };
+        let system = self.system.as_ref().map(|s| t!("tray-system-ready", summary = s.as_str()));
+        match (apps, system) {
+            (None, None) => t!("tray-up-to-date").into(),
+            (a, s) => [a, s].into_iter().flatten().collect::<Vec<_>>().join("\n"),
         }
     }
 }
@@ -127,12 +139,15 @@ impl TrayState {
         let check = if self.checking { t!("tray-looking-menu") } else { t!("tray-check") };
         let mut rows = vec![tray::Row::item(M_OPEN, t!("tray-open")), tray::Row::Item { id: M_CHECK, label: check.into(), enabled: !self.checking && self.busy.is_none() }];
         rows.extend(update);
+        if self.system.is_some() {
+            rows.push(tray::Row::item(M_SYSTEM, t!("tray-system-update")));
+        }
         rows.extend([tray::Row::Separator, tray::Row::item(M_QUIT, t!("tray-quit"))]);
         rows
     }
 
     fn look(&self) -> Look {
-        Look { tooltip: self.tooltip(), attention: !self.updates.is_empty() || self.busy.is_some(), rows: self.rows(), icon: None }
+        Look { tooltip: self.tooltip(), attention: !self.updates.is_empty() || self.system.is_some() || self.busy.is_some(), rows: self.rows(), icon: None }
     }
 }
 
@@ -184,6 +199,7 @@ pub fn run() -> ExitCode {
             tray::Event::Clicked(M_OPEN) => Cmd::Open,
             tray::Event::Clicked(M_CHECK) => Cmd::Check,
             tray::Event::Clicked(M_UPDATE) => Cmd::UpdateAll,
+            tray::Event::Clicked(M_SYSTEM) => Cmd::OpenSystem(false),
             tray::Event::Clicked(M_QUIT) => Cmd::Quit,
             tray::Event::Clicked(_) => return,
         };
@@ -207,10 +223,15 @@ pub fn run() -> ExitCode {
     let conn = tray.connection().clone();
     // A click on our notification opens the window.
     let notice: Arc<Mutex<u32>> = Arc::default();
+    // The system updates' notification is its own, with an Update button.
+    let system_notice: Arc<Mutex<u32>> = Arc::default();
     if let Ok(rule) = zbus::MatchRule::builder().msg_type(MsgType::Signal).interface("org.freedesktop.Notifications").and_then(|b| b.member("ActionInvoked")) {
-        let notice = notice.clone();
+        let (notice, system_notice) = (notice.clone(), system_notice.clone());
         listen(&conn, rule.build(), tx.clone(), move |m| {
-            let (id, _action): (u32, String) = m.body().deserialize().ok()?;
+            let (id, action): (u32, String) = m.body().deserialize().ok()?;
+            if system_notice.lock().ok().is_some_and(|n| *n == id && id != 0) {
+                return Some(Cmd::OpenSystem(action == "update"));
+            }
             (notice.lock().ok().is_some_and(|n| *n == id && id != 0)).then_some(Cmd::Open)
         });
     }
@@ -230,6 +251,8 @@ pub fn run() -> ExitCode {
     let mut retries = 0;
     let mut watched_at = Instant::now();
     let mut restart = false;
+    let system_env = rivet_install::system::Env::here();
+    let mut system_seen = None;
     // What's in the cache already, first (the check may take a while, or fail).
     if let Some((list, _)) = releases::load_cached() {
         let tx = tx.clone();
@@ -240,6 +263,16 @@ pub fn run() -> ExitCode {
         let cmd = rx.recv_timeout(wait).ok();
         match cmd {
             Some(Cmd::Open) => open_window(),
+            Some(Cmd::OpenSystem(update)) => open_system(update),
+            Some(Cmd::System(found)) => {
+                if let Ok(mut g) = st.lock() {
+                    g.system = found.as_ref().map(|(summary, _)| summary.clone());
+                }
+                changed(&st);
+                if let Some((summary, signature)) = found {
+                    tell_system(&conn, &summary, &signature, &system_notice);
+                }
+            }
             Some(Cmd::Quit) => {
                 // A build stops and puts back what was installed; a download finishes first.
                 cancel.cancel();
@@ -316,6 +349,15 @@ pub fn run() -> ExitCode {
                 }
                 let _ = tx.send(Cmd::Checked(ok));
             });
+            // The system's own updates, where they're Rivet Manager's to install. What it finds
+            // is kept in a file the watch below reads, as the window's looks are.
+            let env = system_env.clone();
+            std::thread::spawn(move || {
+                let p = rivet_install::system::platform(&env);
+                if rivet_install::system::enabled(&p) {
+                    let _ = rivet_install::system::check(&env, &p);
+                }
+            });
         }
         // Now and then: an app installed, updated or removed (here, in the window or by hand),
         // a check made in the window, the tray turned off.
@@ -333,6 +375,18 @@ pub fn run() -> ExitCode {
             if local::replaced() && st.lock().map(|g| g.busy.is_none()).unwrap_or(false) {
                 restart = true;
                 break;
+            }
+            // A look for system updates here, in the window or by rivetctl, or an update done.
+            let system_now = rivet_install::system::last_check_stamp(&system_env);
+            if system_now != system_seen {
+                system_seen = system_now;
+                let env = system_env.clone();
+                let tx = tx.clone();
+                std::thread::spawn(move || {
+                    let on = rivet_install::system::enabled(&rivet_install::system::platform(&env));
+                    let found = rivet_install::system::last_check(&env).filter(|f| on && !f.changes.is_empty());
+                    tx.send(Cmd::System(found.map(|f| (f.summary(), f.signature()))))
+                });
             }
             let now = stamp(&rows);
             if now != seen && st.lock().map(|g| g.busy.is_none()).unwrap_or(false) {
@@ -395,15 +449,40 @@ fn tell(conn: &Connection, list: &[String], notice: &Arc<Mutex<u32>>) {
     notify(conn, &summary, &list.join(", "), notice);
 }
 
+/// A notification about system updates not mentioned before, with a button that starts them.
+fn tell_system(conn: &Connection, summary: &str, signature: &str, notice: &Arc<Mutex<u32>>) {
+    let file = rivet_install::paths::cache().join("system/told");
+    if !Settings::load().notify || std::fs::read_to_string(&file).is_ok_and(|t| t == signature) {
+        return;
+    }
+    if let Some(d) = file.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let _ = std::fs::write(&file, signature);
+    notify_with(conn, t!("notify-system"), summary, notice, &["default", t!("notify-open"), "update", t!("notify-system-update")]);
+}
+
 fn notify(conn: &Connection, summary: &str, body: &str, notice: &Arc<Mutex<u32>>) {
+    notify_with(conn, summary, body, notice, &["default", t!("notify-open")]);
+}
+
+/// `actions` is each button's id, then its label.
+fn notify_with(conn: &Connection, summary: &str, body: &str, notice: &Arc<Mutex<u32>>, actions: &[&str]) {
     let replaces = notice.lock().map(|n| *n).unwrap_or(0);
     let hints: HashMap<&str, Value> = HashMap::from([("desktop-entry", Value::from("rivet-manager"))]);
-    let reply = conn.call_method(Some("org.freedesktop.Notifications"), "/org/freedesktop/Notifications", Some("org.freedesktop.Notifications"), "Notify", &("Rivet Manager", replaces, "rivet-manager", summary, body, vec!["default", t!("notify-open")], hints, -1i32));
+    let reply = conn.call_method(Some("org.freedesktop.Notifications"), "/org/freedesktop/Notifications", Some("org.freedesktop.Notifications"), "Notify", &("Rivet Manager", replaces, "rivet-manager", summary, body, actions.to_vec(), hints, -1i32));
     if let Ok(m) = reply
         && let Ok(id) = m.body().deserialize::<u32>()
         && let Ok(mut n) = notice.lock()
     {
         *n = id;
+    }
+}
+
+/// The window on its System view, starting the update when `update` says so.
+fn open_system(update: bool) {
+    if let Some(exe) = local::this_exe() {
+        let _ = std::process::Command::new(exe).arg(if update { "--system-update" } else { "--system" }).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().map(|mut c| std::thread::spawn(move || c.wait()));
     }
 }
 
@@ -439,5 +518,10 @@ mod tests {
         assert!(st.look().attention);
         // With nothing to install, there's no row for it.
         assert_eq!(TrayState::default().rows().len(), 4);
+        // System updates get a row and a line of their own.
+        let st = TrayState { system: Some("12 updates, 240 MB to download".into()), ..Default::default() };
+        assert_eq!(st.rows()[2], tray::Row::item(M_SYSTEM, t!("tray-system-update")));
+        assert_eq!(st.tooltip(), t!("tray-system-ready", summary = "12 updates, 240 MB to download"));
+        assert!(st.look().attention);
     }
 }

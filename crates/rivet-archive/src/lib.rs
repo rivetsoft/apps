@@ -13,7 +13,79 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 mod list;
-pub use list::{Entry, extract_some, list};
+pub use list::{Entry, extract_some, extract_some_within, list};
+
+/// How much an archive may unpack to before the person is asked: a few bytes can say they
+/// are any size, or hold more files than a disk has room to name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limit {
+    /// Bytes, unpacked.
+    pub bytes: u64,
+    /// Files and folders.
+    pub files: u64,
+}
+
+impl Limit {
+    /// What Rivet's apps hold an archive to until the person says to go on.
+    pub const USUAL: Limit = Limit { bytes: 10_000_000_000, files: 100_000 };
+    /// No limit: the person was asked and said to go on.
+    pub const NONE: Limit = Limit { bytes: u64::MAX, files: u64::MAX };
+
+    fn passed(self, bytes: u64, files: u64) -> bool {
+        bytes > self.bytes || files > self.files
+    }
+
+    /// Whether what `list` found in an archive, or the part of it under `paths`, is over.
+    pub fn passed_by(self, entries: &[Entry], paths: Option<&[String]>) -> bool {
+        let picked = |e: &&Entry| paths.is_none_or(|ps| ps.iter().any(|p| e.path == *p || (e.path.len() > p.len() && e.path.starts_with(p.as_str()) && e.path.as_bytes()[p.len()] == b'/')));
+        let (mut bytes, mut files) = (0u64, 0u64);
+        for e in entries.iter().filter(picked) {
+            bytes = bytes.saturating_add(e.size);
+            files += 1;
+        }
+        self.passed(bytes, files)
+    }
+
+    /// Whether what is in `dir` now is over. Links are counted, never followed.
+    fn passed_in(self, dir: &Path) -> bool {
+        let (mut bytes, mut files) = (0u64, 0u64);
+        let mut todo = vec![dir.to_path_buf()];
+        while let Some(d) = todo.pop() {
+            let Ok(rd) = std::fs::read_dir(&d) else { continue };
+            for e in rd.flatten() {
+                let Ok(meta) = e.metadata() else { continue };
+                files += 1;
+                if meta.is_dir() {
+                    todo.push(e.path());
+                } else if meta.is_file() {
+                    bytes = bytes.saturating_add(meta.len());
+                }
+                if self.passed(bytes, files) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
+/// Whether listing this archive reads only its table of contents: a zip, 7z or rar. A tar is
+/// read from end to end to list it, so it is only watched while it unpacks.
+pub(crate) fn lists_quickly(archive: &Path) -> bool {
+    let name = archive.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    matches!(archive_ext(&name), Some(".zip" | ".jar" | ".7z" | ".rar"))
+}
+
+/// The error (like "Cancelled") when an archive unpacks to more than its [`Limit`]: nothing
+/// is left behind, and the app asks before extracting it again without one.
+pub const OVER_LIMIT: &str = "OverLimit";
+
+/// The question to ask before extracting `name` past the usual limit: its title, the line
+/// under it and the button that goes on.
+pub fn past_limit_question(name: &str) -> (String, String, String) {
+    let limit = Limit::USUAL;
+    (t!("past-limit-title", name = name), t!("past-limit-line", size = rivet_i18n::fmt::size(limit.bytes), files = rivet_i18n::fmt::integer(limit.files as i64)), t!("past-limit-yes").into())
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
@@ -142,7 +214,13 @@ pub fn suggest_name(paths: &[PathBuf]) -> String {
 }
 
 /// Run a tool, stopping it if the operation is cancelled. Errors carry the tool's message.
-pub(crate) fn run(mut cmd: Command, cancel: &AtomicBool) -> Result<(), String> {
+pub(crate) fn run(cmd: Command, cancel: &AtomicBool) -> Result<(), String> {
+    run_within(cmd, cancel, None)
+}
+
+/// The same, ending the tool with [`OVER_LIMIT`] once the folder it unpacks into holds more
+/// than the limit: looked at twice a second, so what an archive says of itself isn't trusted.
+pub(crate) fn run_within(mut cmd: Command, cancel: &AtomicBool, watch: Option<(&Path, Limit)>) -> Result<(), String> {
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| t!("tool-wont-start", error = e.to_string()))?;
     let stderr = child.stderr.take();
@@ -154,9 +232,17 @@ pub(crate) fn run(mut cmd: Command, cancel: &AtomicBool) -> Result<(), String> {
         }
         s
     });
+    let mut turn = 0u32;
     loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             let msg = reader.join().unwrap_or_default();
+            // It may have finished between two looks.
+            if let Some((dir, limit)) = watch
+                && limit != Limit::NONE
+                && limit.passed_in(dir)
+            {
+                return Err(OVER_LIMIT.into());
+            }
             if status.success() {
                 return Ok(());
             }
@@ -167,6 +253,16 @@ pub(crate) fn run(mut cmd: Command, cancel: &AtomicBool) -> Result<(), String> {
             let _ = child.kill();
             let _ = child.wait();
             return Err("Cancelled".into());
+        }
+        turn += 1;
+        if turn % 10 == 0
+            && let Some((dir, limit)) = watch
+            && limit != Limit::NONE
+            && limit.passed_in(dir)
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(OVER_LIMIT.into());
         }
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -240,10 +336,13 @@ pub fn add(archive: &Path, sources: &[PathBuf], folder: &str, existing: &[String
         return Err(t!("cant-add").into());
     }
     let archive = std::path::absolute(archive).map_err(|e| e.to_string())?;
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    // The folder comes from the archive's own list: one that climbs out of it is no place in it.
+    if folder.starts_with('/') || folder.split('/').any(|part| part == "..") {
+        return Err(t!("cant-add").into());
+    }
     // A folder laid out as the archive will be, of links to the sources: each tool follows
     // them, so what is stored is the files themselves, at the right place and name.
-    let stage = std::env::temp_dir().join(format!(".rivet-add-{}-{nanos}", std::process::id()));
+    let stage = private_dir(&std::env::temp_dir(), ".rivet-add").map_err(|e| e.to_string())?;
     let result = (|| {
         let inner = stage.join(folder);
         std::fs::create_dir_all(&inner).map_err(|e| e.to_string())?;
@@ -284,12 +383,46 @@ pub fn add(archive: &Path, sources: &[PathBuf], folder: &str, existing: &[String
     result
 }
 
+/// A new folder in `base` that only this person can look in. Made, never taken over: a folder
+/// or a link someone else left under the name (in /tmp, say) is passed by for another name.
+fn private_dir(base: &Path, tag: &str) -> std::io::Result<PathBuf> {
+    use std::os::unix::fs::DirBuilderExt;
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    let mut last = None;
+    for i in 0..16u32 {
+        let dir = base.join(format!("{tag}-{}-{}", std::process::id(), nanos.wrapping_add(i)));
+        match std::fs::DirBuilder::new().mode(0o700).create(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => last = Some(e),
+            Err(e) => return Err(e),
+        }
+    }
+    Err(last.unwrap_or_else(|| std::io::Error::other("no free name")))
+}
+
 /// Unpack `archive` into `into`. Like most file managers: an archive with a single
 /// top-level item puts just that item there; anything else gets its own folder
 /// named after the archive. Returns what was made. `free` gives a name that isn't taken, in a
 /// folder, for something that would land on one that is (`free_name` is the plain one).
 pub fn extract(archive: &Path, into: &Path, cancel: &AtomicBool, free: &dyn Fn(&Path, &Path) -> PathBuf) -> Result<PathBuf, String> {
+    extract_within(archive, into, Limit::NONE, cancel, free)
+}
+
+/// [`extract`], held to a limit: an archive that says it unpacks to more, or does, fails
+/// with [`OVER_LIMIT`] and leaves nothing behind.
+pub fn extract_within(archive: &Path, into: &Path, limit: Limit, cancel: &AtomicBool, free: &dyn Fn(&Path, &Path) -> PathBuf) -> Result<PathBuf, String> {
     let archive = &whole_path(archive);
+    // What it says of itself first, so the question comes before the disk fills.
+    if limit != Limit::NONE
+        && lists_quickly(archive)
+        && let Ok(entries) = list(archive, cancel)
+        && limit.passed_by(&entries, None)
+    {
+        return Err(OVER_LIMIT.into());
+    }
+    if cancel.load(Ordering::Relaxed) {
+        return Err("Cancelled".into());
+    }
     let name = archive.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
     let ext = read_as(&name).ok_or(t!("not-an-archive"))?;
     let tmp = scratch_in(into);
@@ -318,8 +451,20 @@ pub fn extract(archive: &Path, into: &Path, cancel: &AtomicBool, free: &dyn Fn(&
                     let _ = child.wait();
                     return Err("Cancelled".into());
                 }
+                let over = || std::fs::metadata(&out).is_ok_and(|m| m.len() > limit.bytes);
                 if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-                    return if status.success() { Ok(()) } else { Err(t!("program-cant-read", program = tool)) };
+                    return if over() {
+                        Err(OVER_LIMIT.into())
+                    } else if status.success() {
+                        Ok(())
+                    } else {
+                        Err(t!("program-cant-read", program = tool))
+                    };
+                }
+                if over() {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(OVER_LIMIT.into());
                 }
                 std::thread::sleep(Duration::from_millis(50));
             }
@@ -344,7 +489,7 @@ pub fn extract(archive: &Path, into: &Path, cancel: &AtomicBool, free: &dyn Fn(&
         } else {
             return Err(missing_tool(ext));
         }
-        run(cmd, cancel)
+        run_within(cmd, cancel, Some((&tmp, limit)))
     })();
     if let Err(e) = result {
         let _ = std::fs::remove_dir_all(&tmp);
@@ -627,6 +772,37 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    /// The folder things are laid out in before they are added is this person's alone, and
+    /// never one that was already there; a folder that climbs out of the archive is refused.
+    #[test]
+    fn adding_stages_in_a_folder_of_its_own() {
+        use std::os::unix::fs::PermissionsExt;
+        let base = std::env::temp_dir().join(format!("rivet-archive-stage-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let one = private_dir(&base, ".rivet-add").unwrap();
+        assert_eq!(std::fs::metadata(&one).unwrap().permissions().mode() & 0o777, 0o700);
+        // Every name it would try is taken, one by a link to somewhere else: none is used.
+        let _ = std::fs::remove_dir_all(&one);
+        let elsewhere = base.join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        for _ in 0..4 {
+            let made = private_dir(&base, ".rivet-add").unwrap();
+            std::fs::remove_dir(&made).unwrap();
+            std::os::unix::fs::symlink(&elsewhere, &made).unwrap();
+            let next = private_dir(&base, ".rivet-add").unwrap();
+            assert!(next != made && next.symlink_metadata().unwrap().file_type().is_dir());
+        }
+        assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0);
+
+        let cancel = AtomicBool::new(false);
+        std::fs::write(base.join("a.txt"), "a").unwrap();
+        assert!(add(&base.join("new.zip"), &[base.join("a.txt")], "../out", &[], &cancel).is_err());
+        assert!(add(&base.join("new.zip"), &[base.join("a.txt")], "/tmp", &[], &cancel).is_err());
+        assert!(!base.join("new.zip").exists());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     /// A path that climbs out of the archive (`../name`) is never taken out: it would name
     /// something beside the folder asked for, which stays where it is.
     #[test]
@@ -646,6 +822,53 @@ mod tests {
         assert_eq!(std::fs::read_to_string(base.join("into/mine.txt")).unwrap(), "mine");
         assert_eq!(std::fs::read_to_string(base.join("beside.txt")).unwrap(), "beside");
         assert_eq!(std::fs::read_dir(&base).unwrap().count(), 3);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// An archive that unpacks to more than its limit, in bytes or in files, fails with
+    /// [`OVER_LIMIT`] and leaves nothing behind; without a limit it comes out whole.
+    #[test]
+    fn an_archive_over_its_limit_is_stopped() {
+        let go = AtomicBool::new(false);
+        let base = std::env::temp_dir().join(format!("rivet-archive-limit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("src/Many")).unwrap();
+        // Three megabytes of nothing pack down to a few kilobytes.
+        std::fs::write(base.join("src/big.bin"), vec![0u8; 3 << 20]).unwrap();
+        for i in 0..40 {
+            std::fs::write(base.join(format!("src/Many/{i}.txt")), "x").unwrap();
+        }
+        let small = Limit { bytes: 1 << 20, files: 1000 };
+        let few = Limit { bytes: 1 << 30, files: 10 };
+        let empty = |dir: &Path| std::fs::read_dir(dir).unwrap().count() == 0;
+        for f in [Format::Zip, Format::TarGz, Format::SevenZ].into_iter().filter(|f| f.available()) {
+            let tag = f.ext().trim_matches('.').replace('.', "-");
+            let x = base.join(format!("x-{tag}"));
+            std::fs::create_dir_all(&x).unwrap();
+            let bomb = base.join(format!("big{}", f.ext()));
+            compress(&[base.join("src/big.bin")], &bomb, f, &go).unwrap();
+            assert!(std::fs::metadata(&bomb).unwrap().len() < 64 * 1024, "{f:?}");
+            assert_eq!(extract_within(&bomb, &x, small, &go, &free_name).err().as_deref(), Some(OVER_LIMIT), "{f:?}");
+            assert!(empty(&x), "{f:?}");
+            let many = base.join(format!("Many{}", f.ext()));
+            compress(&[base.join("src/Many")], &many, f, &go).unwrap();
+            assert_eq!(extract_within(&many, &x, few, &go, &free_name).err().as_deref(), Some(OVER_LIMIT), "{f:?}");
+            assert_eq!(extract_some_within(&many, &["Many".to_string()], &x, few, &go).err().as_deref(), Some(OVER_LIMIT), "{f:?}");
+            assert!(empty(&x), "{f:?}");
+            // One file of it is within the limit, and the usual limit takes all of it.
+            assert_eq!(extract_some_within(&many, &["Many/7.txt".to_string()], &x, few, &go).unwrap(), [x.join("Many/7.txt")], "{f:?}");
+            assert_eq!(extract_within(&bomb, &x, Limit::USUAL, &go, &free_name).unwrap(), x.join("big.bin"), "{f:?}");
+        }
+        if has("gzip") {
+            let x = base.join("x-gz");
+            std::fs::create_dir_all(&x).unwrap();
+            assert!(Command::new("gzip").arg("-k").arg(base.join("src/big.bin")).status().unwrap().success());
+            assert_eq!(extract_within(&base.join("src/big.bin.gz"), &x, small, &go, &free_name).err().as_deref(), Some(OVER_LIMIT));
+            assert!(empty(&x));
+            assert_eq!(std::fs::metadata(extract(&base.join("src/big.bin.gz"), &x, &go, &free_name).unwrap()).unwrap().len(), 3 << 20);
+        }
+        let (title, line, yes) = past_limit_question("big.zip");
+        assert!(title.contains("big.zip") && !line.is_empty() && !yes.is_empty(), "{title} / {line} / {yes}");
         let _ = std::fs::remove_dir_all(&base);
     }
 

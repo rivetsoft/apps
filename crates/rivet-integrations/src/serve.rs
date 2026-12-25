@@ -594,8 +594,15 @@ impl Server {
         }
     }
 
-    /// The 1Password integration's tools, once the person allowed them.
+    /// The 1Password integration's tools, once the person allowed them. Only read_secret's
+    /// value comes back as it is: everything else, what went wrong too, has the secrets taken
+    /// out.
     fn call_1password(&mut self, tool: &str, args: &Value) -> Value {
+        let result = self.run_1password(tool, args);
+        if tool == "read_secret" && result["isError"] != true { result } else { self.clean(result) }
+    }
+
+    fn run_1password(&mut self, tool: &str, args: &Value) -> Value {
         let text = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
         let token = match self.op_token() {
             Ok(t) => t,
@@ -657,13 +664,23 @@ impl Server {
         }
     }
 
-    /// Takes every secret out of a result, and cuts it at [MAX_RESULT].
-    fn clean(&self, result: Value) -> Value {
-        let mut text = result.to_string();
+    /// Takes every secret out of a result, and cuts it at [MAX_RESULT]. Each secret is looked
+    /// for in every string of the result as it is and as JSON writes it (a quote or a backslash
+    /// escaped), which is how it reads in a result that is JSON as text. The longest goes first,
+    /// so a secret that starts another never leaves the rest of the longer one behind.
+    fn clean(&self, mut result: Value) -> Value {
+        let mut forms: Vec<(String, &str)> = Vec::new();
         for (t, instead) in &self.tokens {
-            text = text.replace(t.as_str(), instead);
+            forms.push((t.clone(), instead));
+            let written = serde_json::to_string(t).unwrap_or_default();
+            let written = written.get(1..written.len().saturating_sub(1)).unwrap_or("");
+            if !written.is_empty() && written != t {
+                forms.push((written.to_string(), instead));
+            }
         }
-        let result: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        forms.sort_by_key(|f| std::cmp::Reverse(f.0.len()));
+        scrub(&mut result, &forms);
+        let text = result.to_string();
         if text.len() <= MAX_RESULT {
             return result;
         }
@@ -692,6 +709,23 @@ impl Drop for Server {
             }
             None => {}
         }
+    }
+}
+
+/// Replaces each of `forms` in every string of `v`, its objects' names too.
+fn scrub(v: &mut Value, forms: &[(String, &str)]) {
+    let swap = |s: &str| forms.iter().fold(s.to_string(), |text, (secret, instead)| if text.contains(secret.as_str()) { text.replace(secret.as_str(), instead) } else { text });
+    match v {
+        Value::String(s) => *s = swap(s),
+        Value::Array(a) => a.iter_mut().for_each(|x| scrub(x, forms)),
+        Value::Object(o) => {
+            let old = std::mem::take(o);
+            for (k, mut x) in old {
+                scrub(&mut x, forms);
+                o.insert(swap(&k), x);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -950,6 +984,22 @@ mod tests {
         let r = call(&mut s, "github__create_issue");
         assert_eq!(r["content"][0]["text"], format!("done with {SCRUBBED}"));
         assert!(!r.to_string().contains(TOKEN));
+    }
+
+    #[test]
+    fn a_secret_is_taken_out_however_json_writes_it() {
+        let mut s = Server::with("nova", Vec::new(), Box::new(Memory::default()), Box::new(|i: &Integration, t| Remote::new(&i.name, &i.address, t)), Box::new(|_: &Ask| Ok(Answer::Allow)));
+        let quoted = r#"pa"ss\word-sample"#;
+        s.remember(quoted, "[1Password: Rivets/a\"b]");
+        s.remember("sample-key", SCRUBBED);
+        s.remember("sample-key-and-more", SCRUBBED);
+        let inside = json!({"password": quoted}).to_string();
+        let r = s.clean(json!({"content": [{"type": "text", "text": format!("plain {quoted}, as JSON {inside}, sample-key-and-more")}], quoted: [quoted]}));
+        let text = r["content"][0]["text"].as_str().unwrap();
+        assert_eq!(text, format!("plain [1Password: Rivets/a\"b], as JSON {{\"password\":\"[1Password: Rivets/a\"b]\"}}, {SCRUBBED}"));
+        let whole = r.to_string();
+        assert!(!whole.contains("word-sample") && !whole.contains("and-more"), "{whole}");
+        assert_eq!(r["[1Password: Rivets/a\"b]"][0], "[1Password: Rivets/a\"b]", "names and nested values too");
     }
 
     #[test]

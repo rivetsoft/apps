@@ -41,6 +41,7 @@ error-newer-installed = { $version } was installed in the meantime, which is new
 # $version is the oldest Rivet Manager or rivetctl that can install $app.
 error-needs-client = { $app } needs { $program } { $version } or newer to install it: update { $program } first, then try again
 error-not-this-apps-release = that release isn't one of this app's
+error-yanked = { $app } { $version } was withdrawn because of a problem. Pick a newer version.
 # $release is a release's name, like "Rivet Notes 0.2.0"; $os and $arch are like "linux" and "x86_64".
 error-no-download = { $release } has no download for this computer ({ $os } { $arch }), so nothing was installed
 error-no-checksum = { $release } has no checksum to check the download against, so nothing was installed
@@ -74,6 +75,9 @@ error-server-refused = the server refused the download ({ $code }), so nothing w
 error-bad-checksum-file = the checksum published with it isn't valid, so nothing was installed
 error-run-sha256sum = couldn't run sha256sum: { $error }
 error-checksum-mismatch = the download doesn't match its checksum, so nothing was installed. It may have been damaged on the way: try again
+# $app is an app's title and $version its version.
+error-signature-missing = { $app } { $version } isn't signed, so nothing was installed. If it only just came out, try again in a few minutes
+error-signature-bad = the download's signature didn't check out, so nothing was installed
 error-install = couldn't install it: { $error }
 error-start-installer = couldn't start its installer: { $error }
 error-installer-timeout = its installer didn't finish in 5 minutes
@@ -473,3 +477,58 @@ build-doesnt-start = it built, but { $path } doesn't start
 # $got and $want are versions, such as 0.7.0.
 build-wrong-version = it built, but the program says it's { $got } rather than { $want }
 build-needs-newer-rust = building from source needs Rust { $version } or newer: update it, then try again
+
+## System updates: the computer's own packages (pacman, PackageKit, pkg) and Flatpak apps, which
+## Rivet Manager and rivetctl update on Rivet Mixtape, and elsewhere when the person turns it on.
+
+# One line under the System view's title. $size is a size like "240 MB".
+system-summary-size = { $count ->
+    [one] 1 update, { $size } to download
+   *[other] { $count } updates, { $size } to download
+}
+# The same when the package manager doesn't say sizes.
+system-summary = { $count ->
+    [one] 1 update
+   *[other] { $count } updates
+}
+system-up-to-date = The system is up to date.
+# Progress lines while the system updates. A keyring holds the keys packages are signed with.
+system-step-keyring = Updating the keyring first…
+system-step-packages = Updating the system…
+system-step-flatpak = Updating Flatpak apps…
+# Shown before the update, when a new kernel is among the packages.
+system-reboot-ahead-kernel = This update has a new kernel. Restart when it's done.
+# Shown before the update, when it changes parts everything runs on (the C library, systemd, graphics drivers).
+system-reboot-ahead-core = This update changes core parts of the system. Restart when it's done.
+# Shown after the update.
+system-reboot-kernel = Restart to use the new kernel.
+system-reboot-core = Restart to finish the update.
+# $program is Snapper or Timeshift, which keep snapshots of the system to go back to.
+system-snapshots = { $program } keeps snapshots here. If this update goes wrong, go back to one from before it.
+# After an update. pacman leaves a package's new settings file beside one the person changed, named with .pacnew. $files is their paths, separated by commas.
+system-pacnew = { $count ->
+    [one] A settings file you changed has a new version beside it to merge: { $files }
+   *[other] { $count } settings files you changed have new versions beside them to merge: { $files }
+}
+# $program is another package manager that is running now, like "pamac".
+system-locked-by = { $program } is using the package manager. Try again when it's done.
+# The package manager's lock file is there but nothing is using it. $command is a command to type.
+system-lock-stale = A package manager left its lock behind. If nothing is installing, run { $command } in a terminal, then try again.
+system-declined = The password wasn't given, so nothing was updated.
+# $program is "Rivet Manager" or "rivetctl"; $command is a command to type, like "sudo pacman -Syu".
+system-cant-ask = { $program } can't ask for your password here. Run { $command } in a terminal.
+# $detail is the package manager's own last line; $command finishes the update by hand.
+system-failed = The update stopped: { $detail }. Run { $command } in a terminal to finish it.
+system-failed-plain = The update stopped. Run { $command } in a terminal to see why.
+# The system's packages updated but Flatpak's apps didn't. $detail is Flatpak's own last line.
+system-flatpak-failed = Flatpak apps didn't update: { $detail }
+# $command is a command to type.
+system-restart-failed = Couldn't restart from here. Run { $command } in a terminal.
+# Clauses after "Couldn't look for system updates: " (lowercase, no period).
+system-missing-program = { $program } isn't installed
+system-no-repos = pacman lists no repositories
+# $repo is a repository's name, like "extra".
+system-download-failed = couldn't download the package list of { $repo }
+# $program is a program's name; $error is the system's own error text.
+system-run = couldn't run { $program }: { $error }
+system-run-failed = { $program } didn't say why

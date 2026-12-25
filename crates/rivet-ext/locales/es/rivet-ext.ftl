@@ -71,3 +71,21 @@ cant-place = no se pudo poner el complemento en { $path }: { $error }
 cant-copy = no se pudo copiar { $path }: { $error }
 cant-remove = no se pudo quitar { $path }: { $error }
 not-here = no hay ningún complemento llamado { $id } instalado
+
+## Get Plugins, the second tab of the Plugins page: the plugins in the list for this app
+
+get-plugins = Obtener complementos
+get-for = Complementos para { $app }
+getting-list = Obteniendo la lista de complementos…
+none-listed = Aún no hay complementos para { $app } en la lista
+try-again = Reintentar
+install = Instalar
+installing = Instalando…
+update-to = Actualizar a { $version }
+is-installed = Instalado
+tag-official = Oficial
+get-by = Versión { $version } de { $author }
+get-also-for = También para { $apps }
+get-source = Código fuente
+couldnt-install = No se pudo instalar { $name }: { $why }
+get-foot = Un complemento instalado sigue apagado hasta que lo enciendas en Instalados.

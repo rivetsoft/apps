@@ -49,6 +49,9 @@ pub struct Progress {
     pub cancel: AtomicBool,
     pub errors: Mutex<Vec<String>>,
     pub created: Mutex<Vec<PathBuf>>,
+    /// Archives left alone because they unpack to more than the limit, and where they were
+    /// going: the person is asked about each.
+    pub over_limit: Mutex<Vec<(PathBuf, PathBuf)>>,
     /// (source, result) for every item that succeeded — what undo needs.
     pub done: Mutex<Vec<(PathBuf, PathBuf)>>,
     /// Why this operation runs: 0 = you did it, 1 = an undo, 2 = a redo.
@@ -67,6 +70,7 @@ impl Progress {
             cancel: AtomicBool::new(false),
             errors: Mutex::new(Vec::new()),
             created: Mutex::new(Vec::new()),
+            over_limit: Mutex::new(Vec::new()),
             done: Mutex::new(Vec::new()),
             role,
         }

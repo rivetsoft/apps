@@ -1,10 +1,12 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # The whole Rivet desktop in one package: Softcore, Rivet Shell, Rivet Greeter and every app
-# that isn't held, except Rivet Manager (pacman keeps these up to date). Written by hand, not by
+# that isn't held. Rivet Manager is among them as the system's updater: with this package and
+# the [rivet] repository it updates pacman's packages and Flatpak's apps (docs/system-updates.md),
+# and leaves the apps to pacman. Written by hand, not by
 # arch.sh, which checks depends against utilities/lib/apps.sh: when an app is released for the
 # first time or held, change the list and raise pkgver, or the published package stays as it is.
 pkgname=rivet-desktop
-pkgver=1.1.0
+pkgver=1.2.0
 pkgrel=1
 pkgdesc='The Rivet desktop: Softcore, Rivet Shell, Rivet Greeter and the Rivet apps'
 arch=('any')
@@ -17,7 +19,7 @@ depends=(
   'rivet-files' 'rivet-notes' 'rivet-edit' 'rivet-terminal' 'rivet-ftp' 'rivet-snip'
   'rivet-vice' 'rivet-calendar' 'rivet-color' 'rivet-fetch' 'rivet-longshot' 'rivet-reader'
   'rivet-cinema'
-  'rivetctl' 'rivet-cli'
+  'rivet-manager' 'rivetctl' 'rivet-cli'
   # Rivet's look: its interface font, and the portals apps open files and share screens through.
   'noto-fonts' 'xdg-desktop-portal' 'xdg-desktop-portal-gtk'
 )
@@ -28,7 +30,7 @@ optdepends=(
   'networkmanager: Wi-Fi in quick settings'
   'bluez-utils: Bluetooth in quick settings'
   'power-profiles-daemon: power modes in quick settings'
-  'polkit: password prompts for apps that need administrator rights'
+  'polkit: password prompts for apps that need administrator rights, and for system updates in Rivet Manager'
   'wl-clipboard: copy from the launcher, notifications, Snip and Color'
   'playerctl: music controls'
   'matugen: desktop colors from the wallpaper'

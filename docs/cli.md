@@ -98,6 +98,7 @@ system = false                    # installed for everyone by its own install.sh
 bundle = []                       # libraries the release carries (pdfium)
 old-name = "rivet-welcome"        # the name it was released under before (Rivet Manager)
 old-program = "rivet"             # its program's name before only the program was renamed (Rivet Files)
+signed-from = "0.6.0"             # its downloads are signed from this version on (docs/signed-downloads.md)
 min-client = { manager = "0.13.0", rivetctl = "0.6.0" }  # the oldest Manager and rivetctl that can install it (docs/catalog.md)
 glibc = "2.33"                    # when the release program needs a newer glibc than 2.31
 freebsd = false                   # no FreeBSD download in its releases (yes by default when runs-on has freebsd)

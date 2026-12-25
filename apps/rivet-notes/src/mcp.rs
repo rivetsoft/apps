@@ -3,8 +3,8 @@
 //! window. JSON-RPC 2.0 messages, one per line, with `initialize`, `ping`, `tools/list` and `tools/call`,
 //! as `rivetctl mcp` speaks it. Nothing but those messages goes to standard output.
 //!
-//! The vaults are the ones Rivet Notes lists, else any folder the assistant names. A relative
-//! vault folder is from the home folder; a note's path is from the top of its vault.
+//! The vaults are the ones the person has opened in Rivet Notes, and no other folder: an
+//! assistant names one by its name or its folder. A note's path is from the top of its vault.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -15,10 +15,13 @@ use serde_json::{Value, json};
 use crate::tasks;
 use crate::vault::{self, Note};
 
-const INSTRUCTIONS: &str = "Tools for Rivet Notes: Markdown notes in plain folders called vaults. A note is a .md file; its path is from the top of its vault, such as Projects/Plan.md. Notes can start with frontmatter (YAML between --- lines) and carry #tags. A todo is a Markdown list item with a box, such as - [ ] Call Sam, and - [x] when it's done. Use notes_list_vaults to see the vaults; every other tool works in the first one unless you name another, by its name or its folder.";
+const INSTRUCTIONS: &str = "Tools for Rivet Notes: Markdown notes in plain folders called vaults. A note is a .md file; its path is from the top of its vault, such as Projects/Plan.md. Notes can start with frontmatter (YAML between --- lines) and carry #tags. A todo is a Markdown list item with a box, such as - [ ] Call Sam, and - [x] when it's done. Use notes_list_vaults to see the vaults; every other tool works in the first one unless you name another from that list, by its name or its folder.";
 
 /// Search results listed at most, unless the call asks for more.
 const LIMIT: usize = 20;
+
+/// What the tools say when Notes has no vault to work in.
+const NO_VAULTS: &str = "Rivet Notes has no vaults yet. Open a folder as a vault in Rivet Notes, then try again.";
 
 /// Where the tools look: the home folder (for relative folders) and Notes' vaults.
 pub struct Ctx {
@@ -46,23 +49,23 @@ impl Ctx {
         }
     }
 
-    /// The vault a call names (a listed vault's name, or a folder), else the latest one.
-    /// `make`: a folder that isn't there yet is fine (write_note makes it).
-    fn vault(&self, args: &Value, make: bool) -> Result<PathBuf, String> {
+    /// The vault a call names, by its name or its folder, else the latest one. Only a vault the
+    /// person has opened in Notes: a folder that isn't one is never read or written, whatever
+    /// the assistant calls it.
+    fn vault(&self, args: &Value) -> Result<PathBuf, String> {
         let vaults = self.vaults();
         let Some(asked) = text(args, "vault") else {
-            return vaults.into_iter().next().ok_or_else(|| "Rivet Notes has no vaults yet. Name a folder as vault, such as Notes, and it is used as one.".to_string());
+            return vaults.into_iter().next().ok_or_else(|| NO_VAULTS.to_string());
         };
         if let Some(v) = vaults.iter().find(|v| vault::vault_name(v).eq_ignore_ascii_case(asked.trim())) {
             return Ok(v.clone());
         }
         let dir = self.path(asked);
-        if dir.is_dir() || (make && !dir.exists()) {
-            Ok(dir)
-        } else if dir.exists() {
-            Err(format!("{} is a file, not a folder. Name a vault from notes_list_vaults, or a folder.", dir.display()))
-        } else {
-            Err(format!("There's no vault called {asked} and no folder at {}. Name a vault from notes_list_vaults, or a folder that exists.", dir.display()))
+        let same = |v: &PathBuf| *v == dir || matches!((v.canonicalize(), dir.canonicalize()), (Ok(a), Ok(b)) if a == b);
+        match vaults.iter().find(|v| same(v)) {
+            Some(v) => Ok(v.clone()),
+            None if vaults.is_empty() => Err(NO_VAULTS.to_string()),
+            None => Err(format!("{asked} isn't a vault in Rivet Notes. Name a vault from notes_list_vaults; a new one is opened in Rivet Notes first.")),
         }
     }
 }
@@ -73,7 +76,7 @@ fn text<'a>(args: &'a Value, k: &str) -> Option<&'a str> {
 
 /// The tools, as Preferences lists them and the tool server serves them.
 pub fn tools() -> Vec<Tool> {
-    let vault = json!({ "type": "string", "description": "The vault: its name from notes_list_vaults, or a folder (relative folders are from the home folder). Left out, the vault Rivet Notes used last" });
+    let vault = json!({ "type": "string", "description": "The vault: its name or its folder, from notes_list_vaults. Left out, the vault Rivet Notes used last" });
     let note = json!({ "type": "string", "description": "The note's path from the top of the vault, such as Projects/Plan.md (.md may be left off), or its title" });
     vec![
         Tool::reads("list_vaults", "List the vaults", "The vaults Rivet Notes knows, latest first, with each one's folder and how many notes it has.", json!({ "type": "object", "properties": {}, "additionalProperties": false })),
@@ -193,7 +196,7 @@ fn list_vaults(ctx: &Ctx) -> Value {
         })
         .collect();
     if list.is_empty() {
-        return answer("Rivet Notes has no vaults yet. Name a folder as vault in the other tools, such as Notes, and it is used as one.", json!({ "vaults": [] }));
+        return answer(NO_VAULTS, json!({ "vaults": [] }));
     }
     let lines: Vec<String> = list
         .iter()
@@ -211,7 +214,7 @@ fn search(ctx: &Ctx, args: &Value) -> Value {
     if query.is_none() && tag.is_none() {
         return refused("search needs words in query, a tag, or both.");
     }
-    let root = match ctx.vault(args, false) {
+    let root = match ctx.vault(args) {
         Ok(r) => r,
         Err(e) => return refused(e),
     };
@@ -259,7 +262,7 @@ fn search(ctx: &Ctx, args: &Value) -> Value {
 
 fn open_note(ctx: &Ctx, args: &Value) -> Value {
     let Some(asked) = text(args, "note") else { return refused("notes_open_note needs the note's path or title.") };
-    let root = match ctx.vault(args, false) {
+    let root = match ctx.vault(args) {
         Ok(r) => r,
         Err(e) => return refused(e),
     };
@@ -279,7 +282,7 @@ fn write_note(ctx: &Ctx, args: &Value) -> Value {
     let (Some(asked), Some(markdown)) = (text(args, "note"), args.get("markdown").and_then(Value::as_str)) else {
         return refused("notes_write_note needs the note's path and its markdown.");
     };
-    let root = match ctx.vault(args, true) {
+    let root = match ctx.vault(args) {
         Ok(r) => r,
         Err(e) => return refused(e),
     };
@@ -312,7 +315,7 @@ fn tick_todo(ctx: &Ctx, args: &Value) -> Value {
         return refused("notes_tick_todo needs the todo's words or its line number.");
     }
     let done = args.get("done").and_then(Value::as_bool).unwrap_or(true);
-    let root = match ctx.vault(args, false) {
+    let root = match ctx.vault(args) {
         Ok(r) => r,
         Err(e) => return refused(e),
     };
@@ -440,7 +443,7 @@ mod tests {
         let r = call_ok(&ctx, "search", json!({ "query": "ship", "tag": "inbox" }));
         assert_eq!(r["structuredContent"]["total"], 0);
         assert!(call_err(&ctx, "search", json!({})).contains("needs words"));
-        assert!(call_err(&ctx, "search", json!({ "query": "x", "vault": "Elsewhere" })).contains("no vault called Elsewhere"));
+        assert!(call_err(&ctx, "search", json!({ "query": "x", "vault": "Elsewhere" })).contains("Elsewhere isn't a vault"));
         std::fs::remove_dir_all(home).ok();
     }
 
@@ -458,7 +461,7 @@ mod tests {
         std::fs::create_dir_all(home.join(".ssh")).unwrap();
         std::fs::write(home.join(".ssh/id_ed25519"), "PRIVATE KEY\n").unwrap();
         std::fs::write(home.join("secret.md"), "- [ ] not a note of this vault\n").unwrap();
-        assert!(call_err(&ctx, "open_note", json!({ "note": "id_ed25519", "vault": ".ssh" })).contains("no note"));
+        assert!(call_err(&ctx, "open_note", json!({ "note": "id_ed25519", "vault": ".ssh" })).contains("isn't a vault"));
         assert!(call_err(&ctx, "open_note", json!({ "note": "../.ssh/id_ed25519" })).contains("inside the vault"));
         assert!(call_err(&ctx, "open_note", json!({ "note": "../secret.md" })).contains("inside the vault"));
         assert!(call_err(&ctx, "tick_todo", json!({ "note": "../secret", "line": 1 })).contains("inside the vault"));
@@ -476,9 +479,15 @@ mod tests {
         let r = call_ok(&ctx, "write_note", json!({ "note": "Inbox.md", "markdown": "Empty now\n" }));
         assert_eq!(r["structuredContent"]["made"], false);
         assert_eq!(std::fs::read_to_string(home.join("Notes/Inbox.md")).unwrap(), "Empty now\n");
-        // A new vault folder is made too.
-        call_ok(&ctx, "write_note", json!({ "note": "a", "markdown": "x", "vault": "Fresh" }));
-        assert!(home.join("Fresh/a.md").is_file());
+        // A folder that isn't a vault in Notes is not written to, there already or not.
+        std::fs::create_dir_all(home.join("Documents")).unwrap();
+        for folder in ["Fresh", "Documents", "~/Documents", "/tmp", ".."] {
+            assert!(call_err(&ctx, "write_note", json!({ "note": "a", "markdown": "x", "vault": folder })).contains("isn't a vault"), "{folder}");
+        }
+        assert!(!home.join("Fresh").exists() && !home.join("Documents/a.md").exists());
+        // The vault's own folder names it, as its name does.
+        call_ok(&ctx, "write_note", json!({ "note": "b", "markdown": "x", "vault": home.join("Notes").display().to_string() }));
+        assert!(home.join("Notes/b.md").is_file());
         assert!(call_err(&ctx, "write_note", json!({ "note": "a" })).contains("needs"));
         std::fs::remove_dir_all(home).ok();
     }

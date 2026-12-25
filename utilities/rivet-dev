@@ -54,6 +54,11 @@ Releasing
                                    nothing changed, asks release / skip / stop, then runs its
                                    bump and release. Checks build, tests and lint once first;
                                    stops at the first failure. --dry-run changes nothing
+  prune-releases [--dry-run]       Remove the downloads from releases older than 6 months that
+                                   aren't among their app's 6 newest; tags and notes stay
+  yank APP VERSION [--fixed X] [--dry-run]
+                                   Mark a release "don't use" and hold that version in the
+                                   catalog, so Rivet Manager and rivetctl never offer it
   push [--all]                     Send the branch you're on to GitHub (--all: every local
                                    branch) — no release (creates the GitHub repo the first time)
   aur-bump X.Y.Z                   Update the AUR PKGBUILDs for a published release
@@ -160,6 +165,8 @@ case "$cmd" in
     ship)          exec sh "$LIB/ship.sh" "$@" ;;
     live)          exec sh "$LIB/live.sh" "$@" ;;
     push|publish)  exec sh "$LIB/push.sh" "$@" ;;   # "publish" was its old name
+    prune-releases) exec python3 "$LIB/release_cleanup.py" prune-releases "$@" ;;
+    yank)          exec python3 "$LIB/release_cleanup.py" yank ${RIVET_APP:-} "$@" ;;
     aur-bump)      exec sh "$HERE/../apps/rivet-files/packaging/aur/bump.sh" "$@" ;;
     arch-pkgbuild) exec sh "$LIB/arch.sh" pkgbuild ${RIVET_APP:-} "$@" ;;
     arch-repo)     exec sh "$LIB/arch.sh" repo ${RIVET_APP:-} "$@" ;;

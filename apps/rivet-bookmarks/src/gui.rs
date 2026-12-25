@@ -1536,7 +1536,7 @@ mod tests {
         fn remove_from_menu(&mut self, link: &str) {
             let card = self.find(AkRole::Button, link);
             self.click(card, egui::PointerButton::Secondary);
-            let remove = self.find(AkRole::Button, "Remove");
+            let remove = self.find(AkRole::MenuItem, "Remove");
             self.click(remove, egui::PointerButton::Primary);
         }
 
@@ -1573,7 +1573,7 @@ mod tests {
         rig.run(Vec::new());
         let heading = rig.find(AkRole::Heading, "Later");
         rig.click(heading, egui::PointerButton::Secondary);
-        let remove = rig.find(AkRole::Button, "Remove Group…");
+        let remove = rig.find(AkRole::MenuItem, "Remove Group…");
         rig.click(remove, egui::PointerButton::Primary);
         assert_eq!(rig.app.book.groups.iter().map(|g| g.name.as_str()).collect::<Vec<_>>(), ["Daily", "Work", "Projects", "Watch and listen"]);
     }
@@ -1619,7 +1619,7 @@ mod tests {
         let mut rig = Rig::new();
         let heading = rig.find(AkRole::Heading, "Work");
         rig.click(heading, egui::PointerButton::Secondary);
-        let edit = rig.find(AkRole::Button, "Edit Group…");
+        let edit = rig.find(AkRole::MenuItem, "Edit Group…");
         rig.click(edit, egui::PointerButton::Primary);
         let icon = rig.find(AkRole::Button, "Group Icon");
         rig.click(icon, egui::PointerButton::Primary);

@@ -1,0 +1,3 @@
+- The power menu has a new dialog in the middle of the screen, with your picture and name, a line about what each action does, and a letter key for each. Every style draws its own: Aged Beige brings back the shut-down dialogs of its years.
+- Restart and Shut Down count down from 30 seconds, so you can take back a slip. Log Out asks first.
+- On a new setup, the power menu opens as the dialog instead of the large grid. The list and the row are still there under the Power item's settings.

@@ -217,6 +217,7 @@ move-up = Subir
 move-down = Bajar
 remove = Quitar
 loading = Cargando
+picked = { $choice }, seleccionado
 font-hint = Escribe el nombre de una fuente…
 font-none = Ninguna fuente coincide
 toolbar-remove = Quitar de la barra de herramientas

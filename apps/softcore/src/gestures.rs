@@ -364,6 +364,35 @@ mod tests {
         TouchSlot::from(Some(n))
     }
 
+    /// Something of the session's holding the keyboard, as an open menu does.
+    struct Held(smithay::input::keyboard::GrabStartData<State>);
+
+    impl smithay::input::keyboard::KeyboardGrab<State> for Held {
+        fn input(&mut self, _: &mut State, _: &mut smithay::input::keyboard::KeyboardInnerHandle<'_, State>, _: smithay::input::keyboard::Keycode, _: smithay::backend::input::KeyState, _: Option<smithay::input::keyboard::ModifiersState>, _: smithay::utils::Serial, _: InputTime) {}
+        fn set_focus(&mut self, _: &mut State, _: &mut smithay::input::keyboard::KeyboardInnerHandle<'_, State>, _: Option<<State as smithay::input::SeatHandler>::KeyboardFocus>, _: smithay::utils::Serial) {}
+        fn start_data(&self) -> &smithay::input::keyboard::GrabStartData<State> {
+            &self.0
+        }
+        fn unset(&mut self, _: &mut State) {}
+    }
+
+    /// A menu open when the screens lock, or opened after, would keep what's typed for the
+    /// lock screen: the lock takes the keyboard from it.
+    #[test]
+    fn nothing_of_the_session_keeps_the_keyboard_once_locked() {
+        let (_lp, mut s) = softcore(Default::default());
+        let keyboard = s.seat.get_keyboard().unwrap();
+        let hold = |s: &mut State| keyboard.set_grab(s, Held(smithay::input::keyboard::GrabStartData { focus: None }), smithay::utils::SERIAL_COUNTER.next_serial());
+        hold(&mut s);
+        s.update_focus();
+        assert!(keyboard.is_grabbed(), "an open menu keeps the keyboard in the session");
+        s.lock_session();
+        assert!(s.lock.locked && !keyboard.is_grabbed() && keyboard.current_focus().is_none());
+        hold(&mut s);
+        s.update_focus();
+        assert!(!keyboard.is_grabbed(), "nor does one taken while locked");
+    }
+
     #[test]
     fn fingers_on_softcore_itself() {
         let (_lp, mut s) = softcore(Default::default());

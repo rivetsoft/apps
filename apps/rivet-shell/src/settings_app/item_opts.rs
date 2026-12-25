@@ -5,9 +5,9 @@
 use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use chrono::format::{Item, StrftimeItems};
-use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use eframe::egui::{self, Align2, Color32, CornerRadius, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
-use rivet_look::theme::{r_lg, r_md, r_sm, selected_tile};
+use rivet_look::theme::{r_lg, r_md, r_sm, r_xs, selected_tile};
 
 use super::controls;
 use super::panel_editor::segmented;
@@ -213,6 +213,11 @@ fn toggle(ui: &mut egui::Ui, title: &str, sub: Option<&str>, value: &mut bool) {
 
 /// A row of picture tiles, one per choice: a little drawing of it over its name.
 fn tiles<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &str)], accent: Color32, draw: impl Fn(&egui::Painter, Rect, T, Color32)) {
+    tiles_tall(ui, value, choices, accent, 26.0, draw);
+}
+
+/// The same tiles with room for a bigger drawing, `strip_h` tall: a preview more than a symbol.
+fn tiles_tall<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &str)], accent: Color32, strip_h: f32, draw: impl Fn(&egui::Painter, Rect, T, Color32)) {
     let v = ui.visuals().clone();
     let gap = 8.0;
     let n = choices.len() as f32;
@@ -220,7 +225,7 @@ fn tiles<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
         for (val, name) in choices {
-            let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 66.0), Sense::click());
+            let (r, resp) = ui.allocate_exact_size(Vec2::new(w, strip_h + 40.0), Sense::click());
             let on = *value == *val;
             let resp = resp.role(Role::RadioButton, *name).selected(on);
             let p = ui.painter();
@@ -232,7 +237,7 @@ fn tiles<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &
                 p.rect_filled(r, r_md(), mix(v.window_fill, v.text_color(), if resp.hovered() { 0.1 } else { 0.05 }));
             }
             // The drawing, on a strip like the panel's.
-            let strip = Rect::from_center_size(Pos2::new(r.center().x, r.top() + 22.0), Vec2::new(w - 14.0, 26.0));
+            let strip = Rect::from_center_size(Pos2::new(r.center().x, r.top() + 9.0 + strip_h / 2.0), Vec2::new(w - 14.0, strip_h));
             p.rect_filled(strip, r_sm(), mix(v.panel_fill, v.text_color(), 0.04));
             draw(p, strip, *val, v.text_color());
             p.text(Pos2::new(r.center().x, r.bottom() - 13.0), Align2::CENTER_CENTER, *name, ui_font(11.5), if on { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else { v.weak_text_color() });
@@ -465,48 +470,26 @@ fn workspaces(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
 fn power(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
     section(ui, t!("set-item-opts-menu-layout"));
     let choices: Vec<(PowerStyle, &str)> = PowerStyle::ALL.iter().map(|w| (*w, w.label())).collect();
-    tiles(ui, &mut s.power_style, &choices, accent, |p, r, style, col| {
-        let c = r.center();
-        let soft = col.gamma_multiply(0.3);
-        match style {
-            PowerStyle::Menu => {
-                for dy in [-7.0, 0.0, 7.0] {
-                    p.circle_filled(c + Vec2::new(-16.0, dy), 2.0, col);
-                    p.rect_filled(Rect::from_min_size(c + Vec2::new(-10.0, dy - 1.5), Vec2::new(28.0, 3.0)), 1.5, soft);
-                }
-            }
-            PowerStyle::Grid => {
-                for (dx, dy) in [(-13.0, -6.0), (0.0, -6.0), (13.0, -6.0), (-6.5, 6.0), (6.5, 6.0)] {
-                    p.rect_filled(Rect::from_center_size(c + Vec2::new(dx, dy), Vec2::new(11.0, 10.0)), 2.5, soft);
-                    p.circle_filled(c + Vec2::new(dx, dy), 1.8, col);
-                }
-            }
-            PowerStyle::Row => {
-                for dx in [-21.0, -7.0, 7.0, 21.0] {
-                    p.rect_filled(Rect::from_center_size(c + Vec2::new(dx, 0.0), Vec2::splat(11.0)), 2.5, soft);
-                    p.circle_filled(c + Vec2::new(dx, 0.0), 1.8, col);
-                }
-            }
-        }
-    });
+    tiles_tall(ui, &mut s.power_style, &choices, accent, 52.0, |p, r, style, col| power_mini(p, r, style, col, accent));
     note(
         ui,
         match s.power_style {
+            PowerStyle::Dialog => t!("set-item-opts-a-dialog-in-the-middle-of-the-screen"),
             PowerStyle::Menu => t!("set-item-opts-a-list-under-the-item"),
-            PowerStyle::Grid => t!("set-item-opts-large-tiles-in-the-middle-of-the-screen-with-you"),
             PowerStyle::Row => t!("set-item-opts-a-compact-row-of-symbols-under-the-item"),
         },
     );
     section(ui, t!("set-item-opts-behavior"));
-    toggle(ui, t!("set-item-opts-ask-before-leaving"), Some(t!("set-item-opts-log-out-restart-and-shut-down-need-a-second-clic")), &mut s.power_confirm);
+    toggle(ui, t!("set-item-opts-ask-before-leaving"), None, &mut s.power_confirm);
+    note(ui, if s.power_style == PowerStyle::Dialog { t!("set-item-opts-restart-and-shut-down-count-down") } else { t!("set-item-opts-log-out-restart-and-shut-down-need-a-second-clic") });
     section(ui, t!("set-item-opts-shows"));
     let offered = crate::power_ui::offered(s);
-    for (_, name, label, _) in &offered {
+    for crate::power_ui::Action { key: name, label, .. } in &offered {
         let mut on = !s.power_hide.iter().any(|h| h == name);
         let was = on;
         toggle(ui, label, None, &mut on);
         // The last one showing stays.
-        let showing = offered.iter().filter(|a| !s.power_hide.iter().any(|h| h == a.1)).count();
+        let showing = offered.iter().filter(|a| !s.power_hide.iter().any(|h| h == a.key)).count();
         if on && !was {
             s.power_hide.retain(|h| h != name);
         } else if !on && was && showing > 1 {
@@ -516,6 +499,52 @@ fn power(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
 }
 
 /// Three workspaces (the second active) in a style, small.
+/// A power menu layout as it opens on the screen: the panel along the top with the Power item
+/// at its end, and the menu where that layout puts it.
+fn power_mini(p: &egui::Painter, r: Rect, style: PowerStyle, col: Color32, accent: Color32) {
+    let soft = col.gamma_multiply(0.3);
+    let p = p.with_clip_rect(r);
+    let bar = Rect::from_min_size(r.min, Vec2::new(r.width(), 5.0));
+    p.rect_filled(bar, CornerRadius::ZERO, col.gamma_multiply(0.16));
+    let item = Pos2::new(r.right() - 16.0, bar.center().y);
+    p.circle_filled(item, 1.5, accent);
+    match style {
+        PowerStyle::Dialog => {
+            // The screen dims behind it.
+            p.rect_filled(r, r_sm(), Color32::from_black_alpha(50));
+            let w = Rect::from_center_size(r.center() + Vec2::new(0.0, 2.0), Vec2::new(54.0, 34.0));
+            p.rect_filled(w, r_xs(), col.gamma_multiply(0.22));
+            let side = Rect::from_min_size(w.min, Vec2::new(15.0, w.height()));
+            p.rect_filled(side, CornerRadius { nw: 3, sw: 3, ne: 0, se: 0 }, accent.gamma_multiply(0.45));
+            p.circle_filled(side.center() - Vec2::new(0.0, 6.0), 3.5, accent);
+            p.rect_filled(Rect::from_center_size(side.center() + Vec2::new(0.0, 2.5), Vec2::new(9.0, 2.0)), 1.0, soft);
+            for k in 0..4 {
+                let row = Rect::from_min_size(Pos2::new(side.right() + 4.0, w.top() + 4.0 + k as f32 * 7.0), Vec2::new(w.right() - side.right() - 8.0, 5.0));
+                p.rect_filled(row, r_xs(), soft);
+                p.circle_filled(row.left_center() + Vec2::new(3.0, 0.0), 1.4, if k == 0 { accent } else { col });
+            }
+        }
+        PowerStyle::Menu => {
+            let m = Rect::from_min_size(Pos2::new(r.right() - 32.0, bar.bottom() + 2.0), Vec2::new(29.0, 30.0));
+            p.rect_filled(m, r_xs(), col.gamma_multiply(0.22));
+            for k in 0..4 {
+                let y = m.top() + 5.0 + k as f32 * 6.5;
+                p.circle_filled(Pos2::new(m.left() + 5.0, y), 1.4, col);
+                p.rect_filled(Rect::from_min_size(Pos2::new(m.left() + 9.0, y - 1.0), Vec2::new(15.0, 2.0)), 1.0, soft);
+            }
+        }
+        PowerStyle::Row => {
+            let m = Rect::from_min_size(Pos2::new(r.right() - 47.0, bar.bottom() + 2.0), Vec2::new(44.0, 13.0));
+            p.rect_filled(m, r_xs(), col.gamma_multiply(0.22));
+            for k in 0..4 {
+                let c = Pos2::new(m.left() + 7.0 + k as f32 * 10.0, m.center().y);
+                p.rect_filled(Rect::from_center_size(c, Vec2::splat(8.0)), 2.0, soft);
+                p.circle_filled(c, 1.4, col);
+            }
+        }
+    }
+}
+
 fn ws_mini(p: &egui::Painter, r: Rect, style: WsStyle, col: Color32, accent: Color32) {
     let c = r.center();
     let weak = col.gamma_multiply(0.45);

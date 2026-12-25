@@ -13,7 +13,7 @@
 //! and Rivet Mail have both signed in to one account, its newest token serves both (`signins`).
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -312,7 +312,13 @@ fn b64url_decode(s: &str) -> Option<Vec<u8>> {
 /// TLS, so its signature isn't checked here.
 pub fn id_token_email(token: &str) -> Option<String> {
     let claims: Value = serde_json::from_slice(&b64url_decode(token.split('.').nth(1)?)?).ok()?;
-    ["email", "preferred_username", "upn"].iter().find_map(|k| claims.get(*k).and_then(Value::as_str).filter(|v| v.contains('@')).map(str::to_string))
+    ["email", "preferred_username", "upn"].iter().find_map(|k| claims.get(*k).and_then(Value::as_str).filter(|v| address_like(v)).map(str::to_string))
+}
+
+/// Whether a claim reads as an address: it names the sign-in in the sign-ins file and the
+/// keyring, so nothing in it may start a new line or a new section there.
+fn address_like(v: &str) -> bool {
+    v.contains('@') && v.len() <= 320 && !v.chars().any(|c| c.is_control() || c.is_whitespace() || matches!(c, '[' | ']' | '='))
 }
 
 /// SHA-256 (FIPS 180-4), for the PKCE challenge.
@@ -439,10 +445,7 @@ pub struct Loopback {
 
 impl Loopback {
     pub fn open() -> Result<Loopback, String> {
-        let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("Couldn't wait for the browser: {e}"))?;
-        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-        // `localhost` may be looked up as ::1 first; hear that too when the port is free there.
-        let v6 = TcpListener::bind(("::1", port)).ok();
+        let (listener, v6, port) = listeners()?;
         for l in std::iter::once(&listener).chain(v6.as_ref()) {
             l.set_nonblocking(true).map_err(|e| e.to_string())?;
         }
@@ -456,6 +459,13 @@ impl Loopback {
     /// and the browser's page name them.
     pub fn code(&self, url: &str, who: &str, app: &str, cancel: &AtomicBool) -> Result<String, String> {
         rivet_xdg::launch::open_url(url).map_err(|e| format!("Couldn't open the browser: {e}"))?;
+        self.wait(who, app, cancel)
+    }
+
+    /// Waits for the browser to come back with the code. Anything else that reaches the port
+    /// (another program on this computer, a page in the browser) is turned away and the wait
+    /// goes on: only a request carrying this sign-in's state ends it.
+    fn wait(&self, who: &str, app: &str, cancel: &AtomicBool) -> Result<String, String> {
         let until = Instant::now() + Duration::from_secs(300);
         loop {
             if cancel.load(Ordering::Relaxed) {
@@ -471,8 +481,11 @@ impl Loopback {
             };
             let _ = stream.set_nonblocking(false);
             let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-            let mut line = String::new();
-            let _ = BufReader::new(&stream).read_line(&mut line);
+            // A request line is short: one that isn't is read no further, so nothing that
+            // connects can fill the memory or hold the wait with a line that never ends.
+            let mut line = Vec::new();
+            let _ = BufReader::new(&stream).take(REQUEST_LINE).read_until(b'\n', &mut line);
+            let line = String::from_utf8_lossy(&line);
             // `GET /?code=…&state=… HTTP/1.1`; anything else (a favicon) is turned away.
             let target = line.split_whitespace().nth(1).unwrap_or("");
             let Some((_, q)) = target.split_once('?') else {
@@ -496,6 +509,36 @@ impl Loopback {
                 (None, None) => answer(&mut stream, app, false),
             }
         }
+    }
+}
+
+/// The most of a request's first line the loopback port reads. A code and a state fit many
+/// times over.
+const REQUEST_LINE: u64 = 16 * 1024;
+
+/// A free port on 127.0.0.1 and the same port on ::1, where this computer has one: `localhost`
+/// may be looked up as ::1 first. A port someone else already listens to on ::1 is never used,
+/// since the browser could bring the code to them; another is picked.
+fn listeners() -> Result<(TcpListener, Option<TcpListener>, u16), String> {
+    let mut last = String::new();
+    for _ in 0..16 {
+        let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("Couldn't wait for the browser: {e}"))?;
+        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+        match also_v6(port) {
+            Ok(v6) => return Ok((listener, v6, port)),
+            Err(e) => last = e.to_string(),
+        }
+    }
+    Err(format!("Couldn't wait for the browser: {last}"))
+}
+
+/// The listener on ::1 for a port held on 127.0.0.1: None where this computer has no ::1, an
+/// error when the port is someone else's there.
+fn also_v6(port: u16) -> std::io::Result<Option<TcpListener>> {
+    match TcpListener::bind(("::1", port)) {
+        Ok(l) => Ok(Some(l)),
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => Err(e),
+        Err(_) => Ok(None),
     }
 }
 
@@ -666,6 +709,56 @@ mod tests {
         let v: Value = serde_json::json!({"access_token": "a", "refresh_token": "r", "expires_in": 100, "id_token": format!("e30.{claims}.x")});
         let t = tokens_of(&v);
         assert_eq!((t.access.as_str(), t.refresh.as_str(), t.expires, t.email.as_str()), ("a", "r", 100, "rivet@example.org"));
+    }
+
+    #[test]
+    fn an_address_that_would_write_into_the_sign_ins_file_is_not_one() {
+        for bad in ["a@b.c\n[google:other@example.org]", "a @b.c", "[a]@b.c", "a=b@c.d", "nobody"] {
+            let claims = b64url(serde_json::json!({ "email": bad }).to_string().as_bytes());
+            assert_eq!(id_token_email(&format!("e30.{claims}.sig")), None, "{bad:?}");
+        }
+        let claims = b64url(serde_json::json!({"email": "a@b.c\nx", "preferred_username": "rivet@example.org"}).to_string().as_bytes());
+        assert_eq!(id_token_email(&format!("e30.{claims}.sig")).as_deref(), Some("rivet@example.org"));
+    }
+
+    /// What a program on this computer gets back from the loopback port.
+    fn knock(port: u16, request: &[u8]) -> String {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let _ = s.write_all(request);
+        let mut out = String::new();
+        let _ = s.read_to_string(&mut out);
+        out
+    }
+
+    #[test]
+    fn only_this_sign_ins_state_ends_the_wait() {
+        let lb = Loopback::open().unwrap();
+        let (port, state) = (lb.port, lb.state.clone());
+        let waiting = std::thread::spawn(move || lb.wait("Google", "Rivet Calendar", &AtomicBool::new(false)));
+        // A line that never ends is read no further than a request line.
+        let mut endless = b"GET /".to_vec();
+        endless.extend(std::iter::repeat_n(b'a', 4 * REQUEST_LINE as usize));
+        knock(port, &endless);
+        assert!(knock(port, b"GET /favicon.ico HTTP/1.1\r\n\r\n").starts_with("HTTP/1.1 404"));
+        // Another program's code, with a state it made up or none, isn't taken.
+        assert!(knock(port, b"GET /?code=theirs&state=guessed HTTP/1.1\r\n\r\n").contains("wasn't signed in"));
+        assert!(knock(port, b"GET /?code=theirs HTTP/1.1\r\n\r\n").contains("wasn't signed in"));
+        assert!(knock(port, b"GET /?error=access_denied HTTP/1.1\r\n\r\n").contains("wasn't signed in"), "nor does it end the sign-in");
+        assert!(!waiting.is_finished());
+        assert!(knock(port, format!("GET /?state={state}&code=4%2F0A HTTP/1.1\r\n\r\n").as_bytes()).contains("is signed in"));
+        assert_eq!(waiting.join().unwrap().as_deref(), Ok("4/0A"));
+    }
+
+    #[test]
+    fn a_port_taken_on_the_other_loopback_address_is_not_used() {
+        // Where this computer has no ::1 there's nothing to take.
+        let Ok(theirs) = TcpListener::bind("[::1]:0") else { return };
+        let port = theirs.local_addr().unwrap().port();
+        assert_eq!(also_v6(port).map(|l| l.is_some()).map_err(|e| e.kind()), Err(std::io::ErrorKind::AddrInUse));
+        drop(theirs);
+        let (v4, v6, port) = listeners().unwrap();
+        assert_eq!(v4.local_addr().unwrap().port(), port);
+        assert_eq!(v6.unwrap().local_addr().unwrap().port(), port, "both addresses are this sign-in's");
     }
 
     #[test]

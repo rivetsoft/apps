@@ -24,6 +24,13 @@ pub fn marker() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("rivet-shell.locked")
 }
 
+/// Whether this person's lock screen left its mark: an ordinary file of their own. Where the
+/// mark is in /tmp (no runtime folder), someone else's file there says nothing.
+pub fn marked() -> bool {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::symlink_metadata(marker()).is_ok_and(|m| m.is_file() && m.uid() == unsafe { libc::getuid() })
+}
+
 /// Exit codes the shell tells apart.
 pub const EXIT_TAKEN: u8 = screen::EXIT_TAKEN;
 /// It wouldn't lock: the system's password check can't be trusted.
@@ -32,6 +39,11 @@ pub const EXIT_UNTRUSTED: u8 = 3;
 /// The person's picture: ~/.face, else AccountsService's.
 pub(crate) fn avatar(login: &str) -> Option<eframe::egui::ColorImage> {
     rivet_lockscreen::avatar(&faces(login))
+}
+
+/// The person's picture's file, when there is one.
+pub(crate) fn avatar_path(login: &str) -> Option<PathBuf> {
+    faces(login).into_iter().find(|p| p.is_file())
 }
 
 fn faces(login: &str) -> Vec<PathBuf> {
@@ -72,7 +84,12 @@ fn tell(summary: &str, body: &str) {
 /// programs that ask it.
 fn on_locked(on: bool) {
     if on {
-        let _ = std::fs::write(marker(), std::process::id().to_string());
+        // Never through a link: with no runtime folder the mark is in /tmp, where anyone could
+        // leave one pointing at a file of this person's.
+        use std::{io::Write, os::unix::fs::OpenOptionsExt};
+        if let Ok(mut f) = std::fs::File::options().write(true).create(true).truncate(true).custom_flags(libc::O_NOFOLLOW).open(marker()) {
+            let _ = f.write_all(std::process::id().to_string().as_bytes());
+        }
     } else {
         let _ = std::fs::remove_file(marker());
     }

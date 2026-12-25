@@ -44,3 +44,12 @@ program-wont-start = Could not start { $program }: { $error }
 program-cant-read = { $program } could not read the file
 # Error: extracting some files from a compressed single file (such as notes.txt.gz).
 single-file = This file holds one thing: extract all of it
+
+## Asked before an archive that unpacks to a great deal is extracted, in Rivet Files and Rivet Vice.
+
+# The question's title. $name is the archive's file name.
+past-limit-title = Extract { $name } anyway?
+# Under the title. $size is a size such as 10 GB, $files a number such as 100,000.
+past-limit-line = It unpacks to more than { $size } or { $files } files. Check that there's room for it.
+# The button that extracts it.
+past-limit-yes = Extract Anyway

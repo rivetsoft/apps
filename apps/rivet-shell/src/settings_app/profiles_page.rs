@@ -328,7 +328,15 @@ impl SettingsApp {
         let busy = st.busy;
         let Some(server) = st.server.clone() else { return };
         let Some(server) = server else {
-            section(ui, "Burrow Bubble", &mut |ui| quiet(ui, t!("set-profiles-page-pair-this-computer-on-the-burrow-bubble-page-to")));
+            let mut open = false;
+            section(ui, "Burrow Bubble", &mut |ui| {
+                quiet(ui, t!("set-profiles-page-pair-this-computer-on-the-burrow-bubble-page-to"));
+                ui.add_space(6.0);
+                open = controls::button(ui, controls::Icon::Forward, t!("set-profiles-page-open-burrow-bubble")).clicked();
+            });
+            if open {
+                self.page = super::Page::BurrowBubble;
+            }
             return;
         };
         let (mut save, mut pull, mut delete, mut ask) = (false, None, None, None);

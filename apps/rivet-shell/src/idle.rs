@@ -121,7 +121,7 @@ impl Locker {
         let Ok(Some(status)) = c.try_wait() else { return };
         self.child = None;
         let crashed = !status.success() && !matches!(status.code(), Some(c) if c == crate::lock::EXIT_TAKEN as i32 || c == crate::lock::EXIT_UNTRUSTED as i32);
-        if crashed && s.lock_cmd.trim().is_empty() && crate::lock::marker().exists() {
+        if crashed && s.lock_cmd.trim().is_empty() && crate::lock::marked() {
             let now = Instant::now();
             self.restarts.retain(|t| now.duration_since(*t) < Duration::from_secs(60));
             if self.restarts.len() < 5 {
@@ -188,10 +188,13 @@ fn logind(tx: &Sender<Msg>, lock_on_sleep: &AtomicBool, own_locker: &AtomicBool)
                 if going {
                     if lock_on_sleep.load(Ordering::Relaxed) {
                         let _ = tx.send(Msg::Ipc("lock".into()));
-                        // Rivet Shell's lock screen says when it has locked; another one gets a moment.
-                        let until = Instant::now() + if own_locker.load(Ordering::Relaxed) { Duration::from_millis(3000) } else { Duration::from_millis(1000) };
-                        while Instant::now() < until && !(own_locker.load(Ordering::Relaxed) && crate::lock::marker().exists()) {
-                            std::thread::sleep(Duration::from_millis(50));
+                        // Softcore says when the screens are locked, whichever lock screen it is.
+                        // Elsewhere Rivet Shell's says so itself, and another one gets a moment.
+                        let own = own_locker.load(Ordering::Relaxed);
+                        let softcore = crate::sys::Compositor::detect() == crate::sys::Compositor::Softcore;
+                        let until = Instant::now() + Duration::from_millis(if softcore || own { 3000 } else { 1000 });
+                        while Instant::now() < until && !(if softcore { crate::softcore::locked() } else { own && crate::lock::marked() }) {
+                            std::thread::sleep(Duration::from_millis(if softcore { 100 } else { 50 }));
                         }
                         // A moment more for the locked screens to reach the display.
                         std::thread::sleep(Duration::from_millis(150));

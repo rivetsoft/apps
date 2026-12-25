@@ -115,10 +115,17 @@ pub fn watch(connection: zbus::Connection) {
     let Ok(emitter) = SignalEmitter::new(&connection, crate::portal::PATH) else { return };
     let Ok(bus) = zbus::blocking::fdo::DBusProxy::new(&zbus::blocking::Connection::from(connection.clone())) else { return };
     let mut last = Appearance::now();
+    let mut motion = rivet_look::a11y::desktop().reduced_motion;
+    tell_gnome(motion);
     loop {
         std::thread::sleep(std::time::Duration::from_secs(2));
         if bus.get_id().is_err() {
             return;
+        }
+        let reduced = rivet_look::a11y::desktop().reduced_motion;
+        if reduced != motion {
+            motion = reduced;
+            tell_gnome(motion);
         }
         let now = Appearance::now();
         if now == last {
@@ -133,9 +140,71 @@ pub fn watch(connection: zbus::Connection) {
     }
 }
 
+/// Rivet's Reduce motion told to GNOME's `enable-animations`, which Firefox and GTK apps read
+/// without asking the portal: off while the switch is on, and on again once it's off, unless the
+/// person changed it themselves in between, or had it off before.
+fn tell_gnome(reduced: bool) {
+    let mark = rivet_xdg::places::state_home().join("softcore/enable-animations-off");
+    let read = || {
+        let out = std::process::Command::new("gsettings").args(["get", "org.gnome.desktop.interface", "enable-animations"]).stderr(std::process::Stdio::null()).output().ok()?;
+        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim() == "true")
+    };
+    let set = |on: bool| {
+        let _ = std::process::Command::new("gsettings").args(["set", "org.gnome.desktop.interface", "enable-animations", if on { "true" } else { "false" }]).stderr(std::process::Stdio::null()).status();
+    };
+    match motion_step(reduced, mark.exists(), read()) {
+        Step::None => {}
+        Step::TurnOff => {
+            let _ = std::fs::create_dir_all(mark.parent().unwrap_or(&mark));
+            if std::fs::write(&mark, "").is_ok() {
+                set(false);
+            }
+        }
+        Step::Forget => {
+            let _ = std::fs::remove_file(&mark);
+        }
+        Step::TurnOn => {
+            set(true);
+            let _ = std::fs::remove_file(&mark);
+        }
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum Step {
+    None,
+    TurnOff,
+    Forget,
+    TurnOn,
+}
+
+/// What to do with `enable-animations` (`now`, when it could be read), given Rivet's switch and
+/// whether Softcore is the one that turned it off.
+fn motion_step(reduced: bool, marked: bool, now: Option<bool>) -> Step {
+    match (reduced, marked, now) {
+        (_, _, None) => Step::None,
+        (true, false, Some(true)) => Step::TurnOff,
+        (true, _, _) => Step::None,
+        (false, true, Some(false)) => Step::TurnOn,
+        (false, true, Some(true)) => Step::Forget,
+        (false, false, _) => Step::None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gnome_animations_follow_reduce_motion_without_undoing_the_persons_choice() {
+        assert_eq!(motion_step(true, false, Some(true)), Step::TurnOff);
+        assert_eq!(motion_step(true, false, Some(false)), Step::None, "already off by the person: not ours to turn back on");
+        assert_eq!(motion_step(true, true, Some(true)), Step::None, "turned on again by the person while reduced");
+        assert_eq!(motion_step(false, true, Some(false)), Step::TurnOn);
+        assert_eq!(motion_step(false, true, Some(true)), Step::Forget);
+        assert_eq!(motion_step(false, false, Some(false)), Step::None);
+        assert_eq!(motion_step(true, false, None), Step::None);
+    }
 
     #[test]
     fn namespaces_are_matched_whole_or_by_what_they_start_with() {

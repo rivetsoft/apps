@@ -25,3 +25,7 @@ cant-write-here = Hier kann nicht geschrieben werden: { $error }
 program-wont-start = { $program } konnte nicht gestartet werden: { $error }
 program-cant-read = { $program } konnte die Datei nicht lesen
 single-file = Diese Datei enthält nur eine Sache: entpacke sie ganz
+
+past-limit-title = { $name } trotzdem entpacken?
+past-limit-line = Entpackt sind es mehr als { $size } oder { $files } Dateien. Prüfe, ob dafür Platz ist.
+past-limit-yes = Trotzdem entpacken

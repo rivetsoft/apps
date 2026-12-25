@@ -65,3 +65,21 @@ cant-place = プラグインを { $path } に配置できませんでした: { $
 cant-copy = { $path } をコピーできませんでした: { $error }
 cant-remove = { $path } を削除できませんでした: { $error }
 not-here = { $id } という名前のプラグインはインストールされていません
+
+## Get Plugins, the second tab of the Plugins page: the plugins in the list for this app
+
+get-plugins = プラグインを入手
+get-for = { $app } のプラグイン
+getting-list = プラグイン一覧を取得しています…
+none-listed = { $app } のプラグインはまだ一覧にありません
+try-again = 再試行
+install = インストール
+installing = インストールしています…
+update-to = { $version }にアップデート
+is-installed = インストール済み
+tag-official = 公式
+get-by = バージョン { $version }、作者: { $author }
+get-also-for = { $apps } にも対応
+get-source = ソース
+couldnt-install = { $name } をインストールできませんでした: { $why }
+get-foot = インストールしたプラグインは、「インストール済み」でオンにするまでオフのままです。

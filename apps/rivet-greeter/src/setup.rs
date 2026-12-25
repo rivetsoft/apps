@@ -53,10 +53,29 @@ fn make_chosen(root: &std::path::Path) -> Result<(), String> {
         let gone = if std::fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) { std::fs::remove_dir_all(&dir) } else { std::fs::remove_file(&dir) };
         gone.map_err(|e| format!("Couldn't replace {} ({e})", dir.display()))?;
     }
-    if !dir.exists() {
+    if std::fs::symlink_metadata(&dir).is_err() {
         std::fs::create_dir(&dir).map_err(|e| format!("Couldn't make {} ({e})", dir.display()))?;
     }
-    std::os::unix::fs::chown(&dir, Some(uid), Some(gid)).and_then(|_| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755))).map_err(|e| format!("Couldn't give {} to {user} ({e})", dir.display()))
+    // Through the folder itself, opened without following a link: anyone may add to the
+    // shared folder, and a link put here in the meantime mustn't be what root hands over.
+    use std::os::unix::fs::OpenOptionsExt;
+    let open = std::fs::File::options().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW).open(&dir);
+    open.and_then(|f| std::os::unix::fs::fchown(&f, Some(uid), Some(gid)).and_then(|_| f.set_permissions(std::fs::Permissions::from_mode(0o755)))).map_err(|e| format!("Couldn't give {} to {user} ({e})", dir.display()))
+}
+
+/// Take away what was left under an account's name by someone else (a folder, or a link to
+/// somewhere of that person's), so their session can leave its own. The session refuses to
+/// write through one, and only root can remove it from a folder like /tmp.
+fn clear_squatted(root: &std::path::Path, passwd: &str) {
+    for entry in std::fs::read_dir(root).into_iter().flatten().flatten() {
+        let Some((uid, _)) = entry.file_name().to_str().and_then(|n| ids(passwd, n)) else { continue };
+        let Ok(m) = std::fs::symlink_metadata(entry.path()) else { continue };
+        if m.is_dir() && m.uid() != uid {
+            let _ = std::fs::remove_dir_all(entry.path());
+        } else if !m.is_dir() {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Whether greetd's settings still start the greeter through Rivet Shell.
@@ -71,6 +90,7 @@ pub fn run() -> ExitCode {
         eprintln!("Couldn't make {} ({e}). Run this with sudo.", root.display());
         return ExitCode::FAILURE;
     }
+    clear_squatted(root, &std::fs::read_to_string("/etc/passwd").unwrap_or_default());
     if let Err(e) = make_chosen(root) {
         eprintln!("{e}. The login screen won't remember the desktop each person picks.");
     }
@@ -116,6 +136,22 @@ mod tests {
         assert_eq!(greeter_user("[initial_session]\nuser = \"sam\"\n[default_session]\ncommand = \"x\"\n"), "greeter");
         assert_eq!(ids("root:x:0:0::/root:/bin/bash\ngreeter:x:950:951::/:/usr/bin/nologin\n", "greeter"), Some((950, 951)));
         assert_eq!(ids("root:x:0:0::/root:/bin/bash\n", "greeter"), None);
+    }
+
+    /// A folder or a link under an account's name that the account doesn't own is cleared;
+    /// its own folder, and what isn't named for an account, stay.
+    #[test]
+    fn what_someone_else_left_under_a_name_is_cleared() {
+        let uid = unsafe { libc::getuid() };
+        let root = std::env::temp_dir().join(format!("rivet-greeter-squat-{}", std::process::id()));
+        for d in ["sam", "kim", "notes"] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+        }
+        std::os::unix::fs::symlink(root.join("notes"), root.join("lee")).unwrap();
+        clear_squatted(&root, &format!("sam:x:{uid}:{uid}::/home/sam:/bin/sh\nkim:x:{0}:{0}::/home/kim:/bin/sh\nlee:x:{uid}:{uid}::/home/lee:/bin/sh\n", uid + 1));
+        assert!(root.join("sam").is_dir() && root.join("notes").is_dir());
+        assert!(!root.join("kim").exists() && std::fs::symlink_metadata(root.join("lee")).is_err());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

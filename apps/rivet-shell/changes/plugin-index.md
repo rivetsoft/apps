@@ -1,0 +1,1 @@
+- Get Plugins and `rivet-shell plugin` read the plugin list from the marketplace index, one file for Rivet Shell and the apps, and from the shell's own list when the index can't be reached.

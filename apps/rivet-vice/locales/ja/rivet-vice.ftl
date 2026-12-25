@@ -14,6 +14,7 @@ help-open-archive = アーカイブを開いて中身を表示
 help-open-files = 圧縮する準備をして開く
 help-extract-here = 各アーカイブをその横に展開（ウィンドウなし）
 help-extract-to = 各アーカイブをFOLDERに展開（ウィンドウなし）
+help-no-limit = どちらでも、展開後の大きさにかかわらず展開
 help-compress =
     ファイルを1つのアーカイブにまとめて最初のファイルの横に作成し、
     ウィンドウなしで、その場所を表示
@@ -33,6 +34,7 @@ error-nothing-named = 何も指定されていません（--helpを参照）
 error-no-tool = { $kind }アーカイブを作るツールがインストールされていません
 error-no-file = { $path }: そのようなファイルはありません
 error-extract-to = --extract-toにはフォルダーを指定します
+error-past-limit = { $path }: 展開すると{ $size }または{ $files }ファイルを超えるため、展開しませんでした。それでも展開するには--no-limitを付けてください。
 error-format = --formatにはzip、tar.gz、tar.xz、tar.zstまたは7zを指定します
 
 ## The menus. Menu items are Title Case in English; use your language's convention.

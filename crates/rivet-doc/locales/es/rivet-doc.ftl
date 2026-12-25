@@ -13,3 +13,7 @@ error-no-pictures = No tiene imágenes.
 error-no-page = No existe esa página.
 error-read = No se pudo leer ({ $error }).
 error-picture = No se pudo leer la imagen ({ $error }).
+
+error-helper-start = La parte de Reader que lee documentos no pudo iniciarse ({ $error }).
+error-helper-stopped = Al leerlo se detuvo el lector de documentos de Reader. Puede que el archivo esté dañado.
+error-helper-slow = Una página tardó más de un minuto en leerse, así que Reader la dejó.

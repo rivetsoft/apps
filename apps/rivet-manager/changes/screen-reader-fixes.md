@@ -1,0 +1,3 @@
+- In the tour, Enter presses the button the keyboard is on, so Skip and Back do what they say instead of going to the next step.
+- At a bigger text size, app cards grow to fit their names and descriptions instead of cutting them off.
+- With a screen reader, the window is called Rivet Manager, and a card's buttons say which app they're for ("Open, Rivet Files").

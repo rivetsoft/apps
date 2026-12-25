@@ -18,6 +18,8 @@ pub struct WifiNet {
     pub active: bool,
     /// NetworkManager has a connection for it (no password needed again).
     pub saved: bool,
+    /// It signs people in by name (WPA2 or WPA3 Enterprise), so a password alone won't join it.
+    pub enterprise: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -26,6 +28,12 @@ pub struct BtDevice {
     pub name: String,
     pub paired: bool,
     pub connected: bool,
+    /// Its battery in percent, when it tells.
+    pub battery: Option<u8>,
+    /// It may connect by itself.
+    pub trusted: bool,
+    /// A headset or speaker.
+    pub audio: bool,
 }
 
 /// How a wired connection stands.
@@ -68,6 +76,12 @@ pub struct Radios {
     pub busy: Option<String>,
     /// What went wrong last.
     pub error: Option<String>,
+    /// What pairing needs of the person, and for which device (its address).
+    pub bt_ask: Option<(String, crate::bluez::Ask)>,
+    /// A file on its way to a device: its address, and the bytes sent of how many.
+    pub bt_sending: Option<(String, u64, u64)>,
+    /// The device the last file reached.
+    pub bt_sent: Option<String>,
 }
 
 /// What the person asked for.
@@ -84,6 +98,13 @@ pub enum Job {
     BtDisconnect(String),
     BtForget(String),
     BtScan,
+    /// Pair with a device that may show or ask for a code, then connect (the Settings page,
+    /// which can ask; the popup pairs with `BtConnect`).
+    BtPair(String),
+    /// The person's answer to what pairing asked.
+    BtAnswer(crate::bluez::Answer),
+    BtTrust(String, bool),
+    BtSend(String, std::path::PathBuf),
 }
 
 /// Which list is wanted.
@@ -102,6 +123,8 @@ pub struct RadioLive {
     generation: Arc<AtomicU64>,
     want: Arc<AtomicU8>,
     poke: Arc<Mutex<Sender<Poke>>>,
+    /// Where the pairing under way takes its answers.
+    answers: Arc<Mutex<Option<Sender<crate::bluez::Answer>>>>,
 }
 
 impl RadioLive {
@@ -128,6 +151,14 @@ impl RadioLive {
         }
     }
     pub fn run(&self, job: Job) {
+        if let Job::BtAnswer(a) = job {
+            if let Ok(to) = self.answers.lock()
+                && let Some(to) = to.as_ref()
+            {
+                let _ = to.send(a);
+            }
+            return;
+        }
         if let Ok(p) = self.poke.lock() {
             let _ = p.send(Poke::Do(job));
         }
@@ -155,7 +186,7 @@ impl RadioLive {
 /// Start the thread; `wake` is called after each change.
 pub fn start(wake: impl Fn() + Send + Sync + 'static) -> RadioLive {
     let (poke, poked) = channel::<Poke>();
-    let live = RadioLive { state: Arc::default(), generation: Arc::default(), want: Arc::default(), poke: Arc::new(Mutex::new(poke)) };
+    let live = RadioLive { state: Arc::default(), generation: Arc::default(), want: Arc::default(), poke: Arc::new(Mutex::new(poke)), answers: Arc::default() };
     let wake = Arc::new(wake);
     let l = live.clone();
     std::thread::Builder::new()
@@ -204,7 +235,7 @@ pub fn start(wake: impl Fn() + Send + Sync + 'static) -> RadioLive {
 }
 
 /// A command's output and whether it worked (stderr when it didn't).
-fn run(cmd: &str, args: &[&str]) -> Result<String, String> {
+pub(crate) fn run(cmd: &str, args: &[&str]) -> Result<String, String> {
     let out = std::process::Command::new(cmd).args(args).stdin(std::process::Stdio::null()).output().map_err(|e| format!("{cmd}: {e}"))?;
     let text = String::from_utf8_lossy(&out.stdout).into_owned();
     if out.status.success() {
@@ -260,13 +291,14 @@ fn wifi_list() -> Vec<WifiNet> {
         if f.len() < 4 || f[1].is_empty() {
             continue;
         }
-        let n = WifiNet { active: f[0] == "*", ssid: f[1].clone(), signal: f[2].parse().unwrap_or(0), secure: !f[3].is_empty() && f[3] != "--", saved: saved.contains(&f[1]) };
+        let n = WifiNet { active: f[0] == "*", ssid: f[1].clone(), signal: f[2].parse().unwrap_or(0), secure: !f[3].is_empty() && f[3] != "--", saved: saved.contains(&f[1]), enterprise: f[3].contains("802.1X") };
         // The same network on several access points or bands: once, at its best.
         match out.iter_mut().find(|o| o.ssid == n.ssid) {
             Some(o) => {
                 o.active |= n.active;
                 o.signal = o.signal.max(n.signal);
                 o.secure |= n.secure;
+                o.enterprise |= n.enterprise;
             }
             None => out.push(n),
         }
@@ -291,11 +323,15 @@ fn bt_list() -> Vec<BtDevice> {
     };
     let paired = devices(Some("Paired"));
     let connected = devices(Some("Connected"));
+    let extras = crate::bluez::extras();
     let mut out: Vec<BtDevice> = devices(None)
         .into_iter()
         // Unnamed ones only show their address (with dashes for a name): leave those out.
         .filter(|(mac, name)| paired.iter().any(|p| p.0 == *mac) || (!name.is_empty() && name.replace('-', ":") != *mac))
-        .map(|(mac, name)| BtDevice { paired: paired.iter().any(|p| p.0 == mac), connected: connected.iter().any(|c| c.0 == mac), mac, name })
+        .map(|(mac, name)| {
+            let x = extras.get(&mac);
+            BtDevice { paired: paired.iter().any(|p| p.0 == mac), connected: connected.iter().any(|c| c.0 == mac), battery: x.and_then(|x| x.battery), trusted: x.is_some_and(|x| x.trusted), audio: x.is_some_and(|x| x.icon.starts_with("audio")), mac, name }
+        })
         .collect();
     out.sort_by_key(|d| (!d.connected, !d.paired, d.name.to_lowercase()));
     out
@@ -337,7 +373,7 @@ fn wifi_device() -> Option<String> {
 fn work(l: &RadioLive, job: Job, wake: &dyn Fn()) {
     let busy = match &job {
         Job::WifiConnect { ssid, .. } => Some(ssid.clone()),
-        Job::BtConnect(mac) | Job::BtDisconnect(mac) => Some(mac.clone()),
+        Job::BtConnect(mac) | Job::BtDisconnect(mac) | Job::BtPair(mac) => Some(mac.clone()),
         Job::WiredConnect(dev) | Job::WiredDisconnect(dev) => Some(dev.clone()),
         _ => None,
     };
@@ -396,6 +432,43 @@ fn work(l: &RadioLive, job: Job, wake: &dyn Fn()) {
         }
         Job::BtDisconnect(mac) => btctl(10, &["disconnect", &mac]).map(|_| ()).map_err(|e| short(&e)),
         Job::BtForget(mac) => btctl(10, &["remove", &mac]).map(|_| ()).map_err(|e| short(&e)),
+        Job::BtPair(mac) => {
+            let (answer, answers) = channel();
+            if let Ok(mut a) = l.answers.lock() {
+                *a = Some(answer);
+            }
+            let r = crate::bluez::pair(&mac, &|ask| {
+                l.edit(|s| s.bt_ask = ask.map(|a| (mac.clone(), a)));
+                wake();
+            }, &answers);
+            if let Ok(mut a) = l.answers.lock() {
+                *a = None;
+            }
+            r.map_err(|e| t!("radio-couldnt-pair", why = e)).and_then(|_| {
+                let _ = btctl(5, &["trust", &mac]);
+                // Paired is what was asked for; a device that then won't connect says so itself.
+                btctl(20, &["connect", &mac]).map(|_| ()).or(Ok(()))
+            })
+        }
+        Job::BtAnswer(_) => Ok(()),
+        Job::BtTrust(mac, on) => btctl(5, &[if on { "trust" } else { "untrust" }, &mac]).map(|_| ()).map_err(|e| short(&e)),
+        Job::BtSend(mac, file) => {
+            l.edit(|s| {
+                s.bt_sending = Some((mac.clone(), 0, 0));
+                s.bt_sent = None;
+                s.error = None;
+            });
+            wake();
+            let r = crate::bluez::send_file(&mac, &file, &|sent, size| {
+                l.edit(|s| s.bt_sending = Some((mac.clone(), sent, size)));
+                wake();
+            });
+            l.edit(|s| {
+                s.bt_sending = None;
+                s.bt_sent = r.is_ok().then(|| mac.clone());
+            });
+            r
+        }
     };
     l.edit(|s| {
         s.busy = None;
@@ -406,7 +479,7 @@ fn work(l: &RadioLive, job: Job, wake: &dyn Fn()) {
 }
 
 /// The first line of an error, without the tool's "Error: " in front.
-fn short(e: &str) -> String {
+pub(crate) fn short(e: &str) -> String {
     let line = e.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or(t!("radio-it-didnt-work"));
     line.trim_start_matches("Error: ").trim_end_matches('.').to_string()
 }

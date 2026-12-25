@@ -37,7 +37,7 @@ pub fn popup_name(kind: &PopupKind) -> &'static str {
         PopupKind::Notifications => t!("access-notifications"),
         PopupKind::Sound { .. } => t!("access-sound"),
         PopupKind::Battery => t!("access-battery"),
-        PopupKind::Plugin { .. } => t!("access-plugin-menu"),
+        PopupKind::Plugin { .. } | PopupKind::PluginView { .. } => t!("access-plugin-menu"),
         PopupKind::TrayMenu { .. } => t!("access-tray-menu"),
         PopupKind::AppMenu { .. } => t!("access-menu"),
         PopupKind::About => t!("access-about-this-computer"),

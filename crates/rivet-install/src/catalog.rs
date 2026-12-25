@@ -95,6 +95,11 @@ pub struct Entry {
     /// The oldest Rivet Manager or rivetctl (whichever this is) that can install it, when this
     /// one is older: it's listed, but not installed or updated until this program is.
     pub needs_client: Option<Version>,
+    /// Versions pulled for a bug or security hole (`yanked`): never offered or installed.
+    pub yanked: Vec<Version>,
+    /// The version its downloads are signed from (`signed`): from there on, and for every edge
+    /// build, one without a good signature isn't installed. None while its releases aren't signed.
+    pub signed_from: Option<Version>,
 }
 
 impl Entry {
@@ -143,6 +148,8 @@ impl Entry {
             bin_was: None,
             os: Vec::new(),
             needs_client: None,
+            yanked: Vec::new(),
+            signed_from: None,
         }
     }
 }
@@ -281,6 +288,9 @@ pub fn parse(json: &str, host: (&str, &str), icon: &dyn Fn(&IconRef) -> Option<A
         e.bin_was = bin_was;
         e.os = a.get("os").and_then(Value::as_array).map(|l| l.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default();
         e.needs_client = needs_client;
+        e.yanked = a.get("yanked").and_then(Value::as_array).map(|l| l.iter().filter_map(Value::as_str).filter_map(Version::parse).collect()).unwrap_or_default();
+        // A version that doesn't read still says its downloads are signed: from the first.
+        e.signed_from = a.get("signed_from").map(|v| v.as_str().and_then(Version::parse).unwrap_or_default());
         if apps.iter().any(|o: &Entry| o.id == e.id) {
             return Err(Unusable::Bad(format!("{} twice", e.id)));
         }
@@ -336,6 +346,14 @@ pub fn vet(fetched: Catalog, builtin: &Catalog) -> Catalog {
             e.was = b.was.clone();
             e.bin_was = b.bin_was.clone();
             e.system |= b.system;
+            // Nor does one give a pulled version back.
+            e.yanked.extend(b.yanked.iter().cloned());
+            // Signing, once it has begun for an app, is never taken back or put off: the
+            // earlier of the two versions, and the built-in copy's when the catalog has none.
+            e.signed_from = match (e.signed_from.take(), b.signed_from.clone()) {
+                (Some(f), Some(b)) => Some(f.min(b)),
+                (f, b) => f.or(b),
+            };
             // A catalog from before categories doesn't take a utility out of its group.
             e.utility |= b.utility;
             if e.kind == Kind::Manager || b.kind == Kind::Manager {
@@ -460,6 +478,12 @@ fn archive_on<'a>(e: &Entry, r: &'a Release, os: &str) -> Option<(&'a Asset, Opt
     Some((a, sum))
 }
 
+/// The signature of an archive's checksum file in a release, when it has one.
+pub fn signature<'a>(r: &'a Release, sum: &Asset) -> Option<&'a Asset> {
+    let name = crate::signed::name(&sum.name);
+    r.assets.iter().find(|a| a.name == name)
+}
+
 /// The rolling pre-release that holds an app's newest edge build (`rivet-notes-edge`), replaced
 /// every night from main. Its tag has no version in it, so Rivet Welcome 0.4.0 and older, which
 /// take only `PREFIX` + a version, never see it.
@@ -514,7 +538,7 @@ pub fn latest<'a>(
     let mine: Vec<(&'a Release, Version)> = releases
         .iter()
         .filter_map(|r| Some((r, tag_version(&e.tag_prefix, &r.tag)?)))
-        .filter(|(r, _)| archive(e, r).is_some())
+        .filter(|(r, v)| archive(e, r).is_some() && !e.yanked.contains(v))
         .collect();
     let newest = |stable_only: bool| {
         mine.iter()
@@ -571,7 +595,10 @@ pub fn discovered(releases: &[Release], held: bool) -> Vec<Entry> {
             .filter(|t| !t.is_empty())
             .map(String::from)
             .unwrap_or_else(|| title_from(stem));
-        let e = Entry::bare(stem, title, prefix);
+        let mut e = Entry::bare(stem, title, prefix);
+        // No catalog vouches for it, so a signature has to: anyone who can make a release
+        // could otherwise make an app.
+        e.signed_from = Some(Version::default());
         if archive(&e, r).is_some() {
             out.push(e);
         }
@@ -658,6 +685,31 @@ mod tests {
             tag_version("rivet-notes-v", "rivet-notes-v0.4"),
             Version::parse("0.4.0")
         );
+    }
+
+    #[test]
+    fn a_yanked_version_is_never_offered() {
+        let mut notes = entry_of("notes");
+        let list = vec![
+            release("rivet-notes-v0.4.1", false, &["rivet-notes-0.4.1-ARCH-linux.tar.gz"]),
+            release("rivet-notes-v0.4.2", false, &["rivet-notes-0.4.2-ARCH-linux.tar.gz"]),
+        ];
+        notes.yanked = vec![Version::parse("0.4.2").unwrap()];
+        for c in Channel::ALL {
+            assert_eq!(latest(&notes, &list, c).unwrap().0.tag, "rivet-notes-v0.4.1");
+        }
+        notes.yanked.push(Version::parse("0.4.1").unwrap());
+        assert!(latest(&notes, &list, Channel::Stable).is_none());
+    }
+
+    #[test]
+    fn a_fetched_catalog_can_yank_and_cant_unyank() {
+        let mut shipped = (*builtin()).clone();
+        shipped.apps[0].yanked = vec![Version::parse("0.1.0").unwrap()];
+        let mut fetched = (*builtin()).clone();
+        fetched.apps[0].yanked = vec![Version::parse("0.2.0").unwrap()];
+        let used = vet(fetched, &shipped);
+        assert_eq!(used.apps[0].yanked, [Version::parse("0.2.0").unwrap(), Version::parse("0.1.0").unwrap()]);
     }
 
     #[test]
@@ -1071,6 +1123,56 @@ mod tests {
         let again = v["apps"][0].clone();
         v["apps"].as_array_mut().unwrap().push(again);
         assert!(matches!(read(&v.to_string()), Err(Unusable::Bad(_))), "twice");
+    }
+
+    /// The catalog says from which version an app's downloads are signed. A fetched one can
+    /// begin that for an app or bring it forward, never take it back or put it off; and an app
+    /// no catalog names has to be signed from its first release.
+    #[test]
+    fn signing_once_begun_is_never_taken_back() {
+        let json = r#"{"schema": 1, "apps": [
+            {"id": "notes", "title": "Rivet Notes", "kind": "app", "bin": "rivet-notes", "dist": "rivet-notes", "tag_prefix": "rivet-notes-v", "signed_from": "0.6.0"},
+            {"id": "edit", "title": "Rivet Edit", "kind": "app", "bin": "rivet-edit", "dist": "rivet-edit", "tag_prefix": "rivet-edit-v"},
+            {"id": "files", "title": "Rivet Files", "kind": "app", "bin": "rivet-files", "dist": "rivet-files", "tag_prefix": "v", "signed_from": "0.15.0"},
+            {"id": "ftp", "title": "Rivet FTP", "kind": "app", "bin": "rivet-ftp", "dist": "rivet-ftp", "tag_prefix": "rivet-ftp-v", "signed_from": "soon"},
+            {"id": "clock", "title": "Rivet Clock", "kind": "app", "bin": "rivet-clock", "dist": "rivet-clock", "tag_prefix": "rivet-clock-v", "signed_from": "0.1.0"}
+        ]}"#;
+        let fetched = read(json).unwrap();
+        let from = |c: &Catalog, id: &str| c.apps.iter().find(|e| e.id == id).unwrap().signed_from.as_ref().map(|v| v.to_string());
+        assert_eq!((from(&fetched, "notes").as_deref(), from(&fetched, "edit")), (Some("0.6.0"), None));
+        assert_eq!(from(&fetched, "ftp").as_deref(), Some(""), "a version that doesn't read means every version");
+        let mut carried = (*builtin()).clone();
+        for e in &mut carried.apps {
+            match e.id.as_str() {
+                "notes" => e.signed_from = Version::parse("0.5.0"),
+                "edit" => e.signed_from = Version::parse("0.3.0"),
+                "files" => e.signed_from = Version::parse("0.16.0"),
+                _ => {}
+            }
+        }
+        let v = vet(fetched, &carried);
+        assert_eq!(from(&v, "notes").as_deref(), Some("0.5.0"), "not put off by the catalog");
+        assert_eq!(from(&v, "edit").as_deref(), Some("0.3.0"), "not taken back by leaving it out");
+        assert_eq!(from(&v, "files").as_deref(), Some("0.15.0"), "brought forward");
+        assert_eq!(from(&v, "clock").as_deref(), Some("0.1.0"), "a new app's own");
+        // An app found in the releases alone.
+        let mut r = parse(include_str!("../../../apps/rivet-manager/data/demo-releases.json")).unwrap()[1].clone();
+        r.tag = "rivet-paint-v0.1.0".into();
+        r.assets = vec![Asset { name: format!("rivet-paint-0.1.0-{}-linux.tar.gz", arch()), url: "u".into(), size: 1 }];
+        let found = with_discovered(&[r]).into_iter().find(|e| e.id == "rivet-paint").unwrap();
+        assert!(crate::signed::required(&found, &Version::parse("0.1.0").unwrap()));
+        assert!(with_discovered(&[]).iter().all(|e| e.signed_from.is_none()), "no app is signed yet: set signed-from with its first signed release");
+    }
+
+    /// A signature is found by its checksum file's name, in the same release.
+    #[test]
+    fn a_signature_is_named_after_its_checksum() {
+        let r = release("rivet-notes-v0.4.2", false, &["rivet-notes-0.4.2-ARCH-linux.tar.gz", "rivet-notes-0.4.2-ARCH-linux.tar.gz.sha256", "rivet-notes-0.4.2-ARCH-linux.tar.gz.sha256.sig", "Rivet_Notes-0.4.2-ARCH.AppImage.sha256.sig"]);
+        let (_, sum) = archive_on(&entry_of("notes"), &r, "linux").unwrap();
+        assert_eq!(signature(&r, sum.unwrap()).map(|a| a.name.clone()), Some(format!("rivet-notes-0.4.2-{}-linux.tar.gz.sha256.sig", arch())));
+        let unsigned = release("rivet-notes-v0.4.2", false, &["rivet-notes-0.4.2-ARCH-linux.tar.gz", "rivet-notes-0.4.2-ARCH-linux.tar.gz.sha256"]);
+        let (_, sum) = archive_on(&entry_of("notes"), &unsigned, "linux").unwrap();
+        assert!(signature(&unsigned, sum.unwrap()).is_none());
     }
 
     /// A fetched catalog describes apps, but never moves a known one onto another app's

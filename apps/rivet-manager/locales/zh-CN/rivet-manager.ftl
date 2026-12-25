@@ -78,6 +78,7 @@ card-allow-updates = 允许更新
 card-keep-version = 保持此版本
 card-remove = 卸载…
 card-more = { $app } 的更多选项
+card-action = { $action }，{ $app }
 card-icon = { $app } 图标
 
 ## An app's card: the tag after its name, when its version isn't from the channel the person picked.
@@ -438,3 +439,30 @@ settings-build-hint = 比下载耗时更长，并且需要 Rust、C 编译器和
 settings-build-files = 构建文件占用 { $size }
 settings-build-remove = 删除
 tray-building = 正在构建 { $app }…
+
+## System updates.
+
+view-system = 系统
+system-update = 立即更新
+system-check-again = 重新检查
+system-restart = 立即重启
+system-updated = 系统已更新。
+system-looking = 正在检查系统更新…
+system-on-checked = { $system }，{ $ago }检查
+system-check-failed = 无法检查系统更新：{ $error }。
+system-flatpak-check-failed = 无法检查 Flatpak 更新：{ $error }
+settings-system = 系统更新
+settings-system-other = 此系统由 { $updater } 更新。
+settings-system-open = 打开 { $updater }
+settings-system-open-failed = 无法打开 { $updater }：{ $error }
+settings-system-on = 用 Rivet Manager 更新系统
+settings-system-mixtape = 一次更新涵盖系统的软件包、Rivet 桌面和 Flatpak 应用。
+settings-system-through = 更新通过 { $program } 进行，Flatpak 应用也一起更新。
+settings-system-needs-packagekit = 需要 PackageKit，但这里没有安装。
+settings-system-image = 此系统以整个映像的方式更新，所以 Rivet Manager 把更新留给它。
+settings-system-live = Live 会话不会更新。安装之后才开始系统更新。
+tray-system-ready = 有系统更新：{ $summary }
+tray-system-update = 更新系统…
+notify-system = 有系统更新
+notify-system-update = 更新
+help-system = 打开窗口并显示系统视图

@@ -418,6 +418,19 @@ pub fn spawn(program: &Path, args: &[String]) -> Result<(), String> {
     spawn_detached(&argv, None)
 }
 
+/// A file the desktop would run, or show as a page with scripts of its own, when opened by
+/// its name: one that came from someone else (a mail attachment, a file linked from a note)
+/// is not handed to [`open_url`].
+pub fn runs_when_opened(name: &str) -> bool {
+    const RUN: &[&str] = &[
+        "desktop", "sh", "bash", "zsh", "fish", "csh", "ksh", "py", "pyc", "pl", "rb", "php", "js", "mjs", "lua", "jar", "appimage", "run", "bin", "elf", "out", "exe", "msi", "bat", "cmd", "com", "scr", "ps1", "vbs", "lnk",
+        "url", "deb", "rpm", "flatpakref", "flatpakrepo", "snap", "html", "htm", "xhtml", "mht", "mhtml", "svg", "svgz",
+    ];
+    let name = name.trim().to_lowercase();
+    // Without an ending the desktop looks inside the file to decide, so it could be anything.
+    name.rsplit_once('.').is_none_or(|(_, end)| end.is_empty() || RUN.contains(&end))
+}
+
 /// Open a web address or folder with the desktop's default handler.
 pub fn open_url(url: &str) -> Result<(), String> {
     spawn_detached(&["xdg-open".into(), url.to_string()], None)

@@ -251,8 +251,23 @@ impl XdgShellHandler for State {
         // A menu takes the keyboard and the pointer while it is open, and is told to close
         // when a click lands outside its app.
         let Some(seat) = Seat::<State>::from_resource(&seat) else { return };
-        let kind = PopupKind::Xdg(surface);
+        // Not while locked: the keyboard is the lock screen's alone.
+        if self.lock.locked {
+            surface.send_popup_done();
+            return;
+        }
+        let kind = PopupKind::Xdg(surface.clone());
         let Ok(root) = find_popup_root_surface(&kind) else { return };
+        // A sandboxed app's menu takes the keyboard only from where the person is: with the
+        // keyboard or the pointer on that app already. Otherwise an app in the background
+        // could take what's typed into another window.
+        let client = root.client();
+        let here = |s: Option<WlSurface>| s.and_then(|s| s.client()).is_some_and(|c| Some(&c) == client.as_ref());
+        let focused = seat.get_keyboard().is_some_and(|k| here(k.current_focus())) || seat.get_pointer().is_some_and(|p| here(p.current_focus()));
+        if !crate::sandbox::may_take_keyboard(client.as_ref().is_none_or(crate::sandbox::trusted), focused) {
+            surface.send_popup_done();
+            return;
+        }
         let Ok(mut grab) = self.popups.grab_popup(root, kind, &seat, serial) else { return };
         if let Some(keyboard) = seat.get_keyboard() {
             if keyboard.is_grabbed() && !(keyboard.has_grab(serial) || keyboard.has_grab(grab.previous_serial().unwrap_or(serial))) {
@@ -624,16 +639,21 @@ impl SessionLockHandler for State {
     }
 
     fn lock(&mut self, confirmation: SessionLocker) {
+        // A lock screen that's still there keeps the lock: another program asking is told no
+        // (dropping its confirmation says so), as the protocol has it. One that has gone
+        // (it crashed) leaves the screens locked, and the next one takes over.
+        if self.lock.locked && self.lock.holder.as_ref().is_some_and(|l| l.is_alive()) {
+            return;
+        }
+        self.lock.holder = Some(confirmation.ext_session_lock().clone());
         // From here on nothing but lock surfaces is drawn, so the lock holds at once.
-        self.lock.locked = true;
-        crate::switcher::cancel(self);
-        self.lock.surfaces.clear();
+        self.lock_session();
         confirmation.lock();
-        self.queue_redraw();
     }
 
     fn unlock(&mut self) {
         self.lock.locked = false;
+        self.lock.holder = None;
         self.lock.surfaces.clear();
         self.queue_redraw();
     }

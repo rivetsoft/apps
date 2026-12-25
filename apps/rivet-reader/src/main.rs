@@ -74,6 +74,10 @@ fn path_of(arg: &str) -> PathBuf {
 fn main() -> ExitCode {
     rivet_i18n::register(&I18N);
     rivet_kit::mem::alloc::setup();
+    // Started by the window to read its documents: no window of its own.
+    if let Some(code) = rivet_doc::apart::helper() {
+        return ExitCode::from(code as u8);
+    }
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut screenshot = None;
     if let Some(i) = args.iter().position(|a| a == "--screenshot") {

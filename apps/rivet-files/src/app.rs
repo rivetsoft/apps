@@ -184,6 +184,8 @@ enum Dialog {
     /// A crash report from last time (and whether it was copied).
     Crash(Box<rivet_look::crash::Notice>),
     Compress { paths: Vec<PathBuf>, name: String, format: crate::archive::Format, focus: bool },
+    /// An archive that unpacks to more than the limit, and where it was going: extract it anyway?
+    ExtractPastLimit { archive: PathBuf, into: PathBuf },
     BulkRename(Box<bulkrename::BulkState>),
     Convert(Box<mediatools::ConvertState>),
     Resize(Box<mediatools::ResizeState>),
@@ -288,6 +290,8 @@ pub struct RivetApp {
     /// Undo / redo for file actions.
     history: crate::undo::History,
     ops: Vec<Arc<Progress>>,
+    /// Archives that unpack to more than the limit, and where each was going, to ask about.
+    over_limit: Vec<(PathBuf, PathBuf)>,
     /// Close was confirmed while operations were running: let it through.
     allow_close: bool,
     dialog: Dialog,
@@ -606,6 +610,7 @@ impl RivetApp {
             connect_ask: None,
             history: Default::default(),
             ops: Vec::new(),
+            over_limit: Vec::new(),
             allow_close: false,
             dialog: Dialog::None,
             prefs_open: false,
@@ -775,6 +780,7 @@ impl RivetApp {
                 app.pending.push(Action::BulkRename(sel));
             }
             Ok("emptytrash") => app.dialog = Dialog::ConfirmEmptyTrash,
+            Ok("extractpastlimit") => app.dialog = Dialog::ExtractPastLimit { archive: PathBuf::from("/home/sam/Downloads/Trip.zip"), into: PathBuf::from("/home/sam/Downloads") },
             Ok("progress") | Ok("close") => {
                 let op = fsops::Progress::blank(OpKind::Copy, 7, 0);
                 op.done_items.store(3, Ordering::Relaxed);
@@ -1654,7 +1660,7 @@ impl RivetApp {
                 Action::ExtractHere(archives) => {
                     let into = archives.first().and_then(|a| a.parent()).map(|d| d.to_path_buf());
                     if let Some(into) = into {
-                        self.ops.push(crate::archive::spawn_extract(archives, into));
+                        self.ops.push(crate::archive::spawn_extract(archives, into, crate::archive::Limit::USUAL));
                     }
                 }
                 Action::QuickView(p) => self.open_quick_view(ctx, p),
@@ -1839,6 +1845,7 @@ impl RivetApp {
         let mut errors: Vec<String> = Vec::new();
         let mut undoable: Vec<String> = Vec::new();
         let history = &mut self.history;
+        let over_limit = &mut self.over_limit;
         self.ops.retain(|op| {
             if op.finished.load(Ordering::Acquire) {
                 changed = true;
@@ -1855,6 +1862,7 @@ impl RivetApp {
                 }
                 created.extend(op.created.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned());
                 errors.extend(op.errors.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned());
+                over_limit.extend(op.over_limit.lock().unwrap_or_else(|e| e.into_inner()).drain(..));
                 false
             } else {
                 true
@@ -1862,6 +1870,11 @@ impl RivetApp {
         });
         for words in undoable {
             self.lines.say(ctx, rivet_look::status::Line::undo(words));
+        }
+        // One question at a time, once no other is up.
+        if matches!(self.dialog, Dialog::None) && !self.over_limit.is_empty() {
+            let (archive, into) = self.over_limit.remove(0);
+            self.dialog = Dialog::ExtractPastLimit { archive, into };
         }
         if !self.ops.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -2571,9 +2584,13 @@ impl eframe::App for RivetApp {
         // Only when the background watcher saw a change (no polling here).
         if self.watch.take() {
             if self.color_watch.changed() {
+                let before = self.palette.clone();
                 self.reload_desktop_theme();
                 self.apply_visuals(ctx);
-                self.flash(t!("flash-desktop-colors"));
+                // The look file also holds contrast, motion and text size, which aren't colors.
+                if self.palette != before {
+                    self.flash(t!("flash-desktop-colors"));
+                }
             }
             // Every open folder, including the other pane in split view.
             for t in self.tabs.iter_mut().chain(self.split.as_mut()) {

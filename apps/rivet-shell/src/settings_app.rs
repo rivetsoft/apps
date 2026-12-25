@@ -23,6 +23,7 @@ mod displays;
 mod item_opts;
 mod launcher;
 mod nav;
+mod net_more;
 mod night;
 mod controls;
 mod appearance;
@@ -212,6 +213,7 @@ pub struct SettingsApp {
     burrow: burrow_page::State,
     profiles: profiles_page::State,
     vpn: vpn_page::State,
+    net: net_more::State,
     printers: printers_page::State,
     apps: Vec<DesktopApp>,
     /// The wallpaper folder's pictures and thumbnails.
@@ -461,6 +463,7 @@ impl SettingsApp {
             editor: (None, None),
             user: Default::default(),
             vpn: vpn_page::State::new(shot_mode),
+            net: net_more::State::new(shot_mode),
             printers: printers_page::State::new(shot_mode),
             // Checks: RIVET_SHELL_ACCOUNTS=add opens Add Account on the Online Accounts page.
             // Checks: RIVET_SHELL_CLOUD=none shows a computer not paired yet, =off paired with sync off.
@@ -648,7 +651,8 @@ impl eframe::App for SettingsApp {
             self.search_chosen = None;
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill)).show(ui, |ui| {
                 let r = ui.max_rect();
-                let at = Rect::from_min_size(Pos2::new(r.right() - VIEW_W - 24.0, r.top() + 26.0), Vec2::new(VIEW_W, 32.0));
+                let view_w = VIEW_W * rivet_look::fonts::scale();
+                let at = Rect::from_min_size(Pos2::new(r.right() - view_w - 24.0, r.top() + 26.0), Vec2::new(view_w, 32.0));
                 let mut corner = ui.new_child(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::right_to_left(egui::Align::Center)));
                 view_switch(&mut corner, &mut self.s.settings_simple);
                 if let Some(p) = nav::overview(ui, &mut self.search, accent, &mut self.icons) {
@@ -706,7 +710,7 @@ impl eframe::App for SettingsApp {
             let spy = nav::sections(&ctx, self.page, self.section_pin.as_ref().map(|(_, t)| t.as_str()));
             let mut sub = None;
             let sections = spy.as_ref().map(|s| prefs::Sections { names: &s.names, on: s.on, picked: &mut sub });
-            let side = prefs::Side { top: Some(prefs::Tab::new(t!("settings-all-settings"), back.as_ref())), query: Some(&mut query), hint: Some(t!("settings-search-settings")), search_id: Some(search::FIELD), results: Some(&mut results), scroll, corner: Some((VIEW_W, &mut view)), sections };
+            let side = prefs::Side { top: Some(prefs::Tab::new(t!("settings-all-settings"), back.as_ref())), query: Some(&mut query), hint: Some(t!("settings-search-settings")), search_id: Some(search::FIELD), results: Some(&mut results), scroll, corner: Some((VIEW_W * rivet_look::fonts::scale(), &mut view)), sections };
             let mut picked = None;
             let page_now = self.page;
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill)).show(ui, |ui| {
@@ -725,7 +729,7 @@ impl eframe::App for SettingsApp {
                         Page::Vpn => self.vpn_page(ui),
                         Page::Sound => self.sound_page(ui),
                         Page::User => self.user_page(ui, accent),
-                        Page::Accounts => self.accounts.show(ui, &section),
+                        Page::Accounts => self.accounts.show(ui, &section, !self.s.settings_simple),
                         Page::BurrowBubble => self.burrow_page(ui),
                         Page::Profiles => self.profiles_page(ui),
                         Page::Panel => self.panel_page(ui),
@@ -1564,6 +1568,12 @@ enum Want {
     Profile(String),
     LauncherIcon,
     RivetIcon,
+    /// A certificate or key for the Wi-Fi network being typed in (which of the three).
+    NetFile(u8),
+    /// A WireGuard or OpenVPN file to import.
+    VpnFile,
+    /// A file to send to a Bluetooth device (its address).
+    BtFile(String),
     /// A folder for a plugin's setting: the plugin and the key.
     PluginFolder(String, String),
     /// Where to export a profile, and a profile to import.
@@ -1582,6 +1592,9 @@ impl SettingsApp {
             Want::Profile(screen) => self.chose_profile(&screen, &p),
             Want::LauncherIcon => self.s.launcher_custom = p.to_string_lossy().into_owned(),
             Want::RivetIcon => self.s.appmenu_custom = p.to_string_lossy().into_owned(),
+            Want::NetFile(which) => self.net.chose(which, &p),
+            Want::VpnFile => self.import_vpn(ctx, p),
+            Want::BtFile(mac) => self.conn.send_file(mac, p),
             Want::PluginFolder(id, key) => self.s.set_plugin(&id, &key, &p.to_string_lossy()),
             Want::ExportProfile => self.export_profile(ctx, p),
             Want::ImportProfile => self.import_profile(ctx, p),

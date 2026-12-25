@@ -36,8 +36,10 @@ The one source is each app's `[package.metadata.rivet]` in its Cargo.toml ([cli.
 | `dist`, `tag_prefix` | `release.dist`, `release.tag` |
 | `held`, `edge_while_held`, `system` | the same in `release` |
 | `was`, `bin_was` | `release.old-name`, `release.old-program` |
+| `yanked` | `release.yanked`: versions pulled with `rivet yank` ([releasing.md](releasing.md#pulling-a-release)), never offered or installed. Programs from before it pass over it |
 | `os` | `runs-on` (Linux and FreeBSD unless it says; Softcore is `["linux"]`) |
 | `min_client` | `release.min-client`, per app; `[catalog] min-client` for the whole catalog |
+| `signed_from` | `release.signed-from`: the version the app's downloads are signed from (docs/signed-downloads.md); left out until then |
 | `icons` | `data/ICON.svg` (Retro) and `data/ICON-modern.svg` (Modern), each with its sha256 |
 | order | `[catalog] order` |
 
@@ -104,7 +106,9 @@ A fetched catalog is held to the built-in copy (`catalog::vet`):
   match their sha256 (`~/.cache/rivet-manager/catalog/icons/SHA256.svg`). Until one is here, the
   built-in icon is shown.
 - What it may change: the title, the blurb, the kind, the icons, held and edge-while-held, which
-  systems it runs on, and min_client; and it may add apps. A known app it leaves out stays listed, and one that was a utility stays one.
+  systems it runs on, and min_client; it may begin signing for an app or bring it forward
+  (`signed_from`), never take it back or put it off; it may yank versions, never give back one the
+  built-in copy yanks; and it may add apps. A known app it leaves out stays listed, and one that was a utility stays one.
 
 ## Fetching and caching
 

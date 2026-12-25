@@ -1,0 +1,1 @@
+- Reduce motion also turns off GNOME's enable-animations, which Firefox and GTK apps follow, and turns it back on when Reduce motion goes off, unless you changed it yourself in between.

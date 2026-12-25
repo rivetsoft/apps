@@ -14,6 +14,7 @@ help-open-archive = Abrir um arquivo compactado e mostrar o que há nele
 help-open-files = Abrir pronto para compactá-los
 help-extract-here = Extrair cada arquivo compactado ao lado dele, sem janela
 help-extract-to = Extrair cada arquivo compactado em FOLDER, sem janela
+help-no-limit = Com qualquer uma das duas, extrair um arquivo compactado seja qual for o tamanho
 help-compress =
     Criar um arquivo compactado com os arquivos, ao lado do primeiro,
     sem janela, e mostrar onde ele está
@@ -33,6 +34,7 @@ error-nothing-named = nada foi indicado (veja --help)
 error-no-tool = a ferramenta que cria arquivos { $kind } não está instalada
 error-no-file = { $path }: esse arquivo não existe
 error-extract-to = --extract-to precisa de uma pasta
+error-past-limit = { $path }: extraído, passa de { $size } ou { $files } arquivos, por isso não foi extraído. Adicione --no-limit para extrair mesmo assim.
 error-format = --format aceita zip, tar.gz, tar.xz, tar.zst ou 7z
 
 ## The menus. Menu items are Title Case in English; use your language's convention.

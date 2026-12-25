@@ -18,16 +18,20 @@ fn binds() -> &'static [(String, String)] {
         if !super::softcore_page::available() {
             return Vec::new();
         }
-        let c = if std::env::args().any(|a| a == "--screenshot") { Config::default() } else { Config::load() };
-        let held = if c.mod_key == ModKey::Alt { "Alt" } else { "Super" };
-        c.binds
-            .iter()
-            .filter_map(|b| match &b.action {
-                Action::Spawn(cmd) => Some((shown(&b.shown, held), cmd.trim().to_string())),
-                _ => None,
-            })
-            .collect()
+        commands(&if std::env::args().any(|a| a == "--screenshot") { Config::default() } else { Config::load() })
     })
+}
+
+/// The bindings of `c` that run a command, as (keys, command).
+fn commands(c: &Config) -> Vec<(String, String)> {
+    let held = if c.mod_key == ModKey::Alt { "Alt" } else { "Super" };
+    c.binds
+        .iter()
+        .filter_map(|b| match &b.action {
+            Action::Spawn(cmd) => Some((shown(&b.shown, held), cmd.trim().to_string())),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Keys as a person reads them: Softcore's Mod by the key it is, and the rest as written.
@@ -82,6 +86,25 @@ mod tests {
         assert_eq!(shown("Mod+Space", "Super"), "Super+Space");
         assert_eq!(shown("Mod+Shift+Escape", "Alt"), "Alt+Shift+Escape");
         assert_eq!(shown("XF86AudioMute", "Super"), "XF86AudioMute");
+    }
+
+    #[test]
+    fn a_settings_file_changes_the_keys_shown() {
+        let keys = |c: &Config, cmd: &str| commands(c).into_iter().filter(|(_, c)| c == cmd).map(|(k, _)| k).collect::<Vec<_>>();
+        let launcher = "rivet-shell msg launcher";
+        assert_eq!(keys(&Config::default(), launcher), ["Super+Space"]);
+        // A binding of the person's own is shown beside Softcore's.
+        let added = Config::from_text("bind.Mod+D=spawn rivet-shell msg launcher\n");
+        assert_eq!(keys(&added, launcher), ["Super+Space", "Super+D"]);
+        // One taken away is gone, and with none left the row falls back to its command.
+        let removed = Config::from_text("bind.Mod+Space=\n");
+        assert!(keys(&removed, launcher).is_empty());
+        // Without Softcore's own bindings, only the file's.
+        let own = Config::from_text("default_binds=false\nbind.Mod+R=spawn rivet-shell msg launcher\n");
+        assert_eq!(keys(&own, launcher), ["Super+R"]);
+        // Softcore's Mod set to Alt reads as Alt.
+        let alt = Config::from_text("mod=alt\n");
+        assert_eq!(keys(&alt, launcher), ["Alt+Space"]);
     }
 
     #[test]

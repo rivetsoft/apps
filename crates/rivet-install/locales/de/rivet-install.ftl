@@ -25,6 +25,7 @@ error-kept-at = es wird auf { $version } gehalten, daher wurde nichts installier
 error-newer-installed = in der Zwischenzeit wurde das neuere { $version } installiert, daher wurde nichts installiert
 error-needs-client = { $app } braucht { $program } { $version } oder neuer zum Installieren: aktualisiere zuerst { $program } und versuch es dann noch einmal
 error-not-this-apps-release = diese Veröffentlichung gehört nicht zu dieser App
+error-yanked = { $app } { $version } wurde wegen eines Problems zurückgezogen. Wähle eine neuere Version.
 error-no-download = { $release } hat keinen Download für diesen Computer ({ $os } { $arch }), daher wurde nichts installiert
 error-no-checksum = { $release } hat keine Prüfsumme, mit der der Download geprüft werden kann, daher wurde nichts installiert
 error-no-installer = im Download ist kein Installationsprogramm (install.sh)
@@ -52,6 +53,8 @@ error-server-refused = der Server hat den Download abgelehnt ({ $code }), daher 
 error-bad-checksum-file = die mitveröffentlichte Prüfsumme ist ungültig, daher wurde nichts installiert
 error-run-sha256sum = sha256sum konnte nicht ausgeführt werden: { $error }
 error-checksum-mismatch = der Download passt nicht zu seiner Prüfsumme, daher wurde nichts installiert. Vielleicht wurde er unterwegs beschädigt: versuch es noch einmal
+error-signature-missing = { $app } { $version } ist nicht signiert, daher wurde nichts installiert. Wenn die Version gerade erst erschienen ist, versuch es in ein paar Minuten noch einmal
+error-signature-bad = die Signatur des Downloads stimmte nicht, daher wurde nichts installiert
 error-install = es konnte nicht installiert werden: { $error }
 error-start-installer = das Installationsprogramm konnte nicht gestartet werden: { $error }
 error-installer-timeout = das Installationsprogramm ist nicht innerhalb von 5 Minuten fertig geworden
@@ -344,3 +347,40 @@ build-failed-above = { $app } ließ sich nicht aus { $reference } ({ $commit }) 
 build-doesnt-start = es wurde gebaut, aber { $path } startet nicht
 build-wrong-version = es wurde gebaut, aber das Programm meldet { $got } statt { $want }
 build-needs-newer-rust = zum Bauen aus dem Quellcode wird Rust { $version } oder neuer gebraucht: aktualisiere es und versuche es erneut
+
+## System updates.
+
+system-summary-size = { $count ->
+    [one] 1 Update, { $size } herunterzuladen
+   *[other] { $count } Updates, { $size } herunterzuladen
+}
+system-summary = { $count ->
+    [one] 1 Update
+   *[other] { $count } Updates
+}
+system-up-to-date = Das System ist aktuell.
+system-step-keyring = Zuerst wird der Schlüsselbund aktualisiert…
+system-step-packages = Das System wird aktualisiert…
+system-step-flatpak = Flatpak-Apps werden aktualisiert…
+system-reboot-ahead-kernel = Dieses Update bringt einen neuen Kernel. Starte neu, wenn es fertig ist.
+system-reboot-ahead-core = Dieses Update ändert Kernteile des Systems. Starte neu, wenn es fertig ist.
+system-reboot-kernel = Starte neu, um den neuen Kernel zu nutzen.
+system-reboot-core = Starte neu, um das Update abzuschließen.
+system-snapshots = { $program } legt hier Schnappschüsse an. Geht bei diesem Update etwas schief, kehre zu einem von davor zurück.
+system-pacnew = { $count ->
+    [one] Neben einer von dir geänderten Einstellungsdatei liegt eine neue Version zum Zusammenführen: { $files }
+   *[other] Neben { $count } von dir geänderten Einstellungsdateien liegen neue Versionen zum Zusammenführen: { $files }
+}
+system-locked-by = { $program } verwendet gerade die Paketverwaltung. Versuch es noch einmal, wenn es fertig ist.
+system-lock-stale = Eine Paketverwaltung hat ihre Sperre zurückgelassen. Wenn gerade nichts installiert wird, führe { $command } in einem Terminal aus und versuch es dann noch einmal.
+system-declined = Das Passwort wurde nicht eingegeben, also wurde nichts aktualisiert.
+system-cant-ask = { $program } kann hier nicht nach deinem Passwort fragen. Führe { $command } in einem Terminal aus.
+system-failed = Das Update wurde abgebrochen: { $detail }. Führe { $command } in einem Terminal aus, um es abzuschließen.
+system-failed-plain = Das Update wurde abgebrochen. Führe { $command } in einem Terminal aus, um den Grund zu sehen.
+system-flatpak-failed = Flatpak-Apps wurden nicht aktualisiert: { $detail }
+system-restart-failed = Der Neustart ging von hier aus nicht. Führe { $command } in einem Terminal aus.
+system-missing-program = { $program } ist nicht installiert
+system-no-repos = pacman nennt keine Paketquellen
+system-download-failed = die Paketliste von { $repo } konnte nicht heruntergeladen werden
+system-run = { $program } konnte nicht ausgeführt werden: { $error }
+system-run-failed = { $program } hat keinen Grund genannt

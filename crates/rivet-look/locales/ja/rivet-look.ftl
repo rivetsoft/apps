@@ -217,6 +217,7 @@ move-up = 上へ移動
 move-down = 下へ移動
 remove = 削除
 loading = 読み込み中
+picked = { $choice }、選択済み
 font-hint = フォント名を入力…
 font-none = 一致するフォントはありません
 toolbar-remove = ツールバーから削除

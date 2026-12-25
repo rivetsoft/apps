@@ -290,7 +290,7 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
     p.galley(Pos2::new(x, r.top() + 29.0), g, weak);
     let pr = Rect::from_center_size(Pos2::new(r.right() - 16.0, r.top() + 21.0), Vec2::new(32.0, 32.0));
     if tool_button(ui, pr, "power", t!("quick-lock-suspend-restart-shut-down"), &|p, c, col| glyph::power(p, c, col)) {
-        acts.push(Act::Open(Popup::at(PopupKind::Power { confirm: None }, pr.center().x, m.output)));
+        acts.push(Act::Open(Popup::at(PopupKind::power(None), pr.center().x, m.output)));
     }
     let sr = pr.translate(Vec2::new(-38.0, 0.0));
     if tool_button(ui, sr, "settings", t!("quick-settings"), &|p, c, col| glyph::gear(p, c, col)) {

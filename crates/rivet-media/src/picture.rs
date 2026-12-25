@@ -10,7 +10,7 @@
 use rivet_i18n::t;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::Duration;
 
 use eframe::egui;
@@ -18,6 +18,9 @@ use image::{AnimationDecoder, DynamicImage, ImageDecoder};
 
 /// Files bigger than this aren't opened (a picture this big is almost certainly something else).
 const MAX_FILE: u64 = 1 << 30;
+/// How long a program that reads HEIC, AVIF or JPEG XL may take, and the most it may write.
+const OUTSIDE_TIME: Duration = Duration::from_secs(30);
+const OUTSIDE_BYTES: u64 = 512 << 20;
 /// An animation's frames stop being kept past this many bytes; the rest of it is left out.
 const MAX_ANIMATION_BYTES: usize = 768 << 20;
 
@@ -362,15 +365,14 @@ fn outside(path: &Path, ext: &str, max_side: u32) -> Result<Picture, String> {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
     let tmp = std::env::temp_dir().join(format!("rivet-picture-{}-{stamp}.png", std::process::id()));
     let to_file = |tool: PathBuf| -> Option<Vec<u8>> {
-        let ok = Command::new(tool).arg(path).arg(&tmp).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        let mut c = Command::new(tool);
+        c.arg(path).arg(&tmp);
+        let ok = crate::preview::output_within(c, OUTSIDE_TIME, 1 << 20).is_some();
         let png = if ok { std::fs::read(&tmp).ok() } else { None };
         let _ = std::fs::remove_file(&tmp);
         png
     };
-    let piped = |mut c: Command| -> Option<Vec<u8>> {
-        let out = c.stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped()).output().ok()?;
-        (out.status.success() && !out.stdout.is_empty()).then_some(out.stdout)
-    };
+    let piped = |c: Command| -> Option<Vec<u8>> { crate::preview::output_within(c, OUTSIDE_TIME, OUTSIDE_BYTES).filter(|png| !png.is_empty()) };
     let mut png: Option<Vec<u8>> = None;
     // libheif's and libjxl's own tools write a file.
     let own: &[&str] = if ext == "jxl" { &["djxl"] } else { &["heif-dec", "heif-convert"] };

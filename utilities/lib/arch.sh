@@ -28,8 +28,8 @@ is_extra() {
     return 1
 }
 
-# rivet-desktop has to bring every released app that isn't held, except Rivet Manager (pacman
-# updates the apps), and nothing that isn't one; and the defaults its mimeapps.list sets have
+# rivet-desktop has to bring every released app that isn't held, Rivet Manager included (it
+# updates the system there, docs/system-updates.md), and nothing that isn't one; and the defaults its mimeapps.list sets have
 # to be types each app's desktop file says it opens.
 check_desktop() {
     desk=packaging/arch/rivet-desktop
@@ -37,7 +37,6 @@ check_desktop() {
     bad=
     want=
     for a in $(released_apps); do
-        [ "$a" != manager ] || continue
         pk=$(app_select "$a" && echo "$DIST_NAME")
         want="$want $pk"
         printf '%s\n' "$have" | grep -qx "$pk" || { echo "$desk/PKGBUILD doesn't depend on $pk, a released app." >&2; bad=1; }

@@ -419,6 +419,9 @@ pub fn build(e: &Entry, reference: &str, log: Option<&mut dyn FnMut(&str)>, canc
 /// `set` hears each stage and `line` each line of output, which [`log_path`] keeps too.
 pub fn release(e: &Entry, r: &Release, saw: Option<&Version>, set: &dyn Fn(Stage), cancel: &Cancel, line: &mut dyn FnMut(&str)) -> Result<Version, String> {
     let version = catalog::release_version(e, r).ok_or(t!("error-not-this-apps-release"))?;
+    if e.yanked.contains(&version) {
+        return Err(t!("error-yanked", app = e.title.as_str(), version = version.to_string()));
+    }
     let path = log_path(&e.id);
     if let Some(d) = path.parent() {
         let _ = std::fs::create_dir_all(d);

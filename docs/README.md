@@ -13,8 +13,9 @@ and names the crate behind each part of an app's window.
 - [Development](development.md): building, checking, releasing, and the repository layout
 - [Releasing](releasing.md): from a changelog to a download in Rivet Manager and on the website
 - [The catalog of apps](catalog.md): what Rivet Manager and rivetctl fetch, how it's published and signed
-- [Signed downloads](signed-downloads.md): a design for holding each download to a signature, not built yet
+- [Signed downloads](signed-downloads.md): how each download's sum is signed and checked, and how to turn it on
 - [Rivet on Arch Linux](arch.md): the apps as pacman packages, and the repository they make
+- [System updates](system-updates.md): where Rivet Manager and rivetctl update the system itself (Rivet Mixtape), and how they stay out of the way elsewhere
 - [From alpha to stable](stability.md): the bar an app meets to be stable, and how to promote it
 - [Shared crates](shared-crates.md): which code the apps share, and the order of the move
 - [The rivet command](cli.md): `rivet new`, `dev`, `check`, `shot`, `bundle` and `release`
@@ -41,7 +42,7 @@ and names the crate behind each part of an app's window.
 - [Qt apps](qt-apps.md): how Qt apps get the desktop's colors through qt6ct, and what Ladybird follows
 - [The app menu](app-menu.md): the focused window's menus on the panel, and how apps hide their own menu bars while it is there
 - [Panel lines](shell-panels.md): reading or writing a panel's line in the shell settings file by hand
-- [Profiles](shell-profiles.md): a named snapshot of the shell setup, to back up or use on another computer
+- [Saved setups](shell-profiles.md): a named snapshot of the shell setup, to back up or use on another computer
 
 ## Rivet Files (stable)
 

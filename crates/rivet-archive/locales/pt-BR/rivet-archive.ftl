@@ -25,3 +25,7 @@ cant-write-here = Não foi possível gravar aqui: { $error }
 program-wont-start = Não foi possível iniciar { $program }: { $error }
 program-cant-read = { $program } não conseguiu ler o arquivo
 single-file = Este arquivo contém uma só coisa: extraia tudo
+
+past-limit-title = Extrair { $name } mesmo assim?
+past-limit-line = Extraído, ele passa de { $size } ou de { $files } arquivos. Confira se há espaço.
+past-limit-yes = Extrair mesmo assim

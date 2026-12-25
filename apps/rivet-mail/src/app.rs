@@ -1447,6 +1447,9 @@ impl MailApp {
 impl eframe::App for MailApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if LINK_REFUSED.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            self.say("", Level::Problem, "Only web, mail, phone and map links open from a message.", "", Fix::None);
+        }
         // Screenshots draw the popped-out composer's window inside the main one.
         ctx.set_embed_viewports(self.checking);
         // An account removed for every app (on the Online Accounts page, or in another app) is removed
@@ -2433,8 +2436,13 @@ impl MailApp {
         {
             // Opened from a folder of its own in the cache, by the app the desktop picks.
             let dir = rivet_xdg::places::cache_home().join("rivet-mail/open").join(format!("{}-{mi}-{ai}", self.selected.unwrap_or(0)));
-            let path = dir.join(a.name.replace('/', "-"));
-            let done = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, &a.data)).map_err(|e| e.to_string()).and_then(|()| rivet_xdg::launch::open_url(&format!("file://{}", path.display())));
+            let path = dir.join(opened_name(&a.name));
+            if runs_when_opened(&a.name) {
+                let text = format!("Mail doesn't open {}, because opening it could run it. Save it if you trust who sent it.", a.name);
+                self.say("", Level::Problem, text, "", Fix::None);
+                return;
+            }
+            let done = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, &a.data)).map_err(|e| e.to_string()).and_then(|()| rivet_xdg::launch::open_url(&format!("file://{}", rivet_xdg::places::percent_encode_path(&path))));
             if let Err(e) = done {
                 let text = format!("Couldn't open {}. Save it and open it from Files instead.", a.name);
                 self.say("", Level::Problem, text, e, Fix::None);
@@ -2562,6 +2570,23 @@ fn people_written_to(cache: &Cache, own: &str) -> HashSet<String> {
     out
 }
 
+/// Set when a link in a message was one Mail doesn't open, for the window to say so once.
+static LINK_REFUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// An attachment the desktop would run, or show as a page with scripts of its own, when
+/// opened: Open leaves these alone, and Save still keeps them.
+fn runs_when_opened(name: &str) -> bool {
+    rivet_xdg::launch::runs_when_opened(name)
+}
+
+/// The name an attachment is opened under: its own, without folders, and never hidden or
+/// starting like an option.
+fn opened_name(name: &str) -> String {
+    let name: String = name.chars().map(|c| if c == '/' || c.is_control() { '-' } else { c }).collect();
+    let name = name.trim().trim_start_matches(['.', '-']);
+    if name.is_empty() { "attachment".to_string() } else { name.to_string() }
+}
+
 /// Open a link from a message. A protocol-relative address is fetched over https.
 fn open_link(url: &str) {
     let url = match url.strip_prefix("//") {
@@ -2570,6 +2595,8 @@ fn open_link(url: &str) {
     };
     if rivet_mailbox::html::opens_outside(&url) {
         let _ = rivet_xdg::launch::open_url(&url);
+    } else {
+        LINK_REFUSED.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -3009,6 +3036,24 @@ fn corner(retro: bool, modern: u8) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    /// Open leaves alone what the desktop would run or show as a page with scripts, and a name
+    /// never leaves its folder, hides or reads as an option.
+    #[test]
+    fn open_refuses_what_runs() {
+        for name in ["invoice.desktop", "run.SH", "setup.exe", "Photos.AppImage", "page.html", "drawing.svg", "tool.jar", "README", "noending."] {
+            assert!(super::runs_when_opened(name), "{name}");
+        }
+        for name in ["report.pdf", "photo.JPG", "notes.txt", "archive.tar.gz", "sheet.ods", "song.flac"] {
+            assert!(!super::runs_when_opened(name), "{name}");
+        }
+        assert_eq!(super::opened_name("../../.bashrc"), "bashrc");
+        assert_eq!(super::opened_name("--help.pdf"), "help.pdf");
+        assert_eq!(super::opened_name("a/b\nc 50%#.pdf"), "a-b-c 50%#.pdf");
+        assert_eq!(super::opened_name(" .. "), "attachment");
+        let path = std::path::Path::new("/home/sam/.cache/rivet-mail/open/1-0-0").join(super::opened_name("Q3 50%#draft?.pdf"));
+        assert_eq!(rivet_xdg::places::percent_encode_path(&path), "/home/sam/.cache/rivet-mail/open/1-0-0/Q3%2050%25%23draft%3F.pdf");
+    }
+
     use super::*;
 
     #[test]

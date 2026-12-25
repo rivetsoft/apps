@@ -15,6 +15,8 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("ship", "Tag the bumped version on main and push it; GitHub makes a draft release"),
     ("live", "Publish the drafts and rebuild the website"),
     ("release-all", "Every app one at a time: bump and release, asking first"),
+    ("prune-releases", "Remove old releases' downloads; tags and notes stay"),
+    ("yank", "Mark a release don't-use and hold that version in the catalog"),
     ("push", "Send the branch you're on to GitHub"),
     ("publish", "push, by its old name"),
     ("aur-bump", "Update Rivet Files' AUR PKGBUILDs for a published release"),
