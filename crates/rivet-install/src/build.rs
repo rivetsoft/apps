@@ -356,8 +356,17 @@ pub fn split(spec: &str) -> (&str, &str) {
     }
 }
 
+/// A branch, tag or commit as git names one: nothing git would read as an option (`--upload-pack=…`)
+/// or as a remote's address.
+fn plain_reference(r: &str) -> bool {
+    !r.is_empty() && !r.starts_with('-') && !r.contains("..") && r.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'/' | b'+'))
+}
+
 /// The clone, up to date, with `reference` checked out: its commit.
 fn checkout(dir: &Path, reference: &str, log: &mut dyn FnMut(&str), cancel: Option<&Cancel>) -> Result<String, String> {
+    if !plain_reference(reference) {
+        return Err(t!("build-no-ref", reference = reference, repo = releases::repo()));
+    }
     adopt_old_source(dir);
     if !dir.join(".git").is_dir() {
         let url = format!("https://github.com/{}.git", releases::repo());
@@ -719,6 +728,23 @@ fn stamp_version(manifest: &Path, v: &Version) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What's built is named to git, so it's a name and nothing git would take for an option.
+    #[test]
+    fn a_reference_is_a_branch_tag_or_commit() {
+        for r in ["main", "v0.14.1", "rivet-notes-v0.4.2", "capy/some-branch", "abc1234", "0.4.1+build.2"] {
+            assert!(plain_reference(r), "{r}");
+        }
+        for r in ["", "--upload-pack=touch /tmp/x", "-q", "main..other", "a b", "main;id", "ext::sh -c id", "$(id)", "https://example.com/x.git"] {
+            assert!(!plain_reference(r), "{r}");
+        }
+        // Refused before anything is cloned or fetched.
+        let dir = std::env::temp_dir().join(format!("rivet-install-ref-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let said = checkout(&dir, "--upload-pack=touch x", &mut |_| {}, None).unwrap_err();
+        assert!(said.contains("isn't a branch, tag or commit"), "{said}");
+        assert!(!dir.exists());
+    }
 
     #[test]
     fn jobs_are_half_the_processors_and_never_more_than_memory_allows() {

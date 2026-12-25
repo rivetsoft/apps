@@ -540,6 +540,10 @@ fn fetch_once(url: &str, part: &Path, total: u64, set: &dyn Fn(Stage)) -> Result
     // sent less than 1 kB a second for 30 seconds: it's tried again from where it stopped.
     cmd.args([
         "-fsSL",
+        "--proto",
+        "=https,http",
+        "--proto-redir",
+        crate::releases::redirects(url),
         "--connect-timeout",
         "20",
         "--speed-limit",

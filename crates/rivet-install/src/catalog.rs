@@ -564,7 +564,8 @@ pub fn discovered(releases: &[Release], held: bool) -> Vec<Entry> {
         let Some(v) = tag_version(prefix, &r.tag) else {
             continue;
         };
-        if stem.is_empty() || out.iter().any(|e| e.tag_prefix == prefix || e.was.as_deref() == Some(stem)) {
+        // Its name becomes a program's and a folder's, so only a name a catalog could give.
+        if !safe_name(stem) || out.iter().any(|e| e.tag_prefix == prefix || e.was.as_deref() == Some(stem)) {
             continue;
         }
         // The release's name without its version: "Rivet Clock 0.1.0" → "Rivet Clock".
@@ -998,6 +999,15 @@ mod tests {
         assert!(all.iter().all(|e| e.id != "rivet-paint"));
         assert_eq!(all.iter().filter(|e| e.id == "notes").count(), 1);
         assert_eq!(title_from("rivet-big-clock"), "Rivet Big Clock");
+        // A tag whose name couldn't be a program's or a folder's is never an app.
+        for stem in ["Rivet-Clock", "rivet_clock", "tools/rivet-clock", "-rivet-clock", "rivet.clock"] {
+            let mut odd = r.clone();
+            odd.tag = format!("{stem}-v0.1.0");
+            odd.assets[0].name = format!("{stem}-0.1.0-{}-linux.tar.gz", arch());
+            let all = with_discovered(&[odd]);
+            assert!(all.iter().all(|e| e.id != stem), "{stem}");
+            assert_eq!(all.len(), with_discovered(&[]).len(), "{stem}");
+        }
     }
 
     /// Softcore comes from rivetsoft/apps' releases, as softcore-vX.Y.Z with its own download,

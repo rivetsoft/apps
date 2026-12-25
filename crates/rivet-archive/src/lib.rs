@@ -289,6 +289,7 @@ pub fn add(archive: &Path, sources: &[PathBuf], folder: &str, existing: &[String
 /// named after the archive. Returns what was made. `free` gives a name that isn't taken, in a
 /// folder, for something that would land on one that is (`free_name` is the plain one).
 pub fn extract(archive: &Path, into: &Path, cancel: &AtomicBool, free: &dyn Fn(&Path, &Path) -> PathBuf) -> Result<PathBuf, String> {
+    let archive = &whole_path(archive);
     let name = archive.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
     let ext = read_as(&name).ok_or(t!("not-an-archive"))?;
     let tmp = scratch_in(into);
@@ -307,9 +308,21 @@ pub fn extract(archive: &Path, into: &Path, cancel: &AtomicBool, free: &dyn Fn(&
             let out = tmp.join(stem(archive));
             let file = std::fs::File::create(&out).map_err(|e| e.to_string())?;
             let mut cmd = Command::new(tool);
-            cmd.arg("-dc").arg(archive).stdout(file).stdin(Stdio::null()).stderr(Stdio::piped());
-            let status = cmd.status().map_err(|e| t!("program-wont-start", program = tool, error = e.to_string()))?;
-            return if status.success() { Ok(()) } else { Err(t!("program-cant-read", program = tool)) };
+            cmd.arg("-dc").arg(archive).stdout(file).stdin(Stdio::null()).stderr(Stdio::null());
+            let mut child = cmd.spawn().map_err(|e| t!("program-wont-start", program = tool, error = e.to_string()))?;
+            // Watched like the other tools: a few bytes can unpack to more than the disk
+            // holds, and stopping has to end that.
+            loop {
+                if cancel.load(Ordering::Relaxed) {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err("Cancelled".into());
+                }
+                if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+                    return if status.success() { Ok(()) } else { Err(t!("program-cant-read", program = tool)) };
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
         }
         let is_tar = ext.starts_with(".tar") || matches!(ext, ".tgz" | ".txz" | ".tbz" | ".tbz2" | ".tzst");
         let mut cmd;
@@ -350,6 +363,11 @@ pub fn extract(archive: &Path, into: &Path, cancel: &AtomicBool, free: &dyn Fn(&
         target
     };
     Ok(made)
+}
+
+/// An archive's path from the top (`/`), so a tool never reads one named `-x.zip` as an option.
+pub(crate) fn whole_path(archive: &Path) -> PathBuf {
+    std::path::absolute(archive).unwrap_or_else(|_| archive.to_path_buf())
 }
 
 /// A hidden folder of our own inside `into`, so what is taken out there moves into place
@@ -587,6 +605,47 @@ mod tests {
             }
         }
         assert!(missing_tool(".rar").contains("unrar") && missing_tool(".7z").contains("7-Zip"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Unpacking one compressed file stops when asked, leaving nothing behind.
+    #[test]
+    fn stopping_ends_a_single_file() {
+        if !has("gzip") {
+            return;
+        }
+        let base = std::env::temp_dir().join(format!("rivet-archive-single-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("x")).unwrap();
+        std::fs::write(base.join("notes.txt"), "hello").unwrap();
+        assert!(Command::new("gzip").arg(base.join("notes.txt")).status().unwrap().success());
+        let arc = base.join("notes.txt.gz");
+        assert_eq!(extract(&arc, &base.join("x"), &AtomicBool::new(true), &free_name).err().as_deref(), Some("Cancelled"));
+        assert_eq!(std::fs::read_dir(base.join("x")).unwrap().count(), 0);
+        let made = extract(&arc, &base.join("x"), &AtomicBool::new(false), &free_name).unwrap();
+        assert_eq!((made.clone(), std::fs::read_to_string(&made).unwrap()), (base.join("x/notes.txt"), "hello".to_string()));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// A path that climbs out of the archive (`../name`) is never taken out: it would name
+    /// something beside the folder asked for, which stays where it is.
+    #[test]
+    fn a_path_that_climbs_out_is_left() {
+        let go = AtomicBool::new(false);
+        let base = std::env::temp_dir().join(format!("rivet-archive-climb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("into")).unwrap();
+        std::fs::write(base.join("into/mine.txt"), "mine").unwrap();
+        std::fs::write(base.join("beside.txt"), "beside").unwrap();
+        // The archive need not hold it: the paths are refused before any tool runs.
+        let arc = base.join("a.tar");
+        std::fs::write(&arc, [0u8; 1024]).unwrap();
+        for p in ["../mine.txt", "../../beside.txt", "a/../../mine.txt", "/etc/hostname", ".."] {
+            assert_eq!(extract_some(&arc, &[p.to_string()], &base.join("into"), &go), Ok(Vec::new()), "{p}");
+        }
+        assert_eq!(std::fs::read_to_string(base.join("into/mine.txt")).unwrap(), "mine");
+        assert_eq!(std::fs::read_to_string(base.join("beside.txt")).unwrap(), "beside");
+        assert_eq!(std::fs::read_dir(&base).unwrap().count(), 3);
         let _ = std::fs::remove_dir_all(&base);
     }
 

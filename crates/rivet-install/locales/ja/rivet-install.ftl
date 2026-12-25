@@ -187,6 +187,7 @@ catalog-answered = カタログのアドレスの応答: { $status }
 catalog-not-text = カタログがテキストではありません
 catalog-sig-unfetched = カタログの署名を取得できませんでした（応答: { $status }）
 catalog-sig-bad = カタログの署名を確認できなかったため、使用しませんでした
+catalog-older = 提供されたカタログ（{ $made }作成）は、保存済みのもの（{ $kept }）より古いため、使用しませんでした
 catalog-cant-keep = カタログを{ $path }に保存できませんでした
 catalog-newer = カタログの形式（{ $format }）が、{ $program }が読める形式（{ $reads }）より新しいです
 catalog-garbled = カタログを解釈できませんでした（{ $detail }）
