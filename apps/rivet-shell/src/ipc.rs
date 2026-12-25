@@ -2,9 +2,10 @@
 //! `msg settings`, `msg wallpaper PATH`, `msg reload`, `msg quit`. One line over a Unix socket in
 //! the session's runtime folder; one shell per Wayland session.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 pub fn socket() -> PathBuf {
     let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
@@ -23,6 +24,39 @@ pub fn running() -> bool {
     UnixStream::connect(socket()).is_ok()
 }
 
+/// The longest command taken, and how long a program has to send all of it. Commands are read
+/// one after another, so a program that connects and says nothing, or never ends its line,
+/// would keep every later one (the launcher's key, `lock`) waiting: past either limit it's dropped.
+const MAX_COMMAND: usize = 64 * 1024;
+const COMMAND_WAIT: Duration = Duration::from_secs(1);
+
+/// A command's line, without its end, or None when it isn't all here within `wait`, is longer
+/// than [MAX_COMMAND] or isn't text.
+fn read_command(mut stream: &UnixStream, wait: Duration) -> Option<String> {
+    let deadline = Instant::now() + wait;
+    let (mut line, mut chunk) = (Vec::new(), [0u8; 4096]);
+    loop {
+        let left = deadline.checked_duration_since(Instant::now()).filter(|d| !d.is_zero())?;
+        stream.set_read_timeout(Some(left)).ok()?;
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                line.extend_from_slice(&chunk[..n]);
+                if let Some(end) = line.iter().position(|b| *b == b'\n') {
+                    line.truncate(end);
+                    break;
+                }
+                if line.len() > MAX_COMMAND {
+                    return None;
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return None,
+        }
+    }
+    String::from_utf8(line).ok()
+}
+
 /// Listen for commands on a thread; each line goes to `on_line`.
 pub fn listen(on_line: impl Fn(String) + Send + 'static) -> Result<(), String> {
     let path = socket();
@@ -31,12 +65,16 @@ pub fn listen(on_line: impl Fn(String) + Send + 'static) -> Result<(), String> {
         let _ = std::fs::remove_file(&path);
     }
     let l = UnixListener::bind(&path).map_err(|e| format!("couldn't listen at {}: {e}", path.display()))?;
+    // The person's own programs only, wherever the socket had to go.
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
     std::thread::Builder::new()
         .name("rivet-shell commands".into())
         .spawn(move || {
             for c in l.incoming().flatten() {
-                let mut line = String::new();
-                if BufReader::new(c).read_line(&mut line).is_ok() && !line.trim().is_empty() {
+                if let Some(line) = read_command(&c, COMMAND_WAIT).filter(|l| !l.trim().is_empty()) {
                     on_line(line.trim().to_string());
                 }
             }
@@ -48,4 +86,53 @@ pub fn listen(on_line: impl Fn(String) + Send + 'static) -> Result<(), String> {
 /// Remove the socket when the shell ends.
 pub fn cleanup() {
     let _ = std::fs::remove_file(socket());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A program can't keep the shell's commands waiting: one that says nothing, one that sends
+    /// a byte now and then, and one that never ends its line are each dropped.
+    #[test]
+    fn a_command_is_read_within_its_limits() {
+        let wait = Duration::from_millis(200);
+        let (mut theirs, ours) = UnixStream::pair().unwrap();
+        writeln!(theirs, "launcher").unwrap();
+        assert_eq!(read_command(&ours, wait).as_deref(), Some("launcher"));
+        // A line with no end, from a program that then closed.
+        let (mut theirs, ours) = UnixStream::pair().unwrap();
+        write!(theirs, "lock").unwrap();
+        drop(theirs);
+        assert_eq!(read_command(&ours, wait).as_deref(), Some("lock"));
+
+        let (_silent, ours) = UnixStream::pair().unwrap();
+        let start = Instant::now();
+        assert_eq!(read_command(&ours, wait), None);
+        assert!(start.elapsed() < Duration::from_millis(900), "{:?}", start.elapsed());
+
+        let (mut slow, ours) = UnixStream::pair().unwrap();
+        let dripping = std::thread::spawn(move || {
+            for _ in 0..40 {
+                if slow.write_all(b"x").is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        });
+        let start = Instant::now();
+        assert_eq!(read_command(&ours, wait), None);
+        assert!(start.elapsed() < Duration::from_millis(900), "a slow program held the read for {:?}", start.elapsed());
+        drop(ours);
+        dripping.join().unwrap();
+
+        let (mut long, ours) = UnixStream::pair().unwrap();
+        let flooding = std::thread::spawn(move || {
+            let block = [b'x'; 8192];
+            while long.write_all(&block).is_ok() {}
+        });
+        assert_eq!(read_command(&ours, Duration::from_secs(5)), None);
+        drop(ours);
+        flooding.join().unwrap();
+    }
 }
