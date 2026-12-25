@@ -22,9 +22,10 @@ impl SettingsApp {
                     self.s.overview_tabs = OverviewTab::ALL.into_iter().map(|t| (t, true)).collect();
                 }
             });
-            if !self.s.settings_simple {
+            let (simple, cmd) = (self.s.settings_simple, "rivet-shell msg overview");
+            if !simple || super::shortcuts::any(&[cmd]) {
                 ui.add_space(10.0);
-                controls::command(ui, t!("settings-open-the-overview"), "rivet-shell msg overview");
+                super::shortcuts::row(ui, simple, t!("settings-open-the-overview"), cmd);
             }
         });
         section(ui, "Overview tabs", &mut |ui| {
@@ -72,11 +73,15 @@ impl SettingsApp {
                     self.s.widgets.extend(default_widgets().into_iter().filter(|w| w.board == Board::Hud));
                 }
             });
-            if !self.s.settings_simple {
+            let (simple, cmd) = (self.s.settings_simple, "rivet-shell msg hud");
+            let has_keys = super::shortcuts::any(&[cmd]);
+            if !simple || has_keys {
                 ui.add_space(10.0);
-                hint(ui, t!("settings-to-open-it-with-a-key-bind-this-in-your-composit"));
-                ui.add_space(6.0);
-                controls::command(ui, t!("settings-open-the-hud"), "rivet-shell msg hud");
+                if !has_keys {
+                    hint(ui, t!("settings-to-open-it-with-a-key-bind-this-in-your-composit"));
+                    ui.add_space(6.0);
+                }
+                super::shortcuts::row(ui, simple, t!("settings-open-the-hud"), cmd);
             }
         });
         // Under Softcore, how it places windows and reads the keyboard and touchpad, here

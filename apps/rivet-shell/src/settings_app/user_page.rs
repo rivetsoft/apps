@@ -1,4 +1,4 @@
-//! The System User page: the person's picture and name, and the place the weather is for.
+//! The Profile page: the person's picture and name, and the place the weather is for.
 
 use rivet_i18n::t;
 use rivet_look::chooser::{Ask, Filter};

@@ -981,7 +981,7 @@ wl-screen-corner = 屏幕角落
 
 ## Settings
 
-settings-system-user = 系统用户
+settings-system-user = 个人资料
 settings-online-accounts = 在线账户
 settings-import-export = 导入/导出
 settings-wallpaper = 壁纸
@@ -1002,6 +1002,9 @@ settings-displays = 显示器
 settings-idle-lock = 空闲和锁定
 settings-plugins = 插件
 settings-about = 关于
+settings-about-docs = 文档
+settings-about-report-a-problem = 报告问题
+set-shortcuts-softcore-has-these-keys = Softcore 已为这些操作设置了按键。
 settings-shortcuts = 快捷键
 settings-simple = 简单
 settings-advanced = 高级
@@ -1045,6 +1048,7 @@ settings-notifications-the-battery-bar-running-app-dots-n = 通知、电池条�
 settings-not-used = 不使用
 settings-not-on-a-panel = { $item } 不在面板上。请用“添加项目”添加它，以更改其显示方式。
 settings-not-installed = { $name }（未安装）
+settings-install-in-rivet-manager = 在 Rivet Manager 中安装
 settings-update-rivets-colors = 更新 Rivet 的颜色
 settings-updates-rivets-colors-in-matugen-and-recolors-th = 更新 matugen 中 Rivet 的颜色，并立即为桌面重新着色
 settings-template-updated-remaking-the-colors-now = 模板已更新。正在重新生成颜色。
@@ -1147,8 +1151,8 @@ settings-puts-back-the-widgets-a-new-setup-has-where-it-h = 恢复新设置中�
 settings-to-open-it-with-a-key-bind-this-in-your-composit = 要用按键打开它，请在合成器的设置中绑定此命令。
 settings-open-the-hud = 打开 HUD
 settings-open-in = 在 { $name } 中打开
-settings-the-weathers-place-and-units-are-on-the-system-u = 天气的地点和单位在“系统用户”页面上。
-settings-choose-the-weathers-place-on-the-system-user-pag = 请在“系统用户”页面选择天气的地点。
+settings-the-weather-widget-has-no-place-yet = 天气小组件还没有地点。
+settings-weather-place-and-units = 天气地点和单位
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = 面向 Wayland 桌面的面板、程序坞、小组件和壁纸。
 settings-couldnt-save-the-style = 无法保存风格：{ $e }
 # The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
@@ -1990,12 +1994,12 @@ set-sound-couldnt-be-read = 无法读取声音设置：{ $e }。
 
 ## Settings: apps in the theme's colors
 
-set-themed-apps-none-of-kitty-ghostty-alacritty-foot-zed-or-btop = 未安装 kitty、Ghostty、Alacritty、foot、Zed 或 btop 中的任何一个。
+set-themed-apps-none-of-kitty-ghostty-alacritty-foot-zed-or-btop = kitty、Ghostty、Alacritty、foot 和 Zed 均未安装。
 set-themed-apps-each-one-turned-on-changes-with-the-wallpaper = 每个开启的应用都会随壁纸变化。
 set-themed-apps-it-shows-in-windows-opened-after-a-change = 更改后打开的窗口会显示新颜色。
 set-themed-apps-add-the-line = 添加这一行
 set-themed-apps-install-qt6ct-to-give-qt-apps-such-as-ladybird-t = 安装 qt6ct，让 Ladybird 等 Qt 应用使用主题颜色。
-set-themed-apps-qt-apps-in-the-themes-colors = 让 Qt 应用使用主题颜色
+set-themed-apps-qt-apps-in-the-themes-colors = 用 Qt 构建的应用使用主题颜色
 set-themed-apps-use-these-colors = 使用这些颜色
 set-themed-apps-sets-the-color-scheme-in-qt6ct-everything-else-i = 在 qt6ct 中设置配色方案。它的其他设置保持不变。
 set-themed-apps-qt6ct-has-colors-of-its-own-chosen = qt6ct 已选择了自己的颜色。
@@ -2236,7 +2240,8 @@ section-softcore = Softcore
 section-output = 输出
 section-input = 输入
 section-terminals-and-editors = 终端和编辑器
-section-qt-apps = Qt 应用
+section-other-apps = 其他应用
+section-apps-built-with-qt = 用 Qt 构建的应用
 section-you = 你
 section-weather = 天气
 section-connections = 连接
