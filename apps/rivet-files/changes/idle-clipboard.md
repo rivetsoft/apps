@@ -1,0 +1,2 @@
+- A Rivet Files window left open no longer wakes the processor 33 times a second to look for clipboard work.
+- Scrolling a big folder takes about a sixth less processor time: icons are looked up, not searched for.

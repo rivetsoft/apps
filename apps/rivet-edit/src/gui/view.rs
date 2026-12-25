@@ -41,12 +41,12 @@ struct Kept {
 }
 
 /// The characters of `text` from `a` to `b`.
-fn slice(text: &Text, a: usize, b: usize) -> &str {
+pub(super) fn slice(text: &Text, a: usize, b: usize) -> &str {
     &text[text.byte_of(a)..text.byte_of(b)]
 }
 
 /// The start of line `c` is on, and the end (before its line break).
-fn line_around(text: &Text, c: usize) -> Range<usize> {
+pub(super) fn line_around(text: &Text, c: usize) -> Range<usize> {
     let (line, _) = text.line_col(c);
     let start = text.line_start(line);
     let end = if line < text.line_count() { text.line_start(line + 1) - 1 } else { text.char_count() };

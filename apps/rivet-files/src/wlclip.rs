@@ -59,7 +59,17 @@ struct Shared {
 
 struct Worker {
     tx: Sender<Cmd>,
+    /// Written to after each command, so the worker's thread sleeps until there's one.
+    wake: std::os::unix::net::UnixStream,
     shared: Arc<Shared>,
+}
+
+impl Worker {
+    fn send(&self, cmd: Cmd) -> bool {
+        let sent = self.tx.send(cmd).is_ok();
+        let _ = (&self.wake).write(&[1]);
+        sent
+    }
 }
 
 static WORKER: OnceLock<Option<Worker>> = OnceLock::new();
@@ -83,7 +93,7 @@ pub fn set_files(paths: Vec<PathBuf>, cut: bool) -> bool {
     match worker() {
         Some(w) => {
             w.shared.owner.store(true, Ordering::Release);
-            w.tx.send(Cmd::SetFiles(paths, cut)).is_ok()
+            w.send(Cmd::SetFiles(paths, cut))
         }
         None => false,
     }
@@ -102,7 +112,7 @@ pub fn others_have_files() -> bool {
 /// Ask for the files another app copied; collect them with [`take_pasted`].
 pub fn read_files() {
     if let Some(w) = worker() {
-        let _ = w.tx.send(Cmd::ReadFiles);
+        w.send(Cmd::ReadFiles);
     }
 }
 
@@ -114,7 +124,7 @@ pub fn drag(paths: Vec<PathBuf>) -> bool {
     match worker() {
         Some(w) => {
             w.shared.drag_done.store(false, Ordering::Release);
-            w.tx.send(Cmd::Drag(paths)).is_ok()
+            w.send(Cmd::Drag(paths))
         }
         None => false,
     }
@@ -228,11 +238,14 @@ fn spawn(display: *mut std::ffi::c_void, surface: *mut std::ffi::c_void, repaint
     state.device = Some(manager.get_data_device(&seat, &qh, ()));
     queue.roundtrip(&mut state).ok()?;
     let (tx, rx) = channel();
-    std::thread::Builder::new().name("rivet-clipboard".into()).spawn(move || run(conn, queue, state, rx, origin)).ok()?;
-    Some(Worker { tx, shared })
+    let (wake, woken) = std::os::unix::net::UnixStream::pair().ok()?;
+    wake.set_nonblocking(true).ok()?;
+    woken.set_nonblocking(true).ok()?;
+    std::thread::Builder::new().name("rivet-clipboard".into()).spawn(move || run(conn, queue, state, rx, woken, origin)).ok()?;
+    Some(Worker { tx, wake, shared })
 }
 
-fn run(conn: Connection, mut queue: wayland_client::EventQueue<State>, mut state: State, rx: Receiver<Cmd>, origin: WlSurface) {
+fn run(conn: Connection, mut queue: wayland_client::EventQueue<State>, mut state: State, rx: Receiver<Cmd>, mut woken: std::os::unix::net::UnixStream, origin: WlSurface) {
     let qh = queue.handle();
     loop {
         while let Ok(cmd) = rx.try_recv() {
@@ -242,14 +255,21 @@ fn run(conn: Connection, mut queue: wayland_client::EventQueue<State>, mut state
         if queue.dispatch_pending(&mut state).is_err() {
             return;
         }
-        // Wait for events (or every 30 ms, for new commands).
+        // Sleep until there are events or a new command.
         if let Some(guard) = queue.prepare_read() {
             let fd = guard.connection_fd();
             use std::os::fd::AsRawFd;
-            let mut pfd = libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-            // SAFETY: one pollfd for the connection's socket.
-            let n = unsafe { libc::poll(&mut pfd, 1, 30) };
-            if n > 0 {
+            let mut pfds = [libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 }, libc::pollfd { fd: woken.as_raw_fd(), events: libc::POLLIN, revents: 0 }];
+            // SAFETY: two pollfds, for the connection's socket and the wake-up's.
+            let n = unsafe { libc::poll(pfds.as_mut_ptr(), 2, -1) };
+            if n > 0 && pfds[1].revents != 0 {
+                let mut said = [0u8; 64];
+                // The window has gone: nothing more to do.
+                if matches!(woken.read(&mut said), Ok(0)) {
+                    return;
+                }
+            }
+            if n > 0 && pfds[0].revents != 0 {
                 if guard.read().is_err() {
                     return;
                 }

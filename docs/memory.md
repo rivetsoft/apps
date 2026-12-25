@@ -141,6 +141,36 @@ and `rivet_media::thumbs`' 128 MB `ByteCache` in memory.
   folder of PDFs can't start one helper for each. A helper takes about 35 ms for a simple page
   on the Latitude E7270 (debug build), so one per file costs less than keeping one running.
 
+## On a real screen, December 2026
+
+The numbers above come from headless sessions drawn in software, where textures count as the
+process's own memory. These are from a Softcore session on a Latitude E7270's own screen
+(1366×768, Intel HD 520, main at 16eeee0f, release builds), each app after about two minutes of
+use: opened, left idle for a minute, then scrolled or typed in. How they were driven is in
+[performance.md](performance.md).
+
+| | RSS | PSS | Anonymous |
+| --- | ---: | ---: | ---: |
+| Softcore, six terminals open | 100 MB | 51 MB | 25 MB |
+| Rivet Shell (a panel, the dock, two widgets, no wallpaper picture) | 44 MB | 35 MB | 10 MB |
+| Rivet Files, a folder of 5,000 files with no pictures, scrolled end to end | 91 MB | 64 MB | 25 MB |
+| Rivet Edit, a Rust file of 20,000 lines (800 kB), scrolled and typed in | 148 MB | 122 MB | 72 MB |
+| Rivet Terminal, after 200,000 lines of output | 84 MB | 58 MB | 22 MB |
+| Rivet Notes | 84 MB | 57 MB | 20 MB |
+| Rivet Reader, a PDF scrolled through | 92 MB | 65 MB | 29 MB |
+| Rivet Manager | 82 MB | 51 MB | 20 MB |
+
+RSS counts every page the process has touched; PSS divides the pages it shares with other
+programs (libraries, fonts, the graphics driver) among them, so it's the number that adds up
+across a desktop.
+
+Against the sessions above: Shell's 35 MB PSS is under the 45 to 49 MB measured there, with one
+smaller screen and textures on the GPU. Files' 64 MB is about half its 113 to 137 MB, with no
+thumbnails to keep. Terminal's 58 MB is under its 69 MB.
+
+Edit stands out: 72 MB of its own for a file of 800 kB, three times what the other apps hold.
+Where it goes hasn't been measured yet.
+
 ## Found on the way
 
 - **A Terminal window covered by another doesn't close when its command ends.** The compositor
