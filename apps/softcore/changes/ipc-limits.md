@@ -1,0 +1,1 @@
+- A program that opens Softcore's socket and sends nothing, or never finishes its request, no longer holds up the screen: a request has a quarter of a second and 64 KB.
