@@ -1,1 +1,0 @@
-- **Pictures.** A pipe left in place of a wallpaper or a face is passed over instead of stalling the login screen.

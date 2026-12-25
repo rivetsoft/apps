@@ -1,2 +1,0 @@
-- With a screen reader, lists, sliders and fields in Settings read with the label beside them, and the Copy buttons next to commands read as buttons.
-- With a screen reader, the previews in Settings are skipped like pictures, instead of reading as a second panel full of buttons.

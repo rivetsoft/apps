@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+Records the screen now, sound included, and trims off the part where you went looking for the right window.
+
+- Record the screen, one window or a region you drag, with the microphone, the computer's sound or both, to MP4 or WebM in your Videos folder. A tray icon shows the time and stops it, as does `rivet-snip record --stop`.
+- After recording, open the video, copy its path or trim its start and end.
+
 ## 0.5.1
 
 Beige selections you can read, so you can scribble with confidence.

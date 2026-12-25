@@ -1,5 +1,0 @@
-- Settings: System User is now Profile, and the Widgets page has a button that opens the weather's place there.
-- Settings under Softcore: the Keys cards show the keys Softcore already has (Super+Space for the launcher) in place of commands to bind.
-- Settings: App Colors keeps terminals and editors in one card, moves btop and the Discord clients to Other apps, and calls Qt apps "Apps built with Qt".
-- Settings: a pinned app that isn't installed shows its name, and a Rivet app has Install in Rivet Manager beside it.
-- Settings: About links to the docs and to reporting a problem, and shows Softcore's version and the system's.

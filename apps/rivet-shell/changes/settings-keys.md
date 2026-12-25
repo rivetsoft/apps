@@ -1,1 +1,0 @@
-- Settings: the Keys cards change Softcore's keys. Press Change and then the new keys; Settings says when Softcore already uses them, and Reset puts back the ones Softcore starts with.

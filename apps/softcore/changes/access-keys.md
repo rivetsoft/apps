@@ -1,1 +1,0 @@
-- **Sticky, slow and bounce keys.** In the Keyboard settings, `sticky_keys` makes Shift, Ctrl, Alt and Super pressed alone apply to the next key (twice to keep one on), `slow_keys` counts a key only once it's held for `slow_keys_delay`, and `bounce_keys` ignores a key pressed again within `bounce_keys_delay` of letting it go.

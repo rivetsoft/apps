@@ -1,6 +1,0 @@
-- Settings' Simple view leaves out the commands to bind to keys (on Notifications, Launcher, Desktop and Idle & Lock); Advanced still has them, and search opens them there.
-- Settings: the Applications page is now App Colors, and Import / Export sits with Burrow Bubble under Rivet.
-- Settings: in Simple, Colors says "Make colors from the wallpaper" without naming matugen, and hides the button that adds Rivet's colors to matugen once they've been added.
-- Settings: choosing the Modern style no longer shows Retro's description under it.
-- Settings: at larger text sizes, the home screen's tiles grow with the text instead of running names into the symbols and headings.
-- Settings: in Simple, Dynamic icons shows the shape only; finish, tile color, app icons and folders are under Advanced.

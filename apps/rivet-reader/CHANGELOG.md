@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.2
+
+A coworker's broken PDF now takes down a helper program, not your window.
+
+- A comic book page that unpacks to more than 64 MB is refused, not read whole into memory.
+- Links and pipes inside a comic book archive are no longer followed or read as pages.
+- A comic book that unpacks to more than 10 GB or 100,000 files isn't opened until you say so.
+- Stop, under “Opening…”, gives up on a document that is still opening.
+- Documents are read in a helper program of Reader's own, held to a memory limit. A file that breaks its reader, or keeps it more than a minute on one page, shows a short message instead, and the window stays up.
+
 ## 0.3.1
 
 Aged Beige got easier to read, which felt important for a reader.

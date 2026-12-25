@@ -1,1 +1,0 @@
-- **Lock before sleep.** On Softcore the computer waits to sleep until Softcore says the screens are locked, with your own lock program too, not for a fixed moment.

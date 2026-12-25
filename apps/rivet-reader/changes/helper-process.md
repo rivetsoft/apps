@@ -1,1 +1,0 @@
-- Documents are read in a helper program of Reader's own, held to a memory limit. A file that breaks its reader, or keeps it more than a minute on one page, shows a short message instead, and the window stays up.
