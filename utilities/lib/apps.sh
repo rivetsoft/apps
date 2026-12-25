@@ -17,7 +17,7 @@
 # Welcome doesn't offer it, and `release` and `bump` refuse it even when it's named: releasing it
 # takes removing HOLD=1 from its line. A held app also gets no nightly edge build unless it has
 # EDGE_WHILE_HELD=1 too. See docs/releasing.md.
-ALL_APPS="files notes edit terminal ftp snip shell softcore vice calendar color fetch icons cursors longshot reader cinema greeter mail contacts bookmarks recap rivetctl cli riveting manager calc gauge diskjockey"
+ALL_APPS="files notes edit terminal ftp snip shell softcore vice calendar color fetch icons cursors longshot reader cinema greeter mail contacts bookmarks recap rivetctl cli riveting manager calc gauge gaugectl diskjockey"
 
 app_select() {
     # STABLE=1: published as a full release, not a pre-release (Rivet Welcome badges
@@ -101,6 +101,8 @@ app_select() {
             APP_ID=calc TITLE="Rivet Calc" HOLD=1 ;;
         gauge | rivet-gauge)
             APP_ID=gauge TITLE="Rivet Gauge" HOLD=1 ;;
+        gaugectl)
+            APP_ID=gaugectl TITLE=gaugectl HOLD=1 ;;
         diskjockey | rivet-diskjockey)
             APP_ID=diskjockey TITLE="Rivet Disk Jockey" HOLD=1 NO_FREEBSD=1 ;;
         rivetctl | ctl)
@@ -118,6 +120,9 @@ app_select() {
     # rivetctl is its own name everywhere: apps/rivetctl, tags rivetctl-vX.Y.Z.
     if [ "$APP_ID" = rivetctl ]; then
         PKG=rivetctl BIN=rivetctl DIST_NAME=rivetctl TAG_PREFIX=rivetctl-v
+    elif [ "$APP_ID" = gaugectl ]; then
+        # Rivet Gauge for the terminal, named as rivetctl is.
+        PKG=gaugectl BIN=gaugectl DIST_NAME=gaugectl TAG_PREFIX=gaugectl-v
     elif [ "$APP_ID" = cli ]; then
         # The rivet command: its program is `rivet`, which was Rivet Files' until 0.13.0.
         PKG=rivet-cli BIN=rivet DIST_NAME=rivet-cli TAG_PREFIX=rivet-cli-v
@@ -141,6 +146,7 @@ app_select() {
     fi
     APP=apps/rivet-$APP_ID
     [ "$APP_ID" = rivetctl ] && APP=apps/rivetctl
+    [ "$APP_ID" = gaugectl ] && APP=apps/gaugectl
     [ "$APP_ID" = riveting ] && APP=apps/riveting
     [ "$APP_ID" = softcore ] && APP=apps/softcore
     [ "$APP_ID" = icons ] && APP=crates/rivet-icons
@@ -148,10 +154,10 @@ app_select() {
     # Rivet Shell is started by the compositor; what goes in the launcher is its Settings window.
     DESKTOP=$DIST_NAME.desktop
     [ "$APP_ID" = shell ] && DESKTOP=rivet-shell-settings.desktop
-    # A program for the terminal (rivetfetch, rivetctl) gets no launcher entry when installed,
+    # A program for the terminal (rivetfetch, rivetctl, gaugectl) gets no launcher entry when installed,
     # and neither does the login screen (greetd starts Rivet Greeter).
     LAUNCHER=1
-    case "$APP_ID" in fetch | icons | cursors | greeter | rivetctl | cli | softcore) LAUNCHER= ;; esac
+    case "$APP_ID" in fetch | icons | cursors | greeter | rivetctl | gaugectl | cli | softcore) LAUNCHER= ;; esac
     # The glibc the release program is linked for. Rivet Shell and Rivet Greeter link
     # libxkbcommon themselves (their keyboard handling, rivet-lockscreen's for the greeter), and Ubuntu 22.04's libxkbcommon needs glibc 2.33; the others load it
     # at run time and keep 2.31 (ensure-zigbuild.sh). Both run on Ubuntu 22.04 and Debian 12.

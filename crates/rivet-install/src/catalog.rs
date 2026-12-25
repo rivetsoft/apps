@@ -858,6 +858,11 @@ mod tests {
                     "rivetctl".to_string(),
                     "rivetctl".to_string(),
                 ),
+                "gaugectl" => (
+                    "gaugectl-v".to_string(),
+                    "gaugectl".to_string(),
+                    "gaugectl".to_string(),
+                ),
                 "cli" => (
                     "rivet-cli-v".to_string(),
                     "rivet".to_string(),

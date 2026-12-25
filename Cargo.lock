@@ -1767,6 +1767,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "gaugectl"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "ratatui",
+ "rivet-meter",
+]
+
+[[package]]
 name = "gbm"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
