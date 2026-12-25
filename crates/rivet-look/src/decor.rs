@@ -249,8 +249,15 @@ pub fn parse(text: &str) -> Choice {
 
 /// A look file's text with these choices: a part matching the style has no line.
 pub fn with_choice(text: &str, c: &Choice) -> String {
-    let values =
-        [c.side.map(|v| v.name().to_string()), c.buttons.map(Buttons::name), c.look.map(|v| v.name().to_string()), c.align.map(|v| v.name().to_string()), c.height.map(|v| v.name().to_string()), c.icon.map(|v| if v { "on".into() } else { "off".into() }), c.unfocused.map(|v| v.name().to_string())];
+    let values = [
+        c.side.map(|v| v.name().to_string()),
+        c.buttons.map(Buttons::name),
+        c.look.map(|v| v.name().to_string()),
+        c.align.map(|v| v.name().to_string()),
+        c.height.map(|v| v.name().to_string()),
+        c.icon.map(|v| if v { "on".into() } else { "off".into() }),
+        c.unfocused.map(|v| v.name().to_string()),
+    ];
     let mut lines: Vec<String> = text.lines().filter(|l| !l.split_once('=').is_some_and(|(k, _)| KEYS.contains(&k.trim()))).map(String::from).collect();
     while lines.last().is_some_and(|l| l.trim().is_empty()) {
         lines.pop();
@@ -378,13 +385,10 @@ pub fn layout(r: Rect, bar: &Bar, minimize_is: Button) -> Vec<(Button, Rect)> {
 
 /// The room the buttons take from the bar's edge.
 pub fn buttons_width(r: Rect, bar: &Bar) -> f32 {
-    layout(r, bar, Button::Minimize)
-        .iter()
-        .map(|(_, b)| match bar.side {
-            Side::Left => b.right() - r.left(),
-            Side::Right => r.right() - b.left(),
-        })
-        .fold(0.0, f32::max)
+    layout(r, bar, Button::Minimize).iter().map(|(_, b)| match bar.side {
+        Side::Left => b.right() - r.left(),
+        Side::Right => r.right() - b.left(),
+    }).fold(0.0, f32::max)
 }
 
 /// What a bar is drawn for.
@@ -415,7 +419,11 @@ pub fn fill(v: &egui::Visuals, bar: &Bar, active: bool, glass: bool) -> Color32 
     if glass {
         return base.gamma_multiply(if active { 0.72 } else { 0.5 });
     }
-    if active || bar.unfocused == Unfocused::Same { base } else { mix(base, v.extreme_bg_color, 0.6) }
+    if active || bar.unfocused == Unfocused::Same {
+        base
+    } else {
+        mix(base, v.extreme_bg_color, 0.6)
+    }
 }
 
 /// Draw a bar in `r`: its fill, the app's icon and name, and the buttons.
@@ -428,23 +436,7 @@ pub fn paint(p: &Painter, r: Rect, bar: &Bar, s: &State) {
     let quiet = !s.active && bar.unfocused != Unfocused::Same;
     let bg = s.fill.unwrap_or_else(|| fill(&v, bar, s.active, glass));
     p.rect_filled(r, 0.0, bg);
-    // Aged Beige's bar: a band that fades from deep blue to teal (gray when not focused) inside a
-    // rim of the face, its ink on the band's own color.
-    let mut band_ink = None;
-    // What the buttons stand on, for their contrast.
-    let mut surface = bg;
-    if beige && s.fill.is_none() {
-        let c = crate::beige::of(&v);
-        p.rect_filled(r, 0.0, c.face);
-        band_ink = Some(crate::beige::paint_title(p, r.shrink(2.0), &c, !quiet));
-        let [from, to] = if quiet { c.title_off } else { c.title };
-        surface = if bar.side == Side::Left { from } else { to };
-    }
-    if glass {
-        // A sheen along the top edge, as the glass's own surfaces have.
-        p.line_segment([r.left_top() + Vec2::new(0.0, 0.5), r.right_top() + Vec2::new(0.0, 0.5)], Stroke::new(1.0, Color32::from_white_alpha(if s.active { 46 } else { 24 })));
-    }
-    paint_rule(p, r, s.active || bar.unfocused == Unfocused::Same);
+    let (surface, band_ink) = paint_backdrop(p, r, bar, s.active, bg, s.fill.is_some());
     let ink = s.ink.or(band_ink).unwrap_or(if quiet { v.weak_text_color() } else { v.strong_text_color() });
     let room = buttons_width(r, bar);
     let mid = content(r).center().y;
@@ -498,13 +490,32 @@ pub fn paint(p: &Painter, r: Rect, bar: &Bar, s: &State) {
     buttons_on(p, r, bar, s, surface, s.ink.or(band_ink));
 }
 
-/// Retro's rule along the bottom of a bar at `r`; nothing in the other styles.
-pub fn paint_rule(p: &Painter, r: Rect, active: bool) {
+/// Draw what goes over a bar's fill `bg` at `r`, under its name and buttons: Aged Beige's band
+/// (unless the bar has a fill of its own), Glass's sheen and Retro's rule. Gives the color the
+/// buttons stand on, and the ink for words on Aged Beige's band.
+pub fn paint_backdrop(p: &Painter, r: Rect, bar: &Bar, active: bool, bg: Color32, own_fill: bool) -> (Color32, Option<Color32>) {
+    let ctx = p.ctx().clone();
+    let v = ctx.global_style().visuals.clone();
+    let lit = active || bar.unfocused == Unfocused::Same;
+    let mut out = (bg, None);
+    // Aged Beige's bar: a band that fades from deep blue to teal (gray when not focused) inside a
+    // rim of the face, its ink on the band's own color.
+    if crate::theme::beige_drawn() && !own_fill {
+        let c = crate::beige::of(&v);
+        p.rect_filled(r, 0.0, c.face);
+        let ink = crate::beige::paint_title(p, r.shrink(2.0), &c, lit);
+        let [from, to] = if lit { c.title } else { c.title_off };
+        out = (if bar.side == Side::Left { from } else { to }, Some(ink));
+    }
+    if crate::glass::of(&ctx).is_some() {
+        // A sheen along the top edge, as the glass's own surfaces have.
+        p.line_segment([r.left_top() + Vec2::new(0.0, 0.5), r.right_top() + Vec2::new(0.0, 0.5)], Stroke::new(1.0, Color32::from_white_alpha(if active { 46 } else { 24 })));
+    }
     if crate::theme::retro() {
-        let v = p.ctx().global_style().visuals.clone();
-        let ink = if active { crate::theme::retro_strong(&v) } else { crate::theme::retro_frame(&v) };
+        let ink = if lit { crate::theme::retro_strong(&v) } else { crate::theme::retro_frame(&v) };
         p.rect_filled(Rect::from_min_max(Pos2::new(r.left(), r.bottom() - RULE), r.max), 0.0, ink);
     }
+    out
 }
 
 /// `color`, moved toward black or white only as far as it takes to stand out from `bg` at 3 to
@@ -543,28 +554,14 @@ fn buttons_on(p: &Painter, r: Rect, bar: &Bar, s: &State, bg: Color32, named: Op
         let lit = s.hover == Some(b);
         let down = lit && s.pressed;
         let close = b == Button::Close;
-        // A symbol's color on the fill it sits on.
-        // A fill the bar's ink is lost on (Aged Beige's white hover on its blue) takes the text's.
-        let on = |face: Color32| {
-            if lit && close {
-                crate::theme::on(danger)
-            } else if crate::theme::contrast(ink, face) >= 3.0 {
-                ink
-            } else {
-                seen(v.strong_text_color(), face)
-            }
-        };
+        // A symbol's color on the fill under it: the bar's ink, else the text's where the ink is
+        // lost on that fill (Aged Beige's white hover on its blue band).
+        let on = |face: Color32| if lit && close { crate::theme::on(danger) } else if crate::theme::contrast(ink, face) >= 3.0 { ink } else { seen(v.strong_text_color(), face) };
         let h = br.height();
         let size = (h * 0.46).round().max(10.0);
         match bar.look {
             Look::Boxes => {
-                let face = if down {
-                    tint(0.18)
-                } else if lit {
-                    tint(0.1)
-                } else {
-                    tint(0.04)
-                };
+                let face = if down { tint(0.18) } else if lit { tint(0.1) } else { tint(0.04) };
                 let face = if lit && close { danger } else { face };
                 let rr = crate::theme::r_xs();
                 p.rect_filled(br, rr, face);
@@ -584,24 +581,12 @@ fn buttons_on(p: &Painter, r: Rect, bar: &Bar, s: &State, bg: Color32, named: Op
             Look::Circles => {
                 let c = br.center();
                 let rad = h / 2.0;
-                let face = if lit && close {
-                    danger
-                } else if lit {
-                    v.widgets.hovered.bg_fill
-                } else {
-                    tint(if quiet { 0.06 } else { 0.1 })
-                };
+                let face = if lit && close { danger } else if lit { v.widgets.hovered.bg_fill } else { tint(if quiet { 0.06 } else { 0.1 }) };
                 p.circle_filled(c, if down { rad - 1.0 } else { rad }, face);
                 symbol(p, br, b, s, on(face), size, 1.5);
             }
             Look::Pill => {
-                let face = if lit && close {
-                    danger
-                } else if lit {
-                    tint(0.2)
-                } else {
-                    tint(if quiet { 0.05 } else { 0.09 })
-                };
+                let face = if lit && close { danger } else if lit { tint(0.2) } else { tint(if quiet { 0.05 } else { 0.09 }) };
                 if lit {
                     p.rect_filled(br, h / 2.0, face);
                 }
@@ -635,13 +620,7 @@ fn buttons_on(p: &Painter, r: Rect, bar: &Bar, s: &State, bg: Color32, named: Op
                 symbol(p, if down { br.translate(Vec2::splat(1.0)) } else { br }, b, s, col, size, 1.5);
             }
             Look::Glyphs => {
-                let face = if lit && close {
-                    danger
-                } else if lit {
-                    v.widgets.hovered.bg_fill
-                } else {
-                    bg
-                };
+                let face = if lit && close { danger } else if lit { v.widgets.hovered.bg_fill } else { bg };
                 if lit {
                     p.circle_filled(br.center(), (h * 0.34).max(6.0), face);
                 }
@@ -878,10 +857,7 @@ fn ini_get(path: &std::path::Path, section: &str, key: &str) -> Option<String> {
         let t = line.trim();
         if t.starts_with('[') {
             inside = t == format!("[{section}]");
-        } else if inside
-            && let Some((k, v)) = t.split_once('=')
-            && k.trim() == key
-        {
+        } else if inside && let Some((k, v)) = t.split_once('=') && k.trim() == key {
             return Some(v.trim().to_string());
         }
     }
@@ -920,10 +896,7 @@ pub fn with_ini_line(text: &str, section: &str, key: &str, value: Option<&str>) 
     for line in text.lines() {
         let t = line.trim();
         if t.starts_with('[') {
-            if inside
-                && !done
-                && let Some(v) = value
-            {
+            if inside && !done && let Some(v) = value {
                 let at = out.iter().rposition(|l| !l.trim().is_empty()).map_or(0, |i| i + 1);
                 out.insert(at, format!("{key}={v}"));
                 done = true;
@@ -1002,8 +975,9 @@ mod tests {
             for &look in Look::ALL {
                 for &height in Height::ALL {
                     let bar = Bar { look, height, ..Bar::of(style) };
-                    let r = Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, bar.points()));
-                    let placed = layout(r, &bar, Button::Minimize);
+                    let whole = Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, bar.points()));
+                    let placed = layout(whole, &bar, Button::Minimize);
+                    let r = content(whole);
                     let gaps: Vec<f32> = placed.windows(2).map(|w| w[0].1.left() - w[1].1.right()).collect();
                     assert!(gaps.windows(2).all(|g| g[0] == g[1]), "{look:?} {height:?}: {gaps:?}");
                     for (_, b) in &placed {

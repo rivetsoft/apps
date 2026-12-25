@@ -87,9 +87,22 @@ impl RivetApp {
         } else {
             egui::Margin::symmetric(6, 2)
         };
-        let panel = egui::Panel::top("menubar").show_separator_line(false)
+        egui::Panel::top("menubar").show_separator_line(false)
             .frame(egui::Frame::NONE.fill(fill).inner_margin(margin))
             .show(ui, |ui| {
+                // Under the row, what every Rivet title bar has under its name and buttons: Aged
+                // Beige's band, Glass's sheen, Retro's rule.
+                let under = csd.then(|| {
+                    let inner = ui.max_rect();
+                    let r = Rect::from_min_size(inner.min - Vec2::new(margin.left as f32, margin.top as f32), Vec2::new(inner.width() + (margin.left + margin.right) as f32, decor.points()));
+                    let active = ctx.input(|i| i.viewport().focused.unwrap_or(true));
+                    rivet_look::decor::paint_backdrop(&ctx.layer_painter(ui.layer_id()).with_clip_rect(r), r, &decor, active, fill, false)
+                });
+                let band_ink = under.and_then(|u| u.1);
+                if band_ink.is_some() {
+                    ui.visuals_mut().override_text_color = band_ink;
+                }
+                let under = under.unwrap_or((fill, None));
                 ui.horizontal(|ui| {
                     if csd {
                         ui.set_min_height(24.0);
@@ -97,7 +110,7 @@ impl RivetApp {
                     // The window's buttons sit where every Rivet title bar has them (rivet-look's decor).
                     let left = csd && rivet_look::decor::current().side == rivet_look::decor::Side::Left;
                     if left {
-                        self.window_buttons(ui, ctx);
+                        self.window_buttons(ui, under);
                     }
                     if csd
                         && rivet_look::decor::current().icon
@@ -134,7 +147,7 @@ impl RivetApp {
                             Align2::CENTER_CENTER,
                             &self.last_title,
                             crate::fonts::ui_font(13.5),
-                            ui.visuals().strong_text_color(),
+                            band_ink.unwrap_or(ui.visuals().strong_text_color()),
                         );
                         if resp.drag_started_by(egui::PointerButton::Primary) {
                             ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
@@ -144,19 +157,16 @@ impl RivetApp {
                             ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
                         }
                         if !left {
-                            self.window_buttons(ui, ctx);
+                            self.window_buttons(ui, under);
                         }
                     }
                 });
             });
-        if csd {
-            let active = ctx.input(|i| i.viewport().focused.unwrap_or(true));
-            rivet_look::decor::paint_rule(ui.painter(), panel.response.rect, active || decor.unfocused == rivet_look::decor::Unfocused::Same);
-        }
     }
 
-    /// The window's own buttons, drawn and placed as every Rivet title bar's (rivet-look's decor).
-    fn window_buttons(&mut self, ui: &mut egui::Ui, _ctx: &egui::Context) {
+    /// The window's own buttons, drawn and placed as every Rivet title bar's (rivet-look's decor),
+    /// on what `paint_backdrop` gave: the color under them, and the band's ink in Aged Beige.
+    fn window_buttons(&mut self, ui: &mut egui::Ui, (under, ink): (Color32, Option<Color32>)) {
         use rivet_look::decor::{self, Button};
         let bar = decor::current();
         let (row, _) = ui.allocate_exact_size(Vec2::new(buttons_width(), 24.0), Sense::hover());
@@ -169,8 +179,8 @@ impl RivetApp {
         let hover = pointer.and_then(|p| places.iter().find(|(_, r)| r.expand(2.0).contains(p)).map(|(b, _)| *b));
         let over = pointer.is_some_and(|p| rect.expand(4.0).contains(p));
         let pressed = ctx.input(|i| i.pointer.primary_down());
-        let state = decor::State { title: "", active, hover, over_buttons: over, pressed, maximized: max, floating: false, icon: None, minimize_is: Button::Minimize, fill: None, ink: None };
-        decor::paint_buttons(ui.painter(), rect, &bar, &state, ctx.global_style().visuals.panel_fill);
+        let state = decor::State { title: "", active, hover, over_buttons: over, pressed, maximized: max, floating: false, icon: None, minimize_is: Button::Minimize, fill: None, ink };
+        decor::paint_buttons(ui.painter(), rect, &bar, &state, under);
         for (b, r) in places {
             let resp = ui.interact(r, ui.scope_id().with(("window-button", b as u8)), Sense::click()).role(Role::Button, decor::button_label(b, max, false));
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
