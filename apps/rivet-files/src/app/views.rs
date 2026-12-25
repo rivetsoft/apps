@@ -286,9 +286,11 @@ impl RivetApp {
 
     fn icon_view(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) -> usize {
         let z = self.s.zoom;
-        let cell_w = (z + 44.0).max(96.0);
+        // Room for the names grows with the text.
+        let sc = crate::fonts::scale().max(1.0);
+        let cell_w = (z + 44.0 * sc).max(96.0 * sc);
         let text_rows = 2;
-        let cell_h = z + 16.0 + 16.0 * text_rows as f32;
+        let cell_h = z + 16.0 + 16.0 * sc * text_rows as f32;
         let mut cols = 1;
         let scroll_to = self.tab_mut().scroll_to.take();
         egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt(("iconview", self.active, self.pane_salt)).show(ui, |ui| {

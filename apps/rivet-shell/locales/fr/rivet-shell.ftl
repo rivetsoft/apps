@@ -2804,3 +2804,24 @@ cli-greeter-no-folder = Impossible de créer { $path } ({ $error }). Lancez ceci
 cli-greeter-made = { $path } est créé. Le Rivet Shell de chaque personne y dépose désormais son fond d’écran et son apparence.
 cli-greeter-config = Pour utiliser l’écran de connexion, définissez la session par défaut de greetd dans { $file } :
 cli-greeter-after = Changez ensuite de fond d’écran (ou redémarrez Rivet Shell) pour y déposer le vôtre, puis redémarrez greetd.
+
+## Accessibility page
+settings-accessibility = Accessibilité
+set-nav-contrast-text-size-and-motion = Contraste, taille du texte et mouvement
+section-seeing = Vue
+section-motion = Mouvement
+set-access-high-contrast = Contraste élevé
+set-access-high-contrast-hint = Fonds unis, texte à pleine intensité et un bord autour de chaque contrôle.
+set-access-text-size = Taille du texte
+set-access-text-size-hint = Agrandit le texte dans les apps Rivet, en plus de la taille propre à chaque app.
+set-access-reduce-motion = Réduire les animations
+set-access-reduce-motion-hint = Les panneaux, menus surgissants et fenêtres apparaissent et partent d’un coup au lieu de glisser, de fondre ou de rebondir.
+find-high-contrast = Contraste élevé
+find-high-contrast-words = accessibilité contraste vue malvoyance lisible contour noir blanc fort
+find-larger-text = Texte plus grand
+find-larger-text-words = accessibilité taille texte police échelle plus grand zoom vue
+find-reduce-motion = Réduire les animations
+find-reduce-motion-words = accessibilité animations mouvement nausée immobile glisser fondu rebond
+section-zoom = Zoom
+section-typing = Saisie
+set-access-zoom-keys = Super+Alt+8 l’active ou le désactive ; Super+Alt+= et Super+Alt+- zooment et dézooment.

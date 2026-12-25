@@ -871,7 +871,7 @@ impl RivetApp {
         } else {
             crate::fonts::desktop_font_cached().map(|(_, pt)| crate::fonts::points_to_ui(pt)).unwrap_or(crate::fonts::BASE_SIZE)
         };
-        crate::fonts::set_scale(size / crate::fonts::BASE_SIZE);
+        crate::fonts::set_scale(size * rivet_look::a11y::text_scale() / crate::fonts::BASE_SIZE);
         // The monospace font arrived from the background: build the fonts again with it.
         if let Some(got) = self.mono_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
             self.mono_rx = None;
@@ -975,7 +975,7 @@ impl RivetApp {
         rivet_look::a11y::setup(ctx, self.screenshot.is_none());
         let pal = palette::shown(self.palette.as_ref(), self.s.follow_desktop_colors).cloned();
         let style = rivet_look::style::current(self.s.style);
-        let key = format!("{:?}{:?}{:?}{}{}{style:?}{:?}{}{}", self.s.theme, self.s.accent, pal, crate::fonts::scale(), self.s.terminal, rivet_look::style::strength(), rivet_look::a11y::generation(), rivet_look::glass::key());
+        let key = format!("{:?}{:?}{:?}{}{}{style:?}{:?}{}{}{}{}", self.s.theme, self.s.accent, pal, crate::fonts::scale(), self.s.terminal, rivet_look::style::strength(), rivet_look::a11y::generation(), rivet_look::a11y::high_contrast(), rivet_look::a11y::reduced_motion(), rivet_look::glass::key());
         if self.applied_visuals.as_ref() == Some(&key) {
             return;
         }

@@ -2804,3 +2804,24 @@ cli-greeter-no-folder = Não foi possível criar { $path } ({ $error }). Execute
 cli-greeter-made = { $path } foi criado. O Rivet Shell de cada pessoa agora deixa ali o papel de parede e a aparência.
 cli-greeter-config = Para usar a tela de login, defina a sessão padrão do greetd em { $file }:
 cli-greeter-after = Depois troque o papel de parede (ou reinicie o Rivet Shell) para que o seu seja deixado ali, e reinicie o greetd.
+
+## Accessibility page
+settings-accessibility = Acessibilidade
+set-nav-contrast-text-size-and-motion = Contraste, tamanho do texto e movimento
+section-seeing = Visão
+section-motion = Movimento
+set-access-high-contrast = Alto contraste
+set-access-high-contrast-hint = Fundos lisos, texto com força total e uma borda em cada controle.
+set-access-text-size = Tamanho do texto
+set-access-text-size-hint = Aumenta o texto nos apps Rivet, além do tamanho próprio de cada app.
+set-access-reduce-motion = Reduzir movimento
+set-access-reduce-motion-hint = Painéis, pop-ups e janelas aparecem e somem na hora, em vez de deslizar, esmaecer ou quicar.
+find-high-contrast = Alto contraste
+find-high-contrast-words = acessibilidade contraste visão baixa legível contorno preto branco forte
+find-larger-text = Texto maior
+find-larger-text-words = acessibilidade tamanho texto fonte escala maior zoom visão
+find-reduce-motion = Reduzir movimento
+find-reduce-motion-words = acessibilidade animações movimento enjoo parado deslizar esmaecer quicar
+section-zoom = Zoom
+section-typing = Digitação
+set-access-zoom-keys = Super+Alt+8 liga ou desliga; Super+Alt+= e Super+Alt+- aproximam e afastam.
