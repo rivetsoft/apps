@@ -193,6 +193,9 @@ pub struct EditApp {
     pub(crate) open_dirs: HashSet<String>,
     pub(crate) tabs: Vec<Tab>,
     pub(crate) active: usize,
+    /// The folder and the open files as last kept for the desktop to put back after a login
+    /// (`keep_session`), as a number that changes when they do.
+    session_kept: u64,
     pub(crate) quick: Option<(quick::QuickKind, rivet_look::quick::QuickPanel)>,
     pub(crate) prompt: Option<Prompt>,
     pub(crate) prefs_open: bool,
@@ -307,6 +310,28 @@ fn mtime(p: &Path) -> Option<SystemTime> {
 }
 
 impl EditApp {
+    /// Keep the folder and the files open in tabs, with the one in front last, for the desktop
+    /// to put back after a login (`rivet_xdg::session`). Written only when they change.
+    fn keep_session(&mut self) {
+        use std::hash::{Hash, Hasher};
+        if self.shot.is_some() {
+            return;
+        }
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.root.hash(&mut h);
+        self.active.hash(&mut h);
+        self.tabs.iter().for_each(|t| t.path.hash(&mut h));
+        let now = h.finish();
+        if now == self.session_kept {
+            return;
+        }
+        self.session_kept = now;
+        let front = self.tabs.get(self.active).and_then(|t| t.path.as_ref());
+        let files = self.tabs.iter().filter_map(|t| t.path.as_ref()).filter(|p| Some(*p) != front).chain(front);
+        let lines: Vec<String> = self.root.iter().map(|r| format!("folder {}", r.display())).chain(files.map(|f| format!("file {}", f.display()))).collect();
+        let _ = rivet_xdg::session::save(crate::settings::PROGRAM, &lines);
+    }
+
     pub fn new(cc: &eframe::CreationContext, start: Start, screenshot: Option<PathBuf>, inbox: Option<rivet_xdg::instance::Inbox>) -> EditApp {
         let mut s = Settings::load();
         if screenshot.is_some() {
@@ -353,6 +378,7 @@ impl EditApp {
             open_dirs: HashSet::new(),
             tabs: Vec::new(),
             active: 0,
+            session_kept: 0,
             quick: None,
             prompt: None,
             prefs_open: std::env::var_os("RIVET_EDIT_PREFS").is_some(),
@@ -1182,6 +1208,7 @@ impl eframe::App for EditApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.keep_session();
         self.chooser.watch(frame);
         rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
         // Files dragged in from other apps: the toolkit only reports them on X11, so listen on

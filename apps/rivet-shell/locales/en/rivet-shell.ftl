@@ -474,6 +474,10 @@ launcher-search-apps-type-a-sum-or-for-commands = Search apps, type a sum, or @ 
 launcher-search-apps-or-type-a-sum = Search apps, or type a sum…
 launcher-search-apps-or-for-commands = Search apps, or @ for commands…
 launcher-search-apps = Search apps…
+launcher-search-apps-and-files-type-a-sum-or-for-commands = Search apps and files, type a sum, or @ for commands…
+launcher-search-apps-and-files-or-type-a-sum = Search apps and files, or type a sum…
+launcher-search-apps-and-files-or-for-commands = Search apps and files, or @ for commands…
+launcher-search-apps-and-files = Search apps and files…
 launcher-search-in = Search { $name }…
 launcher-enter-to-copy = Enter to copy
 launcher-favorites-go-here-right-click-an-app-below-to-ad = Favorites go here: right-click an app below to add it.
@@ -504,6 +508,9 @@ launcher-ctrl-d-or-right-click = Ctrl+D or right-click
 launcher-clipboard-history = Clipboard History
 # A plugin's row with what was typed after its keyword: Search “rivets”.
 launcher-plugin-row-words = { $label } “{ $words }”
+launcher-files = Files
+launcher-show-in-files = Show in Files
+launcher-ctrl-enter = Ctrl+Enter
 
 ## The lock screen
 
@@ -1838,6 +1845,24 @@ set-launcher-find-an-app-to-hide = Find an app to hide…
 set-launcher-hide = Hide…
 set-launcher-hide-an-app = Hide an app
 set-launcher-or-right-click-an-app-in-the-launcher = Or right-click an app in the launcher.
+set-launcher-find-files = Find files by name and by what's in them
+set-launcher-find-looks-in = Looks in Documents, Desktop, Downloads and your Rivet Notes vaults, and keeps what it reads on this computer.
+set-launcher-find-also = Also look in
+set-launcher-find-leave-out = Leave out
+set-launcher-find-add-folder = Add Folder…
+set-launcher-find-leave-out-folder = Leave Out a Folder…
+set-launcher-find-remove-folder = Remove { $folder }
+set-launcher-find-add-folder-title = Folder to Look In
+set-launcher-find-leave-out-title = Folder to Leave Out
+set-launcher-find-rebuild = Rebuild Index
+set-launcher-find-reading = Reading files: { $left } to go
+set-launcher-find-on-battery = Paused on battery
+set-launcher-find-busy = Paused while the computer is busy
+set-launcher-find-full = The index is full at { $size }: new files are found by name only.
+set-launcher-find-ready = { $files ->
+        [one] 1 file
+       *[other] { $files } files
+    } indexed, { $size }
 
 ## Settings: panel and dock look
 
@@ -2517,6 +2542,7 @@ section-layout = Layout
 section-favorites = Favorites
 section-hidden-apps = Hidden apps
 section-as-you-type = As you type
+section-files = Files
 section-behind-the-launcher = Behind the launcher
 section-panels-and-dock = Panels and dock
 section-borders = Borders
@@ -2819,6 +2845,8 @@ find-launcher-icon-size = Launcher icon size
 find-launcher-icon-size-words = apps icons bigger smaller
 find-answer-sums-in-the-launcher = Answer sums in the launcher
 find-answer-sums-in-the-launcher-words = calculator calc math
+find-find-files-from-the-launcher = Find files from the launcher
+find-find-files-from-the-launcher-words = search documents contents text inside pdf index folders exclude rebuild
 find-dim-the-screen-behind-the-launcher = Dim the screen behind the launcher
 find-dim-the-screen-behind-the-launcher-words = darken overlay background
 find-open-the-launcher-with-a-key = Open the launcher with a key
