@@ -33,7 +33,9 @@ pub(super) struct State {
 
 impl State {
     pub(super) fn new(demo: bool) -> State {
-        let shared = Shared { vpns: if demo { vpn::demo() } else { Vpns::default() }, read: demo, ..Default::default() };
+        // Checks: RIVET_SHELL_SHOW=vpn-empty is a computer with NetworkManager and no VPN yet.
+        let empty = demo && std::env::var("RIVET_SHELL_SHOW").as_deref() == Ok("vpn-empty");
+        let shared = Shared { vpns: if empty { Vpns { network: true, ..Default::default() } } else if demo { vpn::demo() } else { Vpns::default() }, read: demo, ..Default::default() };
         State { demo, shared: Arc::new(Mutex::new(shared)), read_at: -10.0, join: String::new() }
     }
 
