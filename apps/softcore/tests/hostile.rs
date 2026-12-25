@@ -17,6 +17,10 @@
 //! HOSTILE_SEED=N and HOSTILE_ROUNDS=N choose the fuzz checks' seed and length, and
 //! HOSTILE_SESSION=N runs the one session a failure names;
 //! SOFTCORE_SOFTWARE=1 draws in software, as a machine without a GPU does.
+//!
+//! Linux only: it looks at Softcore through /proc and lets a debugger in with prctl.
+
+#![cfg(target_os = "linux")]
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader};
