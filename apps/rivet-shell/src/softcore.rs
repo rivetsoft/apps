@@ -213,6 +213,11 @@ pub fn set(key: &str, value: &str) -> Result<(), String> {
     ask(&["settings", "set", key, value]).map(|_| ())
 }
 
+/// One line of the file, as it's written there (None when it isn't set).
+pub fn get(key: &str) -> Option<String> {
+    ask(&["settings", "get", key]).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
 /// Take a line out of the file: a setting goes back to its default, a binding goes.
 pub fn unset(key: &str) -> Result<(), String> {
     ask(&["settings", "unset", key]).map(|_| ())

@@ -34,6 +34,11 @@ pub(crate) fn avatar(login: &str) -> Option<eframe::egui::ColorImage> {
     rivet_lockscreen::avatar(&faces(login))
 }
 
+/// The person's picture's file, when there is one.
+pub(crate) fn avatar_path(login: &str) -> Option<PathBuf> {
+    faces(login).into_iter().find(|p| p.is_file())
+}
+
 fn faces(login: &str) -> Vec<PathBuf> {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
     vec![home.join(".face"), home.join(".face.icon"), rivet_lockscreen::accounts_face(login)]

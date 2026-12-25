@@ -2889,3 +2889,37 @@ find-reduce-motion-words = accessibilité animations mouvement nausée immobile 
 section-zoom = Zoom
 section-typing = Saisie
 set-access-zoom-keys = Super+Alt+8 l’active ou le désactive ; Super+Alt+= et Super+Alt+- zooment et dézooment.
+
+## The Start Menu, and plugins' own popups
+
+plugin-start-menu-name = Menu Démarrer
+plugin-start-menu-description = Vos apps, apps épinglées, fichiers récents et boutons d'alimentation dans un seul menu
+start-menu-start = Démarrer
+start-menu-search-hint = Rechercher des apps et des fichiers
+start-menu-pinned = Épinglées
+start-menu-all-apps = Toutes les Apps
+start-menu-pins-go-here = Les apps épinglées s'affichent ici. Faites un clic droit sur une app pour l'épingler.
+start-menu-recent = Récents
+start-menu-recent-files-show-up-here = Les fichiers que vous ouvrez s'affichent ici.
+start-menu-back = Retour
+start-menu-by-category = Catégories
+start-menu-a-to-z = De A à Z
+start-menu-pin-to-start = Épingler à Démarrer
+start-menu-unpin-from-start = Détacher de Démarrer
+view-type-to-search = Tapez pour rechercher
+view-apps = Apps
+view-other-results = Autres résultats
+view-drag-or-ctrl-arrows-to-move = Faites-la glisser, ou appuyez sur Ctrl et une flèche, pour la déplacer
+view-category-accessories = Accessoires
+view-category-development = Développement
+view-category-education = Éducation
+view-category-games = Jeux
+view-category-graphics = Graphisme
+view-category-internet = Internet
+view-category-office = Bureautique
+view-category-science = Sciences
+view-category-sound-and-video = Son et vidéo
+view-category-settings = Paramètres
+view-category-system = Système
+view-category-other = Autres
+set-plugins-needs-a-newer-rivet-shell = Nécessite un Rivet Shell plus récent

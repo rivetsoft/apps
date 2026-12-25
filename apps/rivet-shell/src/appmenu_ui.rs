@@ -31,6 +31,10 @@ const LOG_OUT: i32 = -16;
 const RESTART: i32 = -17;
 const SHUT_DOWN: i32 = -18;
 
+/// Plugins' entries in the Rivet menu (`SLOT - k`, the k-th), and their submenus (`SUB - k`).
+const SLOT: i32 = -1000;
+const SUB: i32 = -2000;
+
 const ROW: f32 = 32.0;
 const SEP: f32 = 13.0;
 /// Room around the rows, inside the popup.
@@ -100,6 +104,11 @@ pub fn rivet_rows(m: &Model) -> Vec<MenuItem> {
     if manager().is_some() {
         rows.push(row(MANAGER, "Rivet Manager…"));
     }
+    let slots = slot_rows(m);
+    if !slots.is_empty() {
+        rows.push(sep(-34));
+        rows.extend(slots);
+    }
     let name = app_name(m);
     if m.status.focus_pid.is_some() && !name.is_empty() {
         rows.push(sep(-31));
@@ -121,6 +130,40 @@ pub fn rivet_rows(m: &Model) -> Vec<MenuItem> {
             _ => continue,
         };
         rows.push(row(id, label));
+    }
+    rows
+}
+
+/// Every plugin's entries for the Rivet menu, in order: the plugin, the submenu it goes under
+/// (empty: none), its label, and its id.
+fn slots(m: &Model) -> Vec<(String, String, String, String)> {
+    m.extra.plugins.iter().filter(|(_, it)| !it.failed).flat_map(|(pid, it)| it.slots.iter().filter(|s| s.menu == "rivet").map(move |s| (pid.clone(), s.under.clone(), s.label.clone(), s.id.clone()))).collect()
+}
+
+/// Plugins' entries as rows: each where it was given, those with the same `under` gathered in
+/// one submenu at the first one's place.
+fn slot_rows(m: &Model) -> Vec<MenuItem> {
+    let mut rows: Vec<MenuItem> = Vec::new();
+    let mut subs: Vec<String> = Vec::new();
+    for (k, (_, under, label, _)) in slots(m).into_iter().enumerate() {
+        let entry = row(SLOT - k as i32, label);
+        if under.is_empty() {
+            rows.push(entry);
+            continue;
+        }
+        match subs.iter().position(|u| *u == under) {
+            Some(g) => {
+                if let Some(r) = rows.iter_mut().find(|r| r.id == SUB - g as i32) {
+                    r.children.push(entry);
+                }
+            }
+            None => {
+                subs.push(under.clone());
+                let mut parent = row(SUB - (subs.len() - 1) as i32, under);
+                parent.children.push(entry);
+                rows.push(parent);
+            }
+        }
     }
     rows
 }
@@ -202,6 +245,10 @@ fn choose(r: &MenuItem, path: &mut Vec<i32>, sel: &mut Option<usize>, keyboard: 
         LOG_OUT => ask(Power::LogOut),
         RESTART => ask(Power::Restart),
         SHUT_DOWN => ask(Power::ShutDown),
+        id if id <= SLOT && id > SUB => match slots(m).into_iter().nth((SLOT - id) as usize) {
+            Some((pid, _, _, sid)) => Act::Plugin(pid, crate::plugins::Event::new("slot", &[("menu", "rivet"), ("id", &sid)])),
+            None => return,
+        },
         _ => return,
     };
     let opens = matches!(act, Act::Open(_));

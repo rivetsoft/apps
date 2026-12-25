@@ -1215,12 +1215,16 @@ fn plugin_draw(ui: &mut egui::Ui, b: &mut Bar, pid: &str, r: Rect) {
     }
     let tip = if it.failed { t!("bar-plugin-stopped", name = it.name.as_str()) } else if it.tooltip.is_empty() { it.name.clone() } else { it.tooltip.clone() };
     let has_menu = !it.menu.is_empty();
+    let has_popup = it.popup.is_some();
     let hovered = resp.hovered();
     let resp = resp.on_hover_text(tip);
     let click = |button: &str| Act::Plugin(pid.to_string(), crate::plugins::Event::new("click", &[("button", button)]));
     if resp.clicked() {
         b.acts.push(click("left"));
-        if has_menu {
+        if has_popup {
+            let a = b.popup(PopupKind::PluginView { id: pid.to_string(), st: Default::default() }, b.at(r));
+            b.acts.push(a);
+        } else if has_menu {
             let a = b.popup(PopupKind::Plugin { id: pid.to_string() }, b.at(r));
             b.acts.push(a);
         }

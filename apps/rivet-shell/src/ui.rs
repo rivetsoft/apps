@@ -124,6 +124,8 @@ pub enum PopupKind {
     Sound { drag: Option<(u64, u32)> },
     /// A plugin's menu.
     Plugin { id: String },
+    /// A plugin's own popup (API 2), and what it keeps while open.
+    PluginView { id: String, st: Box<crate::plugin_view::State> },
     /// A tray icon's menu: its item, and the submenus opened (outermost first).
     TrayMenu { key: String, path: Vec<i32> },
     /// The player: what's playing, with its cover and controls.
@@ -189,7 +191,7 @@ impl Popup {
     }
     /// Whether it needs the keyboard (the launcher's search; Esc for the others).
     pub fn wants_keyboard(&self) -> bool {
-        matches!(self.kind, PopupKind::Launcher { .. } | PopupKind::Network { .. } | PopupKind::Auth { .. } | PopupKind::Hud { .. } | PopupKind::WidgetEdit | PopupKind::Clipboard { .. } | PopupKind::AppMenu { .. })
+        matches!(self.kind, PopupKind::Launcher { .. } | PopupKind::Network { .. } | PopupKind::Auth { .. } | PopupKind::Hud { .. } | PopupKind::WidgetEdit | PopupKind::Clipboard { .. } | PopupKind::AppMenu { .. } | PopupKind::PluginView { .. })
     }
 }
 
@@ -1647,6 +1649,8 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
             *edit = false;
             false
         }
+        // A plugin's popup: Esc closes an app's menu, empties the search or goes back first.
+        PopupKind::PluginView { id, st } if esc => !crate::plugin_view::escape(ui.ctx(), id, st, m),
         _ => esc,
     };
     let size = match &pop.kind {
@@ -1655,11 +1659,11 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
             if centred_launcher { size } else { Vec2::new(size.x, size.y.min(full.height() - inset - MARGIN - 8.0)) }
         }
         PopupKind::Calendar { month, day } => Vec2::new(300.0, calendar_height(m, *month, *day)),
-        PopupKind::Power { .. } => crate::power_ui::size(m.s),
+        PopupKind::Power { .. } => crate::power_ui::size(m.s, m),
         PopupKind::Control { .. } => Vec2::new(408.0, crate::quick::height(m, ui.ctx()).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Downloads => Vec2::new(crate::places_pop::WIDTH, crate::places_pop::height(crate::places_pop::newest().len()) + 12.0),
         PopupKind::TrashMenu { confirm } => Vec2::new(if *confirm { 280.0 } else { 220.0 }, crate::places_pop::trash_height(*confirm)),
-        PopupKind::DockMenu { app, pinned } => Vec2::new(220.0, if *pinned { 190.0 } else { 116.0 } + if closable(m, app).is_empty() { 0.0 } else { 34.0 }),
+        PopupKind::DockMenu { app, pinned } => Vec2::new(220.0, if *pinned { 190.0 } else { 116.0 } + if closable(m, app).is_empty() { 0.0 } else { 34.0 } + 34.0 * crate::plugins::slots_in(&m.extra.plugins, "app", &[("app", app)]).len() as f32),
         PopupKind::Network { .. } | PopupKind::Bluetooth => Vec2::new(340.0, crate::conn::height(&pop.kind, m).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Ai => Vec2::new(340.0, crate::ai_pop::height(m, ui.ctx()).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Softcore { .. } => Vec2::new(crate::softcore_pop::width(ui.ctx()), crate::softcore_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
@@ -1668,6 +1672,10 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         PopupKind::Clipboard { .. } => Vec2::new(crate::clip_pop::WIDTH, crate::clip_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Sound { .. } => Vec2::new(360.0, crate::sound_pop::height(m).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Plugin { id } => Vec2::new(PLUGIN_W, plugin_menu_height(ui.ctx(), m, id).min(full.height() - inset - MARGIN - 8.0)),
+        PopupKind::PluginView { id, .. } => {
+            let s = crate::plugin_view::size(m, id, full);
+            Vec2::new(s.x, s.y.min(full.height() - inset - MARGIN - 8.0))
+        }
         PopupKind::TrayMenu { path, .. } => Vec2::new(crate::tray_ui::menu_width(ui.ctx(), m, path), crate::tray_ui::menu_height(m, path).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::AppMenu { menu, path, .. } => {
             let s = crate::appmenu_ui::size(ui.ctx(), m, *menu, path);
@@ -1798,6 +1806,7 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         PopupKind::AppMenu { menu, path, sel } => crate::appmenu_ui::menu(&mut child, *menu, path, sel, m),
         PopupKind::About => crate::appmenu_ui::about(&mut child, m, kit),
         PopupKind::Plugin { id } => plugin_menu(&mut child, id, m, kit),
+        PopupKind::PluginView { id, st } => crate::plugin_view::popup(&mut child, id, st, focus, m, kit),
         PopupKind::Auth { typed, round } => crate::auth_pop::popup(&mut child, typed, round, m, kit),
         PopupKind::Media => crate::media_pop::popup(&mut child, m, kit),
         PopupKind::Battery => crate::battery_pop::popup(&mut child, m, kit),
@@ -2122,21 +2131,23 @@ fn dock_menu(ui: &mut egui::Ui, app: &str, pinned: bool, m: &mut Model) {
     ui.painter().galley(Pos2::new(r.left() + 10.0, r.center().y - g.size().y / 2.0), g, v.weak_text_color());
     let at = m.s.dock_apps.iter().position(|d| find_app(m.apps, d).is_some_and(|a| a.id.trim_end_matches(".desktop") == app));
     let last = m.s.dock_apps.len().saturating_sub(1);
-    let mut items: Vec<(&str, Act, bool)> = vec![(t!("ui-open"), Act::Launch(app.to_string()), true)];
+    let mut items: Vec<(String, Act, bool)> = vec![(t!("ui-open").into(), Act::Launch(app.to_string()), true)];
     if pinned {
-        items.push((t!("ui-move-left"), Act::MovePin(app.to_string(), -1), at.is_some_and(|i| i > 0)));
-        items.push((t!("ui-move-right"), Act::MovePin(app.to_string(), 1), at.is_some_and(|i| i < last)));
-        items.push((t!("ui-unpin-from-dock"), Act::Unpin(app.to_string()), true));
+        items.push((t!("ui-move-left").into(), Act::MovePin(app.to_string(), -1), at.is_some_and(|i| i > 0)));
+        items.push((t!("ui-move-right").into(), Act::MovePin(app.to_string(), 1), at.is_some_and(|i| i < last)));
+        items.push((t!("ui-unpin-from-dock").into(), Act::Unpin(app.to_string()), true));
     } else {
-        items.push((t!("ui-pin-to-dock"), Act::Pin(app.to_string()), true));
+        items.push((t!("ui-pin-to-dock").into(), Act::Pin(app.to_string()), true));
     }
+    // What plugins put in apps' menus.
+    items.extend(crate::plugins::slots_in(&m.extra.plugins, "app", &[("app", app)]).into_iter().map(|(pid, label, ev)| (label, Act::Plugin(pid, ev), true)));
     let open = closable(m, app);
     if !open.is_empty() {
-        items.push((t!("ui-close"), Act::CloseWindows(open), true));
+        items.push((t!("ui-close").into(), Act::CloseWindows(open), true));
     }
     for (label, act, enabled) in items {
         let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 34.0), if enabled { Sense::click() } else { Sense::hover() });
-        let resp = if enabled { resp.role(Role::MenuItem, label) } else { resp };
+        let resp = if enabled { resp.role(Role::MenuItem, label.as_str()) } else { resp };
         if enabled && resp.hovered() {
             hover_fill(ui.painter(), r, &v);
         }

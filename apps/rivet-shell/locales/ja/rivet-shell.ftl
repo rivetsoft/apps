@@ -2824,3 +2824,37 @@ find-reduce-motion-words = アクセシビリティ アニメーション 動き
 section-zoom = ズーム
 section-typing = 入力
 set-access-zoom-keys = Super+Alt+8 でオン・オフ、Super+Alt+= と Super+Alt+- で拡大・縮小します。
+
+## The Start Menu, and plugins' own popups
+
+plugin-start-menu-name = スタートメニュー
+plugin-start-menu-description = アプリ、ピン留め、最近のファイル、電源ボタンをひとつのメニューに
+start-menu-start = スタート
+start-menu-search-hint = アプリとファイルを検索
+start-menu-pinned = ピン留め
+start-menu-all-apps = すべてのアプリ
+start-menu-pins-go-here = ピン留めしたアプリがここに表示されます。アプリを右クリックしてピン留めします。
+start-menu-recent = 最近
+start-menu-recent-files-show-up-here = 開いたファイルがここに表示されます。
+start-menu-back = 戻る
+start-menu-by-category = カテゴリ
+start-menu-a-to-z = A〜Z
+start-menu-pin-to-start = スタートにピン留め
+start-menu-unpin-from-start = スタートからピン留めを外す
+view-type-to-search = 入力して検索
+view-apps = アプリ
+view-other-results = その他の結果
+view-drag-or-ctrl-arrows-to-move = ドラッグするか、Ctrl と矢印キーで移動します
+view-category-accessories = アクセサリ
+view-category-development = 開発
+view-category-education = 教育
+view-category-games = ゲーム
+view-category-graphics = グラフィックス
+view-category-internet = インターネット
+view-category-office = オフィス
+view-category-science = 科学
+view-category-sound-and-video = サウンドとビデオ
+view-category-settings = 設定
+view-category-system = システム
+view-category-other = その他
+set-plugins-needs-a-newer-rivet-shell = より新しい Rivet Shell が必要です

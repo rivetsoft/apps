@@ -363,6 +363,12 @@ impl ShotApp {
         if let Ok(c) = std::env::var("RIVET_SHELL_PLUGIN_ICON") {
             s.set_plugin("disk", crate::plugins::ICON_COLOR, &c);
         }
+        // RIVET_SHELL_POPUP=start-menu: the Start Menu's button at the panel's start, as turning
+        // it on puts it, with the desktop's widgets put away so Glass doesn't show them through it.
+        if std::env::var("RIVET_SHELL_POPUP").as_deref() == Ok("start-menu") {
+            s.panels[0].zones[0].insert(0, "plugin:start-menu".into());
+            s.widgets.retain(|w| w.board != Board::Desktop);
+        }
         if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("1") {
             // Before the power button (the start of the zone is what a narrow screen leaves out).
             let at = s.panels[0].zones[2].len().saturating_sub(1);
@@ -599,6 +605,18 @@ impl ShotApp {
             Ok(p) if p.starts_with("appmenu") => None,
             Ok("about") => Some(Popup { kind: PopupKind::About, anchor_x: f32::NAN, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             Ok("dock-menu") => Some(Popup { kind: PopupKind::DockMenu { app: "rivet-terminal".into(), pinned: true }, anchor_x: -50.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            // The Start Menu (RIVET_SHELL_START=all: every app; RIVET_SHELL_SORT=alpha: A to Z;
+            // RIVET_SHELL_QUERY: typed into its search; RIVET_SHELL_SEL=N: the Nth thing chosen),
+            // opened from its button as a click opens it.
+            Ok("start-menu") => {
+                let st = crate::plugin_view::State { query: query.clone(), sel: std::env::var("RIVET_SHELL_SEL").ok().and_then(|v| v.parse().ok()), ..Default::default() };
+                let mut p = Popup::at(PopupKind::PluginView { id: "start-menu".into(), st: Box::new(st) }, f32::NAN, "");
+                if let Some((idx, from, attach, at)) = crate::launcher::home_for(&s, "", "plugin:start-menu") {
+                    (p.from, p.attach, p.panel, p.anchor_x) = (Some(from), attach.then_some(idx), Some(idx), at);
+                }
+                p.focus = false;
+                Some(p)
+            }
             _ => None,
         };
         // Joined popups open from the first panel (a floating one along the top).
@@ -608,7 +626,8 @@ impl ShotApp {
             }
             p
         });
-        let mut apps = rivet_xdg::launch::all_apps();
+        let start_menu = std::env::var("RIVET_SHELL_POPUP").as_deref() == Ok("start-menu");
+        let mut apps = if start_menu { crate::start_menu::demo_apps() } else { rivet_xdg::launch::all_apps() };
         apps.sort_by_key(|a| a.name.to_lowercase());
         // The app menu names the focused app (Rivet Files) by its entry, installed or not.
         if ui::find_app(&apps, "rivet-files").is_none() {
@@ -690,6 +709,12 @@ impl ShotApp {
                     crate::plugins::take(&mut it, line, false);
                 }
                 vec![("disk".to_string(), it)]
+            } else if start_menu {
+                let page = if std::env::var("RIVET_SHELL_START").as_deref() == Ok("all") { crate::start_menu::Page::All } else { crate::start_menu::Page::Home };
+                let sort = if std::env::var("RIVET_SHELL_SORT").as_deref() == Ok("alpha") { crate::start_menu::Sort::Alpha } else { crate::start_menu::Sort::Category };
+                let mut it = crate::plugins::Item { name: t!("plugin-start-menu-name").into(), api: crate::plugins::API, ..Default::default() };
+                crate::plugins::take(&mut it, &crate::start_menu::demo(page, sort).line().to_string(), false);
+                vec![("start-menu".to_string(), it)]
             } else if let Ok(t) = std::env::var("RIVET_SHELL_PLUGIN_TEXTS") {
                 // RIVET_SHELL_PLUGIN_TEXTS=notes:1,mail:898,ftp: plugin items with that text on the panel.
                 t.split(',').map(|p| p.split_once(':').unwrap_or((p, ""))).map(|(id, text)| (id.to_string(), crate::plugins::Item { name: id.into(), icon: "folder-symbolic".into(), text: text.into(), ..Default::default() })).collect()

@@ -2890,3 +2890,37 @@ find-reduce-motion-words = accesibilidad animaciones movimiento mareo quieto des
 section-zoom = Zoom
 section-typing = Escritura
 set-access-zoom-keys = Super+Alt+8 lo activa o desactiva; Super+Alt+= y Super+Alt+- acercan y alejan.
+
+## The Start Menu, and plugins' own popups
+
+plugin-start-menu-name = Menú Inicio
+plugin-start-menu-description = Tus apps, apps ancladas, archivos recientes y botones de apagado en un solo menú
+start-menu-start = Inicio
+start-menu-search-hint = Buscar apps y archivos
+start-menu-pinned = Ancladas
+start-menu-all-apps = Todas las Apps
+start-menu-pins-go-here = Las apps ancladas aparecen aquí. Haz clic derecho en una app para anclarla.
+start-menu-recent = Recientes
+start-menu-recent-files-show-up-here = Los archivos que abras aparecen aquí.
+start-menu-back = Atrás
+start-menu-by-category = Categorías
+start-menu-a-to-z = De la A a la Z
+start-menu-pin-to-start = Anclar a Inicio
+start-menu-unpin-from-start = Desanclar de Inicio
+view-type-to-search = Escribe para buscar
+view-apps = Apps
+view-other-results = Otros resultados
+view-drag-or-ctrl-arrows-to-move = Arrástrala, o pulsa Ctrl y una flecha, para moverla
+view-category-accessories = Accesorios
+view-category-development = Desarrollo
+view-category-education = Educación
+view-category-games = Juegos
+view-category-graphics = Gráficos
+view-category-internet = Internet
+view-category-office = Oficina
+view-category-science = Ciencia
+view-category-sound-and-video = Sonido y vídeo
+view-category-settings = Configuración
+view-category-system = Sistema
+view-category-other = Otras
+set-plugins-needs-a-newer-rivet-shell = Necesita un Rivet Shell más reciente

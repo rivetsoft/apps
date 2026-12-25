@@ -48,6 +48,11 @@
 //! (`{"event":"click","button":"left"}`). Its own events: `start`, `poll`, `click` (button:
 //! left, middle, right), `scroll` (direction: up, down), `menu` (id: the row clicked),
 //! `launch` (id: its launcher entry chosen; query: what was typed, for an entry with `query`).
+//!
+//! API 2 (`api=2` in plugin.conf): a `popup` of its own drawn from a tree of nodes
+//! (`plugin_view`), `slots` in the shell's menus (`SLOT_MENUS`), and calls to the shell's
+//! services (a line with `call`, answered on its input as `{"reply":ID,…}`: `plugin_calls`).
+//! An older plugin is spoken to as before; one written for a newer API than the shell's isn't run.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -56,6 +61,13 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+/// The plugin API the shell speaks, newest and oldest: a plugin's `api=` within them runs.
+pub const API: u32 = 2;
+pub const API_MIN: u32 = 1;
+
+/// The shell's menus a plugin can put entries in (`slots`), with what each entry's event says.
+pub const SLOT_MENUS: &[(&str, &str)] = &[("rivet", "The app menu item's Rivet menu; `under` makes a submenu"), ("power", "The power menu, in its List style"), ("app", "An app's right-click menu in the launcher, the dock and plugins' popups; told the `app`")];
 
 /// The shell's events: name, what it is, and what comes with it. Plugins that list one in
 /// `events=` are told of it, and a hook can be set for each.
@@ -124,6 +136,11 @@ pub struct Manifest {
     pub keyword: String,
     /// The program it needs (an app's), and that app's name.
     pub requires: Option<Requires>,
+    /// The plugin API it's written for (1 when it doesn't say).
+    pub api: u32,
+    /// Where its item goes when it's turned on and no panel has it yet: `start` or `end` of the
+    /// first panel (empty: nowhere until the person adds it).
+    pub place: String,
 }
 
 /// A program a plugin needs, usually the app whose plugin it is.
@@ -190,7 +207,7 @@ fn env_of(values: &Values, id: &str) -> Vec<(String, String)> {
 
 impl Manifest {
     pub fn parse(id: &str, dir: &Path, official: bool, text: &str) -> Option<Manifest> {
-        let mut m = Manifest { id: id.to_string(), dir: dir.to_path_buf(), name: id.to_string(), interval: 30, official, ..Default::default() };
+        let mut m = Manifest { id: id.to_string(), dir: dir.to_path_buf(), name: id.to_string(), interval: 30, official, api: 1, ..Default::default() };
         for line in text.lines() {
             let line = line.trim();
             if line.starts_with('#') {
@@ -209,6 +226,8 @@ impl Manifest {
                 "keyword" => m.keyword = v.trim_start_matches('@').to_lowercase().chars().filter(|c| c.is_alphanumeric() || *c == '-').collect(),
                 "events" => m.events = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
                 "requires" => m.requires = Requires::parse(v),
+                "api" => m.api = v.parse::<u32>().unwrap_or(1).max(1),
+                "place" => m.place = if matches!(v, "start" | "end") { v.to_string() } else { String::new() },
                 k => {
                     if let Some(key) = k.strip_prefix("setting.").filter(|x| !x.is_empty() && x.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')) {
                         let mut parts = v.splitn(3, '|').map(str::trim);
@@ -234,6 +253,11 @@ impl Manifest {
             }
         }
         (!m.exec.is_empty()).then_some(m)
+    }
+
+    /// Written for a plugin API newer than this shell's: it isn't run, and Settings says so.
+    pub fn too_new(&self) -> bool {
+        !(API_MIN..=API).contains(&self.api)
     }
 
     /// The app it needs, when that isn't here: its name.
@@ -303,7 +327,7 @@ struct Ship {
     files: &'static [ShipFile],
 }
 
-const BUNDLED: &[Ship] = &[Ship { id: "disk", conf: include_str!("../data/plugins/disk/plugin.conf"), files: &[ShipFile { name: "disk.sh", body: include_str!("../data/plugins/disk/disk.sh") }] }];
+const BUNDLED: &[Ship] = &[Ship { id: "disk", conf: include_str!("../data/plugins/disk/plugin.conf"), files: &[ShipFile { name: "disk.sh", body: include_str!("../data/plugins/disk/disk.sh") }] }, Ship { id: "start-menu", conf: include_str!("../data/plugins/start-menu/plugin.conf"), files: &[] }];
 
 /// The official plugins that came with Rivet Shell 0.6 and earlier, and are now in
 /// rivetsoft/plugins, installed from the list.
@@ -513,7 +537,7 @@ pub struct MenuRow {
 }
 
 /// A menu's rows as a plugin gave them. A row's own `menu` is read one level down, no deeper.
-fn menu_rows(rows: &[serde_json::Value], depth: usize) -> Vec<MenuRow> {
+pub fn menu_rows(rows: &[serde_json::Value], depth: usize) -> Vec<MenuRow> {
     let f = |r: &serde_json::Value, k: &str| r.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
     let b = |r: &serde_json::Value, k: &str| r.get(k).and_then(|x| x.as_bool()).unwrap_or(false);
     rows.iter()
@@ -562,6 +586,29 @@ pub struct DayEvent {
     pub service: String,
 }
 
+/// An entry a plugin puts in one of the shell's menus (`SLOT_MENUS`): which, the submenu it
+/// goes under (empty: none), and what it's called. Choosing it tells the plugin `slot` with the
+/// menu and the id.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Slot {
+    pub menu: String,
+    pub under: String,
+    pub id: String,
+    pub label: String,
+    pub icon: String,
+    /// In an app's menu: only for these apps (None: every app), and never for these.
+    pub only: Option<Vec<String>>,
+    pub except: Vec<String>,
+}
+
+impl Slot {
+    /// Whether it shows in an app's menu for `app` (a desktop id without `.desktop`).
+    pub fn for_app(&self, app: &str) -> bool {
+        let is = |x: &String| x.trim_end_matches(".desktop") == app;
+        self.only.as_ref().is_none_or(|o| o.iter().any(is)) && !self.except.iter().any(is)
+    }
+}
+
 /// What a plugin shows on the panel, and in its menu.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Item {
@@ -585,6 +632,12 @@ pub struct Item {
     pub calendar: bool,
     /// It stopped and couldn't be started again.
     pub failed: bool,
+    /// The API it speaks (from its plugin.conf).
+    pub api: u32,
+    /// API 2: its own popup, opened by its item instead of `menu`.
+    pub popup: Option<crate::plugin_view::View>,
+    /// API 2: its entries in the shell's menus.
+    pub slots: Vec<Slot>,
 }
 
 /// The plugins' items, by plugin id.
@@ -592,6 +645,21 @@ pub type Items = Vec<(String, Item)>;
 
 pub fn item<'a>(items: &'a Items, id: &str) -> Option<&'a Item> {
     items.iter().find(|(i, _)| i == id).map(|(_, it)| it)
+}
+
+/// Every plugin's entries in one of the shell's menus, in the plugins' order: the plugin, the
+/// entry's label, and the event that tells it (with `more`, such as the app a menu is for).
+pub fn slots_in(items: &Items, menu: &str, more: &[(&str, &str)]) -> Vec<(String, String, Event)> {
+    let mut out = Vec::new();
+    for (pid, it) in items.iter().filter(|(_, it)| !it.failed) {
+        let app = more.iter().find(|(k, _)| *k == "app").map(|(_, v)| *v);
+        for s in it.slots.iter().filter(|s| s.menu == menu && app.is_none_or(|a| s.for_app(a))) {
+            let mut d = vec![("menu", menu), ("id", s.id.as_str())];
+            d.extend_from_slice(more);
+            out.push((pid.clone(), s.label.clone(), Event::new("slot", &d)));
+        }
+    }
+    out
 }
 
 /// What a plugin said, taken into its item; what it asked for besides comes back.
@@ -606,11 +674,11 @@ pub struct Asks {
 pub fn take(item: &mut Item, text: &str, fresh: bool) -> Asks {
     let text = text.trim();
     let mut asks = Asks::default();
-    let (name, keyword) = (std::mem::take(&mut item.name), std::mem::take(&mut item.keyword));
+    let (name, keyword, api) = (std::mem::take(&mut item.name), std::mem::take(&mut item.keyword), item.api);
     if fresh {
         *item = Item::default();
     }
-    (item.name, item.keyword) = (name, keyword);
+    (item.name, item.keyword, item.api) = (name, keyword, api);
     let Some(v) = text.starts_with('{').then(|| serde_json::from_str::<serde_json::Value>(text).ok()).flatten() else {
         // Plain text: the text, its tooltip, its state.
         if !text.starts_with('{') {
@@ -658,6 +726,25 @@ pub fn take(item: &mut Item, text: &str, fresh: bool) -> Asks {
             .filter(|e| e.day.is_some() && !e.title.is_empty())
             .collect();
     }
+    if item.api >= 2 {
+        match v.get("popup") {
+            Some(serde_json::Value::Null) => item.popup = None,
+            Some(p) => item.popup = crate::plugin_view::parse(p),
+            None => {}
+        }
+        if let Some(rows) = v.get("slots").and_then(|x| x.as_array()) {
+            let f = |r: &serde_json::Value, k: &str| r.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+            item.slots = rows
+                .iter()
+                .take(40)
+                .map(|r| {
+                    let list = |k: &str| r.get(k).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).take(500).map(String::from).collect::<Vec<_>>());
+                    Slot { menu: f(r, "menu"), under: f(r, "under"), id: f(r, "id"), label: f(r, "label"), icon: f(r, "icon"), only: list("only"), except: list("except").unwrap_or_default() }
+                })
+                .filter(|s| !s.id.is_empty() && !s.label.is_empty() && SLOT_MENUS.iter().any(|(m, _)| *m == s.menu))
+                .collect();
+        }
+    }
     if let Some(n) = v.get("notify") {
         let f = |k: &str| n.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
         let summary = n.as_str().map(String::from).unwrap_or_else(|| f("summary"));
@@ -702,8 +789,13 @@ pub fn run_hook(cmd: &str, ev: &Event) {
 
 enum Tell {
     Event(Event),
+    /// A line as it's written: an answer to a call.
+    Line(String),
     Stop,
 }
+
+/// A call a plugin made to the shell (API 2): the plugin, and what it said.
+pub type Call = (String, serde_json::Value);
 
 struct Running {
     manifest: Manifest,
@@ -717,6 +809,7 @@ struct Running {
 /// The plugins that are on: their programs kept running, and what they show.
 pub struct Plugins {
     items: Arc<Mutex<Items>>,
+    calls: Arc<Mutex<Vec<Call>>>,
     generation: Arc<AtomicU64>,
     wake: Arc<dyn Fn() + Send + Sync>,
     running: Vec<Running>,
@@ -724,7 +817,7 @@ pub struct Plugins {
 
 impl Plugins {
     pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Plugins {
-        Plugins { items: Default::default(), generation: Default::default(), wake: Arc::new(wake), running: Vec::new() }
+        Plugins { items: Default::default(), calls: Default::default(), generation: Default::default(), wake: Arc::new(wake), running: Vec::new() }
     }
 
     pub fn get(&self) -> Items {
@@ -735,6 +828,18 @@ impl Plugins {
         self.generation.load(Ordering::Relaxed)
     }
 
+    /// The calls plugins made since last asked.
+    pub fn take_calls(&self) -> Vec<Call> {
+        self.calls.lock().map(|mut c| std::mem::take(&mut *c)).unwrap_or_default()
+    }
+
+    /// Answer a plugin's call: a line on its input (a stream plugin's; a poll plugin has none).
+    pub fn reply(&self, id: &str, line: String) {
+        if let Some(r) = self.running.iter().find(|r| r.manifest.id == id) {
+            let _ = r.tx.send(Tell::Line(line));
+        }
+    }
+
     /// Start the plugins turned on that aren't running, stop the ones turned off (or changed,
     /// or gone).
     pub fn sync(&mut self, enabled: &[String], values: &Values) {
@@ -742,7 +847,7 @@ impl Plugins {
         // A release taken back never runs, whatever the settings say; nor does an app's plugin
         // without its app (it starts once the app is installed).
         let revoked = if found.iter().any(crate::plugin_store::removable) { crate::plugin_store::revoked() } else { Vec::new() };
-        let want: Vec<&Manifest> = found.iter().filter(|m| enabled.contains(&m.id) && crate::plugin_store::revoked_why(m, &revoked).is_none() && m.needs().is_none()).collect();
+        let want: Vec<&Manifest> = found.iter().filter(|m| enabled.contains(&m.id) && crate::plugin_store::revoked_why(m, &revoked).is_none() && m.needs().is_none() && !m.too_new()).collect();
         let mut changed = false;
         self.running.retain(|r| {
             let keep = want.iter().any(|m| **m == r.manifest && env_of(values, &m.id) == r.set);
@@ -762,8 +867,8 @@ impl Plugins {
             }
             let (tx, rx) = mpsc::channel();
             let retired = Arc::new(AtomicBool::new(false));
-            let shared = Shared { id: m.id.clone(), items: self.items.clone(), generation: self.generation.clone(), wake: self.wake.clone(), retired: retired.clone() };
-            shared.update(|it| (it.name, it.keyword) = (m.name.clone(), m.keyword.clone()));
+            let shared = Shared { id: m.id.clone(), items: self.items.clone(), calls: self.calls.clone(), generation: self.generation.clone(), wake: self.wake.clone(), retired: retired.clone() };
+            shared.update(|it| (it.name, it.keyword, it.api) = (m.name.clone(), m.keyword.clone(), m.api.min(API)));
             let (man, set) = (m.clone(), env_of(values, &m.id));
             let theirs = set.clone();
             std::thread::spawn(move || if man.stream { stream(man, theirs, rx, shared) } else { poll(man, theirs, rx, shared) });
@@ -806,6 +911,7 @@ impl Drop for Plugins {
 struct Shared {
     id: String,
     items: Arc<Mutex<Items>>,
+    calls: Arc<Mutex<Vec<Call>>>,
     generation: Arc<AtomicU64>,
     wake: Arc<dyn Fn() + Send + Sync>,
     retired: Arc<AtomicBool>,
@@ -839,6 +945,23 @@ impl Shared {
 
     /// What the plugin said: its item, and what it asked for.
     fn said(&self, name: &str, text: &str, fresh: bool) {
+        // API 2: a call to the shell, kept for its thread to answer; it changes nothing shown.
+        if !fresh
+            && text.trim_start().starts_with('{')
+            && let Ok(v) = serde_json::from_str::<serde_json::Value>(text)
+            && v.get("call").is_some_and(|c| c.is_string())
+        {
+            let api = self.items.lock().ok().and_then(|i| item(&i, &self.id).map(|it| it.api)).unwrap_or(1);
+            if api >= 2 && !self.retired.load(Ordering::Relaxed) {
+                if let Ok(mut c) = self.calls.lock()
+                    && c.len() < 200
+                {
+                    c.push((self.id.clone(), v));
+                }
+                (self.wake)();
+            }
+            return;
+        }
         let mut asks = Asks::default();
         self.update(|it| {
             asks = take(it, text, fresh);
@@ -879,10 +1002,17 @@ fn poll(m: Manifest, set: Vec<(String, String)>, rx: Receiver<Tell>, shared: Sha
                 shared.update(|it| it.failed = true);
             }
         }
-        match rx.recv_timeout(Duration::from_secs(m.interval as u64)) {
+        // A poll plugin has no input to answer a call on: answers are dropped.
+        let next = loop {
+            match rx.recv_timeout(Duration::from_secs(m.interval as u64)) {
+                Ok(Tell::Line(_)) => continue,
+                other => break other,
+            }
+        };
+        match next {
             Ok(Tell::Event(e)) => ev = e,
             Err(RecvTimeoutError::Timeout) => ev = Event::new("poll", &[]),
-            Ok(Tell::Stop) | Err(RecvTimeoutError::Disconnected) => break,
+            Ok(Tell::Stop | Tell::Line(_)) | Err(RecvTimeoutError::Disconnected) => break,
         }
     }
     shared.gone();
@@ -902,7 +1032,7 @@ fn stream(m: Manifest, set: Vec<(String, String)>, rx: Receiver<Tell>, shared: S
             // Still listening, so turning it off (or the shell quitting) ends this.
             loop {
                 match rx.recv() {
-                    Ok(Tell::Event(_)) => {}
+                    Ok(Tell::Event(_) | Tell::Line(_)) => {}
                     _ => break 'run,
                 }
             }
@@ -931,15 +1061,16 @@ fn stream(m: Manifest, set: Vec<(String, String)>, rx: Receiver<Tell>, shared: S
                 done.store(true, Ordering::Relaxed);
             });
         }
-        let mut tell = |ev: &Event| {
+        let mut tell = |line: &str| {
             if let Some(i) = stdin.as_mut() {
-                let _ = writeln!(i, "{}", ev.json()).and_then(|_| i.flush());
+                let _ = writeln!(i, "{line}").and_then(|_| i.flush());
             }
         };
-        tell(&Event::new("start", &[]));
+        tell(&if m.api >= 2 { Event::new("start", &[("api", &m.api.min(API).to_string())]) } else { Event::new("start", &[]) }.json());
         loop {
             match rx.recv_timeout(Duration::from_millis(500)) {
-                Ok(Tell::Event(e)) => tell(&e),
+                Ok(Tell::Event(e)) => tell(&e.json()),
+                Ok(Tell::Line(l)) => tell(&l),
                 Err(RecvTimeoutError::Timeout) => {
                     if done.load(Ordering::Relaxed) || !matches!(child.try_wait(), Ok(None)) {
                         let _ = child.kill();

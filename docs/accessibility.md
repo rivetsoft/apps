@@ -141,6 +141,14 @@ it costs nothing until a screen reader asks, and what the screen reader asks for
 comes back as egui input. The lock screen and the login screen use the same adapter, one per
 screen. The Settings window is an ordinary window and uses eframe's.
 
+A plugin's own popup (Shell plugin API 2, such as the Start Menu) is drawn by the shell from
+the nodes the plugin gives, so it gets this for free: each app is a list option named by the
+app, buttons and power buttons are named by their label or action, a `choice` is tabs, and the
+popup is named by its `title`. The keyboard goes everywhere a pointer does: typing goes to the
+search, arrows move through what can be chosen, Tab goes from one part to the next, Enter opens,
+Ctrl and an arrow move a pinned app, the Menu key or Shift+F10 opens an app's right-click menu,
+and Esc closes a menu, empties the search or goes back before it closes the popup.
+
 ## What AccessKit doesn't carry yet
 
 AccessKit 0.25's AT-SPI side has no expanded or collapsed state, so Orca can't say whether a
