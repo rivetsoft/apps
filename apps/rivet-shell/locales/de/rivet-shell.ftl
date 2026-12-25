@@ -1046,7 +1046,7 @@ wl-screen-corner = Bildschirmecke
 
 ## Settings
 
-settings-system-user = System und Benutzer
+settings-system-user = Profil
 settings-online-accounts = Online-Konten
 settings-import-export = Import / Export
 settings-wallpaper = Hintergrundbild
@@ -1067,6 +1067,9 @@ settings-displays = Bildschirme
 settings-idle-lock = Leerlauf und Sperre
 settings-plugins = Plugins
 settings-about = Über
+settings-about-docs = Dokumentation
+settings-about-report-a-problem = Problem melden
+set-shortcuts-softcore-has-these-keys = Softcore hat dafür schon Tasten.
 settings-shortcuts = Tastenkürzel
 settings-simple = Einfach
 settings-advanced = Erweitert
@@ -1110,6 +1113,7 @@ settings-notifications-the-battery-bar-running-app-dots-n = Benachrichtigungen, 
 settings-not-used = Nicht verwendet
 settings-not-on-a-panel = { $item } ist auf keiner Leiste. Füge es mit „Element hinzufügen“ hinzu, um seine Anzeige zu ändern.
 settings-not-installed = { $name } (nicht installiert)
+settings-install-in-rivet-manager = In Rivet Manager installieren
 settings-update-rivets-colors = Rivets Farben aktualisieren
 settings-updates-rivets-colors-in-matugen-and-recolors-th = Aktualisiert Rivets Farben in matugen und färbt den Desktop jetzt neu ein
 settings-template-updated-remaking-the-colors-now = Vorlage aktualisiert. Die Farben werden jetzt neu erstellt.
@@ -1212,8 +1216,8 @@ settings-puts-back-the-widgets-a-new-setup-has-where-it-h = Stellt die Widgets e
 settings-to-open-it-with-a-key-bind-this-in-your-composit = Um es mit einer Taste zu öffnen, belege dies in den Einstellungen deines Compositors.
 settings-open-the-hud = HUD öffnen
 settings-open-in = In { $name } öffnen
-settings-the-weathers-place-and-units-are-on-the-system-u = Ort und Einheiten für das Wetter stehen auf der Seite System und Benutzer.
-settings-choose-the-weathers-place-on-the-system-user-pag = Wähle den Ort für das Wetter auf der Seite System und Benutzer.
+settings-the-weather-widget-has-no-place-yet = Das Wetter-Widget hat noch keinen Ort.
+settings-weather-place-and-units = Ort und Einheiten für das Wetter
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = Leiste, Dock, Widgets und Hintergrundbild für Wayland-Desktops.
 settings-couldnt-save-the-style = Der Stil konnte nicht gespeichert werden: { $e }
 # The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
@@ -2126,12 +2130,12 @@ set-sound-couldnt-be-read = Ton konnte nicht gelesen werden: { $e }.
 
 ## Settings: apps in the theme's colors
 
-set-themed-apps-none-of-kitty-ghostty-alacritty-foot-zed-or-btop = Weder kitty, Ghostty, Alacritty, foot, Zed noch btop ist installiert.
+set-themed-apps-none-of-kitty-ghostty-alacritty-foot-zed-or-btop = Weder kitty, Ghostty, Alacritty, foot noch Zed ist installiert.
 set-themed-apps-each-one-turned-on-changes-with-the-wallpaper = Jede eingeschaltete App wechselt mit dem Hintergrundbild.
 set-themed-apps-it-shows-in-windows-opened-after-a-change = {" "}Es zeigt sich in Fenstern, die nach einer Änderung geöffnet werden.
 set-themed-apps-add-the-line = Zeile hinzufügen
 set-themed-apps-install-qt6ct-to-give-qt-apps-such-as-ladybird-t = Installiere qt6ct, um Qt-Apps wie Ladybird die Farben des Themas zu geben.
-set-themed-apps-qt-apps-in-the-themes-colors = Qt-Apps in den Farben des Themas
+set-themed-apps-qt-apps-in-the-themes-colors = Mit Qt gebaute Apps in den Farben des Themas
 set-themed-apps-use-these-colors = Diese Farben verwenden
 set-themed-apps-sets-the-color-scheme-in-qt6ct-everything-else-i = Legt das Farbschema in qt6ct fest. Alles andere in seinen Einstellungen bleibt.
 set-themed-apps-qt6ct-has-colors-of-its-own-chosen = In qt6ct sind eigene Farben gewählt.
@@ -2379,7 +2383,8 @@ section-softcore = Softcore
 section-output = Ausgabe
 section-input = Eingabe
 section-terminals-and-editors = Terminals und Editoren
-section-qt-apps = Qt-Apps
+section-other-apps = Weitere Apps
+section-apps-built-with-qt = Mit Qt gebaute Apps
 section-you = Du
 section-weather = Wetter
 section-connections = Verbindungen

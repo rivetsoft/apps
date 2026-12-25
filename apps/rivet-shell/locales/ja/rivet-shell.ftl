@@ -998,7 +998,7 @@ wl-screen-corner = 画面の角
 
 ## Settings
 
-settings-system-user = ユーザー
+settings-system-user = プロフィール
 settings-online-accounts = オンラインアカウント
 settings-import-export = インポート/エクスポート
 settings-wallpaper = 壁紙
@@ -1019,6 +1019,9 @@ settings-displays = ディスプレイ
 settings-idle-lock = アイドルとロック
 settings-plugins = プラグイン
 settings-about = 情報
+settings-about-docs = ドキュメント
+settings-about-report-a-problem = 問題を報告
+set-shortcuts-softcore-has-these-keys = Softcoreにはこれらのキーがすでにあります。
 settings-shortcuts = ショートカット
 settings-simple = シンプル
 settings-advanced = 詳細
@@ -1062,6 +1065,7 @@ settings-notifications-the-battery-bar-running-app-dots-n = 通知、バッテ�
 settings-not-used = 未使用
 settings-not-on-a-panel = { $item }はパネルにありません。表示方法を変えるには「項目を追加」で追加してください。
 settings-not-installed = { $name }（未インストール）
+settings-install-in-rivet-manager = Rivet Managerでインストール
 settings-update-rivets-colors = Rivetの色を更新
 settings-updates-rivets-colors-in-matugen-and-recolors-th = matugenのRivetの色を更新し、今すぐデスクトップの色を変えます
 settings-template-updated-remaking-the-colors-now = テンプレートを更新しました。色を作り直しています。
@@ -1164,8 +1168,8 @@ settings-puts-back-the-widgets-a-new-setup-has-where-it-h = 新しく設定し�
 settings-to-open-it-with-a-key-bind-this-in-your-composit = キーで開くには、コンポジターの設定でこれをキーに割り当ててください。
 settings-open-the-hud = HUDを開く
 settings-open-in = { $name }で開く
-settings-the-weathers-place-and-units-are-on-the-system-u = 天気の場所と単位は「ユーザー」ページにあります。
-settings-choose-the-weathers-place-on-the-system-user-pag = 天気の場所は「ユーザー」ページで選んでください。
+settings-the-weather-widget-has-no-place-yet = 天気ウィジェットの場所がまだ選ばれていません。
+settings-weather-place-and-units = 天気の場所と単位
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = Waylandデスクトップのためのパネル、ドック、ウィジェット、壁紙。
 settings-couldnt-save-the-style = スタイルを保存できませんでした: { $e }
 # The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
@@ -2063,12 +2067,12 @@ set-sound-couldnt-be-read = サウンドを読み込めませんでした: { $e 
 
 ## Settings: apps in the theme's colors
 
-set-themed-apps-none-of-kitty-ghostty-alacritty-foot-zed-or-btop = kitty、Ghostty、Alacritty、foot、Zed、btopのいずれもインストールされていません。
+set-themed-apps-none-of-kitty-ghostty-alacritty-foot-zed-or-btop = kitty、Ghostty、Alacritty、foot、Zedのいずれもインストールされていません。
 set-themed-apps-each-one-turned-on-changes-with-the-wallpaper = オンにしたものは壁紙に合わせて変わります。
 set-themed-apps-it-shows-in-windows-opened-after-a-change = 変更後に開いたウィンドウに反映されます。
 set-themed-apps-add-the-line = 行を追加
 set-themed-apps-install-qt6ct-to-give-qt-apps-such-as-ladybird-t = LadybirdなどのQtアプリにテーマの色を使うには、qt6ctをインストールしてください。
-set-themed-apps-qt-apps-in-the-themes-colors = Qtアプリをテーマの色に
+set-themed-apps-qt-apps-in-the-themes-colors = Qtで作られたアプリをテーマの色にする
 set-themed-apps-use-these-colors = この色を使う
 set-themed-apps-sets-the-color-scheme-in-qt6ct-everything-else-i = qt6ctのカラースキームを設定します。ほかの設定はそのままです。
 set-themed-apps-qt6ct-has-colors-of-its-own-chosen = qt6ctで独自の色が選ばれています。
@@ -2316,7 +2320,8 @@ section-softcore = Softcore
 section-output = 出力
 section-input = 入力
 section-terminals-and-editors = ターミナルとエディター
-section-qt-apps = Qtアプリ
+section-other-apps = その他のアプリ
+section-apps-built-with-qt = Qtで作られたアプリ
 section-you = あなた
 section-weather = 天気
 section-connections = 接続

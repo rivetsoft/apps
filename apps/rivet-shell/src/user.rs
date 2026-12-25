@@ -1,5 +1,5 @@
 //! The person's picture: the file `~/.face`, which the lock screen, the login screen and other
-//! desktops' own read too. Set and taken away from the System User page; shown by the panel's User item.
+//! desktops' own read too. Set and taken away from the Profile page; shown by the panel's User item.
 
 use rivet_i18n::t;
 use std::path::{Path, PathBuf};

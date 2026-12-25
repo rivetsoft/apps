@@ -10,7 +10,6 @@
 use eframe::egui::{self, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2};
 use rivet_i18n::t;
 
-use crate::icon::{self, Icon};
 use crate::palette::mix;
 use crate::style::Style;
 
@@ -316,27 +315,43 @@ pub enum Button {
     Float,
 }
 
+/// The part of a bar at `r` that the name and buttons are centered in: all of it, less the
+/// rule Retro draws along the bottom.
+fn content(r: Rect) -> Rect {
+    Rect::from_min_max(r.min, Pos2::new(r.right(), r.bottom() - if crate::theme::retro() { RULE } else { 0.0 }))
+}
+
+const RULE: f32 = 2.0;
+
 /// Where each button goes on a bar at `r`: `minimize_is` is what the third button does.
+/// Everything lands on whole points: a button's height leaves the same room above and below
+/// it, and it is as far from the side as that (more, to clear a rounded corner).
 pub fn layout(r: Rect, bar: &Bar, minimize_is: Button) -> Vec<(Button, Rect)> {
+    let full = r.height();
+    let r = content(r);
     let h = r.height();
+    let even = |v: f32, lo: f32, hi: f32| ((v / 2.0).round() * 2.0).clamp(lo, hi);
     let size = match bar.look {
-        Look::Boxes => (h * 0.58).round().clamp(14.0, 24.0),
-        Look::Bevels => (h * 0.62).round().clamp(14.0, 22.0),
-        Look::Lights => (h * 0.4).round().clamp(11.0, 16.0),
-        Look::Pill => (h * 0.62).round().clamp(16.0, 26.0),
-        Look::Circles => (h * 0.64).round().clamp(16.0, 26.0),
+        Look::Boxes => even(full * 0.58, 14.0, 24.0),
+        Look::Bevels => even(full * 0.62, 14.0, 22.0),
+        Look::Lights => even(full * 0.4, 12.0, 16.0),
+        Look::Pill => even(full * 0.62, 16.0, 26.0),
+        Look::Circles => even(full * 0.64, 16.0, 26.0),
         Look::Glyphs => h,
-    };
+    }
+    .min(h);
+    let top = r.top() + ((h - size) / 2.0).floor();
     let gap = match bar.look {
-        Look::Lights => (h * 0.24).round().max(6.0),
+        Look::Lights => (full * 0.24).round().max(6.0),
         Look::Pill | Look::Glyphs => 0.0,
         Look::Bevels => 2.0,
-        _ => (h * 0.14).round().max(4.0),
+        _ => (full * 0.14).round().max(4.0),
     };
+    let above = ((h - size) / 2.0).floor();
     let edge = match bar.look {
         Look::Glyphs => 0.0,
-        Look::Lights => (h * 0.42).round(),
-        _ => ((h - size) / 2.0).round().max(4.0) + 2.0,
+        Look::Lights => above.max(6.0) + 4.0,
+        _ => above.max(6.0) + 2.0,
     };
     // From the outside in. On the right: close, maximize, minimize. On the left, close is still
     // outermost, then minimize and maximize, so traffic lights read red, yellow, green.
@@ -351,7 +366,7 @@ pub fn layout(r: Rect, bar: &Bar, minimize_is: Button) -> Vec<(Button, Rect)> {
     }
     let w = match bar.look {
         Look::Glyphs => h,
-        Look::Bevels => (size * 1.15).round(),
+        Look::Bevels => even(size * 1.15, 16.0, 26.0),
         _ => size,
     };
     order
@@ -363,7 +378,7 @@ pub fn layout(r: Rect, bar: &Bar, minimize_is: Button) -> Vec<(Button, Rect)> {
                 Side::Left => r.left() + off,
                 Side::Right => r.right() - off - w,
             };
-            (b, Rect::from_min_size(Pos2::new(x, r.center().y - size.min(h) / 2.0), Vec2::new(w, size.min(h))))
+            (b, Rect::from_min_size(Pos2::new(x.round(), top), Vec2::new(w, size)))
         })
         .collect()
 }
@@ -421,24 +436,10 @@ pub fn paint(p: &Painter, r: Rect, bar: &Bar, s: &State) {
     let quiet = !s.active && bar.unfocused != Unfocused::Same;
     let bg = s.fill.unwrap_or_else(|| fill(&v, bar, s.active, glass));
     p.rect_filled(r, 0.0, bg);
-    // Aged Beige's bar: a band that fades from deep blue to teal (gray when not focused) inside a
-    // rim of the face, its ink on the band's own color.
-    let mut band_ink = None;
-    if beige && s.fill.is_none() {
-        let c = crate::beige::of(&v);
-        p.rect_filled(r, 0.0, c.face);
-        band_ink = Some(crate::beige::paint_title(p, r.shrink(2.0), &c, !quiet));
-    }
-    if glass {
-        // A sheen along the top edge, as the glass's own surfaces have.
-        p.line_segment([r.left_top() + Vec2::new(0.0, 0.5), r.right_top() + Vec2::new(0.0, 0.5)], Stroke::new(1.0, Color32::from_white_alpha(if s.active { 46 } else { 24 })));
-    }
-    if retro {
-        let ink = crate::theme::retro_strong(&v);
-        p.line_segment([r.left_bottom() - Vec2::new(0.0, 1.0), r.right_bottom() - Vec2::new(0.0, 1.0)], Stroke::new(2.0, if quiet { crate::theme::retro_frame(&v) } else { ink }));
-    }
+    let (surface, band_ink) = paint_backdrop(p, r, bar, s.active, bg, s.fill.is_some());
     let ink = s.ink.or(band_ink).unwrap_or(if quiet { v.weak_text_color() } else { v.strong_text_color() });
     let room = buttons_width(r, bar);
+    let mid = content(r).center().y;
     // The title's room: the bar less the buttons, kept centered on the whole bar when it fits.
     let (left, right) = match bar.side {
         Side::Left => (r.left() + room + 8.0, r.right() - 10.0),
@@ -460,10 +461,10 @@ pub fn paint(p: &Painter, r: Rect, bar: &Bar, s: &State) {
     };
     if let Some(tex) = s.icon.filter(|_| bar.icon) {
         let sz = (r.height() * 0.55).round();
-        let ir = Rect::from_min_size(Pos2::new(x, r.center().y - sz / 2.0), Vec2::splat(sz));
+        let ir = Rect::from_min_size(Pos2::new(x, mid - sz / 2.0), Vec2::splat(sz));
         p.image(tex, ir, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), if quiet { Color32::from_white_alpha(150) } else { Color32::WHITE });
     }
-    let text_at = Pos2::new(x + icon_w, r.center().y - g.size().y / 2.0);
+    let text_at = Pos2::new(x + icon_w, mid - g.size().y / 2.0);
     let text_w = g.size().x;
     p.galley(text_at, g, ink);
     // Retro's pinstripes, either side of the title on a focused window.
@@ -478,7 +479,7 @@ pub fn paint(p: &Painter, r: Rect, bar: &Bar, s: &State) {
             runs.push((b, right));
         }
         let n = ((r.height() * 0.4) / 3.0).floor().max(2.0) as i32;
-        let top = r.center().y - (n as f32 - 1.0) * 1.5;
+        let top = mid - (n as f32 - 1.0) * 1.5;
         for (from, to) in runs {
             for i in 0..n {
                 let y = (top + i as f32 * 3.0).round() + 0.5;
@@ -486,23 +487,65 @@ pub fn paint(p: &Painter, r: Rect, bar: &Bar, s: &State) {
             }
         }
     }
-    paint_buttons(p, r, bar, s, bg);
+    buttons_on(p, r, bar, s, surface, s.ink.or(band_ink));
+}
+
+/// Draw what goes over a bar's fill `bg` at `r`, under its name and buttons: Aged Beige's band
+/// (unless the bar has a fill of its own), Glass's sheen and Retro's rule. Gives the color the
+/// buttons stand on, and the ink for words on Aged Beige's band.
+pub fn paint_backdrop(p: &Painter, r: Rect, bar: &Bar, active: bool, bg: Color32, own_fill: bool) -> (Color32, Option<Color32>) {
+    let ctx = p.ctx().clone();
+    let v = ctx.global_style().visuals.clone();
+    let lit = active || bar.unfocused == Unfocused::Same;
+    let mut out = (bg, None);
+    // Aged Beige's bar: a band that fades from deep blue to teal (gray when not focused) inside a
+    // rim of the face, its ink on the band's own color.
+    if crate::theme::beige_drawn() && !own_fill {
+        let c = crate::beige::of(&v);
+        p.rect_filled(r, 0.0, c.face);
+        let ink = crate::beige::paint_title(p, r.shrink(2.0), &c, lit);
+        let [from, to] = if lit { c.title } else { c.title_off };
+        out = (if bar.side == Side::Left { from } else { to }, Some(ink));
+    }
+    if crate::glass::of(&ctx).is_some() {
+        // A sheen along the top edge, as the glass's own surfaces have.
+        p.line_segment([r.left_top() + Vec2::new(0.0, 0.5), r.right_top() + Vec2::new(0.0, 0.5)], Stroke::new(1.0, Color32::from_white_alpha(if active { 46 } else { 24 })));
+    }
+    if crate::theme::retro() {
+        let ink = if lit { crate::theme::retro_strong(&v) } else { crate::theme::retro_frame(&v) };
+        p.rect_filled(Rect::from_min_max(Pos2::new(r.left(), r.bottom() - RULE), r.max), 0.0, ink);
+    }
+    out
+}
+
+/// `color`, moved toward black or white only as far as it takes to stand out from `bg` at 3 to
+/// 1, what WCAG asks of a control's symbol and shape.
+fn seen(color: Color32, bg: Color32) -> Color32 {
+    let away = if crate::theme::contrast(Color32::WHITE, bg) > crate::theme::contrast(Color32::BLACK, bg) { Color32::WHITE } else { Color32::BLACK };
+    (0..=20).map(|i| mix(color, away, i as f32 / 20.0)).find(|c| crate::theme::contrast(*c, bg) >= 3.0).unwrap_or(away)
 }
 
 /// Draw only a bar's buttons, where `layout` puts them in `r`, on a bar filled `bg`: for an
 /// app whose bar holds more than a title (Rivet Files' menus).
 pub fn paint_buttons(p: &Painter, r: Rect, bar: &Bar, s: &State, bg: Color32) {
+    buttons_on(p, r, bar, s, bg, s.ink);
+}
+
+fn buttons_on(p: &Painter, r: Rect, bar: &Bar, s: &State, bg: Color32, named: Option<Color32>) {
     let ctx = p.ctx().clone();
     let v = ctx.global_style().visuals.clone();
     let retro = crate::theme::retro();
     let quiet = !s.active && bar.unfocused != Unfocused::Same;
-    let ink = s.ink.unwrap_or(if quiet { v.weak_text_color() } else { v.strong_text_color() });
+    let ink = named.unwrap_or(if quiet { v.weak_text_color() } else { v.strong_text_color() });
+    // A see-through bar (Glass's) is measured as the panel behind its tint.
+    let bg = if bg.is_opaque() { bg } else { v.panel_fill.to_opaque() };
     let buttons = layout(r, bar, s.minimize_is);
     if quiet && bar.unfocused == Unfocused::Hide && !s.over_buttons {
         return;
     }
+    let tint = |a: f32| mix(bg, v.text_color(), a);
     if bar.look == Look::Pill && !buttons.is_empty() {
-        let all = buttons.iter().map(|(_, b)| *b).reduce(|a, b| a.union(b)).unwrap_or(r).expand2(Vec2::new(4.0, 2.0));
+        let all = buttons.iter().map(|(_, b)| *b).reduce(|a, b| a.union(b)).unwrap_or(r).expand(2.0);
         p.rect_filled(all, all.height() / 2.0, v.text_color().gamma_multiply(if quiet { 0.05 } else { 0.09 }));
         p.rect_stroke(all, all.height() / 2.0, Stroke::new(1.0, v.text_color().gamma_multiply(if quiet { 0.1 } else { 0.18 })), StrokeKind::Inside);
     }
@@ -511,10 +554,14 @@ pub fn paint_buttons(p: &Painter, r: Rect, bar: &Bar, s: &State, bg: Color32) {
         let lit = s.hover == Some(b);
         let down = lit && s.pressed;
         let close = b == Button::Close;
-        let glyph_ink = |on: Color32| if lit && close { crate::theme::on(danger) } else { on };
+        // A symbol's color on the fill under it: the bar's ink, else the text's where the ink is
+        // lost on that fill (Aged Beige's white hover on its blue band).
+        let on = |face: Color32| if lit && close { crate::theme::on(danger) } else if crate::theme::contrast(ink, face) >= 3.0 { ink } else { seen(v.strong_text_color(), face) };
+        let h = br.height();
+        let size = (h * 0.46).round().max(10.0);
         match bar.look {
             Look::Boxes => {
-                let face = if down { mix(bg, v.text_color(), 0.18) } else if lit { mix(bg, v.text_color(), 0.1) } else { mix(bg, v.text_color(), 0.04) };
+                let face = if down { tint(0.18) } else if lit { tint(0.1) } else { tint(0.04) };
                 let face = if lit && close { danger } else { face };
                 let rr = crate::theme::r_xs();
                 p.rect_filled(br, rr, face);
@@ -529,26 +576,28 @@ pub fn paint_buttons(p: &Painter, r: Rect, bar: &Bar, s: &State, bg: Color32) {
                 p.line_segment([i.right_bottom(), i.left_bottom()], Stroke::new(1.5, brc));
                 let edge = if quiet { crate::theme::retro_frame(&v) } else { crate::theme::retro_strong(&v) };
                 p.rect_stroke(br, rr, Stroke::new(if retro { 1.5 } else { 1.0 }, edge), StrokeKind::Inside);
-                symbol(p, br, b, s, glyph_ink(ink), 0.56);
+                symbol(p, br, b, s, on(face), size, 1.5);
             }
             Look::Circles => {
                 let c = br.center();
-                let rad = br.height() / 2.0;
-                let face = if lit && close { danger } else if lit { v.widgets.hovered.bg_fill } else { mix(bg, v.text_color(), if quiet { 0.06 } else { 0.1 }) };
+                let rad = h / 2.0;
+                let face = if lit && close { danger } else if lit { v.widgets.hovered.bg_fill } else { tint(if quiet { 0.06 } else { 0.1 }) };
                 p.circle_filled(c, if down { rad - 1.0 } else { rad }, face);
-                symbol(p, br, b, s, glyph_ink(ink), 0.62);
+                symbol(p, br, b, s, on(face), size, 1.5);
             }
             Look::Pill => {
+                let face = if lit && close { danger } else if lit { tint(0.2) } else { tint(if quiet { 0.05 } else { 0.09 }) };
                 if lit {
-                    p.rect_filled(br, br.height() / 2.0, if close { danger } else { v.text_color().gamma_multiply(0.14) });
+                    p.rect_filled(br, h / 2.0, face);
                 }
-                symbol(p, br, b, s, glyph_ink(ink), 0.56);
+                symbol(p, br, b, s, on(face), size, 1.5);
             }
             Look::Lights => {
                 let c = br.center();
-                let rad = br.height() / 2.0;
-                let color = if quiet && !s.over_buttons {
-                    mix(bg, v.text_color(), 0.22)
+                let rad = h / 2.0;
+                let grey = quiet && !s.over_buttons;
+                let color = if grey {
+                    seen(tint(0.22), bg)
                 } else {
                     match b {
                         Button::Close => RED,
@@ -556,40 +605,83 @@ pub fn paint_buttons(p: &Painter, r: Rect, bar: &Bar, s: &State, bg: Color32) {
                         Button::Maximize => GREEN,
                     }
                 };
-                p.circle_filled(c, rad, if down { mix(color, Color32::BLACK, 0.2) } else { color });
-                p.circle_stroke(c, rad - 0.5, Stroke::new(1.0, mix(color, Color32::BLACK, 0.18)));
+                let color = if down { mix(color, Color32::BLACK, 0.2) } else { color };
+                p.circle_filled(c, rad, color);
+                // The rim is what sets a bright dot off a light bar.
+                p.circle_stroke(c, rad - 0.5, Stroke::new(1.0, seen(mix(color, Color32::BLACK, 0.18), bg)));
                 if s.over_buttons {
-                    symbol(p, br, b, s, Color32::from_black_alpha(150), 0.8);
+                    symbol(p, br, b, s, seen(mix(color, Color32::BLACK, 0.65), color), (h * 0.55).round().max(6.0), 1.0);
                 }
             }
             Look::Bevels => {
                 let c = crate::beige::of(&v);
                 crate::beige::paint_title_button(p, br, &c, down);
-                let col = if lit && close { danger } else if quiet { c.weak } else { c.text };
-                symbol(p, if down { br.translate(Vec2::splat(1.0)) } else { br }, b, s, col, 0.62);
+                let col = if lit && close { seen(danger, c.face) } else { seen(if quiet { c.weak } else { c.text }, c.face) };
+                symbol(p, if down { br.translate(Vec2::splat(1.0)) } else { br }, b, s, col, size, 1.5);
             }
             Look::Glyphs => {
+                let face = if lit && close { danger } else if lit { v.widgets.hovered.bg_fill } else { bg };
                 if lit {
-                    p.circle_filled(br.center(), (br.height() * 0.34).max(6.0), if close { danger } else { v.widgets.hovered.bg_fill });
+                    p.circle_filled(br.center(), (h * 0.34).max(6.0), face);
                 }
-                symbol(p, br, b, s, glyph_ink(ink), 0.42);
+                symbol(p, br, b, s, on(face), (h * 0.34).round().max(10.0), 1.5);
             }
         }
     }
 }
 
-/// A button's symbol from Rivet's icon set, `part` of the button's height across.
-fn symbol(p: &Painter, r: Rect, b: Button, s: &State, col: Color32, part: f32) {
-    let i = match b {
-        Button::Close => Icon::Close,
-        Button::Maximize if s.maximized => Icon::Restore,
-        Button::Maximize => Icon::Maximize,
-        Button::Minimize => Icon::Minimize,
-        Button::Float if s.floating => Icon::WindowColumns,
-        Button::Float => Icon::Floating,
+/// A button's symbol in the middle of `r`, `size` points across with lines `line` points thick,
+/// drawn on whole pixels so its straight edges are sharp at any scale.
+fn symbol(p: &Painter, r: Rect, b: Button, s: &State, col: Color32, size: f32, line: f32) {
+    let ppp = p.ctx().pixels_per_point();
+    let n = (size * ppp).round();
+    let t = (line * ppp).round().max(1.0);
+    let origin = ((r.center().to_vec2() * ppp) - Vec2::splat(n / 2.0)).round();
+    let at = |x: f32, y: f32| Pos2::new((origin.x + x) / ppp, (origin.y + y) / ppp);
+    let bar = |x: f32, y: f32, w: f32, h: f32| {
+        p.rect_filled(Rect::from_min_max(at(x, y), at(x + w, y + h)), 0.0, col);
     };
-    let size = (r.height() * part).round().max(8.0);
-    icon::paint_status(p, Rect::from_center_size(r.center(), Vec2::splat(size)), i, col);
+    let frame = |x: f32, y: f32, w: f32, h: f32| {
+        bar(x, y, w, t);
+        bar(x, y + h - t, w, t);
+        bar(x, y + t, t, h - 2.0 * t);
+        bar(x + w - t, y + t, t, h - 2.0 * t);
+    };
+    match b {
+        Button::Close => {
+            // The ends stay inside the box, so the X is as large as the square looks.
+            let e = t * 0.35;
+            let stroke = Stroke::new(t / ppp, col);
+            p.line_segment([at(e, e), at(n - e, n - e)], stroke);
+            p.line_segment([at(n - e, e), at(e, n - e)], stroke);
+        }
+        Button::Minimize => bar(0.0, ((n - t) / 2.0).floor(), n, t),
+        Button::Maximize if s.maximized => {
+            // Two windows: the front one low and left, the back one's top and right behind it.
+            let d = (n * 0.28).round().max(t + 1.0);
+            let side = n - d;
+            frame(0.0, d, side, side);
+            bar(d, 0.0, side, t);
+            bar(n - t, t, t, side - t);
+            bar(d, t, t, d - t);
+            bar(side, side - t, d - t, t);
+        }
+        Button::Maximize => frame(0.0, 0.0, n, n),
+        // Back to the columns: a window in three.
+        Button::Float if s.floating => {
+            frame(0.0, 0.0, n, n);
+            let third = (n / 3.0).floor();
+            bar(third, t, t, n - 2.0 * t);
+            bar(n - third - t, t, t, n - 2.0 * t);
+        }
+        // Float: a window with its shadow below and to the right.
+        Button::Float => {
+            let d = (n * 0.25).round().max(t + 1.0);
+            frame(0.0, 0.0, n - d, n - d);
+            bar(d, n - t, n - d, t);
+            bar(n - t, d, t, n - d - t);
+        }
+    }
 }
 
 /// What the buttons are called, for a screen reader and a tooltip.
@@ -875,6 +967,37 @@ mod tests {
         assert_eq!(set, "[Settings]\ngtk-theme-name=Adwaita\ngtk-decoration-layout=icon:close\n\n[Other]\na=b\n");
         assert_eq!(with_ini_line(&set, "Settings", "gtk-decoration-layout", None), "[Settings]\ngtk-theme-name=Adwaita\n\n[Other]\na=b\n");
         assert_eq!(with_ini_line("", "Settings", "k", Some("v")), "[Settings]\nk=v\n");
+    }
+
+    #[test]
+    fn buttons_sit_evenly_on_whole_points() {
+        for style in Style::ALL {
+            for &look in Look::ALL {
+                for &height in Height::ALL {
+                    let bar = Bar { look, height, ..Bar::of(style) };
+                    let whole = Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, bar.points()));
+                    let placed = layout(whole, &bar, Button::Minimize);
+                    let r = content(whole);
+                    let gaps: Vec<f32> = placed.windows(2).map(|w| w[0].1.left() - w[1].1.right()).collect();
+                    assert!(gaps.windows(2).all(|g| g[0] == g[1]), "{look:?} {height:?}: {gaps:?}");
+                    for (_, b) in &placed {
+                        assert_eq!(b.min, b.min.round(), "{look:?} {height:?}");
+                        assert_eq!(b.top() - r.top(), r.bottom() - b.bottom(), "{look:?} {height:?}");
+                    }
+                    let edge = r.right() - placed[0].1.right();
+                    assert!(look == Look::Glyphs || edge >= placed[0].1.top().max(8.0), "{look:?} {height:?}: {edge}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn symbols_stand_out() {
+        for bg in [Color32::BLACK, Color32::from_gray(48), Color32::from_gray(128), Color32::from_gray(235), Color32::WHITE, YELLOW, GREEN, RED] {
+            for color in [Color32::from_gray(90), Color32::from_gray(200), RED, YELLOW, GREEN, bg] {
+                assert!(crate::theme::contrast(seen(color, bg), bg) >= 3.0, "{color:?} on {bg:?}");
+            }
+        }
     }
 
     #[test]
