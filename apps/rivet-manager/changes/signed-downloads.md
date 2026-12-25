@@ -1,0 +1,1 @@
+- **Ready to hold downloads to a signature.** Rivet Manager can check that a download was built by Rivet's own release workflow, not just that it arrived whole. It switches on app by app as their releases start being signed.

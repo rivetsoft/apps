@@ -34,6 +34,7 @@ pub mod plugins;
 pub use rivet_ext;
 pub mod releases;
 pub mod session;
+pub mod signed;
 pub mod state;
 pub mod tools;
 

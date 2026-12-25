@@ -74,6 +74,9 @@ error-server-refused = the server refused the download ({ $code }), so nothing w
 error-bad-checksum-file = the checksum published with it isn't valid, so nothing was installed
 error-run-sha256sum = couldn't run sha256sum: { $error }
 error-checksum-mismatch = the download doesn't match its checksum, so nothing was installed. It may have been damaged on the way: try again
+# $app is an app's title and $version its version.
+error-signature-missing = { $app } { $version } isn't signed, so nothing was installed. If it only just came out, try again in a few minutes
+error-signature-bad = the download's signature didn't check out, so nothing was installed
 error-install = couldn't install it: { $error }
 error-start-installer = couldn't start its installer: { $error }
 error-installer-timeout = its installer didn't finish in 5 minutes
