@@ -3,7 +3,7 @@
 
 ## The command line: rivet-snip --help, and what it prints. Keep the commands, their options, FILE and SECONDS as they are; the descriptions are lined up after them by the program.
 
-help-title = Rivet Snip: recorta y marca capturas de pantalla
+help-title = Rivet Snip: recorta y marca capturas de pantalla, y graba la pantalla
 help-usage = Uso:
 help-desktop-entry = Añadir Rivet Snip al lanzador de apps (para este usuario)
 help-help = Esta ayuda
