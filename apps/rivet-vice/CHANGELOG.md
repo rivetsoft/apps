@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2
+
+- Stop now ends unpacking a single compressed file (.gz, .xz, .bz2, .zst, .lz).
+- Extract Selected leaves out a path that climbs out of the archive (`../name`).
+- An archive that unpacks to more than 10 GB or 100,000 files is stopped and nothing of it is left; Vice asks before extracting it anyway.
+
 ## 0.5.1
 
 Aged Beige got legible. Your zip files are unmoved.
