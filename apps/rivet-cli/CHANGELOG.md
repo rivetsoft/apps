@@ -2,7 +2,7 @@
 
 ## 0.3.0
 
-`rivet yank` pulls a bad release, and `rivet prune-releases` clears out old downloads. Still early.
+`rivet yank` withdraws a bad release, and `rivet prune-releases` clears out old downloads. Still early.
 
 - `rivet prune-releases` removes old releases' downloads, and `rivet yank` withdraws a release so it's never offered.
 - `rivet plugin pack` run inside the plugin's own folder no longer fails now and then with "file changed as we read it".
