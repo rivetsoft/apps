@@ -134,6 +134,9 @@ pub fn tools() -> Vec<Tool> {
 /// or title.
 fn find_note(root: &Path, asked: &str) -> Result<PathBuf, String> {
     let rel = asked.trim().trim_start_matches('/');
+    if climbs(rel) {
+        return Err(outside(asked, root));
+    }
     for p in [root.join(rel), root.join(format!("{rel}.md"))] {
         if p.is_file() {
             return Ok(p);
@@ -144,6 +147,15 @@ fn find_note(root: &Path, asked: &str) -> Result<PathBuf, String> {
         Some(n) => Ok(n.path.clone()),
         None => Err(format!("There's no note {asked} in {}. Use search to find its path.", root.display())),
     }
+}
+
+/// Whether a note's path has a `..` in it, which would leave the vault it was asked for in.
+fn climbs(rel: &str) -> bool {
+    Path::new(rel).components().any(|c| matches!(c, std::path::Component::ParentDir))
+}
+
+fn outside(asked: &str, root: &Path) -> String {
+    format!("{asked} isn't inside {}. Name a note by its path in the vault, without \"..\".", root.display())
 }
 
 /// How many lines the frontmatter takes, so a todo's line in the body is a line in the file.
@@ -270,6 +282,9 @@ fn write_note(ctx: &Ctx, args: &Value) -> Value {
         Ok(r) => r,
         Err(e) => return refused(e),
     };
+    if climbs(asked.trim()) {
+        return refused(outside(asked, &root));
+    }
     let mut path = root.join(asked.trim().trim_start_matches('/'));
     if !path.extension().is_some_and(|x| x.eq_ignore_ascii_case("md") || x.eq_ignore_ascii_case("markdown")) {
         let mut name = path.file_name().map(|n| n.to_os_string()).unwrap_or_default();
@@ -453,6 +468,14 @@ mod tests {
         call_ok(&ctx, "write_note", json!({ "note": "a", "markdown": "x", "vault": "Fresh" }));
         assert!(home.join("Fresh/a.md").is_file());
         assert!(call_err(&ctx, "write_note", json!({ "note": "a" })).contains("needs"));
+        // A path that climbs out of the vault is refused, for reading, writing and ticking.
+        std::fs::write(home.join("beside.md"), "- [ ] Mine\n").unwrap();
+        for tool in ["open_note", "write_note", "tick_todo"] {
+            let said = call_err(&ctx, tool, json!({ "note": "../beside.md", "markdown": "theirs", "todo": "Mine" }));
+            assert!(said.contains("isn't inside"), "{tool}: {said}");
+        }
+        assert!(call_err(&ctx, "write_note", json!({ "note": "Projects/../../beside", "markdown": "theirs" })).contains("isn't inside"));
+        assert_eq!(std::fs::read_to_string(home.join("beside.md")).unwrap(), "- [ ] Mine\n");
         std::fs::remove_dir_all(home).ok();
     }
 

@@ -1,0 +1,1 @@
+- AI Tools: a note's path with `..` in it is refused, so reading, writing and ticking stay inside the vault named.
