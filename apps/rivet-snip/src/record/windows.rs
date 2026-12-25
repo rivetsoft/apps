@@ -21,6 +21,13 @@ use crate::settings::{self, Settings};
 
 const BUTTON: Vec2 = Vec2::new(96.0, 30.0);
 
+/// A trimmed copy: its file, size and length.
+struct Cut {
+    file: PathBuf,
+    size: u64,
+    length: Option<f64>,
+}
+
 /// The finished recording, and what's being done with it.
 #[derive(Default)]
 struct Saved {
@@ -35,7 +42,7 @@ struct Saved {
     /// The times the frames were last asked for.
     asked: Option<(f64, f64)>,
     loading: Option<Receiver<[Option<egui::ColorImage>; 2]>>,
-    cutting: Option<Receiver<Result<PathBuf, String>>>,
+    cutting: Option<Receiver<Result<Cut, String>>>,
 }
 
 enum Screen {
@@ -307,10 +314,11 @@ impl App {
         if let Some(Ok(done)) = v.cutting.as_ref().map(|r| r.try_recv()) {
             v.cutting = None;
             match done {
-                Ok(file) => {
-                    v.size = std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
-                    v.length = super::seconds(&file);
-                    (v.from, v.to, v.trimming, v.file) = (0.0, v.length.unwrap_or(0.0), false, file);
+                Ok(cut) => {
+                    (v.size, v.length) = (cut.size, cut.length);
+                    (v.from, v.to, v.trimming, v.file) = (0.0, v.length.unwrap_or(0.0), false, cut.file);
+                    // The new file's frames are asked for if it's trimmed again.
+                    (v.frames, v.asked) = (Default::default(), None);
                     ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(Vec2::new(460.0, 190.0)));
                 }
                 Err(e) => self.note = Some(t!("record-trim-failed", error = e)),
@@ -364,7 +372,8 @@ impl App {
                 let (tx, rx) = channel();
                 let (file, from, to, ctx) = (v.file.clone(), v.from, v.to, ctx.clone());
                 std::thread::spawn(move || {
-                    let _ = tx.send(super::trim(&tools, &file, from, to));
+                    let cut = super::trim(&tools, &file, from, to).map(|file| Cut { size: std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0), length: super::seconds(&file), file });
+                    let _ = tx.send(cut);
                     ctx.request_repaint();
                 });
                 v.cutting = Some(rx);
@@ -395,8 +404,9 @@ impl App {
         if copy && !shot {
             let path = file.to_string_lossy().into_owned();
             // wl-copy keeps offering it after this window closes.
-            let kept = capture::has("wl-copy") && Command::new("wl-copy").args(["--", &path]).stdin(Stdio::null()).stdout(Stdio::null()).status().is_ok_and(|s| s.success());
-            if !kept {
+            if std::env::var_os("WAYLAND_DISPLAY").is_some() && capture::has("wl-copy") {
+                std::thread::spawn(move || Command::new("wl-copy").args(["--", &path]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status());
+            } else {
                 ctx.copy_text(path);
             }
             self.note = Some(t!("record-copied-path").into());
@@ -414,6 +424,9 @@ impl App {
             // the frame's own pixels.
             let side = ctx.input(|i| i.max_texture_side).max(2048);
             *texture = Some(ctx.load_texture("rivet-snip-frame", within(i, side), egui::TextureOptions::LINEAR));
+            // Asked again once the window is up: a compositor that tiles windows may not take
+            // it from the start.
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
         }
         let Some(tex) = texture else { return };
         let full = ui.max_rect();

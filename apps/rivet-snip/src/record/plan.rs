@@ -86,7 +86,7 @@ pub struct Tools {
     pub slurp: bool,
     /// The desktop can share its screen (xdg-desktop-portal's ScreenCast).
     pub portal: bool,
-    /// The compositor lets programs read the screen (not GNOME's or KDE's).
+    /// The compositor offers wlr-screencopy, which wf-recorder reads the screen with.
     pub screencopy: bool,
     /// The graphics card VA-API encodes on.
     pub render_node: Option<PathBuf>,
@@ -121,6 +121,32 @@ const GST_ELEMENTS: &[&str] = &[
     "opusenc",
 ];
 
+/// What wf-recorder reads the screen with. Asked of the compositor before anything else, so a
+/// compositor without it goes straight to the desktop's screen sharing.
+const SCREENCOPY: &str = "zwlr_screencopy_manager_v1";
+
+/// The elements Snip uses, from `gst-inspect-1.0`'s list (`plugin:  element: what it is`).
+fn gst_elements(list: &str) -> HashSet<String> {
+    list.lines().filter_map(|l| l.split(": ").nth(1)).map(str::trim).filter(|e| GST_ELEMENTS.contains(e)).map(String::from).collect()
+}
+
+/// The interfaces the Wayland compositor offers; empty off Wayland.
+fn wayland_globals() -> Vec<String> {
+    use wayland_client::globals::{GlobalListContents, registry_queue_init};
+    use wayland_client::protocol::wl_registry::{self, WlRegistry};
+    use wayland_client::{Connection, Dispatch, QueueHandle};
+    struct Globals;
+    impl Dispatch<WlRegistry, GlobalListContents> for Globals {
+        fn event(_: &mut Self, _: &WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+    }
+    if std::env::var_os("WAYLAND_DISPLAY").is_none() {
+        return Vec::new();
+    }
+    let Ok(conn) = Connection::connect_to_env() else { return Vec::new() };
+    let Ok((globals, _queue)) = registry_queue_init::<Globals>(&conn) else { return Vec::new() };
+    globals.contents().with_list(|list| list.iter().map(|g| g.interface.clone()).collect())
+}
+
 fn output(program: &str, args: &[&str]) -> Option<std::process::Output> {
     Command::new(program).args(args).stdin(Stdio::null()).output().ok()
 }
@@ -129,8 +155,11 @@ impl Tools {
     /// Looks around. Runs a few programs, so call it off the frame.
     pub fn detect() -> Tools {
         let mut t = Tools { wf: has("wf-recorder"), gsr: has("gpu-screen-recorder"), slurp: has("slurp"), ..Tools::default() };
-        if has("gst-launch-1.0") && has("gst-inspect-1.0") {
-            t.gst = GST_ELEMENTS.iter().filter(|e| output("gst-inspect-1.0", &["--exists", e]).is_some_and(|o| o.status.success())).map(|e| e.to_string()).collect();
+        if has("gst-launch-1.0")
+            && has("gst-inspect-1.0")
+            && let Some(o) = output("gst-inspect-1.0", &[])
+        {
+            t.gst = gst_elements(&String::from_utf8_lossy(&o.stdout));
         }
         if has("ffmpeg")
             && let Some(o) = output("ffmpeg", &["-hide_banner", "-encoders"])
@@ -138,8 +167,7 @@ impl Tools {
             t.ffmpeg = String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.split_whitespace().nth(1)).map(String::from).collect();
         }
         t.portal = rivet_xdg::portal::can_screencast();
-        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_lowercase();
-        t.screencopy = std::env::var_os("WAYLAND_DISPLAY").is_some() && !["gnome", "kde", "cosmic"].iter().any(|d| desktop.contains(d));
+        t.screencopy = wayland_globals().iter().any(|g| g == SCREENCOPY);
         t.render_node = (128..132).map(|n| PathBuf::from(format!("/dev/dri/renderD{n}"))).find(|p| p.exists());
         t
     }
@@ -422,6 +450,14 @@ mod tests {
         assert!(read.contains("videocrop left=10 top=20 right=969 bottom=580") && read.contains("width=300,height=200") && read.contains("path=42"), "{read}");
         let write = line(gst_encode((300, 200), "x264enc", Kind::Mp4, Path::new("/tmp/a b.mp4")));
         assert!(write.contains("width=300 height=200 framerate=30/1") && write.contains("location=\"/tmp/a b.mp4\""), "{write}");
+    }
+
+    #[test]
+    fn gstreamers_list_is_read() {
+        let list = "pipewire:  pipewiresrc: PipeWire source\nx264:  x264enc: x264 H.264 Encoder\nvideo4linux2:  v4l2src: Video (video4linux2) Source\n\nTotal count: 3 plugins\n";
+        let mut got: Vec<String> = gst_elements(list).into_iter().collect();
+        got.sort();
+        assert_eq!(got, ["pipewiresrc", "x264enc"]);
     }
 
     #[test]

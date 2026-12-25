@@ -62,8 +62,8 @@ Snip runs what is installed, and encodes on the graphics card (VA-API) where it 
 | For | Needs |
 | --- | --- |
 | Screen or window | xdg-desktop-portal's screen sharing and GStreamer with its PipeWire plugin, or gpu-screen-recorder |
-| Screen or region on Softcore, Sway, Hyprland, niri and the like | wf-recorder, and slurp for a region |
-| Region elsewhere | the portal and GStreamer |
+| Screen or region where the compositor offers wlr-screencopy (Softcore, Sway, Hyprland, niri and the like) | wf-recorder, and slurp for a region |
+| Region elsewhere | the portal and GStreamer, with a frame of the screen to drag on |
 | Sound | PipeWire, and ffmpeg or GStreamer's audio encoders |
 | Trimming | ffmpeg |
 

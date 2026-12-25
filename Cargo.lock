@@ -4738,6 +4738,7 @@ dependencies = [
  "rivet-look",
  "rivet-menu",
  "rivet-xdg",
+ "wayland-client",
 ]
 
 [[package]]

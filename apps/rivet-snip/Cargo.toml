@@ -24,6 +24,8 @@ rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
 # Reading the picture handed over (a compositor's PNG, or any picture opened with it).
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+# Whether the compositor offers wlr-screencopy, before wf-recorder is tried.
+wayland-client = "0.31"
 # Sound in a screen recording, through PipeWire's own tools.
 rivet-capture = { path = "../../crates/rivet-capture" }
 # The local time, for a saved file's name.

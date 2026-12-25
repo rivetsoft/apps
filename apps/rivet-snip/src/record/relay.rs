@@ -14,7 +14,8 @@ use super::plan::FPS;
 
 #[derive(Default)]
 struct Latest {
-    frame: Vec<u8>,
+    /// Shared with the writer, so handing it a frame copies nothing.
+    frame: Arc<Vec<u8>>,
     /// The reading program has stopped sending.
     ended: bool,
 }
@@ -55,9 +56,11 @@ impl Relay {
         std::thread::spawn(move || {
             let mut next = vec![0u8; len];
             while frames.read_exact(&mut next).is_ok() {
-                if let Ok(mut l) = kept.lock() {
-                    std::mem::swap(&mut l.frame, &mut next);
-                }
+                let Ok(mut l) = kept.lock() else { break };
+                let old = std::mem::replace(&mut l.frame, Arc::new(next));
+                drop(l);
+                // The last frame's memory, unless the writer still has it.
+                next = Arc::try_unwrap(old).unwrap_or_default();
                 next.resize(len, 0);
             }
             if let Ok(mut l) = kept.lock() {
@@ -132,14 +135,10 @@ impl Drop for Relay {
 fn write(mut pipe: impl Write, latest: &Mutex<Latest>, stop: &AtomicBool) {
     let mut started = None;
     let mut sent = 0u64;
-    let mut frame = Vec::new();
     while !stop.load(Ordering::SeqCst) {
-        let ended = match latest.lock() {
-            Ok(l) => {
-                frame.clone_from(&l.frame);
-                l.ended
-            }
-            Err(_) => true,
+        let (frame, ended) = match latest.lock() {
+            Ok(l) => (l.frame.clone(), l.ended),
+            Err(_) => break,
         };
         if ended {
             break;
