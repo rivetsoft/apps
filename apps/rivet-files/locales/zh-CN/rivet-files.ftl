@@ -49,6 +49,7 @@ new-file-name = 未命名文档
 error-open-title = 无法打开
 error-open-file-title = 无法打开文件
 error-open-edit-title = 无法打开 Rivet Edit
+error-open-diskjockey-title = 无法打开 Rivet Disk Jockey
 error-open-longshot-title = 无法打开 Rivet Long Shot
 error-terminal-title = 无法打开终端
 error-eject-title = 无法弹出
@@ -92,6 +93,7 @@ menu-open = 打开
 menu-rename-bookmark = 重命名…
 menu-remove-bookmark = 移除
 menu-unmount = 卸载
+menu-open-in-diskjockey = 在 Rivet Disk Jockey 中打开
 
 ## Sorting, in the View menu and the column headers' menu.
 

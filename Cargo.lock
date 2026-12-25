@@ -4217,6 +4217,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-diskjockey"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "libc",
+ "rivet-i18n",
+ "rivet-kit",
+ "rivet-look",
+ "rivet-menu",
+ "rivet-tools",
+ "rivet-xdg",
+ "serde_json",
+ "sha2",
+ "zbus",
+]
+
+[[package]]
 name = "rivet-doc"
 version = "0.1.0"
 dependencies = [

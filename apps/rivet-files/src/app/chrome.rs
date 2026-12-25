@@ -1390,6 +1390,9 @@ impl RivetApp {
                     if ui.button(t!("menu-unmount")).clicked() {
                         self.pending.push(Action::Unmount(m.clone()));
                     }
+                    if Self::rivet_diskjockey().is_some() && m.device.starts_with("/dev/") && ui.button(t!("menu-open-in-diskjockey")).clicked() {
+                        self.pending.push(Action::OpenInDiskJockey(m.device.clone()));
+                    }
                 });
             }
         }

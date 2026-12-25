@@ -523,6 +523,32 @@
       }
     },
     {
+      "id": "diskjockey",
+      "title": "Rivet Disk Jockey",
+      "blurb": "Manage drives and write images to USB sticks",
+      "kind": "app",
+      "bin": "rivet-diskjockey",
+      "dist": "rivet-diskjockey",
+      "tag_prefix": "rivet-diskjockey-v",
+      "held": true,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-diskjockey.svg",
+          "sha256": "9e85a82ec41f45a542618790670e67c43f23fb0d9ed8d9b147ff650a28ba8ebe"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-diskjockey-modern.svg",
+          "sha256": "92fbcbc485eb51cd690a417630c2fedc8fc8afd2092d0b385741919403ffbb9e"
+        }
+      }
+    },
+    {
       "id": "fetch",
       "title": "Rivet Fetch",
       "blurb": "This computer at a glance in the terminal, beside Rivet the mascot",

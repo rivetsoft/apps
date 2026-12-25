@@ -1,0 +1,66 @@
+[package]
+name = "rivet-diskjockey"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Manage drives and write images to USB sticks"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/rivetsoft/apps"
+publish = false
+
+[[bin]]
+name = "rivet-diskjockey"
+path = "src/main.rs"
+
+[dependencies]
+# The window, --screenshot drawn in memory, and the allocator's setup.
+rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
+# The look: colors, fonts, icons, the toolbar, the sidebar, Preferences.
+rivet-look = { path = "../../crates/rivet-look" }
+# The settings file, the launcher entry, opening files and folders.
+rivet-xdg = { path = "../../crates/rivet-xdg" }
+# Its tools for AI assistants, `rivet-diskjockey mcp` (docs/app-tools.md).
+rivet-tools = { path = "../../crates/rivet-tools" }
+serde_json = "1.0.154"
+# UDisks2 over the system bus: the drives, and everything done to them.
+zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
+# Checking an image, and what was written, by SHA256.
+sha2 = "0.11"
+# Space used on a mounted filesystem, and opening a drive with O_EXCL.
+libc = "0.2.191"
+# Its words in the person's language (locales/).
+rivet-i18n = { path = "../../crates/rivet-i18n" }
+# The menus, drawn under the toolbar's menu button or shown on Rivet Shell's panel.
+rivet-menu = { path = "../../crates/rivet-menu" }
+eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
+
+# What the rivet command knows about this app (docs/cli.md). Held back from release until it's
+# ready: removing held here and HOLD=1 in utilities/lib/apps.sh releases it.
+[package.metadata.rivet]
+id = "diskjockey"
+name = "Rivet Disk Jockey"
+program = "rivet-diskjockey"
+icon = "rivet-diskjockey"
+desktop = "rivet-diskjockey.desktop"
+launcher = true
+kind = "gui"
+tools = true
+aliases = ["rivet-diskjockey"]
+system-deps = ["xkbcommon"]
+i18n = true
+
+# Its public words. Every summary, lead and listing is made from these: edit here, then run
+# rivet copy sync (docs/copy.md).
+[package.metadata.rivet.copy]
+headline = "Drop the image."
+line = "Write a disk image to a USB stick, read it back to check, and eject. It formats, mounts and names your drives too, and shows how full and how healthy they are."
+short = "Manage drives and write images to USB sticks"
+promo = "Make a USB stick you can actually boot from"
+
+[package.metadata.rivet.release]
+channel = "alpha"
+tag = "rivet-diskjockey-v"
+dist = "rivet-diskjockey"
+held = true
+# No FreeBSD download: it reads Linux's /sys to know which drive runs the system.
+freebsd = false

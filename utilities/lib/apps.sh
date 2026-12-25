@@ -17,7 +17,7 @@
 # Welcome doesn't offer it, and `release` and `bump` refuse it even when it's named: releasing it
 # takes removing HOLD=1 from its line. A held app also gets no nightly edge build unless it has
 # EDGE_WHILE_HELD=1 too. See docs/releasing.md.
-ALL_APPS="files notes edit terminal ftp snip shell softcore vice calendar color fetch icons cursors longshot reader cinema greeter mail contacts bookmarks recap rivetctl cli riveting manager calc gauge"
+ALL_APPS="files notes edit terminal ftp snip shell softcore vice calendar color fetch icons cursors longshot reader cinema greeter mail contacts bookmarks recap rivetctl cli riveting manager calc gauge diskjockey"
 
 app_select() {
     # STABLE=1: published as a full release, not a pre-release (Rivet Welcome badges
@@ -101,6 +101,8 @@ app_select() {
             APP_ID=calc TITLE="Rivet Calc" HOLD=1 ;;
         gauge | rivet-gauge)
             APP_ID=gauge TITLE="Rivet Gauge" HOLD=1 ;;
+        diskjockey | rivet-diskjockey)
+            APP_ID=diskjockey TITLE="Rivet Disk Jockey" HOLD=1 NO_FREEBSD=1 ;;
         rivetctl | ctl)
             APP_ID=rivetctl TITLE=rivetctl STABLE=1 ;;
         cli | rivet-cli)

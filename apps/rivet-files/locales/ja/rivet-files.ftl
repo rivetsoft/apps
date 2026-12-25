@@ -49,6 +49,7 @@ new-file-name = 無題のドキュメント
 error-open-title = 開けませんでした
 error-open-file-title = ファイルを開けませんでした
 error-open-edit-title = Rivet Editを開けませんでした
+error-open-diskjockey-title = Rivet Disk Jockeyを開けませんでした
 error-open-longshot-title = Rivet Long Shotを開けませんでした
 error-terminal-title = ターミナルを開けませんでした
 error-eject-title = 取り出せませんでした
@@ -92,6 +93,7 @@ menu-open = 開く
 menu-rename-bookmark = 名前を変更…
 menu-remove-bookmark = 削除
 menu-unmount = マウント解除
+menu-open-in-diskjockey = Rivet Disk Jockeyで開く
 
 ## Sorting, in the View menu and the column headers' menu.
 
