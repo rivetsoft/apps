@@ -2885,3 +2885,109 @@ cli-greeter-made = Made { $path }. Each person's Rivet Shell now leaves its wall
 cli-greeter-config = To use the login screen, set greetd's default session in { $file }:
 # After the lines.
 cli-greeter-after = Then change your wallpaper (or restart Rivet Shell) so it leaves yours, and restart greetd.
+
+## Printers
+
+# Error. $program is a command's name, like lpadmin.
+printers-program-is-missing = { $program } isn't installed
+printers-took-too-long = The printing system took too long to answer
+printers-it-didnt-work = It didn't work
+# Shown when the printing system is on another computer.
+printers-the-server-refused = The print server refused: your account there needs administrator rights
+printers-needs-an-administrator-without-pkexec = This needs an administrator, and pkexec isn't installed
+# Error, after the password window was closed or the password refused.
+printers-needs-an-administrators-password = This needs an administrator's password
+printers-no-driver-for-it = No driver for this printer is installed
+# Sample printer name in screenshots.
+printers-demo-office = Office Laser
+# Sample printer location (a room at home) in screenshots.
+printers-demo-study = Study
+# Sample printer name in screenshots.
+printers-demo-photo = Photo Inkjet
+
+## Settings: printers
+
+# A printer's state.
+set-printers-ready = Ready
+# A printer's or a job's state.
+set-printers-printing = Printing
+# A printer's or a job's state.
+set-printers-paused = Paused
+# A printer's state: it can't be reached.
+set-printers-offline = Offline
+# A printer's state.
+set-printers-out-of-paper = Out of paper
+# A printer's state: a jam, an open cover, no toner.
+set-printers-needs-attention = Needs attention
+# Marks the default printer.
+set-printers-default = Default
+# A job's state: not started yet.
+set-printers-waiting = Waiting
+# Button.
+set-printers-set-as-default = Set as Default
+# Button.
+set-printers-pause-printer = Pause Printer
+# Button.
+set-printers-resume-printer = Resume Printer
+# Button.
+set-printers-print-test-page = Print Test Page
+# Button, opens CUPS' web page.
+set-printers-advanced-settings = Advanced Settings
+# Tooltip on Advanced Settings.
+set-printers-opens-cups-in-the-browser = Opens CUPS' web page in your browser.
+# Button.
+set-printers-remove = Remove
+# Question before removing. $name is the printer's name.
+set-printers-remove-this-printer = Remove { $name }?
+# Button: don't remove the printer.
+set-printers-keep-it = Keep It
+# Heading over a printer's waiting jobs.
+set-printers-queue = Queue
+# Button.
+set-printers-cancel-job = Cancel Job
+# Button.
+set-printers-pause-job = Pause Job
+# Button.
+set-printers-resume-job = Resume Job
+set-printers-reading = Reading printers…
+set-printers-printing-needs-cups = CUPS, which handles printing, isn't installed
+set-printers-install-the-cups-package = Install the cups package to add printers.
+set-printers-cups-isnt-running = CUPS, which handles printing, isn't running
+set-printers-install-cups-then-start-it = Install the cups package if it's missing, then start it.
+# Label beside the command that starts CUPS.
+set-printers-start-cups = Start CUPS
+set-printers-no-printers-yet = No printers yet. Add one below.
+# Button.
+set-printers-find-printers = Find Printers
+# Button while searching.
+set-printers-looking = Looking…
+# Button.
+set-printers-find-as-administrator = Find as Administrator
+set-printers-finding-printers-needs-an-administrator = Looking for printers needs an administrator's password here.
+set-printers-no-new-printers-found = No new printers found.
+# Button.
+set-printers-add = Add
+# Text field.
+set-printers-address = Printer address
+# Hint under the address field.
+set-printers-a-host-name-or-a-device-address = A name like printer.local, or a full address like ipp://printer.local/ipp/print.
+set-printers-adding = Adding the printer…
+
+## Settings: printers, in the sidebar and search
+
+# Page name.
+settings-printers = Printers
+# Line under the page's title.
+set-nav-printers-their-queues-and-adding-one = Your printers, their queues, and adding new ones
+# Card title.
+section-printers = Printers
+# Card title.
+section-add-a-printer = Add a printer
+# Search result.
+find-printers = Printers
+# Other words search matches.
+find-printers-words = print printing cups queue job paused offline paper default test page remove
+# Search result.
+find-add-a-printer = Add a printer
+# Other words search matches.
+find-add-a-printer-words = find network usb wifi ipp airprint install new

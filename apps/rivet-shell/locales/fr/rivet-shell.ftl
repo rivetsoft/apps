@@ -2804,3 +2804,67 @@ cli-greeter-no-folder = Impossible de créer { $path } ({ $error }). Lancez ceci
 cli-greeter-made = { $path } est créé. Le Rivet Shell de chaque personne y dépose désormais son fond d’écran et son apparence.
 cli-greeter-config = Pour utiliser l’écran de connexion, définissez la session par défaut de greetd dans { $file } :
 cli-greeter-after = Changez ensuite de fond d’écran (ou redémarrez Rivet Shell) pour y déposer le vôtre, puis redémarrez greetd.
+
+## Printers
+
+printers-program-is-missing = { $program } n’est pas installé
+printers-took-too-long = Le système d’impression a mis trop de temps à répondre
+printers-it-didnt-work = Cela n’a pas fonctionné
+printers-the-server-refused = Le serveur d’impression a refusé : votre compte doit y avoir des droits d’administrateur
+printers-needs-an-administrator-without-pkexec = Ceci nécessite un administrateur, et pkexec n’est pas installé
+printers-needs-an-administrators-password = Ceci nécessite le mot de passe d’un administrateur
+printers-no-driver-for-it = Aucun pilote pour cette imprimante n’est installé
+printers-demo-office = Laser du bureau
+printers-demo-study = Atelier
+printers-demo-photo = Jet d’encre photo
+
+## Settings: printers
+
+set-printers-ready = Prête
+set-printers-printing = Impression en cours
+set-printers-paused = En pause
+set-printers-offline = Hors ligne
+set-printers-out-of-paper = Plus de papier
+set-printers-needs-attention = Intervention requise
+set-printers-default = Par défaut
+set-printers-waiting = En attente
+set-printers-set-as-default = Définir par défaut
+set-printers-pause-printer = Suspendre l’imprimante
+set-printers-resume-printer = Reprendre l’imprimante
+set-printers-print-test-page = Imprimer une page de test
+set-printers-advanced-settings = Réglages avancés
+set-printers-opens-cups-in-the-browser = Ouvre la page web de CUPS dans votre navigateur.
+set-printers-remove = Supprimer
+set-printers-remove-this-printer = Supprimer { $name } ?
+set-printers-keep-it = La garder
+set-printers-queue = File d’attente
+set-printers-cancel-job = Annuler la tâche
+set-printers-pause-job = Suspendre la tâche
+set-printers-resume-job = Reprendre la tâche
+set-printers-reading = Lecture des imprimantes…
+set-printers-printing-needs-cups = CUPS, qui gère l’impression, n’est pas installé
+set-printers-install-the-cups-package = Installez le paquet cups pour ajouter des imprimantes.
+set-printers-cups-isnt-running = CUPS, qui gère l’impression, n’est pas lancé
+set-printers-install-cups-then-start-it = Installez le paquet cups s’il manque, puis démarrez-le.
+set-printers-start-cups = Démarrer CUPS
+set-printers-no-printers-yet = Aucune imprimante pour l’instant. Ajoutez-en une ci-dessous.
+set-printers-find-printers = Rechercher des imprimantes
+set-printers-looking = Recherche…
+set-printers-find-as-administrator = Rechercher en administrateur
+set-printers-finding-printers-needs-an-administrator = Ici, la recherche d’imprimantes nécessite le mot de passe d’un administrateur.
+set-printers-no-new-printers-found = Aucune nouvelle imprimante trouvée.
+set-printers-add = Ajouter
+set-printers-address = Adresse de l’imprimante
+set-printers-a-host-name-or-a-device-address = Un nom comme printer.local, ou une adresse complète comme ipp://printer.local/ipp/print.
+set-printers-adding = Ajout de l’imprimante…
+
+## Settings: printers, in the sidebar and search
+
+settings-printers = Imprimantes
+set-nav-printers-their-queues-and-adding-one = Vos imprimantes, leurs files d’attente et l’ajout de nouvelles
+section-printers = Imprimantes
+section-add-a-printer = Ajouter une imprimante
+find-printers = Imprimantes
+find-printers-words = imprimer impression cups file tâche papier défaut page de test supprimer
+find-add-a-printer = Ajouter une imprimante
+find-add-a-printer-words = rechercher réseau usb wifi ipp airprint installer nouvelle

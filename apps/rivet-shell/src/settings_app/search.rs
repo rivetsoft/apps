@@ -72,6 +72,8 @@ pub const INDEX: &[Entry] = &[
     e(Page::Sound, "Output", "Sound output and volume", "speaker headphones audio loud mute device hdmi"),
     e(Page::Sound, "Input", "Microphone", "sound input record audio mute level"),
     e(Page::Sound, "Apps", "Volume of each app", "sound mixer audio per application move output"),
+    e(Page::Printers, "", "Printers", "print printing cups queue job paused offline paper default test page remove"),
+    e(Page::Printers, "Add a printer", "Add a printer", "find network usb wifi ipp airprint install new"),
     // Wallpaper
     e(Page::Wallpaper, "Wallpaper", "Wallpaper", "background picture image photo desktop"),
     e(Page::Wallpaper, "Wallpaper", "Wallpaper folder", "directory pictures path choose picker browse recent"),
@@ -412,7 +414,7 @@ mod tests {
     #[test]
     fn sections_exist() {
         // Every card an entry points to is one a page draws (checked against the source).
-        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs"), include_str!("default_apps.rs"), include_str!("window_look.rs"), include_str!("cursor_pick.rs"), include_str!("dynamic_icons.rs"), include_str!("night.rs"), include_str!("desktop_page.rs"), include_str!("title_bars.rs")].concat();
+        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs"), include_str!("printers_page.rs"), include_str!("default_apps.rs"), include_str!("window_look.rs"), include_str!("cursor_pick.rs"), include_str!("dynamic_icons.rs"), include_str!("night.rs"), include_str!("desktop_page.rs"), include_str!("title_bars.rs")].concat();
         for en in INDEX.iter().filter(|e| !e.section.is_empty()) {
             assert!(src.contains(&format!("section(ui, \"{}\"", en.section)), "no card titled {}", en.section);
         }
