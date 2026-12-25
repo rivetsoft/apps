@@ -120,6 +120,12 @@ signed when a key is required, and readable by this version; else the built-in c
 fails (offline, a 404, a bad signature, a broken file) leaves what's kept in place and says why in
 `rivetctl doctor`.
 
+When a key is required, the kept catalog is checked against the `.sig` kept beside it every time
+it's read, not only when it's fetched, so a file changed in the cache folder is never used (the
+built-in copy is, until the next check fetches it whole again). And a fetched catalog whose
+`generated` is before the kept one's is refused: an old catalog's signature stays good forever,
+so without this, serving one again would undo every hold made or lifted since.
+
 `RIVET_CATALOG_URL` fetches from another address (a test server), and `RIVET_CATALOG_KEY` adds a
 public key. A run against a stand-in GitHub (`RIVET_WELCOME_API`) or a releases file never fetches
 the published catalog unless `RIVET_CATALOG_URL` is set.
