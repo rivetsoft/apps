@@ -869,6 +869,7 @@ Mod+Shift+E quit
 Mod+Alt+8 toggle-zoom
 Mod+Alt+Equal zoom-in
 Mod+Alt+Minus zoom-out
+Mod+Alt+K spawn rivet-shell msg osk
 Print screenshot
 Mod+S screenshot
 Ctrl+Print screenshot-screen

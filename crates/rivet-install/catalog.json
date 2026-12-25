@@ -523,6 +523,32 @@
       }
     },
     {
+      "id": "gaugectl",
+      "title": "gaugectl",
+      "blurb": "Watch the processor, memory, disks and network, and end processes, in a terminal",
+      "kind": "command",
+      "bin": "gaugectl",
+      "dist": "gaugectl",
+      "tag_prefix": "gaugectl-v",
+      "held": true,
+      "edge_while_held": false,
+      "system": false,
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/gaugectl.svg",
+          "sha256": "311abcea05203d1fdbb6e1d6d7c6edfe87713974f884ce9ad5b3016e47e02d9f"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/gaugectl-modern.svg",
+          "sha256": "2a0d766590e2216dd1639a8e3c9a1f97851f08930430eb051a8160dc2dadc9f3"
+        }
+      }
+    },
+    {
       "id": "diskjockey",
       "title": "Rivet Disk Jockey",
       "blurb": "Manage drives and write images to USB sticks",

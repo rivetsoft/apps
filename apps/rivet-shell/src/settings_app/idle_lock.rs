@@ -199,6 +199,9 @@ impl SettingsApp {
             super::controls::switch(ui, &mut self.s.ask_passwords, t!("set-idle-lock-ask-for-the-password-when-an-app-needs-administr"));
             hint(ui, t!("set-idle-lock-if-another-password-prompt-is-already-running-it"));
         });
+        if simple {
+            return;
+        }
         section(ui, "Keys", &mut |ui| {
             hint(ui, t!("set-idle-lock-bind-this-in-your-compositors-settings"));
             ui.add_space(6.0);

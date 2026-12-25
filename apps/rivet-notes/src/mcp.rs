@@ -130,15 +130,25 @@ pub fn tools() -> Vec<Tool> {
     ]
 }
 
+/// A note's path as a call gives it, from the top of the vault: it may not climb out of the
+/// vault with `..`, so a note's name never reaches a file somewhere else.
+fn in_vault(asked: &str) -> Result<&str, String> {
+    let rel = asked.trim().trim_start_matches('/');
+    if Path::new(rel).components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir)) { Ok(rel) } else { Err(format!("{asked} isn't a path inside the vault. Give the note's path from the top of the vault, without \"..\".")) }
+}
+
+/// A file the tools read and change as a note: Markdown, as the vault lists it. Anything else
+/// in the folder (a key, a settings file) isn't a note, whatever it's called.
+fn is_note(p: &Path) -> bool {
+    p.extension().is_some_and(|x| x.eq_ignore_ascii_case("md") || x.eq_ignore_ascii_case("markdown"))
+}
+
 /// The note a call names: a path in the vault (with or without .md), else a note's file name
 /// or title.
 fn find_note(root: &Path, asked: &str) -> Result<PathBuf, String> {
-    let rel = asked.trim().trim_start_matches('/');
-    if climbs(rel) {
-        return Err(outside(asked, root));
-    }
+    let rel = in_vault(asked)?;
     for p in [root.join(rel), root.join(format!("{rel}.md"))] {
-        if p.is_file() {
+        if p.is_file() && is_note(&p) {
             return Ok(p);
         }
     }
@@ -147,15 +157,6 @@ fn find_note(root: &Path, asked: &str) -> Result<PathBuf, String> {
         Some(n) => Ok(n.path.clone()),
         None => Err(format!("There's no note {asked} in {}. Use search to find its path.", root.display())),
     }
-}
-
-/// Whether a note's path has a `..` in it, which would leave the vault it was asked for in.
-fn climbs(rel: &str) -> bool {
-    Path::new(rel).components().any(|c| matches!(c, std::path::Component::ParentDir))
-}
-
-fn outside(asked: &str, root: &Path) -> String {
-    format!("{asked} isn't inside {}. Name a note by its path in the vault, without \"..\".", root.display())
 }
 
 /// How many lines the frontmatter takes, so a todo's line in the body is a line in the file.
@@ -282,10 +283,10 @@ fn write_note(ctx: &Ctx, args: &Value) -> Value {
         Ok(r) => r,
         Err(e) => return refused(e),
     };
-    if climbs(asked.trim()) {
-        return refused(outside(asked, &root));
-    }
-    let mut path = root.join(asked.trim().trim_start_matches('/'));
+    let mut path = match in_vault(asked) {
+        Ok(rel) => root.join(rel),
+        Err(e) => return refused(e),
+    };
     if !path.extension().is_some_and(|x| x.eq_ignore_ascii_case("md") || x.eq_ignore_ascii_case("markdown")) {
         let mut name = path.file_name().map(|n| n.to_os_string()).unwrap_or_default();
         name.push(".md");
@@ -452,6 +453,17 @@ mod tests {
         assert_eq!(r["structuredContent"]["todos"][0], json!({ "line": 8, "text": "Ship it", "done": false, "started": false, "markdown": "- [ ] Ship it" }));
         assert_eq!(call_ok(&ctx, "open_note", json!({ "note": "the plan" }))["structuredContent"]["note"], "Projects/Plan.md");
         assert!(call_err(&ctx, "open_note", json!({ "note": "Nope" })).contains("Use search"));
+        // A note's name reaches only notes, and only in its vault: not a key beside them, not
+        // a file above the vault, by reading, ticking or writing.
+        std::fs::create_dir_all(home.join(".ssh")).unwrap();
+        std::fs::write(home.join(".ssh/id_ed25519"), "PRIVATE KEY\n").unwrap();
+        std::fs::write(home.join("secret.md"), "- [ ] not a note of this vault\n").unwrap();
+        assert!(call_err(&ctx, "open_note", json!({ "note": "id_ed25519", "vault": ".ssh" })).contains("no note"));
+        assert!(call_err(&ctx, "open_note", json!({ "note": "../.ssh/id_ed25519" })).contains("inside the vault"));
+        assert!(call_err(&ctx, "open_note", json!({ "note": "../secret.md" })).contains("inside the vault"));
+        assert!(call_err(&ctx, "tick_todo", json!({ "note": "../secret", "line": 1 })).contains("inside the vault"));
+        assert!(call_err(&ctx, "write_note", json!({ "note": "../../outside", "markdown": "x" })).contains("inside the vault"));
+        assert!(!home.join("../outside.md").exists());
         std::fs::remove_dir_all(home).ok();
     }
 
@@ -468,14 +480,6 @@ mod tests {
         call_ok(&ctx, "write_note", json!({ "note": "a", "markdown": "x", "vault": "Fresh" }));
         assert!(home.join("Fresh/a.md").is_file());
         assert!(call_err(&ctx, "write_note", json!({ "note": "a" })).contains("needs"));
-        // A path that climbs out of the vault is refused, for reading, writing and ticking.
-        std::fs::write(home.join("beside.md"), "- [ ] Mine\n").unwrap();
-        for tool in ["open_note", "write_note", "tick_todo"] {
-            let said = call_err(&ctx, tool, json!({ "note": "../beside.md", "markdown": "theirs", "todo": "Mine" }));
-            assert!(said.contains("isn't inside"), "{tool}: {said}");
-        }
-        assert!(call_err(&ctx, "write_note", json!({ "note": "Projects/../../beside", "markdown": "theirs" })).contains("isn't inside"));
-        assert_eq!(std::fs::read_to_string(home.join("beside.md")).unwrap(), "- [ ] Mine\n");
         std::fs::remove_dir_all(home).ok();
     }
 

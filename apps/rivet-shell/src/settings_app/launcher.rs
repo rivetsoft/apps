@@ -143,6 +143,9 @@ impl SettingsApp {
                 hint(ui, t!("set-launcher-only-when-the-launcher-opens-in-the-middle"));
             }
         });
+        if self.s.settings_simple {
+            return;
+        }
         section(ui, "Keys", &mut |ui| {
             hint(ui, t!("set-launcher-bind-this-in-your-compositors-settings"));
             ui.add_space(6.0);
