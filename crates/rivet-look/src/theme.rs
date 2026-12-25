@@ -347,10 +347,26 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
                 aged_beige(v, accent, dark);
             }
             if crate::a11y::high_contrast() {
-                // Higher contrast: text at full strength, secondary text close to it, and every
-                // edge drawn.
+                // Higher contrast: plain black or white surfaces, text at full strength,
+                // secondary text close to it, every edge drawn, and the accent dark or light
+                // enough to read against the surface, in whichever style.
                 let fg = if v.dark_mode { Color32::from_gray(248) } else { Color32::from_gray(8) };
-                let bg = v.panel_fill;
+                let bg = if v.dark_mode { Color32::from_gray(6) } else { Color32::WHITE };
+                v.panel_fill = bg;
+                v.window_fill = bg;
+                v.extreme_bg_color = bg;
+                v.faint_bg_color = mix(bg, fg, 0.07);
+                v.code_bg_color = mix(bg, fg, 0.1);
+                let accent = strong_against(v.selection.bg_fill, bg, fg);
+                v.selection.bg_fill = accent;
+                v.selection.stroke = Stroke::new(1.5, crate::ink::on(accent));
+                v.hyperlink_color = accent;
+                v.widgets.inactive.weak_bg_fill = mix(bg, fg, 0.1);
+                v.widgets.inactive.bg_fill = mix(bg, fg, 0.1);
+                v.widgets.hovered.weak_bg_fill = mix(bg, fg, 0.2);
+                v.widgets.hovered.bg_fill = mix(bg, fg, 0.2);
+                v.widgets.active.weak_bg_fill = mix(bg, fg, 0.3);
+                v.widgets.active.bg_fill = mix(bg, fg, 0.3);
                 for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
                     w.fg_stroke.color = fg;
                 }
@@ -512,6 +528,12 @@ const CALM: [[f32; 2]; 3] = [[0.34, 0.3], [0.5, 0.5], [0.6, 0.7]];
 /// WCAG AA (4.5 to 1). The one on-color every app uses; the web app's `onFill` matches it.
 pub fn on(fill: Color32) -> Color32 {
     palette::on_fill(fill)
+}
+
+/// `accent` moved toward `fg` until it reads against `bg` at 4.5 to 1 (WCAG AA for text), so
+/// a link, a chosen row's fill or a focus ring stands out with high contrast on.
+fn strong_against(accent: Color32, bg: Color32, fg: Color32) -> Color32 {
+    (0..=20).map(|i| mix(accent, fg, i as f32 / 20.0)).find(|c| contrast(*c, bg) >= 4.5).unwrap_or(fg)
 }
 
 /// How far apart two colors are, as WCAG counts it: 1 (the same) to 21 (black on white).

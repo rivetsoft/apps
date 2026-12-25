@@ -2869,3 +2869,24 @@ find-printers = Impresoras
 find-printers-words = imprimir impresión cups cola trabajo pausa papel predeterminada prueba quitar
 find-add-a-printer = Añadir una impresora
 find-add-a-printer-words = buscar red usb wifi ipp airprint instalar nueva
+
+## Accessibility page
+settings-accessibility = Accesibilidad
+set-nav-contrast-text-size-and-motion = Contraste, tamaño del texto y movimiento
+section-seeing = Vista
+section-motion = Movimiento
+set-access-high-contrast = Alto contraste
+set-access-high-contrast-hint = Fondos lisos, texto con toda su fuerza y un borde en cada control.
+set-access-text-size = Tamaño del texto
+set-access-text-size-hint = Agranda el texto en las apps de Rivet, además del tamaño propio de cada app.
+set-access-reduce-motion = Reducir movimiento
+set-access-reduce-motion-hint = Paneles, ventanas emergentes y ventanas aparecen y se van al instante en vez de deslizarse, fundirse o rebotar.
+find-high-contrast = Alto contraste
+find-high-contrast-words = accesibilidad contraste vista baja visión legible contorno negro blanco fuerte
+find-larger-text = Texto más grande
+find-larger-text-words = accesibilidad tamaño texto fuente escala más grande ampliar zoom vista
+find-reduce-motion = Reducir movimiento
+find-reduce-motion-words = accesibilidad animaciones movimiento mareo quieto deslizar fundido rebote
+section-zoom = Zoom
+section-typing = Escritura
+set-access-zoom-keys = Super+Alt+8 lo activa o desactiva; Super+Alt+= y Super+Alt+- acercan y alejan.

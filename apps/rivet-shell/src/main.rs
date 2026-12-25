@@ -73,6 +73,7 @@ mod wl;
 mod wall_pop;
 mod weather;
 mod weather_ui;
+mod zoom;
 
 rivet_i18n::catalog!("rivet-shell");
 
@@ -405,6 +406,19 @@ fn main() -> ExitCode {
             if line.is_empty() {
                 eprintln!("rivet-shell: {}", t!("cli-msg-what", commands = "launcher, settings, wallpaper PATH, reload, quit"));
                 return ExitCode::FAILURE;
+            }
+            // The magnifier is the compositor's: no running shell needed.
+            if let [what] = &args[2..]
+                && args[1] == "zoom"
+                && zoom::WORDS.contains(&what.as_str())
+            {
+                return match zoom::run(sys::Compositor::detect(), what) {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(e) => {
+                        eprintln!("rivet-shell: {e}");
+                        ExitCode::FAILURE
+                    }
+                };
             }
             match ipc::send(&line) {
                 Ok(()) => ExitCode::SUCCESS,

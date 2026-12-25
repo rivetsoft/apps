@@ -305,6 +305,16 @@ pub(super) fn rows(ui: &mut egui::Ui, id: &str, keys: &[&str], accent: Color32) 
     true
 }
 
+/// Whether the running Softcore has any of `keys`, so a card of them is worth drawing.
+pub(super) fn offers(ui: &egui::Ui, keys: &[&str]) -> bool {
+    if !available() {
+        return false;
+    }
+    let mut page = PAGE.lock().unwrap_or_else(|e| e.into_inner());
+    page.poll(ui.ctx());
+    matches!(&page.state, Some(Ok(state)) if keys.iter().any(|k| state.settings.iter().any(|s| s.key == *k)))
+}
+
 /// Softcore's mark beside a control of the Shell's that sets Softcore's `key`, which goes to
 /// it on the Softcore page.
 pub(super) fn trace_mark(ui: &mut egui::Ui, key: &str) {
@@ -459,19 +469,19 @@ fn control(ui: &mut egui::Ui, s: &Setting, page: &mut Page, now: &softcore::Now,
         match &s.kind {
             Kind::Bool => {
                 let mut on = shown == "true";
-                if controls::switch(ui, &mut on, "").role(Role::Switch, s.key.as_str()).toggled(on).changed() {
+                if controls::switch(ui, &mut on, "").role(Role::Switch, s.label.as_str()).toggled(on).changed() {
                     change = Some(Some(on.to_string()));
                 }
             }
             Kind::Int { min, max } => {
                 let mut v = shown.parse::<i64>().unwrap_or(*min).clamp(*min, *max);
-                if ui.add(egui::Slider::new(&mut v, *min..=*max)).accessible_name(s.key.as_str()).changed() {
+                if ui.add(egui::Slider::new(&mut v, *min..=*max)).accessible_name(s.label.as_str()).changed() {
                     page.edits.insert(s.key.clone(), v.to_string());
                 }
             }
             Kind::Float { min, max, step } => {
                 let mut v = shown.parse::<f64>().unwrap_or(*min).clamp(*min, *max);
-                if ui.add(egui::Slider::new(&mut v, *min..=*max).step_by(*step)).accessible_name(s.key.as_str()).changed() {
+                if ui.add(egui::Slider::new(&mut v, *min..=*max).step_by(*step)).accessible_name(s.label.as_str()).changed() {
                     page.edits.insert(s.key.clone(), tidy(v, *step));
                 }
             }
@@ -532,7 +542,7 @@ fn control(ui: &mut egui::Ui, s: &Setting, page: &mut Page, now: &softcore::Now,
                                 change = Some(Some(hex(accent)));
                             }
                         }
-                    }).response.accessible_name(s.key.as_str());
+                    }).response.accessible_name(s.label.as_str());
                     if auto {
                         return;
                     }
@@ -557,11 +567,11 @@ fn control(ui: &mut egui::Ui, s: &Setting, page: &mut Page, now: &softcore::Now,
                             change = Some(Some(c.clone()));
                         }
                     }
-                }).response.accessible_name(s.key.as_str());
+                }).response.accessible_name(s.label.as_str());
             }
             Kind::Text => {
                 let mut text = shown.clone();
-                let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(230.0).hint_text(if s.default.is_empty() { t!("set-softcore-page-not-set") } else { s.default.as_str() })).accessible_name(s.key.as_str());
+                let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(230.0).hint_text(if s.default.is_empty() { t!("set-softcore-page-not-set") } else { s.default.as_str() })).accessible_name(s.label.as_str());
                 if r.changed() {
                     page.edits.insert(s.key.clone(), text.clone());
                 }

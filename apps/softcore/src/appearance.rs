@@ -24,6 +24,8 @@ pub struct Appearance {
     pub accent: (f64, f64, f64),
     /// 1: higher contrast.
     pub contrast: u32,
+    /// 1: things should appear and go at once.
+    pub reduced_motion: u32,
 }
 
 impl Appearance {
@@ -37,12 +39,12 @@ impl Appearance {
         let (palette, _) = rivet_look::palette::load();
         let accent = rivet_look::palette::shown(palette.as_ref(), c.follow_desktop_colors).and_then(|p| p.accent).map(|a| [a.r(), a.g(), a.b()]).unwrap_or(c.accent);
         let f = |v: u8| v as f64 / 255.0;
-        Appearance { color_scheme: if dark { 1 } else { 2 }, accent: (f(accent[0]), f(accent[1]), f(accent[2])), contrast: high_contrast() as u32 }
+        Appearance { color_scheme: if dark { 1 } else { 2 }, accent: (f(accent[0]), f(accent[1]), f(accent[2])), contrast: high_contrast() as u32, reduced_motion: !rivet_look::palette::animations_enabled() as u32 }
     }
 
     /// Each key and its value.
-    pub fn values(&self) -> [(&'static str, OwnedValue); 3] {
-        [("color-scheme", OwnedValue::from(self.color_scheme)), ("accent-color", owned(Value::from(self.accent))), ("contrast", OwnedValue::from(self.contrast))]
+    pub fn values(&self) -> [(&'static str, OwnedValue); 4] {
+        [("color-scheme", OwnedValue::from(self.color_scheme)), ("accent-color", owned(Value::from(self.accent))), ("contrast", OwnedValue::from(self.contrast)), ("reduced-motion", OwnedValue::from(self.reduced_motion))]
     }
 }
 
@@ -50,8 +52,12 @@ fn owned(v: Value<'_>) -> OwnedValue {
     v.try_to_owned().expect("a value with no file descriptors can be kept")
 }
 
-/// Whether the desktop's GTK theme is a high-contrast one, the only place a Rivet desktop says so.
+/// Whether the desktop asks for high contrast: Rivet's own switch (the look file's
+/// `contrast=high`), or a high-contrast GTK theme.
 pub(crate) fn high_contrast() -> bool {
+    if rivet_look::a11y::desktop().high_contrast {
+        return true;
+    }
     let c = rivet_xdg::places::config_home();
     ["gtk-4.0/settings.ini", "gtk-3.0/settings.ini"].iter().filter_map(|f| std::fs::read_to_string(c.join(f)).ok()).flat_map(|t| t.lines().map(str::to_string).collect::<Vec<_>>()).any(|l| {
         l.trim().strip_prefix("gtk-theme-name").is_some_and(|v| v.trim_start_matches([' ', '=']).trim().to_lowercase().contains("highcontrast"))

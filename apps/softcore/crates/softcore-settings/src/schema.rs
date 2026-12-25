@@ -16,10 +16,11 @@ pub enum Group {
     Keyboard,
     Pointer,
     Gestures,
+    Zoom,
 }
 
 impl Group {
-    pub const ALL: [Group; 7] = [Group::Windows, Group::Columns, Group::Look, Group::Motion, Group::Keyboard, Group::Pointer, Group::Gestures];
+    pub const ALL: [Group; 8] = [Group::Windows, Group::Columns, Group::Look, Group::Motion, Group::Keyboard, Group::Pointer, Group::Gestures, Group::Zoom];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -30,6 +31,7 @@ impl Group {
             Group::Keyboard => "Keyboard",
             Group::Pointer => "Pointer",
             Group::Gestures => "Gestures",
+            Group::Zoom => "Zoom",
         }
     }
 }
@@ -151,6 +153,11 @@ pub const SETTINGS: &[Setting] = &[
     s("xkb_options", Group::Keyboard, "Layout options", "As xkb names them: caps:escape,grp:alt_shift_toggle.", Kind::Text, ""),
     s("repeat_delay", Group::Keyboard, "Delay before a held key repeats", "In milliseconds.", Kind::Int { min: 50, max: 5000 }, "600"),
     s("repeat_rate", Group::Keyboard, "Repeats a second", "", Kind::Int { min: 1, max: 200 }, "25"),
+    s("sticky_keys", Group::Keyboard, "Sticky keys", "Shift, Ctrl, Alt and Super pressed alone apply to the next key; pressed twice, they stay on until pressed again.", Kind::Bool, "false"),
+    s("slow_keys", Group::Keyboard, "Slow keys", "A key counts only once it has been held for a moment.", Kind::Bool, "false"),
+    s("slow_keys_delay", Group::Keyboard, "Slow keys delay", "How long a key is held before it counts, in milliseconds.", Kind::Int { min: 50, max: 2000 }, "300"),
+    s("bounce_keys", Group::Keyboard, "Bounce keys", "A key pressed again right after it was let go is ignored.", Kind::Bool, "false"),
+    s("bounce_keys_delay", Group::Keyboard, "Bounce keys delay", "How long after a key is let go a second press of it is ignored, in milliseconds.", Kind::Int { min: 50, max: 2000 }, "300"),
     s("lid_off_when_docked", Group::Windows, "Closing the lid turns the laptop's screen off", "When another display is connected: its workspaces move there until the lid opens.", Kind::Bool, "true"),
     s("tap_to_click", Group::Pointer, "Tap to click", "On touchpads.", Kind::Bool, "true"),
     s("natural_scroll", Group::Pointer, "Natural scrolling", "The page follows the fingers.", Kind::Bool, "false"),
@@ -164,6 +171,9 @@ pub const SETTINGS: &[Setting] = &[
     s("gesture_speed", Group::Gestures, "Gesture speed", "How far things move for how far the fingers go on the touchpad. 1 is one to one.", Kind::Float { min: 0.25, max: 4.0, step: 0.25 }, "1"),
     s("touch_gestures", Group::Gestures, "Touchscreen gestures", "Three fingers on a touchscreen move the strip, the workspaces and the overview. Off: apps get every finger.", Kind::Bool, "true"),
     s("touch_clicks", Group::Gestures, "Taps click in apps without touch", "A finger on an app that doesn't take touch works as the pointer: a tap is a click, a drag is a drag.", Kind::Bool, "true"),
+    s("zoom_follows", Group::Zoom, "Zoom follows", "pointer: the view moves when the pointer nears its edge. focus: it jumps to a window as it takes the focus. both: whichever moved last.", Kind::Choice(&["both", "pointer", "focus"]), "both"),
+    s("zoom_step", Group::Zoom, "Zoom step", "How much each zoom in or out adds to the size, where 1 is the usual size.", Kind::Float { min: 0.1, max: 2.0, step: 0.1 }, "0.5"),
+    s("zoom_max", Group::Zoom, "Maximum zoom", "How many times larger the screen can get.", Kind::Float { min: 1.5, max: 20.0, step: 0.5 }, "8"),
 ];
 
 pub fn setting(key: &str) -> Option<&'static Setting> {
@@ -274,6 +284,12 @@ pub struct Config {
     pub mod_key: ModKey,
     pub repeat_delay: i32,
     pub repeat_rate: i32,
+    /// Sticky, slow and bounce keys, and the delays of the last two in milliseconds.
+    pub sticky_keys: bool,
+    pub slow_keys: bool,
+    pub slow_keys_delay: u32,
+    pub bounce_keys: bool,
+    pub bounce_keys_delay: u32,
     pub xkb_layout: String,
     pub xkb_variant: String,
     pub xkb_options: String,
@@ -291,6 +307,12 @@ pub struct Config {
     pub touch_gestures: bool,
     /// A finger on an app that doesn't take touch works as the pointer.
     pub touch_clicks: bool,
+    /// What the magnifier's view follows: the pointer, the focused window, or both.
+    pub zoom_follows_pointer: bool,
+    pub zoom_follows_focus: bool,
+    /// How much a zoom key changes the level, and the highest level.
+    pub zoom_step: f64,
+    pub zoom_max: f64,
     /// Which display each touchscreen and pen tablet lies over, in the order their lines stand.
     pub inputs: Vec<InputRule>,
     pub cursor_theme: String,
@@ -369,6 +391,11 @@ impl Default for Config {
             mod_key: ModKey::Auto,
             repeat_delay: 600,
             repeat_rate: 25,
+            sticky_keys: false,
+            slow_keys: false,
+            slow_keys_delay: 300,
+            bounce_keys: false,
+            bounce_keys_delay: 300,
             xkb_layout: String::new(),
             xkb_variant: String::new(),
             xkb_options: String::new(),
@@ -380,6 +407,10 @@ impl Default for Config {
             gesture_speed: 1.0,
             touch_gestures: true,
             touch_clicks: true,
+            zoom_follows_pointer: true,
+            zoom_follows_focus: true,
+            zoom_step: 0.5,
+            zoom_max: 8.0,
             inputs: Vec::new(),
             cursor_theme: String::new(),
             screenshot_dir: String::new(),
@@ -662,6 +693,11 @@ impl Config {
             "xkb_options" => self.xkb_options = v.to_string(),
             "repeat_delay" => self.repeat_delay = int().unwrap_or(600),
             "repeat_rate" => self.repeat_rate = int().unwrap_or(25),
+            "sticky_keys" => self.sticky_keys = boolean(),
+            "slow_keys" => self.slow_keys = boolean(),
+            "slow_keys_delay" => self.slow_keys_delay = int().unwrap_or(300) as u32,
+            "bounce_keys" => self.bounce_keys = boolean(),
+            "bounce_keys_delay" => self.bounce_keys_delay = int().unwrap_or(300) as u32,
             "tap_to_click" => self.tap_to_click = boolean(),
             "lid_off_when_docked" => self.lid_off_when_docked = boolean(),
             "natural_scroll" => self.natural_scroll = boolean(),
@@ -675,6 +711,9 @@ impl Config {
             "gesture_speed" => self.gesture_speed = v.parse().unwrap_or(1.0),
             "touch_gestures" => self.touch_gestures = boolean(),
             "touch_clicks" => self.touch_clicks = boolean(),
+            "zoom_follows" => (self.zoom_follows_pointer, self.zoom_follows_focus) = (v != "focus", v != "pointer"),
+            "zoom_step" => self.zoom_step = v.parse().unwrap_or(0.5),
+            "zoom_max" => self.zoom_max = v.parse().unwrap_or(8.0),
             other => unreachable!("{other} is in SETTINGS but not read"),
         }
         self.values.insert(s.key, v.to_string());

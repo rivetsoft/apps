@@ -6,6 +6,7 @@ use rivet_look::keys::{Action, Fixed};
 use rivet_menu::standard;
 
 pub const TAKE_SCREENSHOT: Action = Action::new("take_screenshot", "Take a Screenshot", "File", ""); // check-app: allow (its words are action-ID in locales)
+pub const RECORD: Action = Action::new("record_screen", "Record the Screen…", "File", ""); // check-app: allow (its words are action-ID in locales)
 pub const OPEN: Action = standard::OPEN.titled("Open…"); // check-app: allow (its words are action-ID in locales)
 pub const COPY: Action = Action::new("copy", "Copy", "File", "Ctrl+C").browse(); // check-app: allow (its words are action-ID in locales)
 pub const SAVE: Action = standard::SAVE;
@@ -42,6 +43,7 @@ pub const ABOUT: Action = Action::new("about", "About Rivet Snip", "Help", ""); 
 /// Every action, in the order the Keyboard page shows them.
 pub const ALL: &[Action] = &[
     TAKE_SCREENSHOT,
+    RECORD,
     OPEN,
     COPY,
     SAVE,

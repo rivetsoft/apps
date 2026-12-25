@@ -3,7 +3,7 @@
 //! from their text; a control drawn by hand has none until it is given one
 //! (`rivet_look::a11y::Access`). The rule is in `docs/accessibility.md`.
 
-use eframe::egui::accesskit::{Action, Node, Role, TreeUpdate};
+use eframe::egui::accesskit::{Action, Node, NodeId, Role, TreeUpdate};
 use eframe::egui::{self, Vec2};
 
 /// The AccessKit tree of `ui` drawn in a window of `size`, after a few frames so that
@@ -34,15 +34,33 @@ fn named(n: &Node) -> bool {
 /// The controls a person can act on that have no name, or no role beyond "unknown", each as
 /// its role and where it is on the window (to find it in a screenshot).
 pub fn unlabeled(update: &TreeUpdate) -> Vec<String> {
+    let skipped = hidden(update);
     update
         .nodes
         .iter()
-        .filter(|(_, n)| interactive(n) && (!named(n) || n.role() == Role::Unknown))
+        .filter(|(id, _)| !skipped.contains(id))
+        // A scroll bar is said by its role and where it is, as GTK's are, so it needs no name.
+        .filter(|(_, n)| interactive(n) && n.role() != Role::ScrollBar && (!named(n) || n.role() == Role::Unknown))
         .map(|(id, n)| {
             let at = n.bounds().map(|b| format!(" at {:.0},{:.0} {:.0}×{:.0}", b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)).unwrap_or_default();
             format!("{:?} {:?} (label {:?}){at}", id, n.role(), n.label())
         })
         .collect()
+}
+
+/// The nodes a screen reader never reaches: hidden ones and everything under them.
+fn hidden(update: &TreeUpdate) -> std::collections::HashSet<NodeId> {
+    let by_id: std::collections::HashMap<NodeId, &Node> = update.nodes.iter().map(|(id, n)| (*id, n)).collect();
+    let mut out = std::collections::HashSet::new();
+    let mut stack: Vec<NodeId> = update.nodes.iter().filter(|(_, n)| n.is_hidden()).map(|(id, _)| *id).collect();
+    while let Some(id) = stack.pop() {
+        if out.insert(id)
+            && let Some(n) = by_id.get(&id)
+        {
+            stack.extend(n.children().iter().copied());
+        }
+    }
+    out
 }
 
 /// Every node with its role and name, one per line, for reading what a window says.

@@ -225,6 +225,10 @@ pub struct State {
     pub last_input: Instant,
     /// The floating window bending as it's dragged, or settling after.
     pub jelly: Option<crate::wobbly::Jelly>,
+    /// Sticky, slow and bounce keys.
+    pub access: crate::access::Access,
+    /// The magnifier.
+    pub zoom: crate::zoom::Zoom,
     /// When the last frame was drawn, and the wait for the next when one is due.
     pub last_draw: Instant,
     pub frame_timer: Option<RegistrationToken>,
@@ -361,6 +365,8 @@ impl State {
         let (style, accent) = ui.cursor_look(&config);
         let cursors = Cursors::new(&config.cursor_theme, config.cursor_size, style, accent);
         let ipc = Ipc::start(&handle, &socket);
+        let mut access = crate::access::Access::default();
+        access.configure(&config);
 
         let dh2 = dh.clone();
         State {
@@ -436,6 +442,8 @@ impl State {
             on_battery: false,
             last_input: Instant::now(),
             jelly: None,
+            access,
+            zoom: Default::default(),
             last_draw: Instant::now(),
             frame_timer: None,
             config,
@@ -923,6 +931,7 @@ impl State {
         crate::render::keep_before(self);
         self.sync_windows();
         self.update_focus();
+        crate::zoom::focus_moved(self);
         self.update_pointer_focus();
         self.update_capture_sizes();
         crate::cast::refresh(self);
@@ -980,6 +989,8 @@ impl State {
         moving |= self.ui.fade_on(dt);
         moving |= crate::fx::advance(self, dt);
         moving |= crate::wobbly::advance(self, dt);
+        let moves = self.moves();
+        moving |= self.zoom.advance(dt, moves);
         let was = std::mem::replace(&mut self.animating, moving);
         let wanted = std::mem::take(&mut self.redraw);
         wanted || moving || was
@@ -1081,6 +1092,9 @@ impl State {
             }
             k.change_repeat_info(self.config.repeat_rate, self.config.repeat_delay);
         }
+        let config = self.config.clone();
+        let out = self.access.configure(&config);
+        self.keys_out(out, None);
         self.update_cursors();
         self.apply_output_rules();
         self.ui.settings_changed(&self.config);
@@ -1278,6 +1292,10 @@ impl State {
             }
             Action::SwitchWindows { back, app } => {
                 crate::switcher::press(self, back, app);
+                return;
+            }
+            Action::Zoom(change) => {
+                crate::zoom::change(self, change);
                 return;
             }
             Action::ShowHotkeyOverlay => self.ui.show(if self.ui.panel == Panel::Keys { Panel::None } else { Panel::Keys }),

@@ -379,6 +379,7 @@ impl LiveLook {
             }
         }
         let size = if c.text_size > 0.0 { c.text_size } else { fonts::desktop_font_cached().map(|(_, pt)| fonts::points_to_ui(pt)).unwrap_or(fonts::BASE_SIZE) };
+        let size = size * crate::a11y::text_scale();
         fonts::set_scale(size / fonts::BASE_SIZE);
         let accent = self.accent(c);
         let pal = if self.has_own() { self.own_palette(ctx, c.mode) } else { palette::shown(self.palette.as_ref(), c.follow_desktop_colors) }.cloned();
@@ -387,7 +388,7 @@ impl LiveLook {
         if live {
             self.follow_app_icon(ctx, style);
         }
-        let key = format!("{:?}{accent:?}{pal:?}{size}{style:?}{:?}{}{}", c.mode, crate::style::strength(), crate::a11y::generation(), crate::glass::key());
+        let key = format!("{:?}{accent:?}{pal:?}{size}{style:?}{:?}{}{}{}{}", c.mode, crate::style::strength(), crate::a11y::generation(), crate::a11y::high_contrast(), crate::a11y::reduced_motion(), crate::glass::key());
         if self.key.as_ref() == Some(&key) {
             return;
         }

@@ -233,9 +233,10 @@ The plain settings: `gaps`, `gaps_out`, `border`, `radius`, `border_active`,
 `animation_speed`, `spring`, `spring_strength`, `scroll`, `overview_zoom`, `tab_bar`, `column_widths`, `center_short_columns`, `scratchpad_size`, `default_width`, `theme`,
 `accent`, `follow_desktop_colors`, `background`, `mod`, `default_binds`, `chord_panel`,
 `chord_vim`, `xwayland`, `xkb_layout`,
-`xkb_variant`, `xkb_options`, `repeat_delay`, `repeat_rate`, `tap_to_click`, `lid_off_when_docked`,
+`xkb_variant`, `xkb_options`, `repeat_delay`, `repeat_rate`, `sticky_keys`, `slow_keys`,
+`slow_keys_delay`, `bounce_keys`, `bounce_keys_delay`, `tap_to_click`, `lid_off_when_docked`,
 `natural_scroll`, `cursor_theme`, `cursor_size`, `screenshot_dir`, `screenshot_edit`, `gestures`,
-`gesture_up_down`, `gesture_speed`, `touch_gestures`, `touch_clicks`. `softcore settings` says what each is.
+`gesture_up_down`, `gesture_speed`, `touch_gestures`, `touch_clicks`, `zoom_follows`, `zoom_step`, `zoom_max`. `softcore settings` says what each is.
 
 A binding's value is an action, named as niri names them (`focus-column-left`,
 `move-column-to-workspace 3`, `set-column-width +10%`, `set-window-height 60%`, …), with `allow-when-locked` before it
@@ -249,6 +250,25 @@ place of the action's own words, and `title=""` leaves it out of the panel:
 bind.Mod+T=title="Terminal" spawn rivet-terminal
 bind.Mod+Shift+P=title="" spawn some-script
 ```
+
+### Sticky, slow and bounce keys
+
+For hands that find some keys hard, Softcore does what X11's AccessX did, since xkbcommon
+leaves it to the compositor. Each is off until turned on, and changes take effect at once.
+
+- `sticky_keys`: Shift, Ctrl, Alt or Super pressed and let go alone stays down for the next
+  key, so Ctrl, then C copies. Several add up (Ctrl, Shift, then T). Pressed twice, a modifier
+  stays down until it's pressed a third time. One held through another key works as usual.
+  Softcore's own bindings see the modifiers too, so Mod, then Q closes a window.
+- `slow_keys`: a key counts only once it has been held `slow_keys_delay` milliseconds (300);
+  one let go sooner never happened.
+- `bounce_keys`: a key pressed again within `bounce_keys_delay` milliseconds (300) of being
+  let go is ignored.
+
+They apply to keyboards, not to on-screen or virtual keyboards. The modifiers are told by
+evdev's codes, so a layout that moves Ctrl to Caps Lock (`ctrl:nocaps`) isn't sticky there yet.
+With `--headless`, `softcore msg debug key CODE press|release` sends a key by its evdev code
+through them.
 
 ### Chords
 
@@ -986,6 +1006,22 @@ it: `rivet-snip --replace` unless you say otherwise (`swappy -f`, say), and empt
 What is saved there replaces the screenshot.
 Where that program isn't installed, E does nothing.
 
+## Zoom
+
+The magnifier draws the whole screen larger: windows, the shell and the cursor. Mod+Alt+8
+turns it on and off (back to the last level), and Mod+Alt+= and Mod+Alt+- zoom in and out by
+`zoom_step` (0.5), up to `zoom_max` (8 times). Only what is drawn changes: the pointer moves
+and clicks where it would unzoomed, so it crosses the screen as fast as ever.
+
+`zoom_follows` says what the view follows. `pointer`: the view is pushed along as the pointer
+nears its edge. `focus`: it jumps to a window as it takes the focus (one clicked doesn't move
+it). `both`, the default: whichever moved last. With animations off, or the desktop asking for
+less motion, a change of level jumps instead of easing.
+
+`softcore msg zoom in|out|off|toggle|set N` does the same from a script, and Rivet Shell's
+`rivet-shell msg zoom` forwards to it. The level applies to every display, each with its own
+view. A touchscreen or a pen still lands where it would unzoomed.
+
 ## Talking to it
 
 ```sh
@@ -996,6 +1032,7 @@ softcore msg lid                # whether the lid is closed, and the laptop's sc
 softcore msg action focus-workspace 2
 softcore msg action close-window --id 4
 softcore msg screenshot shot.png
+softcore msg zoom set 2        # also: zoom in, out, off, toggle; plain zoom says where it is
 softcore msg event-stream       # a line whenever workspaces, windows or the focus change
 ```
 
@@ -1004,7 +1041,7 @@ JSON array of words; the answer is `{"ok": …}` or `{"error": "…"}`.
 
 With `--headless`, `softcore msg debug plug NAME WIDTHxHEIGHT [MAKE MODEL SERIAL]`, `debug
 unplug NAME` and `debug lid closed|open` plug displays in memory in and out, and close the lid,
-to try what they do.
+to try what they do; `debug pointer X Y` puts the pointer there.
 
 `windows` says which window a dialog is over (`parent_id`), the window's `tag`, and
 whether it rang the bell without the focus (`is_urgent`).

@@ -2870,3 +2870,24 @@ find-printers = Drucker
 find-printers-words = drucken druck cups warteschlange auftrag papier standard testseite entfernen
 find-add-a-printer = Drucker hinzufügen
 find-add-a-printer-words = suchen netzwerk usb wlan ipp airprint installieren neu
+
+## Accessibility page
+settings-accessibility = Barrierefreiheit
+set-nav-contrast-text-size-and-motion = Kontrast, Textgröße und Bewegung
+section-seeing = Sehen
+section-motion = Bewegung
+set-access-high-contrast = Hoher Kontrast
+set-access-high-contrast-hint = Schlichte Hintergründe, Text in voller Stärke und ein Rand um jedes Bedienelement.
+set-access-text-size = Textgröße
+set-access-text-size-hint = Macht Text in den Rivet-Apps größer, zusätzlich zur eigenen Größe jeder App.
+set-access-reduce-motion = Bewegung reduzieren
+set-access-reduce-motion-hint = Leisten, Pop-ups und Fenster erscheinen und verschwinden sofort, statt zu gleiten, zu blenden oder zu federn.
+find-high-contrast = Hoher Kontrast
+find-high-contrast-words = barrierefreiheit kontrast sehen sehschwäche lesbar umriss schwarz weiß stark
+find-larger-text = Größerer Text
+find-larger-text-words = barrierefreiheit textgröße schrift skalierung größer groß zoom sehen
+find-reduce-motion = Bewegung reduzieren
+find-reduce-motion-words = barrierefreiheit animationen bewegung übelkeit still gleiten blenden federn
+section-zoom = Zoom
+section-typing = Tippen
+set-access-zoom-keys = Super+Alt+8 schaltet ihn ein oder aus; Super+Alt+= und Super+Alt+- zoomen hinein und heraus.

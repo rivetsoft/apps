@@ -1,5 +1,6 @@
 //! Softcore: the scrolling-tiling Wayland compositor for the Rivet desktop.
 
+mod access;
 mod app_shortcuts;
 mod appearance;
 mod backend;
@@ -62,6 +63,7 @@ mod window_hints;
 mod wlr_toplevels;
 mod xwayland;
 mod ui;
+mod zoom;
 
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::time::Duration;

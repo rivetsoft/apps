@@ -2991,3 +2991,24 @@ find-printers-words = print printing cups queue job paused offline paper default
 find-add-a-printer = Add a printer
 # Other words search matches.
 find-add-a-printer-words = find network usb wifi ipp airprint install new
+
+## Accessibility page
+settings-accessibility = Accessibility
+set-nav-contrast-text-size-and-motion = Contrast, text size and motion
+section-seeing = Seeing
+section-motion = Motion
+set-access-high-contrast = High contrast
+set-access-high-contrast-hint = Plain backgrounds, full-strength text and an edge on every control.
+set-access-text-size = Text size
+set-access-text-size-hint = Makes text bigger in the Rivet apps, on top of each app's own size.
+set-access-reduce-motion = Reduce motion
+set-access-reduce-motion-hint = Panels, pop-ups and windows appear and go at once instead of sliding, fading or bouncing.
+find-high-contrast = High contrast
+find-high-contrast-words = accessibility a11y contrast vision low sight readable outline black white strong
+find-larger-text = Larger text
+find-larger-text-words = accessibility a11y text size font scale bigger large print zoom vision every app
+find-reduce-motion = Reduce motion
+find-reduce-motion-words = accessibility a11y animations animation motion sickness still stop slide fade bounce spring
+section-zoom = Zoom
+section-typing = Typing
+set-access-zoom-keys = Super+Alt+8 turns it on or off; Super+Alt+= and Super+Alt+- zoom in and out.

@@ -40,6 +40,33 @@ menu that has to be open.
 To bind it to a key on a compositor with no screenshot tool of its own, bind
 `rivet-snip capture`.
 
+## Recording the screen
+
+File, **Record the Screen…**, the launcher entry's **Record the Screen** action, or
+`rivet-snip record` asks what to record: the screen, a window or a region, with the
+microphone, the computer's sound or both, as MP4 (H.264) or WebM. The video is saved in your
+Videos folder, and a window then offers to open it, copy its path or trim its ends.
+
+While it records, a tray icon shows the time and stops it. Where no panel takes a tray icon, a
+small window does (it is in the picture when you record the whole screen).
+
+| To bind to a key | What it does |
+| --- | --- |
+| `rivet-snip record --screen` | Start recording the screen (`--window` or `--region` too) |
+| `rivet-snip record --stop` | Stop and save |
+
+Add `--microphone`, `--computer-sound` or `--webm` to the first.
+
+Snip runs what is installed, and encodes on the graphics card (VA-API) where it can:
+
+| For | Needs |
+| --- | --- |
+| Screen or window | xdg-desktop-portal's screen sharing and GStreamer with its PipeWire plugin, or gpu-screen-recorder |
+| Screen or region where the compositor offers wlr-screencopy (Softcore, Sway, Hyprland, niri and the like) | wf-recorder, and slurp for a region |
+| Region elsewhere | the portal and GStreamer, with a frame of the screen to drag on |
+| Sound | PipeWire, and ffmpeg or GStreamer's audio encoders |
+| Trimming | ffmpeg |
+
 ## Where Save writes
 
 - Opened with `--replace`: over the file it was given. This is for a compositor that has
@@ -91,6 +118,9 @@ cargo build --release -p rivet-snip
 utilities/rivet-dev install snip                    # into ~/.local/bin and the app launcher
 target/release/rivet-snip capture
 ```
+
+Recording's choices are kept there as `record_target`, `record_microphone`,
+`record_computer_sound` and `record_webm`.
 
 `wl-clipboard` is used when it is installed, so the copied picture stays on the clipboard
 after the window closes; without it the picture is offered by the window itself.
