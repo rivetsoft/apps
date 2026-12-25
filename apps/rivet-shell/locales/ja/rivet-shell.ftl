@@ -2740,6 +2740,70 @@ cli-greeter-made = { $path }を作成しました。各ユーザーのRivet Shel
 cli-greeter-config = ログイン画面を使うには、{ $file }でgreetdの既定のセッションを設定します:
 cli-greeter-after = その後、壁紙を変更するか（またはRivet Shellを再起動して）自分の壁紙を保存し、greetdを再起動してください。
 
+## Printers
+
+printers-program-is-missing = { $program } がインストールされていません
+printers-took-too-long = 印刷システムの応答に時間がかかりすぎました
+printers-it-didnt-work = うまくいきませんでした
+printers-the-server-refused = プリントサーバーに拒否されました。サーバー上の管理者権限が必要です
+printers-needs-an-administrator-without-pkexec = 管理者権限が必要ですが、pkexec がインストールされていません
+printers-needs-an-administrators-password = 管理者のパスワードが必要です
+printers-no-driver-for-it = このプリンターのドライバーがインストールされていません
+printers-demo-office = オフィスのレーザー
+printers-demo-study = 書斎
+printers-demo-photo = 写真用インクジェット
+
+## Settings: printers
+
+set-printers-ready = 準備完了
+set-printers-printing = 印刷中
+set-printers-paused = 一時停止中
+set-printers-offline = オフライン
+set-printers-out-of-paper = 用紙切れ
+set-printers-needs-attention = 確認が必要
+set-printers-default = デフォルト
+set-printers-waiting = 待機中
+set-printers-set-as-default = デフォルトにする
+set-printers-pause-printer = プリンターを一時停止
+set-printers-resume-printer = プリンターを再開
+set-printers-print-test-page = テストページを印刷
+set-printers-advanced-settings = 詳細設定
+set-printers-opens-cups-in-the-browser = ブラウザーで CUPS の Web ページを開きます。
+set-printers-remove = 削除
+set-printers-remove-this-printer = { $name } を削除しますか？
+set-printers-keep-it = 残す
+set-printers-queue = キュー
+set-printers-cancel-job = ジョブをキャンセル
+set-printers-pause-job = ジョブを一時停止
+set-printers-resume-job = ジョブを再開
+set-printers-reading = プリンターを読み込み中…
+set-printers-printing-needs-cups = 印刷を担当する CUPS がインストールされていません
+set-printers-install-the-cups-package = プリンターを追加するには cups パッケージをインストールしてください。
+set-printers-cups-isnt-running = 印刷を担当する CUPS が動作していません
+set-printers-install-cups-then-start-it = cups パッケージがなければインストールしてから起動してください。
+set-printers-start-cups = CUPS を起動
+set-printers-no-printers-yet = プリンターはまだありません。下で追加してください。
+set-printers-find-printers = プリンターを検索
+set-printers-looking = 検索中…
+set-printers-find-as-administrator = 管理者として検索
+set-printers-finding-printers-needs-an-administrator = この環境でプリンターを検索するには管理者のパスワードが必要です。
+set-printers-no-new-printers-found = 新しいプリンターは見つかりませんでした。
+set-printers-add = 追加
+set-printers-address = プリンターのアドレス
+set-printers-a-host-name-or-a-device-address = printer.local のような名前か、ipp://printer.local/ipp/print のような完全なアドレス。
+set-printers-adding = プリンターを追加中…
+
+## Settings: printers, in the sidebar and search
+
+settings-printers = プリンター
+set-nav-printers-their-queues-and-adding-one = お使いのプリンターとキュー、新しいプリンターの追加
+section-printers = プリンター
+section-add-a-printer = プリンターを追加
+find-printers = プリンター
+find-printers-words = 印刷 cups キュー ジョブ 用紙 テストページ 削除
+find-add-a-printer = プリンターを追加
+find-add-a-printer-words = 検索 ネットワーク usb wifi ipp airprint インストール 新規
+
 ## Accessibility page
 settings-accessibility = アクセシビリティ
 set-nav-contrast-text-size-and-motion = コントラスト、文字サイズ、動き

@@ -49,6 +49,7 @@ mod plugins;
 mod profile;
 mod polkit;
 mod power_ui;
+mod printers;
 mod quick;
 mod radio;
 mod settings_app;

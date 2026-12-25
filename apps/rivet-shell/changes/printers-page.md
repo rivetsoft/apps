@@ -1,0 +1,1 @@
+- Settings has a Printers page: see each printer's state and queue, pause or cancel jobs, set the default, print a test page, and add or remove printers. It works with CUPS.

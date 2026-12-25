@@ -55,6 +55,25 @@ pub fn check(p: &egui::Painter, c: Pos2, col: Color32) {
     shared(p, c, 13.0, Glyph::Check, col);
 }
 
+/// A printer: the paper going in, the body, and the page coming out.
+pub fn printer(p: &egui::Painter, c: Pos2, col: Color32) {
+    use rivet_look::theme::r_xs;
+    let line = egui::Stroke::new(1.4, col);
+    let area = |x0: f32, y0: f32, x1: f32, y1: f32| egui::Rect::from_min_max(c + Vec2::new(x0, y0), c + Vec2::new(x1, y1));
+    let (feed, body, out) = (area(-4.5, -8.0, 4.5, -3.0), area(-8.0, -3.0, 8.0, 4.0), area(-4.5, 1.5, 4.5, 8.0));
+    p.rect_stroke(feed, r_xs() / 4, line, egui::StrokeKind::Middle);
+    p.rect_stroke(body, r_xs() / 2, line, egui::StrokeKind::Middle);
+    p.rect_filled(out, r_xs() / 4, col);
+}
+
+/// A sheet of paper with a folded corner: one job in a printer's queue.
+pub fn page(p: &egui::Painter, c: Pos2, col: Color32) {
+    let line = egui::Stroke::new(1.3, col);
+    let at = |x: f32, y: f32| c + Vec2::new(x, y);
+    p.add(egui::Shape::closed_line(vec![at(-5.0, -7.0), at(2.0, -7.0), at(5.0, -4.0), at(5.0, 7.0), at(-5.0, 7.0)], line));
+    p.add(egui::Shape::line(vec![at(2.0, -7.0), at(2.0, -4.0), at(5.0, -4.0)], line));
+}
+
 /// A small padlock (a secured network).
 pub fn lock(p: &egui::Painter, c: Pos2, col: Color32) {
     shared(p, c, 11.0, Glyph::Lock, col);

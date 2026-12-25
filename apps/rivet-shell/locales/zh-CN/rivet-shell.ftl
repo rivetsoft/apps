@@ -2736,6 +2736,70 @@ cli-greeter-made = 已创建 { $path }。每个人的 Rivet Shell 现在会把�
 cli-greeter-config = 要使用登录界面，请在 { $file } 中设置 greetd 的默认会话：
 cli-greeter-after = 然后更换壁纸（或重启 Rivet Shell）以保存你的壁纸，并重启 greetd。
 
+## Printers
+
+printers-program-is-missing = 未安装 { $program }
+printers-took-too-long = 打印系统响应超时
+printers-it-didnt-work = 操作未成功
+printers-the-server-refused = 打印服务器拒绝了请求：你在该服务器上的账户需要管理员权限
+printers-needs-an-administrator-without-pkexec = 此操作需要管理员权限，但未安装 pkexec
+printers-needs-an-administrators-password = 此操作需要管理员密码
+printers-no-driver-for-it = 未安装此打印机的驱动程序
+printers-demo-office = 办公室激光打印机
+printers-demo-study = 书房
+printers-demo-photo = 照片喷墨打印机
+
+## Settings: printers
+
+set-printers-ready = 就绪
+set-printers-printing = 正在打印
+set-printers-paused = 已暂停
+set-printers-offline = 脱机
+set-printers-out-of-paper = 缺纸
+set-printers-needs-attention = 需要处理
+set-printers-default = 默认
+set-printers-waiting = 等待中
+set-printers-set-as-default = 设为默认
+set-printers-pause-printer = 暂停打印机
+set-printers-resume-printer = 恢复打印机
+set-printers-print-test-page = 打印测试页
+set-printers-advanced-settings = 高级设置
+set-printers-opens-cups-in-the-browser = 在浏览器中打开 CUPS 网页。
+set-printers-remove = 移除
+set-printers-remove-this-printer = 要移除 { $name } 吗？
+set-printers-keep-it = 保留
+set-printers-queue = 队列
+set-printers-cancel-job = 取消任务
+set-printers-pause-job = 暂停任务
+set-printers-resume-job = 恢复任务
+set-printers-reading = 正在读取打印机…
+set-printers-printing-needs-cups = 未安装负责打印的 CUPS
+set-printers-install-the-cups-package = 要添加打印机，请安装 cups 软件包。
+set-printers-cups-isnt-running = 负责打印的 CUPS 未在运行
+set-printers-install-cups-then-start-it = 如果缺少 cups 软件包，请先安装，然后启动它。
+set-printers-start-cups = 启动 CUPS
+set-printers-no-printers-yet = 还没有打印机。请在下方添加。
+set-printers-find-printers = 查找打印机
+set-printers-looking = 正在查找…
+set-printers-find-as-administrator = 以管理员身份查找
+set-printers-finding-printers-needs-an-administrator = 在此电脑上查找打印机需要管理员密码。
+set-printers-no-new-printers-found = 未发现新打印机。
+set-printers-add = 添加
+set-printers-address = 打印机地址
+set-printers-a-host-name-or-a-device-address = 可填写 printer.local 这样的名称，或 ipp://printer.local/ipp/print 这样的完整地址。
+set-printers-adding = 正在添加打印机…
+
+## Settings: printers, in the sidebar and search
+
+settings-printers = 打印机
+set-nav-printers-their-queues-and-adding-one = 你的打印机、打印队列，以及添加新打印机
+section-printers = 打印机
+section-add-a-printer = 添加打印机
+find-printers = 打印机
+find-printers-words = 打印 cups 队列 任务 纸张 默认 测试页 移除
+find-add-a-printer = 添加打印机
+find-add-a-printer-words = 查找 网络 usb wifi ipp airprint 安装 新建
+
 ## Accessibility page
 settings-accessibility = 无障碍
 set-nav-contrast-text-size-and-motion = 对比度、文字大小和动效

@@ -44,6 +44,7 @@ mod dynamic_icons;
 mod browser_colors;
 mod themed_apps;
 mod palette_pick;
+mod printers_page;
 mod notes_preview;
 mod panel_editor;
 mod plugins;
@@ -79,6 +80,8 @@ enum Page {
     Vpn,
     /// Only there with PipeWire's or PulseAudio's control program.
     Sound,
+    /// CUPS' printers and their queues.
+    Printers,
     Panel,
     Dock,
     Widgets,
@@ -101,7 +104,7 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 25] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Accessibility, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
+    const ALL: [Page; 26] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Printers, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Accessibility, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
     /// The pages in the sidebar's order, as shown there.
     fn in_order() -> Vec<Page> {
         nav::GROUPS.iter().flat_map(|(_, pages)| pages.iter().copied()).filter(|p| p.shown()).collect()
@@ -143,6 +146,7 @@ impl Page {
             Page::Bluetooth => Err("Bluetooth"),
             Page::Vpn => Err("VPN"),
             Page::Sound => Ok("settings-sound"),
+            Page::Printers => Ok("settings-printers"),
             Page::Panel => Ok("settings-panels"),
             Page::Dock => Ok("settings-dock"),
             Page::Widgets => Ok("settings-widgets"),
@@ -207,6 +211,7 @@ pub struct SettingsApp {
     burrow: burrow_page::State,
     profiles: profiles_page::State,
     vpn: vpn_page::State,
+    printers: printers_page::State,
     apps: Vec<DesktopApp>,
     /// The wallpaper folder's pictures and thumbnails.
     picker: crate::wall_pick::Picker,
@@ -454,6 +459,7 @@ impl SettingsApp {
             editor: (None, None),
             user: Default::default(),
             vpn: vpn_page::State::new(shot_mode),
+            printers: printers_page::State::new(shot_mode),
             // Checks: RIVET_SHELL_ACCOUNTS=add opens Add Account on the Online Accounts page.
             // Checks: RIVET_SHELL_CLOUD=none shows a computer not paired yet, =off paired with sync off.
             burrow: burrow_page::State::new(shot_mode),
@@ -729,6 +735,7 @@ impl eframe::App for SettingsApp {
                         Page::Clipboard => self.clipboard_page(ui),
                         Page::DefaultApps => self.default_apps_page(ui),
                         Page::Displays => self.displays_page(ui, accent),
+                        Page::Printers => self.printers_page(ui),
                         Page::Accessibility => self.access_page(ui, accent),
                         Page::Idle => self.idle_page(ui),
                         Page::Plugins => self.plugins_page(ui),

@@ -2805,6 +2805,70 @@ cli-greeter-made = { $path } foi criado. O Rivet Shell de cada pessoa agora deix
 cli-greeter-config = Para usar a tela de login, defina a sessão padrão do greetd em { $file }:
 cli-greeter-after = Depois troque o papel de parede (ou reinicie o Rivet Shell) para que o seu seja deixado ali, e reinicie o greetd.
 
+## Printers
+
+printers-program-is-missing = { $program } não está instalado
+printers-took-too-long = O sistema de impressão demorou demais para responder
+printers-it-didnt-work = Não funcionou
+printers-the-server-refused = O servidor de impressão recusou: sua conta precisa de direitos de administrador nele
+printers-needs-an-administrator-without-pkexec = Isso exige um administrador, e o pkexec não está instalado
+printers-needs-an-administrators-password = Isso exige a senha de um administrador
+printers-no-driver-for-it = Nenhum driver para esta impressora está instalado
+printers-demo-office = Laser do escritório
+printers-demo-study = Escritório de casa
+printers-demo-photo = Jato de tinta para fotos
+
+## Settings: printers
+
+set-printers-ready = Pronta
+set-printers-printing = Imprimindo
+set-printers-paused = Pausada
+set-printers-offline = Offline
+set-printers-out-of-paper = Sem papel
+set-printers-needs-attention = Requer atenção
+set-printers-default = Padrão
+set-printers-waiting = Na fila
+set-printers-set-as-default = Definir como padrão
+set-printers-pause-printer = Pausar impressora
+set-printers-resume-printer = Retomar impressora
+set-printers-print-test-page = Imprimir página de teste
+set-printers-advanced-settings = Configurações avançadas
+set-printers-opens-cups-in-the-browser = Abre a página web do CUPS no navegador.
+set-printers-remove = Remover
+set-printers-remove-this-printer = Remover { $name }?
+set-printers-keep-it = Manter
+set-printers-queue = Fila
+set-printers-cancel-job = Cancelar trabalho
+set-printers-pause-job = Pausar trabalho
+set-printers-resume-job = Retomar trabalho
+set-printers-reading = Lendo as impressoras…
+set-printers-printing-needs-cups = O CUPS, que cuida da impressão, não está instalado
+set-printers-install-the-cups-package = Instale o pacote cups para adicionar impressoras.
+set-printers-cups-isnt-running = O CUPS, que cuida da impressão, não está em execução
+set-printers-install-cups-then-start-it = Instale o pacote cups se faltar e depois inicie-o.
+set-printers-start-cups = Iniciar o CUPS
+set-printers-no-printers-yet = Nenhuma impressora ainda. Adicione uma abaixo.
+set-printers-find-printers = Procurar impressoras
+set-printers-looking = Procurando…
+set-printers-find-as-administrator = Procurar como administrador
+set-printers-finding-printers-needs-an-administrator = Aqui, procurar impressoras exige a senha de um administrador.
+set-printers-no-new-printers-found = Nenhuma impressora nova encontrada.
+set-printers-add = Adicionar
+set-printers-address = Endereço da impressora
+set-printers-a-host-name-or-a-device-address = Um nome como printer.local ou um endereço completo como ipp://printer.local/ipp/print.
+set-printers-adding = Adicionando a impressora…
+
+## Settings: printers, in the sidebar and search
+
+settings-printers = Impressoras
+set-nav-printers-their-queues-and-adding-one = Suas impressoras, as filas delas e como adicionar novas
+section-printers = Impressoras
+section-add-a-printer = Adicionar uma impressora
+find-printers = Impressoras
+find-printers-words = imprimir impressão cups fila trabalho papel padrão teste remover
+find-add-a-printer = Adicionar uma impressora
+find-add-a-printer-words = procurar rede usb wifi ipp airprint instalar nova
+
 ## Accessibility page
 settings-accessibility = Acessibilidade
 set-nav-contrast-text-size-and-motion = Contraste, tamanho do texto e movimento
