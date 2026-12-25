@@ -73,10 +73,11 @@ fn mixtape_is_cachyos_with_rivets_repository_and_desktop() {
     assert_eq!((p.system, p.backend, p.ours()), (System::Mixtape, Some(Backend::Pacman), true));
     assert_eq!(p.name, "CachyOS");
 
-    // The live session names itself.
-    let live = Fake::new("live", "NAME=\"Rivet Mixtape\"\nID=cachyos\nID_LIKE=arch\n");
-    live.program("pacman", "true");
-    assert_eq!(platform(&live.env).system, System::Mixtape);
+    // Its live session is left alone: nothing there to update through.
+    let live = Fake::mixtape("live");
+    std::fs::create_dir_all(live.dir.join("root/run/archiso")).unwrap();
+    let p = platform(&live.env);
+    assert_eq!((p.system, p.backend, p.ours()), (System::Live, None, false));
 
     // CachyOS without the Rivet desktop is someone else's system: nothing to update through.
     std::fs::remove_dir_all(f.dir.join("root/var/lib/pacman/local/rivet-desktop-0.4.0-1")).unwrap();

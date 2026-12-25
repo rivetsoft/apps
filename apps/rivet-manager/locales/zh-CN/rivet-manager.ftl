@@ -459,6 +459,7 @@ settings-system-mixtape = 一次更新涵盖系统的软件包、Rivet 桌面和
 settings-system-through = 更新通过 { $program } 进行，Flatpak 应用也一起更新。
 settings-system-needs-packagekit = 需要 PackageKit，但这里没有安装。
 settings-system-image = 此系统以整个映像的方式更新，所以 Rivet Manager 把更新留给它。
+settings-system-live = Live 会话不会更新。安装之后才开始系统更新。
 tray-system-ready = 有系统更新：{ $summary }
 tray-system-update = 更新系统…
 notify-system = 有系统更新

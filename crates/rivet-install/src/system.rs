@@ -1,6 +1,7 @@
 //! System updates: the packages the computer itself is made of, beside the Rivet apps.
 //!
-//! On Rivet Mixtape (a CachyOS install with Rivet's [rivet] repository and rivet-desktop), Rivet
+//! On Rivet Mixtape (a CachyOS install with Rivet's [rivet] repository and rivet-desktop; its
+//! live session is never updated), Rivet
 //! Manager is the system updater: one update covers pacman (Arch's, CachyOS's and Rivet's
 //! repositories) and Flatpak. Everywhere else another program already has that job, so this is
 //! off until the person turns it on, and then it only goes through PackageKit (or pkg, on
@@ -74,8 +75,11 @@ impl Env {
 /// What kind of system this is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum System {
-    /// Rivet Mixtape: its live session, or the CachyOS it installs with [rivet] and rivet-desktop.
+    /// Rivet Mixtape as installed: CachyOS with [rivet] and rivet-desktop.
     Mixtape,
+    /// A live session started from an Arch ISO (Rivet Mixtape's): it's gone at the next start,
+    /// and an update would only fill its memory.
+    Live,
     /// Arch and what's made from it, without the Rivet desktop from [rivet].
     Arch,
     /// Any other Linux.
@@ -194,13 +198,14 @@ pub fn platform(env: &Env) -> Platform {
     let os = os_release(env);
     let id = os.get("ID").map(String::as_str).unwrap_or_default();
     let like = os.get("ID_LIKE").map(String::as_str).unwrap_or_default();
-    let named = os.get("NAME").map(String::as_str).unwrap_or_default();
     let arch = id == "arch" || like.split_whitespace().any(|l| l == "arch");
     let system = if cfg!(target_os = "freebsd") || id == "freebsd" {
         System::FreeBsd
     } else if env.at("run/ostree-booted").exists() {
         System::Image
-    } else if arch && env.program("pacman").is_some() && (named.starts_with("Rivet Mixtape") || (has_rivet_repo(env) && pacman_has(env, "rivet-desktop"))) {
+    } else if arch && env.at("run/archiso").exists() {
+        System::Live
+    } else if arch && env.program("pacman").is_some() && has_rivet_repo(env) && pacman_has(env, "rivet-desktop") {
         System::Mixtape
     } else if arch {
         System::Arch
@@ -212,7 +217,7 @@ pub fn platform(env: &Env) -> Platform {
         System::Mixtape => Some(Backend::Pacman),
         System::Arch => packagekit_drives_pacman(env).then_some(Backend::PackageKit),
         System::Linux => packagekit(env).then_some(Backend::PackageKit),
-        System::Image => None,
+        System::Image | System::Live => None,
         System::FreeBsd => env.program("pkg").map(|_| Backend::Pkg),
     };
     let desktop = env.desktop.to_lowercase();

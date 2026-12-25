@@ -471,6 +471,7 @@ settings-system-mixtape = Una sola actualización cubre los paquetes del sistema
 settings-system-through = Las actualizaciones pasan por { $program }, y las aplicaciones Flatpak se actualizan con ellas.
 settings-system-needs-packagekit = Necesita PackageKit, que no está instalado aquí.
 settings-system-image = Este sistema se actualiza como una imagen entera, así que Rivet Manager le deja las actualizaciones.
+settings-system-live = Una sesión en vivo no se actualiza. Las actualizaciones del sistema empiezan cuando esté instalado.
 tray-system-ready = Hay actualizaciones del sistema listas: { $summary }
 tray-system-update = Actualizar el sistema…
 notify-system = Hay actualizaciones del sistema listas
