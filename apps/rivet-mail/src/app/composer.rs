@@ -718,13 +718,13 @@ impl MailApp {
                             pop = Some(true);
                         }
                         if let Some(at) = &c.kept_at {
-                            ui.add(egui::Label::new(egui::RichText::new(format!("Saved {at}")).size(12.0).color(v.weak_text_color())).truncate());
+                            ui.add(egui::Label::new(egui::RichText::new(format!("Saved {at}")).size(12.0 * rivet_look::fonts::scale()).color(v.weak_text_color())).truncate());
                         }
                     });
                 });
             }
             if let Some(note) = &c.restored {
-                ui.label(egui::RichText::new(note).size(12.5).color(v.weak_text_color()));
+                ui.label(egui::RichText::new(note).size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
             }
             // From, when there's more than one address to send from.
             if froms.len() > 1 {
@@ -867,7 +867,7 @@ impl MailApp {
             if !c.draft.signature.trim().is_empty() {
                 let shown = rivet_mailbox::signature::Signature { text: c.draft.signature.clone(), pictures: c.draft.signature_pictures.iter().map(|p| rivet_mailbox::signature::Picture { name: p.name.clone(), mime: p.mime.clone(), data: p.data.clone() }).collect() };
                 ui.add_space(2.0);
-                ui.label(egui::RichText::new("-- ").size(13.0).color(v.weak_text_color()));
+                ui.label(egui::RichText::new("-- ").size(13.0 * rivet_look::fonts::scale()).color(v.weak_text_color()));
                 let mut open = false;
                 // Drawn dimmer than what's written: it's the account's, not this message's.
                 let mut doc = super::signatures::doc(&shown);
@@ -878,7 +878,7 @@ impl MailApp {
             if !c.draft.quote.trim().is_empty() {
                 ui.add_space(2.0);
                 let tip = if c.quote_open { "Hide the quoted message" } else { "Show the quoted message" };
-                let dots = egui::Button::new(egui::RichText::new("•••").size(10.0).color(v.text_color())).fill(v.widgets.inactive.weak_bg_fill).corner_radius(r_sm().max(6)).min_size(Vec2::new(34.0, 16.0));
+                let dots = egui::Button::new(egui::RichText::new("•••").size(10.0 * rivet_look::fonts::scale()).color(v.text_color())).fill(v.widgets.inactive.weak_bg_fill).corner_radius(r_sm().max(6)).min_size(Vec2::new(34.0, 16.0));
                 if ui.add(dots).on_hover_text(tip).accessible_name(tip).clicked() {
                     c.quote_open = !c.quote_open;
                 }
@@ -905,9 +905,9 @@ impl MailApp {
                                     ui.label("📎");
                                 }
                             }
-                            ui.add(egui::Label::new(egui::RichText::new(&a.name).size(13.0)).truncate());
-                            ui.label(egui::RichText::new(size_text(a.data.len())).size(12.0).color(v.weak_text_color()));
-                            if ui.add(egui::Button::new(egui::RichText::new("✕").size(10.0).color(v.weak_text_color())).frame(false).min_size(Vec2::splat(18.0))).on_hover_text("Remove").clicked() {
+                            ui.add(egui::Label::new(egui::RichText::new(&a.name).size(13.0 * rivet_look::fonts::scale())).truncate());
+                            ui.label(egui::RichText::new(size_text(a.data.len())).size(12.0 * rivet_look::fonts::scale()).color(v.weak_text_color()));
+                            if ui.add(egui::Button::new(egui::RichText::new("✕").size(10.0 * rivet_look::fonts::scale()).color(v.weak_text_color())).frame(false).min_size(Vec2::splat(18.0))).on_hover_text("Remove").clicked() {
                                 remove = Some(i);
                             }
                         });
@@ -921,7 +921,7 @@ impl MailApp {
             if c.draft.attachments.is_empty() && mentions_attachment(&c.draft.body) {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("You mention an attachment, but nothing is attached.").size(12.5).color(warning));
+                    ui.label(egui::RichText::new("You mention an attachment, but nothing is attached.").size(12.5 * rivet_look::fonts::scale()).color(warning));
                     if ui.small_button("Attach Files…").clicked() {
                         attach = true;
                     }
@@ -931,7 +931,7 @@ impl MailApp {
             if let Some((p, detail)) = &c.problem {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    let l = ui.add(egui::Label::new(egui::RichText::new(p).color(danger).size(12.5)).truncate());
+                    let l = ui.add(egui::Label::new(egui::RichText::new(p).color(danger).size(12.5 * rivet_look::fonts::scale())).truncate());
                     if !detail.is_empty() {
                         l.on_hover_text(detail);
                     }
@@ -956,10 +956,10 @@ impl MailApp {
                 let mut fmt = None;
                 if !c.draft.plain {
                     let fg = v.text_color();
-                    if editor::fmt_button(ui, None, egui::RichText::new("B").size(15.0).family(rivet_look::live::editor_bold_family()).color(fg), &fmt_tips[0]) {
+                    if editor::fmt_button(ui, None, egui::RichText::new("B").size(15.0 * rivet_look::fonts::scale()).family(rivet_look::live::editor_bold_family()).color(fg), &fmt_tips[0]) {
                         fmt = Some(editor::Fmt::Bold);
                     }
-                    if editor::fmt_button(ui, None, egui::RichText::new("I").size(15.0).italics().color(fg), &fmt_tips[1]) {
+                    if editor::fmt_button(ui, None, egui::RichText::new("I").size(15.0 * rivet_look::fonts::scale()).italics().color(fg), &fmt_tips[1]) {
                         fmt = Some(editor::Fmt::Italic);
                     }
                     if editor::fmt_button(ui, link_icon.as_ref(), egui::RichText::new("Link"), &fmt_tips[2]) {
@@ -998,7 +998,7 @@ impl MailApp {
                         if rivet_look::widgets::danger_button(ui, "Discard").clicked() {
                             close = true;
                         }
-                        ui.add(egui::Label::new(egui::RichText::new("Discard this draft?").size(12.5)).truncate());
+                        ui.add(egui::Label::new(egui::RichText::new("Discard this draft?").size(12.5 * rivet_look::fonts::scale())).truncate());
                         return;
                     }
                     if rivet_look::toolbar::icon_button(ui, trash.as_ref(), "Discard", "Discard", true, false, true, Vec2::new(28.0, 26.0)).clicked() {
@@ -1039,7 +1039,7 @@ impl MailApp {
                         .0
                         .on_hover_text("More");
                     if let Some(at) = c.kept_at.as_ref().filter(|_| !inline) {
-                        ui.label(egui::RichText::new(format!("Saved {at}")).size(12.0).color(v.weak_text_color()));
+                        ui.label(egui::RichText::new(format!("Saved {at}")).size(12.0 * rivet_look::fonts::scale()).color(v.weak_text_color()));
                     }
                 });
             });

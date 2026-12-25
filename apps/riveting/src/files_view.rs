@@ -434,7 +434,7 @@ impl App {
                 ui.selectable_value(&mut self.files_by_rivet, false, "By Conversation");
                 ui.selectable_value(&mut self.files_by_rivet, true, "By Rivet");
             });
-            ui.label(RichText::new("What you attached in a chat or room, and what Rivets made in their own folders and computers.").size(12.5).color(v.weak_text_color()));
+            ui.label(RichText::new("What you attached in a chat or room, and what Rivets made in their own folders and computers.").size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
             ui.add_space(12.0);
             if all.is_empty() && computers.is_empty() && !self.has_server_files() {
                 Self::empty(ui, "No files yet. Attach one in a chat with the paper clip, or drop it on the window.");
@@ -459,7 +459,7 @@ impl App {
             let you = self.settings.profile.name();
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 for (group, list) in groups {
-                    ui.label(RichText::new(&group).strong().size(14.0));
+                    ui.label(RichText::new(&group).strong().size(14.0 * rivet_look::fonts::scale()));
                     ui.add_space(4.0);
                     egui::Frame::NONE.fill(v.faint_bg_color).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
@@ -474,7 +474,7 @@ impl App {
                                     let who = if f.by == PERSON { you.clone() } else { f.by.clone() };
                                     let how = if f.conv.is_some() { "Shared by" } else { "Made by" };
                                     let place = if self.files_by_rivet { f.conv.as_ref().map(|c| format!(" in {}", self.settings.desk.title(c))).unwrap_or_default() } else { String::new() };
-                                    ui.label(RichText::new(format!("{how} {who}{place} · {}", crate::gui::when(f.at, now))).size(12.0).color(v.weak_text_color()));
+                                    ui.label(RichText::new(format!("{how} {who}{place} · {}", crate::gui::when(f.at, now))).size(12.0 * rivet_look::fonts::scale()).color(v.weak_text_color()));
                                     ui.horizontal(|ui| {
                                         if ui.small_button("Open").clicked() {
                                             let _ = open(&f.path);
@@ -495,7 +495,7 @@ impl App {
                 }
                 let runtime = self.computers.runtime().flatten();
                 for (id, name, state, listed) in computers {
-                    ui.label(RichText::new(format!("{name}'s computer")).strong().size(14.0));
+                    ui.label(RichText::new(format!("{name}'s computer")).strong().size(14.0 * rivet_look::fonts::scale()));
                     ui.add_space(4.0);
                     egui::Frame::NONE.fill(v.faint_bg_color).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
@@ -508,7 +508,7 @@ impl App {
                         };
                         if let Some(s) = quiet {
                             ui.add_space(4.0);
-                            ui.label(RichText::new(s).size(12.5).color(v.weak_text_color()));
+                            ui.label(RichText::new(s).size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
                             ui.add_space(4.0);
                             return;
                         }
@@ -521,7 +521,7 @@ impl App {
                                 ui.vertical(|ui| {
                                     ui.add_space(4.0);
                                     let folder = f.path.rsplit_once('/').map(|(d, _)| format!(" in {d}")).unwrap_or_default();
-                                    ui.label(RichText::new(format!("Made by {name}{folder} · {}", crate::gui::when(f.at, now))).size(12.0).color(v.weak_text_color()));
+                                    ui.label(RichText::new(format!("Made by {name}{folder} · {}", crate::gui::when(f.at, now))).size(12.0 * rivet_look::fonts::scale()).color(v.weak_text_color()));
                                     ui.horizontal(|ui| {
                                         let open = ui.small_button("Open").clicked() || chip.clicked();
                                         let save = ui.small_button("Save As…").clicked();

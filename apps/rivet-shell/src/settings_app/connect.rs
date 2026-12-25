@@ -118,10 +118,10 @@ pub(super) fn row(ui: &mut egui::Ui, icon: &dyn Fn(&egui::Painter, Pos2, Color32
             ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
                 ui.add_space(if sub.is_empty() { 10.0 } else { 3.0 });
-                let name = egui::RichText::new(title).size(13.5);
+                let name = egui::RichText::new(title).size(13.5 * rivet_look::fonts::scale());
                 ui.add(egui::Label::new(if strong { name.strong() } else { name }).truncate());
                 if !sub.is_empty() {
-                    ui.add(egui::Label::new(egui::RichText::new(sub).size(11.5).color(v.weak_text_color())).truncate()).on_hover_text(sub);
+                    ui.add(egui::Label::new(egui::RichText::new(sub).size(11.5 * rivet_look::fonts::scale()).color(v.weak_text_color())).truncate()).on_hover_text(sub);
                 }
             });
         });
@@ -131,14 +131,14 @@ pub(super) fn row(ui: &mut egui::Ui, icon: &dyn Fn(&egui::Painter, Pos2, Color32
 /// A quiet line where a list would be: nothing found, still looking, the radio is off.
 pub(super) fn quiet(ui: &mut egui::Ui, text: &str) {
     ui.add_space(4.0);
-    ui.label(egui::RichText::new(text).size(12.5).color(ui.visuals().weak_text_color()));
+    ui.label(egui::RichText::new(text).size(12.5 * rivet_look::fonts::scale()).color(ui.visuals().weak_text_color()));
 }
 
 /// What went wrong last, in the danger colour.
 fn trouble(ui: &mut egui::Ui, error: &Option<String>) {
     if let Some(e) = error {
         ui.add_space(4.0);
-        ui.add(egui::Label::new(egui::RichText::new(format!("{e}.")).size(12.0).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
+        ui.add(egui::Label::new(egui::RichText::new(format!("{e}.")).size(12.0 * rivet_look::fonts::scale()).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
     }
 }
 

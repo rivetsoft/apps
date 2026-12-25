@@ -16,13 +16,13 @@ use rivet_i18n::t;
 /// A hint line: small, in the weak text color, wrapping.
 pub(crate) fn hint(ui: &mut egui::Ui, text: &str) {
     let weak = ui.visuals().weak_text_color();
-    ui.add(egui::Label::new(egui::RichText::new(text).color(weak).size(12.5)).wrap());
+    ui.add(egui::Label::new(egui::RichText::new(text).color(weak).size(12.5 * rivet_look::fonts::scale())).wrap());
 }
 
 /// A link that opens in the browser, as a small text button.
 pub(crate) fn link(ui: &mut egui::Ui, text: &str, url: &str) {
     let color = ui.visuals().hyperlink_color;
-    let r = ui.add(egui::Label::new(egui::RichText::new(text).color(color).size(12.5)).sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
+    let r = ui.add(egui::Label::new(egui::RichText::new(text).color(color).size(12.5 * rivet_look::fonts::scale())).sense(egui::Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
     if r.clicked() {
         let _ = rivet_xdg::launch::open_url(url);
     }
@@ -31,7 +31,7 @@ pub(crate) fn link(ui: &mut egui::Ui, text: &str, url: &str) {
 /// A problem line, in the danger color.
 pub(crate) fn problem(ui: &mut egui::Ui, text: &str) {
     let c = rivet_look::theme::status(ui.ctx()).danger;
-    ui.add(egui::Label::new(egui::RichText::new(text).color(c).size(12.5)).wrap());
+    ui.add(egui::Label::new(egui::RichText::new(text).color(c).size(12.5 * rivet_look::fonts::scale())).wrap());
 }
 
 /// The apps that use an account, as a sentence part: "Mail and Calendar".

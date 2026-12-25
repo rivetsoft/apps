@@ -436,7 +436,7 @@ impl RivetApp {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.add_space(6.0);
-                ui.label(egui::RichText::new(t!("qa-footer")).size(11.5).color(v.weak_text_color()));
+                ui.label(egui::RichText::new(t!("qa-footer")).size(11.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
             });
         });
         if qa.query != before {

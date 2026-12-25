@@ -231,7 +231,7 @@ impl RivetApp {
         if let Some((scope, label)) = rows.get(3) {
             ui.add_space(4.0);
             let sel = *scope == pick;
-            let text = egui::RichText::new(t!("filters-in-use", name = label.as_str())).size(12.0).color(if sel { v.strong_text_color() } else { accent });
+            let text = egui::RichText::new(t!("filters-in-use", name = label.as_str())).size(12.0 * rivet_look::fonts::scale()).color(if sel { v.strong_text_color() } else { accent });
             if ui.add(egui::Button::new(text).frame_when_inactive(sel)).on_hover_text(t!("filters-parent-tip")).clicked() {
                 pick = scope.clone();
             }
@@ -258,7 +258,7 @@ impl RivetApp {
             });
             let heading = |ui: &mut egui::Ui, t: &str| {
                 ui.add_space(8.0);
-                ui.label(egui::RichText::new(t).size(10.5).strong().color(weak));
+                ui.label(egui::RichText::new(t).size(10.5 * rivet_look::fonts::scale()).strong().color(weak));
                 ui.add_space(2.0);
             };
             heading(ui, &t!("filters-type").to_uppercase());
@@ -337,7 +337,7 @@ impl RivetApp {
                 ui.add_space(6.0);
                 let row_w = ui.available_width();
                 ui.allocate_ui_with_layout(Vec2::new(row_w, 22.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(egui::Button::new(egui::RichText::new(t!("filters-reset")).color(weak).size(12.0)).frame_when_inactive(false)).on_hover_text(t!("filters-reset-tip")).clicked() {
+                    if ui.add(egui::Button::new(egui::RichText::new(t!("filters-reset")).color(weak).size(12.0 * rivet_look::fonts::scale())).frame_when_inactive(false)).on_hover_text(t!("filters-reset-tip")).clicked() {
                         reset = true;
                     }
                 });
@@ -412,7 +412,7 @@ fn info_note(ui: &mut egui::Ui, text: &str) {
             ui.painter().circle_stroke(c, 5.5, Stroke::new(1.0, weak));
             ui.painter().circle_filled(c + Vec2::new(0.0, -2.4), 0.8, weak);
             ui.painter().line_segment([c + Vec2::new(0.0, -0.6), c + Vec2::new(0.0, 2.8)], Stroke::new(1.1, weak));
-            ui.add(egui::Label::new(egui::RichText::new(text).size(11.0).color(weak)).wrap());
+            ui.add(egui::Label::new(egui::RichText::new(text).size(11.0 * rivet_look::fonts::scale()).color(weak)).wrap());
         });
     });
 }

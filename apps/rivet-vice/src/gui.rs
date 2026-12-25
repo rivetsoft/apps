@@ -1049,7 +1049,7 @@ impl ViceApp {
         egui::Panel::bottom("vice-status").show_separator_line(true).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 3, bottom: 4 })).show(ui, |ui| {
             ui.set_min_height(24.0);
             ui.centered_and_justified(|ui| {
-                ui.label(egui::RichText::new(text).size(12.5).color(v.weak_text_color()));
+                ui.label(egui::RichText::new(text).size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
             });
         });
     }

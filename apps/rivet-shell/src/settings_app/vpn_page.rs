@@ -99,7 +99,7 @@ fn vpn_row(ui: &mut egui::Ui, v: &Vpn, busy: &Option<String>, labels: (&str, &st
 /// What went wrong last, in the danger colour.
 fn trouble(ui: &mut egui::Ui, error: &str) {
     ui.add_space(4.0);
-    ui.add(egui::Label::new(egui::RichText::new(format!("{error}.")).size(12.0).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
+    ui.add(egui::Label::new(egui::RichText::new(format!("{error}.")).size(12.0 * rivet_look::fonts::scale()).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
 }
 
 impl SettingsApp {

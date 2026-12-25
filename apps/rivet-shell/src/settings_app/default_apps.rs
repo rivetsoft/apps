@@ -123,7 +123,7 @@ impl SettingsApp {
             hint(ui, t!("set-default-apps-every-app-that-opens-links-and-files-follows-the"));
             if let Some(n) = self.note.as_ref().filter(|_| self.note_from == "default-apps") {
                 ui.add_space(4.0);
-                ui.add(egui::Label::new(egui::RichText::new(n.as_str()).size(12.0).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(n.as_str()).size(12.0 * rivet_look::fonts::scale()).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
             }
         });
         let Some((role, app)) = picked else { return };

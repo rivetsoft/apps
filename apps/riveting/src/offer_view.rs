@@ -36,7 +36,7 @@ impl App {
                     }
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 4.0;
-                        ui.label(RichText::new("Make a new Rivet?").size(12.0).strong().color(accent));
+                        ui.label(RichText::new("Make a new Rivet?").size(12.0 * rivet_look::fonts::scale()).strong().color(accent));
                         ui.label(RichText::new(format!("{name} suggests {}, {}", o.new.name, o.new.title)).strong().color(v.strong_text_color()));
                         if !o.why.is_empty() {
                             ui.add(egui::Label::new(RichText::new(format!("\u{201c}{}\u{201d}", o.why)).italics()).wrap());

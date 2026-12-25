@@ -90,7 +90,7 @@ impl SettingsApp {
                     ui.add(egui::Label::new(t!("set-browser-colors-password-once")).wrap());
                 });
                 if let Some(why) = &asking.said {
-                    ui.add(egui::Label::new(egui::RichText::new(t!("set-browser-colors-that-didnt-work", why = why.to_string())).size(12.0).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
+                    ui.add(egui::Label::new(egui::RichText::new(t!("set-browser-colors-that-didnt-work", why = why.to_string())).size(12.0 * rivet_look::fonts::scale()).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
                 }
                 return;
             }

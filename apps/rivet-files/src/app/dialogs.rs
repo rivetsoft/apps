@@ -831,7 +831,7 @@ impl RivetApp {
             ui.add_space(14.0);
             // A titled card of rows.
             let card = |ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)| {
-                ui.label(egui::RichText::new(title.to_uppercase()).size(10.5).strong().color(weak));
+                ui.label(egui::RichText::new(title.to_uppercase()).size(10.5 * rivet_look::fonts::scale()).strong().color(weak));
                 egui::Frame::NONE.fill(card_fill).corner_radius(super::r_md()).inner_margin(egui::Margin::symmetric(16, 12)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     body(ui);
@@ -1342,7 +1342,7 @@ impl RivetApp {
                                     ui.set_max_width((ui.available_width() - 64.0).max(160.0));
                                     ui.add_space(10.0);
                                     ui.spacing_mut().item_spacing.y = 3.0;
-                                    ui.label(egui::RichText::new(title).strong().size(14.0));
+                                    ui.label(egui::RichText::new(title).strong().size(14.0 * rivet_look::fonts::scale()));
                                     ui.label(about);
                                 });
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

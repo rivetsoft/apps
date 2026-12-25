@@ -111,7 +111,7 @@ impl SettingsApp {
                     ui.add_space(6.0);
                     let path = PathBuf::from(&now);
                     let name = if now.is_empty() { t!("set-wallpaper-a-plain-background").to_string() } else { path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() };
-                    ui.add(egui::Label::new(egui::RichText::new(name).strong().size(14.5)).truncate());
+                    ui.add(egui::Label::new(egui::RichText::new(name).strong().size(14.5 * rivet_look::fonts::scale())).truncate());
                     let place = if now.is_empty() { t!("set-wallpaper-in-the-themes-colors").to_string() } else { path.parent().map(rivet_xdg::text::tidy_path).unwrap_or_default() };
                     ui.add(egui::Label::new(egui::RichText::new(place).small().color(v.weak_text_color())).truncate());
                     ui.add_space(14.0);

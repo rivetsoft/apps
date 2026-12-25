@@ -56,7 +56,7 @@ impl RivetApp {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 let v = ui.visuals().clone();
                 if req.mode == Mode::Save {
-                    ui.label(egui::RichText::new(t!("picker-name")).size(14.5).strong().color(v.strong_text_color()));
+                    ui.label(egui::RichText::new(t!("picker-name")).size(14.5 * rivet_look::fonts::scale()).strong().color(v.strong_text_color()));
                     // The same raised surface as the location bar (a plain box in terminal mode),
                     // outlined in the accent while you type in it.
                     let field_id = Id::unique("picker-name");

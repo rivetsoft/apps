@@ -805,7 +805,7 @@ impl ContactsApp {
             ui.add_space(12.0);
             sidebar::heading(ui, "Address Books");
             if self.store.books.is_empty() {
-                ui.label(egui::RichText::new("No address books yet.").size(12.5).color(v.weak_text_color()));
+                ui.label(egui::RichText::new("No address books yet.").size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
             }
             let books: Vec<(String, String, Option<[u8; 3]>, usize)> = self.store.books.iter().map(|b| (b.id.clone(), b.name.clone(), b.color, b.items.len())).collect();
             for (id, name, color, n) in books {
@@ -834,7 +834,7 @@ impl ContactsApp {
             }
             groups.sort_by_key(|g| g.to_lowercase());
             if groups.is_empty() {
-                ui.label(egui::RichText::new("No groups yet.").size(12.5).color(v.weak_text_color()));
+                ui.label(egui::RichText::new("No groups yet.").size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
             }
             let tag = self.icons.symbol(&ctx, &["tag-symbolic", "folder-symbolic"], 16.0);
             for g in groups {
@@ -982,11 +982,11 @@ impl ContactsApp {
             }
             if !contact.notes.is_empty() {
                 ui.add_space(8.0);
-                ui.label(egui::RichText::new(&contact.notes).size(13.5));
+                ui.label(egui::RichText::new(&contact.notes).size(13.5 * rivet_look::fonts::scale()));
             }
             if !contact.categories.is_empty() {
                 ui.add_space(8.0);
-                ui.label(egui::RichText::new(contact.categories.join(", ")).size(12.5).color(v.weak_text_color()));
+                ui.label(egui::RichText::new(contact.categories.join(", ")).size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
             }
             ui.add_space(16.0);
             ui.horizontal(|ui| {
@@ -1299,7 +1299,7 @@ impl ContactsApp {
             });
             if !draft.problem.is_empty() {
                 ui.add_space(4.0);
-                ui.label(egui::RichText::new(&draft.problem).color(rivet_look::theme::status(ui.ctx()).danger).size(12.5));
+                ui.label(egui::RichText::new(&draft.problem).color(rivet_look::theme::status(ui.ctx()).danger).size(12.5 * rivet_look::fonts::scale()));
             }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
@@ -1610,7 +1610,7 @@ impl ContactsApp {
         let title = format!("Merge {} into {}?", ask.drop_name, ask.keep_name);
         let q = Question::new(&title, "Merge Contacts").no("Keep Both").line(reason_text(ask.reason));
         let a = dialog::confirm_with(ctx, "contacts-merge", &q, |ui| {
-            ui.label(egui::RichText::new("Emails, phones and notes from both are kept on one contact.").color(ui.visuals().weak_text_color()).size(12.5));
+            ui.label(egui::RichText::new("Emails, phones and notes from both are kept on one contact.").color(ui.visuals().weak_text_color()).size(12.5 * rivet_look::fonts::scale()));
         });
         match a {
             Some(Answer::Yes) => self.apply_merge(),

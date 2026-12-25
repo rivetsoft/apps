@@ -263,7 +263,7 @@ impl App {
         let offline = self.cloud.online != Some(true);
         for (id, name) in self.server_computers() {
             let place = self.server_files.places.lock().ok().and_then(|p| p.get(&id).cloned()).unwrap_or_default();
-            let head = ui.label(RichText::new(format!("{name}'s computer")).strong().size(14.0));
+            let head = ui.label(RichText::new(format!("{name}'s computer")).strong().size(14.0 * rivet_look::fonts::scale()));
             if self.server_files.show.as_deref() == Some(id.as_str()) {
                 head.scroll_to_me(Some(egui::Align::TOP));
                 self.server_files.show = None;
@@ -273,7 +273,7 @@ impl App {
                 ui.set_width(ui.available_width());
                 let quiet = |ui: &mut egui::Ui, text: &str| {
                     ui.add_space(4.0);
-                    ui.label(RichText::new(text).size(12.5).color(weak));
+                    ui.label(RichText::new(text).size(12.5 * rivet_look::fonts::scale()).color(weak));
                     ui.add_space(4.0);
                 };
                 let (path, entries, more, write) = match &place.listed {
@@ -330,7 +330,7 @@ impl App {
                             let chip = self.sized_chip(ui, Path::new(&e.name), &e.name, Some(e.size), "server");
                             ui.vertical(|ui| {
                                 ui.add_space(4.0);
-                                ui.label(RichText::new(format!("Changed {}", crate::gui::when(e.changed, now))).size(12.0).color(weak));
+                                ui.label(RichText::new(format!("Changed {}", crate::gui::when(e.changed, now))).size(12.0 * rivet_look::fonts::scale()).color(weak));
                                 ui.horizontal(|ui| {
                                     let open = ui.small_button("Open").clicked() || chip.clicked();
                                     let save = ui.small_button("Save As…").clicked();
@@ -340,7 +340,7 @@ impl App {
                                 });
                             });
                         } else {
-                            let text = RichText::new(&e.name).size(13.0);
+                            let text = RichText::new(&e.name).size(13.0 * rivet_look::fonts::scale());
                             let button = match (&folder_icon, e.kind.as_str()) {
                                 (Some(icon), "folder") => egui::Button::image_and_text(egui::Image::new(icon).fit_to_exact_size(egui::Vec2::splat(16.0)).tint(v.text_color()), text),
                                 _ => egui::Button::new(text),
@@ -356,7 +356,7 @@ impl App {
                                 "link" => "Link",
                                 _ => "Not a file or folder",
                             };
-                            ui.label(RichText::new(format!("{what} · changed {}", crate::gui::when(e.changed, now))).size(12.0).color(weak));
+                            ui.label(RichText::new(format!("{what} · changed {}", crate::gui::when(e.changed, now))).size(12.0 * rivet_look::fonts::scale()).color(weak));
                         }
                     });
                     ui.add_space(4.0);

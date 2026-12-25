@@ -442,7 +442,7 @@ impl App {
                 if let Some(lead) = room["lead"].as_str() {
                     sub.push_str(&format!(" · led by {lead}"));
                 }
-                ui.add(egui::Label::new(RichText::new(sub).size(12.0).color(weak)).truncate().selectable(false));
+                ui.add(egui::Label::new(RichText::new(sub).size(12.0 * rivet_look::fonts::scale()).color(weak)).truncate().selectable(false));
             });
             // The board and the memory, when the share shows them.
             let panes: Vec<(Pane, &str)> = [(Pane::Board, "Board"), (Pane::Memory, "Memory")].into_iter().filter(|(p, _)| room[p.key()] == true).collect();
@@ -468,7 +468,7 @@ impl App {
 
         egui::Panel::bottom("riveting-shared-composer").show_separator_line(false).frame(egui::Frame::NONE.inner_margin(egui::Margin { left: 0, right: 0, top: 10, bottom: 0 })).show(ui, |ui| {
             if !can_write {
-                ui.label(RichText::new(format!("{by} shared this room with you to read.")).size(12.5).color(weak));
+                ui.label(RichText::new(format!("{by} shared this room with you to read.")).size(12.5 * rivet_look::fonts::scale()).color(weak));
                 ui.add_space(4.0);
             }
             let key = pending_key(&share);
@@ -547,7 +547,7 @@ impl App {
                         ui.add_space(10.0);
                         ui.horizontal(|ui| {
                             ui.add_space(48.0);
-                            ui.add(egui::Label::new(RichText::new(text).size(13.0).italics().color(weak)).wrap());
+                            ui.add(egui::Label::new(RichText::new(text).size(13.0 * rivet_look::fonts::scale()).italics().color(weak)).wrap());
                         });
                     }
                     prev = None;
@@ -578,7 +578,7 @@ impl App {
                             ui.horizontal(|ui| {
                                 ui.label(RichText::new(speaker).font(ui_font(14.0)).color(v.strong_text_color()));
                                 if at > 0 && !working {
-                                    ui.label(RichText::new(clock(at)).size(11.5).color(weak));
+                                    ui.label(RichText::new(clock(at)).size(11.5 * rivet_look::fonts::scale()).color(weak));
                                 }
                             });
                         }
@@ -657,7 +657,7 @@ impl App {
                         ui.spacing_mut().item_spacing.y = 10.0;
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(state.label()).font(ui_font(14.0)).color(ui.visuals().strong_text_color()));
-                            ui.label(RichText::new(here.len().to_string()).size(12.0).color(weak));
+                            ui.label(RichText::new(here.len().to_string()).size(12.0 * rivet_look::fonts::scale()).color(weak));
                         });
                         for t in here {
                             let face = members.iter().find(|m| m.0 == t.rivet).map(|m| Face { pose: String::new(), color: m.1, picture: String::new() });
@@ -673,7 +673,7 @@ impl App {
     fn shared_memory(&mut self, ui: &mut egui::Ui, room: &Value) {
         let v = ui.visuals().clone();
         ui.label(RichText::new("Room memory").font(ui_font(17.0)).color(v.strong_text_color()));
-        ui.label(RichText::new(format!("Every Rivet in the room reads this before it answers there. {} shares it with you to read.", room["by"].as_str().unwrap_or_default())).size(12.5).color(v.weak_text_color()));
+        ui.label(RichText::new(format!("Every Rivet in the room reads this before it answers there. {} shares it with you to read.", room["by"].as_str().unwrap_or_default())).size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
         ui.add_space(10.0);
         let Some(memory) = self.cloud.shared.memory.clone() else {
             ui.label(RichText::new("Reading the memory…").color(v.weak_text_color()));
@@ -692,9 +692,9 @@ impl App {
                     continue;
                 }
                 ui.add_space(6.0);
-                ui.label(RichText::new(heading).size(12.0).strong().color(v.weak_text_color()));
+                ui.label(RichText::new(heading).size(12.0 * rivet_look::fonts::scale()).strong().color(v.weak_text_color()));
                 for (text, _) in list {
-                    ui.add(egui::Label::new(RichText::new(text).size(14.0)).wrap());
+                    ui.add(egui::Label::new(RichText::new(text).size(14.0 * rivet_look::fonts::scale())).wrap());
                 }
             }
         });

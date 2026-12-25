@@ -373,7 +373,7 @@ impl PairCode {
             } else {
                 code.clone()
             };
-            ui.label(RichText::new(shown).monospace().size(22.0).strong());
+            ui.label(RichText::new(shown).monospace().size(22.0 * rivet_look::fonts::scale()).strong());
             ui.add(egui::Label::new(RichText::new(t!("pair-code-hint", server = url)).small().color(weak)).wrap());
             if ui.button(t!("button-done")).clicked() {
                 self.code = None;

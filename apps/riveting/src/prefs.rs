@@ -189,7 +189,7 @@ impl App {
                         let p = *p;
                         let on = self.settings.providers.is_on(p);
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(providers::label(p)).strong().size(14.5));
+                            ui.label(RichText::new(providers::label(p)).strong().size(14.5 * rivet_look::fonts::scale()));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 let mut want = on;
                                 if ui.checkbox(&mut want, "On").on_hover_text(format!("Turn {} on or off", providers::label(p))).changed() {
@@ -380,7 +380,7 @@ impl App {
                             ui.add_space(12.0);
                             ui.vertical(|ui| {
                                 ui.add_space(8.0);
-                                ui.label(RichText::new(self.settings.profile.name()).size(16.0).strong());
+                                ui.label(RichText::new(self.settings.profile.name()).size(16.0 * rivet_look::fonts::scale()).strong());
                                 ui.label(RichText::new(format!("Rivets call you {}", self.settings.profile.address())).color(weak));
                             });
                         });

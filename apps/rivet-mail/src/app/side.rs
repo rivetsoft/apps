@@ -88,7 +88,7 @@ impl MailApp {
                 if unread > 0 {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.add_space(10.0);
-                        ui.label(egui::RichText::new(unread.to_string()).size(12.0).color(v.weak_text_color()));
+                        ui.label(egui::RichText::new(unread.to_string()).size(12.0 * rivet_look::fonts::scale()).color(v.weak_text_color()));
                     });
                 }
                 resp

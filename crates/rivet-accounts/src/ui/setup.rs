@@ -331,11 +331,11 @@ impl Setup {
         let mut picked = None;
         let weak = ui.visuals().weak_text_color();
         if !self.usable.is_empty() {
-            ui.label(RichText::new(t!("setup-already")).size(12.0).strong().color(weak));
+            ui.label(RichText::new(t!("setup-already")).size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
             for e in self.usable.iter().take(4) {
                 ui.horizontal(|ui| {
                     ui.label(&e.user);
-                    ui.label(RichText::new(e.host.name).color(weak).size(12.5));
+                    ui.label(RichText::new(e.host.name).color(weak).size(12.5 * rivet_look::fonts::scale()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button(t!("button-use")).clicked() {
                             picked = Some(Picked::Existing(e.clone()));
@@ -344,7 +344,7 @@ impl Setup {
                 });
             }
             ui.add_space(4.0);
-            ui.label(RichText::new(t!("setup-add-another")).size(12.0).strong().color(weak));
+            ui.label(RichText::new(t!("setup-add-another")).size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
         }
         let service = self.service;
         let hosts: Vec<Host> = hosts::ALL.into_iter().filter(|h| service.is_none_or(|s| h.serves(s))).collect();

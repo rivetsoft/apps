@@ -216,7 +216,7 @@ impl RivetApp {
             });
             // A short preview of the new sizes.
             ui.add_space(10.0);
-            ui.label(egui::RichText::new(t!("bulk-preview").to_uppercase()).size(10.5).strong().color(weak));
+            ui.label(egui::RichText::new(t!("bulk-preview").to_uppercase()).size(10.5 * rivet_look::fonts::scale()).strong().color(weak));
             card(ui, |ui| {
                 egui::ScrollArea::vertical().max_height(160.0).auto_shrink([false, true]).show(ui, |ui| {
                     egui::Grid::new("resize-preview").num_columns(3).spacing([12.0, 6.0]).show(ui, |ui| {

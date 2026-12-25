@@ -549,8 +549,8 @@ impl SettingsApp {
         let v = ui.visuals().clone();
         let accent = v.selection.bg_fill;
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(t!("set-panel-editor-items")).strong().size(14.5));
-            ui.label(egui::RichText::new(t!("set-panel-editor-drag-to-reorder-or-move-between-zones")).color(v.weak_text_color()).size(12.0));
+            ui.label(egui::RichText::new(t!("set-panel-editor-items")).strong().size(14.5 * rivet_look::fonts::scale()));
+            ui.label(egui::RichText::new(t!("set-panel-editor-drag-to-reorder-or-move-between-zones")).color(v.weak_text_color()).size(12.0 * rivet_look::fonts::scale()));
         });
         ui.add_space(6.0);
         let held = egui::DragAndDrop::payload::<Held>(&ctx).map(|h| *h);
@@ -582,7 +582,7 @@ impl SettingsApp {
                         ui.spacing_mut().item_spacing.y = 6.0;
                         ui.horizontal(|ui| {
                             ui.label(egui::RichText::new(*zone).strong());
-                            ui.label(egui::RichText::new(panel.zones[z].len().to_string()).color(v.weak_text_color()).size(12.0));
+                            ui.label(egui::RichText::new(panel.zones[z].len().to_string()).color(v.weak_text_color()).size(12.0 * rivet_look::fonts::scale()));
                         });
                         let mut rows: Vec<Rect> = Vec::new();
                         let zones = panel.zones.len();
@@ -1144,7 +1144,7 @@ impl SettingsApp {
                         paints(ui, (sel, g, "bg"), &mut group.bg, true, t!("set-panel-editor-soft"), &colors);
                         if group.bg.is_some() {
                             ui.add_space(10.0);
-                            ui.checkbox(&mut group.gradient, egui::RichText::new(t!("set-panel-editor-fade")).color(v.weak_text_color()).size(12.5)).on_hover_text(t!("set-panel-editor-fades-the-background-to-a-darker-shade-along-the"));
+                            ui.checkbox(&mut group.gradient, egui::RichText::new(t!("set-panel-editor-fade")).color(v.weak_text_color()).size(12.5 * rivet_look::fonts::scale())).on_hover_text(t!("set-panel-editor-fades-the-background-to-a-darker-shade-along-the"));
                         }
                     });
                     ui.end_row();
@@ -1203,7 +1203,7 @@ impl SettingsApp {
                             }
                         }).response.accessible_name(t!("set-panel-editor-group-shows"));
                         if group.show > 0 {
-                            ui.label(egui::RichText::new(t!("set-panel-editor-the-rest-fold-behind-an-arrow")).color(v.weak_text_color()).size(12.0));
+                            ui.label(egui::RichText::new(t!("set-panel-editor-the-rest-fold-behind-an-arrow")).color(v.weak_text_color()).size(12.0 * rivet_look::fonts::scale()));
                         }
                     });
                     ui.end_row();

@@ -1122,7 +1122,7 @@ impl PlayApp {
                             Some(c) => t!("seek-chapter", time = duration_text(secs), chapter = c.as_str()),
                             None => duration_text(secs),
                         };
-                        ui.label(egui::RichText::new(text).size(12.5).strong());
+                        ui.label(egui::RichText::new(text).size(12.5 * rivet_look::fonts::scale()).strong());
                     });
                 });
             });
@@ -1133,7 +1133,7 @@ impl PlayApp {
         let weak = ui.visuals().weak_text_color();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            let time = |s: f64| egui::RichText::new(duration_text(s)).size(12.5).color(weak).monospace();
+            let time = |s: f64| egui::RichText::new(duration_text(s)).size(12.5 * rivet_look::fonts::scale()).color(weak).monospace();
             ui.add_sized([52.0, 22.0], egui::Label::new(time(self.st.pos)));
             let w = ui.available_width() - 62.0;
             ui.allocate_ui(Vec2::new(w.max(40.0), 22.0), |ui| self.seek_bar(ui, accent));
@@ -1358,7 +1358,7 @@ impl PlayApp {
         }
         if let Some(why) = self.screen.failed.clone() {
             over_video(&ctx, "failed", rect.center(), |ui| {
-                ui.label(egui::RichText::new(why).size(15.0));
+                ui.label(egui::RichText::new(why).size(15.0 * rivet_look::fonts::scale()));
             });
         }
         if self.st.buffering || (!self.st.loaded && !self.ended && self.live()) {
@@ -1368,7 +1368,7 @@ impl PlayApp {
         }
         if self.ended {
             over_video(&ctx, "ended", rect.center(), |ui| {
-                ui.label(egui::RichText::new(t!("video-ended")).size(17.0));
+                ui.label(egui::RichText::new(t!("video-ended")).size(17.0 * rivet_look::fonts::scale()));
             });
         }
         if resp.double_clicked() {
@@ -1411,7 +1411,7 @@ impl PlayApp {
             let title = self.now().title;
             egui::Area::new(egui::Id::unique("play-title")).order(rivet_look::windows::OVER_CONTENT).fixed_pos(rect.left_top() + Vec2::new(20.0, 16.0)).interactable(false).show(&ctx, |ui| {
                 boxed(egui::Frame::new().fill(v.panel_fill.gamma_multiply(0.85)).corner_radius(r_md()), &v).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
-                    ui.label(egui::RichText::new(title).size(15.0).strong());
+                    ui.label(egui::RichText::new(title).size(15.0 * rivet_look::fonts::scale()).strong());
                 });
             });
         }
@@ -1501,7 +1501,7 @@ impl PlayApp {
             };
             text(ui, egui::RichText::new(title).size(if wide { 26.0 } else { 20.0 }).strong());
             if !by.is_empty() {
-                text(ui, egui::RichText::new(by).size(15.0).weak());
+                text(ui, egui::RichText::new(by).size(15.0 * rivet_look::fonts::scale()).weak());
             }
             ui.add_space(18.0);
             self.seek_row(ui, accent);
@@ -1535,7 +1535,7 @@ impl PlayApp {
             if rivet_look::style::retro(ui.ctx()) {
                 rivet_look::ink::tag_heading(ui, t!("queue-title"), 14.0, rivet_look::style::drawn(ui.ctx()).bold(0), 0);
             } else {
-                ui.label(egui::RichText::new(t!("queue-title")).size(15.0).strong());
+                ui.label(egui::RichText::new(t!("queue-title")).size(15.0 * rivet_look::fonts::scale()).strong());
             }
             ui.label(egui::RichText::new(t!("queue-files", count = n)).weak());
             if own_line {

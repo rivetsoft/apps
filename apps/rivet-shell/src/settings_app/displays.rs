@@ -205,7 +205,7 @@ impl SettingsApp {
             return;
         }
         // ---- the arrangement
-        ui.label(egui::RichText::new(t!("set-displays-arrangement")).strong().size(14.5));
+        ui.label(egui::RichText::new(t!("set-displays-arrangement")).strong().size(14.5 * rivet_look::fonts::scale()));
         ui.add_space(4.0);
         let (canvas, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 240.0), Sense::hover());
         ui.painter().rect_filled(canvas, r_md(), v.faint_bg_color);

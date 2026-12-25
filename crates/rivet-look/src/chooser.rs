@@ -216,7 +216,7 @@ impl Builtin {
         let shown = windows::show(ctx, &mut win, &chrome, ctx.content_rect().shrink(16.0), Vec2::new(380.0, 300.0), |ui| {
             let v = ui.visuals().clone();
             ui.spacing_mut().item_spacing = Vec2::new(8.0, 8.0);
-            ui.label(egui::RichText::new(t!("chooser-own")).color(v.weak_text_color()).size(12.5));
+            ui.label(egui::RichText::new(t!("chooser-own")).color(v.weak_text_color()).size(12.5 * crate::fonts::scale()));
             ui.horizontal(|ui| {
                 if ui.add_enabled(self.dir.parent().is_some(), egui::Button::new(t!("chooser-up"))).on_hover_text(t!("chooser-up-tip")).clicked() {
                     act = Some(Act::Up);

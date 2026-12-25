@@ -246,7 +246,7 @@ impl RivetApp {
 
             // ---- preview
             ui.add_space(10.0);
-            ui.label(egui::RichText::new(t!("bulk-preview").to_uppercase()).size(10.5).strong().color(weak));
+            ui.label(egui::RichText::new(t!("bulk-preview").to_uppercase()).size(10.5 * rivet_look::fonts::scale()).strong().color(weak));
             egui::Frame::NONE.fill(card).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 egui::ScrollArea::vertical().max_height(260.0).auto_shrink([false, true]).show(ui, |ui| {

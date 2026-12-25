@@ -316,10 +316,10 @@ impl MailApp {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let fg = v.text_color();
                 ui.add_enabled_ui(!html_open, |ui| {
-                    if editor::fmt_button(ui, None, egui::RichText::new("B").size(15.0).family(rivet_look::live::editor_bold_family()).color(fg), &fmt_tips[0]) {
+                    if editor::fmt_button(ui, None, egui::RichText::new("B").size(15.0 * rivet_look::fonts::scale()).family(rivet_look::live::editor_bold_family()).color(fg), &fmt_tips[0]) {
                         fmt = Some(editor::Fmt::Bold);
                     }
-                    if editor::fmt_button(ui, None, egui::RichText::new("I").size(15.0).italics().color(fg), &fmt_tips[1]) {
+                    if editor::fmt_button(ui, None, egui::RichText::new("I").size(15.0 * rivet_look::fonts::scale()).italics().color(fg), &fmt_tips[1]) {
                         fmt = Some(editor::Fmt::Italic);
                     }
                     if editor::fmt_button(ui, link_icon.as_ref(), egui::RichText::new("Link"), &fmt_tips[2]) {

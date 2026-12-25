@@ -175,7 +175,7 @@ impl SettingsApp {
                                     ui.painter().text(r.center(), Align2::CENTER_CENTER, text, rivet_look::fonts::ui_font(11.0), col);
                                 });
                                 if !description.is_empty() {
-                                    ui.add(egui::Label::new(egui::RichText::new(description).size(12.5)).wrap());
+                                    ui.add(egui::Label::new(egui::RichText::new(description).size(12.5 * rivet_look::fonts::scale())).wrap());
                                 }
                                 let mut by = Vec::new();
                                 if !author.is_empty() {
@@ -201,7 +201,7 @@ impl SettingsApp {
                     ui.add_space(4.0);
                 };
                 let state = |ui: &mut egui::Ui, text: &str| {
-                    ui.label(egui::RichText::new(text).color(v.weak_text_color()).size(12.0));
+                    ui.label(egui::RichText::new(text).color(v.weak_text_color()).size(12.0 * rivet_look::fonts::scale()));
                 };
                 for m in &own {
                     card(ui, &m.name, true, &m.description, &m.author, &m.version, &mut |ui| {
@@ -340,7 +340,7 @@ impl SettingsApp {
                                 ui.painter().text(r.center(), Align2::CENTER_CENTER, text, rivet_look::fonts::ui_font(11.0), col);
                             });
                             if !m.description.is_empty() {
-                                ui.label(egui::RichText::new(&m.description).size(12.5));
+                                ui.label(egui::RichText::new(&m.description).size(12.5 * rivet_look::fonts::scale()));
                             }
                             let mut by = Vec::new();
                             if !m.author.is_empty() {
@@ -354,7 +354,7 @@ impl SettingsApp {
                                 hint(ui, &t!("set-plugins-needs", app = app));
                             }
                             if let Some(why) = why {
-                                ui.label(egui::RichText::new(t!("set-plugins-revoked-why", why = why.to_string())).color(danger).size(12.0));
+                                ui.label(egui::RichText::new(t!("set-plugins-revoked-why", why = why.to_string())).color(danger).size(12.0 * rivet_look::fonts::scale()));
                             }
                         });
                         let buttons = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -378,7 +378,7 @@ impl SettingsApp {
                                     return;
                                 }
                                 if s.panels.iter().any(|p| p.has(&item)) {
-                                    ui.label(egui::RichText::new(t!("set-plugins-on-a-panel")).color(v.weak_text_color()).size(12.0));
+                                    ui.label(egui::RichText::new(t!("set-plugins-on-a-panel")).color(v.weak_text_color()).size(12.0 * rivet_look::fonts::scale()));
                                 } else if !s.panels.is_empty() && super::controls::button(ui, super::controls::Icon::Plus, t!("set-plugins-add-to-panel")).on_hover_text(t!("set-plugins-puts-its-item-on-the-first-panel-move-it-on-the")).clicked() {
                                     s.panels[0].zones[2].insert(0, item.clone());
                                 }

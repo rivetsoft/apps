@@ -167,9 +167,9 @@ fn card_history(ui: &mut egui::Ui, t: &Task, clock: u64) {
                 let room = ui.painter().layout_no_wrap(at.clone(), ui_font(12.0), weak).size().x + 10.0;
                 ui.scope(|ui| {
                     ui.set_max_width((ui.available_width() - room).max(60.0));
-                    ui.add(egui::Label::new(RichText::new(text).size(13.0)).wrap());
+                    ui.add(egui::Label::new(RichText::new(text).size(13.0 * rivet_look::fonts::scale())).wrap());
                 });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| ui.label(RichText::new(at).size(12.0).color(weak)));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| ui.label(RichText::new(at).size(12.0 * rivet_look::fonts::scale()).color(weak)));
             });
         };
         for s in t.history.iter().rev() {
@@ -183,7 +183,7 @@ fn card_history(ui: &mut egui::Ui, t: &Task, clock: u64) {
         if !made.is_empty() {
             row(ui, made, t.made);
         } else if t.history.is_empty() {
-            ui.label(RichText::new("This card is from before Riveting kept a history.").size(13.0).color(weak));
+            ui.label(RichText::new("This card is from before Riveting kept a history.").size(13.0 * rivet_look::fonts::scale()).color(weak));
         }
     });
 }
@@ -321,7 +321,7 @@ impl App {
                                 } else {
                                     ui.label(RichText::new(state.label()).font(ui_font(14.0)).color(ui.visuals().strong_text_color()));
                                 }
-                                ui.label(RichText::new(here.len().to_string()).size(12.0).color(ui.visuals().weak_text_color()));
+                                ui.label(RichText::new(here.len().to_string()).size(12.0 * rivet_look::fonts::scale()).color(ui.visuals().weak_text_color()));
                             });
                             if here.is_empty() {
                                 // An empty column keeps a card's place, so the columns line up.
@@ -679,7 +679,7 @@ impl App {
         frame.show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 6.0;
-            ui.label(RichText::new(if t.waiting.is_empty() { format!("{} is waiting on you", t.rivet) } else { format!("{} asks", t.rivet) }).size(12.0).strong().color(warn_text(ui)));
+            ui.label(RichText::new(if t.waiting.is_empty() { format!("{} is waiting on you", t.rivet) } else { format!("{} asks", t.rivet) }).size(12.0 * rivet_look::fonts::scale()).strong().color(warn_text(ui)));
             if !t.waiting.is_empty() {
                 ui.add(egui::Label::new(RichText::new(&t.waiting).color(v.strong_text_color())).wrap());
             }
@@ -740,11 +740,11 @@ impl App {
         let mut to_state = t.state;
         let mut to_rivet = t.rivet.clone();
         let mut to_priority = t.priority;
-        let key = |text: &str| RichText::new(text).size(13.5).color(weak);
+        let key = |text: &str| RichText::new(text).size(13.5 * rivet_look::fonts::scale()).color(weak);
         egui::ScrollArea::vertical().id_salt("card-panel").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Card").size(12.0).strong().color(weak));
+                ui.label(RichText::new("Card").size(12.0 * rivet_look::fonts::scale()).strong().color(weak));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     close = rivet_look::toolbar::icon_button(ui, close_icon.as_ref(), "×", "Close (Esc)", true, false, true, Vec2::splat(26.0)).clicked();
                 });

@@ -288,7 +288,7 @@ pub(super) fn rows(ui: &mut egui::Ui, id: &str, keys: &[&str], accent: Color32) 
                 }
                 match page.refused.get(&s.key) {
                     Some(why) => {
-                        ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0).color(danger)).wrap());
+                        ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0 * rivet_look::fonts::scale()).color(danger)).wrap());
                     }
                     None => hint(ui, &s.help),
                 }
@@ -397,11 +397,11 @@ fn surface_tags(ui: &mut egui::Ui, now: &str, on_screen: &[String], typed: &mut 
             egui::Frame::NONE.fill(rivet_look::palette::mix(v.panel_fill, v.text_color(), 0.1)).corner_radius(rivet_look::theme::r_lg()).inner_margin(egui::Margin { left: 11, right: 4, top: 2, bottom: 2 }).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 let label = surface_label(name);
-                let r = ui.label(egui::RichText::new(label).size(13.0));
+                let r = ui.label(egui::RichText::new(label).size(13.0 * rivet_look::fonts::scale()));
                 if label != *name {
                     r.on_hover_text(*name);
                 }
-                if ui.add(egui::Button::new(egui::RichText::new("×").size(14.0).color(v.weak_text_color())).frame(false).min_size(egui::Vec2::splat(20.0))).role(Role::Button, t!("set-softcore-page-remove-label", label = label)).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("set-softcore-page-remove")).clicked() {
+                if ui.add(egui::Button::new(egui::RichText::new("×").size(14.0 * rivet_look::fonts::scale()).color(v.weak_text_color())).frame(false).min_size(egui::Vec2::splat(20.0))).role(Role::Button, t!("set-softcore-page-remove-label", label = label)).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("set-softcore-page-remove")).clicked() {
                     next = Some(picked.iter().filter(|n| *n != name).map(|n| n.to_string()).collect());
                 }
             });
@@ -426,7 +426,7 @@ fn surface_tags(ui: &mut egui::Ui, now: &str, on_screen: &[String], typed: &mut 
                 }
             }
             if offers.is_empty() {
-                ui.label(egui::RichText::new(t!("set-softcore-page-no-other-bars-or-docks-are-open-type-ones-name")).size(12.5).color(ui.visuals().weak_text_color()));
+                ui.label(egui::RichText::new(t!("set-softcore-page-no-other-bars-or-docks-are-open-type-ones-name")).size(12.5 * rivet_look::fonts::scale()).color(ui.visuals().weak_text_color()));
             }
             ui.separator();
             let r = ui.add(egui::TextEdit::singleline(typed).hint_text(t!("set-softcore-page-a-surfaces-name-then-enter")).desired_width(ui.available_width())).accessible_name(t!("set-softcore-page-surface-name"));
@@ -662,13 +662,13 @@ impl SettingsApp {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::Vec2::new(6.0, 6.0);
             for (key, name) in &names {
-                if ui.add(egui::Button::new(egui::RichText::new(name).size(12.5)).corner_radius(rivet_look::theme::r_sm())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                if ui.add(egui::Button::new(egui::RichText::new(name).size(12.5 * rivet_look::fonts::scale())).corner_radius(rivet_look::theme::r_sm())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     page.open.insert(key.clone());
                     search::reveal(&ctx, name);
                 }
             }
             let all = names.iter().all(|(n, _)| page.open.contains(n));
-            if ui.add(egui::Button::new(egui::RichText::new(if all { t!("set-softcore-page-close-all") } else { t!("set-softcore-page-open-all") }).size(12.5).color(ui.visuals().weak_text_color())).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            if ui.add(egui::Button::new(egui::RichText::new(if all { t!("set-softcore-page-close-all") } else { t!("set-softcore-page-open-all") }).size(12.5 * rivet_look::fonts::scale()).color(ui.visuals().weak_text_color())).frame(false)).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 if all {
                     page.open.clear();
                 } else {
@@ -765,7 +765,7 @@ impl SettingsApp {
                                 }
                                 match page.refused.get(&s.key).or(page.refused.get(&to.key)) {
                                     Some(why) => {
-                                        ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0).color(danger)).wrap());
+                                        ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0 * rivet_look::fonts::scale()).color(danger)).wrap());
                                     }
                                     // Said once, under the first of the two borders.
                                     None if s.key == "border_active" && !page.follows => hint(ui, t!("set-softcore-page-automatic-follows-the-theme-accent-secondary-and")),
@@ -780,7 +780,7 @@ impl SettingsApp {
                             }
                             match page.refused.get(&s.key) {
                                 Some(why) => {
-                                    ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0).color(danger)).wrap());
+                                    ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0 * rivet_look::fonts::scale()).color(danger)).wrap());
                                 }
                                 // Softcore's words are for typing the names; these are for picking them.
                                 // A Rivet surface named here is blurred all over its rectangle, which for a
@@ -845,7 +845,7 @@ impl SettingsApp {
                     }
                 });
                 if let Some(why) = page.refused.get(&key) {
-                    ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0).color(danger)).wrap());
+                    ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0 * rivet_look::fonts::scale()).color(danger)).wrap());
                 }
             }
             if state.binds.is_empty() {
@@ -864,7 +864,7 @@ impl SettingsApp {
             let new_key = format!("bind.{}", page.new_keys.trim());
             match page.refused.get(&new_key) {
                 Some(why) if !state.binds.iter().any(|b| format!("bind.{}", b.keys) == new_key) => {
-                    ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0).color(danger)).wrap());
+                    ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0 * rivet_look::fonts::scale()).color(danger)).wrap());
                 }
                 _ => {}
             }

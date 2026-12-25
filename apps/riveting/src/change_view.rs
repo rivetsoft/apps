@@ -36,7 +36,7 @@ impl App {
                     }
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 4.0;
-                        ui.label(RichText::new(format!("Change {}?", c.before.name)).size(12.0).strong().color(accent));
+                        ui.label(RichText::new(format!("Change {}?", c.before.name)).size(12.0 * rivet_look::fonts::scale()).strong().color(accent));
                         ui.label(RichText::new(format!("{asker} wants to {}", changes::describe(&c, Words::Asks))).strong().color(v.strong_text_color()));
                         if !c.why.is_empty() {
                             ui.add(egui::Label::new(RichText::new(format!("\u{201c}{}\u{201d}", c.why)).italics()).wrap());
@@ -44,7 +44,7 @@ impl App {
                         ui.add_space(4.0);
                         ui.horizontal(|ui| {
                             self.look_tile(ui, &c.before, "Now", &c);
-                            ui.label(RichText::new("\u{2192}").size(18.0).color(weak));
+                            ui.label(RichText::new("\u{2192}").size(18.0 * rivet_look::fonts::scale()).color(weak));
                             self.look_tile(ui, &c.after, "After", &c);
                         });
                         ui.add_space(2.0);
@@ -83,9 +83,9 @@ impl App {
                     self.faces.card_face(ui, rect, &look.face);
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 1.0;
-                        ui.label(RichText::new(label).size(11.0).color(weak));
+                        ui.label(RichText::new(label).size(11.0 * rivet_look::fonts::scale()).color(weak));
                         ui.add(egui::Label::new(RichText::new(&look.name).strong().color(strong("name"))).truncate());
-                        ui.add(egui::Label::new(RichText::new(&look.title).size(12.5).color(strong("title"))).truncate());
+                        ui.add(egui::Label::new(RichText::new(&look.title).size(12.5 * rivet_look::fonts::scale()).color(strong("title"))).truncate());
                     });
                 });
             })

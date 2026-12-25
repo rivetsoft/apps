@@ -225,7 +225,7 @@ pub(super) fn master(ui: &mut egui::Ui, on: &mut bool, text: impl ToString) -> R
     let strong = ui.visuals().strong_text_color();
     ui.horizontal(|ui| {
         ui.set_min_height(26.0);
-        let label = ui.add(egui::Label::new(egui::RichText::new(text.as_str()).size(14.0).color(strong)).selectable(false).sense(Sense::click()));
+        let label = ui.add(egui::Label::new(egui::RichText::new(text.as_str()).size(14.0 * rivet_look::fonts::scale()).color(strong)).selectable(false).sense(Sense::click()));
         let mut resp = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| rivet_look::widgets::switch(ui, on, true, &text)).inner;
         if label.clicked() {
             *on = !*on;
@@ -282,7 +282,7 @@ pub(super) fn command(ui: &mut egui::Ui, what: &str, cmd: &str) {
         let (r, _) = ui.allocate_exact_size(Vec2::new(184.0, g.size().y.max(28.0)), Sense::hover());
         ui.painter().galley(Pos2::new(r.left(), r.center().y - g.size().y / 2.0), g, v.text_color());
         egui::Frame::NONE.fill(v.widgets.inactive.weak_bg_fill).corner_radius(r_sm()).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
-            ui.add(egui::Label::new(egui::RichText::new(cmd).monospace().size(12.0)).selectable(true));
+            ui.add(egui::Label::new(egui::RichText::new(cmd).monospace().size(12.0 * rivet_look::fonts::scale())).selectable(true));
         });
         // The part to copy: "volume up | down" lists choices, so the first is the one copied.
         let id = egui::Id::unique(("copied", cmd));

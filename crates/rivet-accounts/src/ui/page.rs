@@ -188,7 +188,7 @@ impl Page {
                     ui.label(p.name());
                     match self.own.iter().find(|(q, _)| *q == p) {
                         Some((_, id)) => {
-                            ui.add(egui::Label::new(RichText::new(id).monospace().size(12.0)).truncate());
+                            ui.add(egui::Label::new(RichText::new(id).monospace().size(12.0 * rivet_look::fonts::scale())).truncate());
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 if ui.add(rivet_look::widgets::with_role(ui, egui::Button::new(t!("button-forget")), rivet_look::glow::Role::Danger)).on_hover_text(t!("tip-forget")).clicked() && !self.sample {
                                     let _ = crate::clients::clear(p);

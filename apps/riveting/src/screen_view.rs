@@ -204,7 +204,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 close |= rivet_look::toolbar::icon_button(ui, back.as_ref(), "<", "Close", true, false, true, Vec2::splat(28.0)).clicked();
-                ui.label(RichText::new(format!("{}'s screen", view.name)).strong().size(15.0));
+                ui.label(RichText::new(format!("{}'s screen", view.name)).strong().size(15.0 * rivet_look::fonts::scale()));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let primary = |text: &str| egui::Button::new(RichText::new(text).color(theme::on(accent))).fill(accent);
                     if view.shown.phase != Phase::Watching {

@@ -943,7 +943,7 @@ impl EditApp {
             ui.vertical(|ui| {
                 ui.add_space(4.0);
                 ui.spacing_mut().item_spacing.y = 2.0;
-                ui.label(egui::RichText::new("Rivet Edit").size(22.0).strong().color(v.strong_text_color())); // check-app: allow (the app's name)
+                ui.label(egui::RichText::new("Rivet Edit").size(22.0 * rivet_look::fonts::scale()).strong().color(v.strong_text_color())); // check-app: allow (the app's name)
                 ui.label(egui::RichText::new(subtitle).color(weak));
             });
         });

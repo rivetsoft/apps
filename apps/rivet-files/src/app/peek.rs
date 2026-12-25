@@ -309,7 +309,7 @@ impl RivetApp {
 
         // ---- name and a one-line summary
         ui.add_space(4.0);
-        ui.add(egui::Label::new(egui::RichText::new(&e.name).size(16.0).strong()).wrap());
+        ui.add(egui::Label::new(egui::RichText::new(&e.name).size(16.0 * rivet_look::fonts::scale()).strong()).wrap());
         let desc = if e.is_dir { t!("peek-folder").to_string() } else { self.mime.describe(&e.mime) };
         let summary = if e.is_dir {
             match (here, self.peek.folder) {
@@ -444,7 +444,7 @@ impl RivetApp {
 
         if disk.is_some() || (loading && here) {
                 ui.add_space(8.0);
-                ui.label(egui::RichText::new(t!("peek-disk").to_uppercase()).size(10.5).strong().color(weak));
+                ui.label(egui::RichText::new(t!("peek-disk").to_uppercase()).size(10.5 * rivet_look::fonts::scale()).strong().color(weak));
                 egui::Frame::NONE.fill(card_fill).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(10, 9)).show(ui, |ui| {
                     ui.set_width(width - 20.0);
                     let (total, free) = disk.unwrap_or((0, 0));
@@ -624,7 +624,7 @@ impl RivetApp {
     fn peek_section(&mut self, ui: &mut egui::Ui, title: &str, rows: Vec<(String, String)>, card_fill: Color32, width: f32) {
         let weak = ui.visuals().weak_text_color();
         ui.add_space(8.0);
-        ui.label(egui::RichText::new(title.to_uppercase()).size(10.5).strong().color(weak));
+        ui.label(egui::RichText::new(title.to_uppercase()).size(10.5 * rivet_look::fonts::scale()).strong().color(weak));
         egui::Frame::NONE.fill(card_fill).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
             ui.set_width(width - 20.0);
             let key_w = 84.0;
@@ -727,7 +727,7 @@ impl RivetApp {
                 && let Some(p) = bar_resp.interact_pointer_pos() {
                     seek = Some((((p.x - track.left()) / track.width()).clamp(0.0, 1.0) as f64) * duration);
                 }
-            ui.label(egui::RichText::new(time).size(11.5).color(v.weak_text_color()));
+            ui.label(egui::RichText::new(time).size(11.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
         });
         if let Some(pos) = seek {
             self.peek.video_pos = pos;
@@ -818,7 +818,7 @@ impl RivetApp {
             }
         }
         ui.add_space(4.0);
-        ui.label(egui::RichText::new(t!("peek-many-title", count = many.count)).size(16.0).strong());
+        ui.label(egui::RichText::new(t!("peek-many-title", count = many.count)).size(16.0 * rivet_look::fonts::scale()).strong());
         let (folders, files) = (many.folders, many.files);
         let kind = match (folders > 0, files > 0) {
             (true, true) => "both",

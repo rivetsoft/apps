@@ -23,7 +23,7 @@ fn plain(ui: &mut egui::Ui, text: &str) -> bool {
 
 /// A small group heading inside a dialog.
 fn heading(ui: &mut egui::Ui, text: &str) {
-    ui.label(egui::RichText::new(text).strong().size(13.0).color(ui.visuals().weak_text_color()));
+    ui.label(egui::RichText::new(text).strong().size(13.0 * rivet_look::fonts::scale()).color(ui.visuals().weak_text_color()));
     ui.add_space(6.0);
 }
 
@@ -371,7 +371,7 @@ impl FtpApp {
 
             if form.protocol == Protocol::Sftp {
                 ui.add_space(6.0);
-                ui.add(egui::Label::new(egui::RichText::new(t!("form-sftp-line")).size(12.0).color(weak)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(t!("form-sftp-line")).size(12.0 * rivet_look::fonts::scale()).color(weak)).wrap());
             }
             if let Some(e) = &form.error {
                 ui.add_space(4.0);
@@ -503,7 +503,7 @@ impl FtpApp {
             row(ui, t!("key-passphrase"), &mut |ui| { let w = ui.available_width(); enter |= secret(ui, "k-pass", &mut nk.pass, t!("key-passphrase-hint"), w, accent) });
             row(ui, t!("key-repeat"), &mut |ui| { let w = ui.available_width(); enter |= secret(ui, "k-pass2", &mut nk.pass2, "", w, accent) });
             ui.add_space(4.0);
-            ui.add(egui::Label::new(egui::RichText::new(t!("key-passphrase-line")).size(12.0).color(weak)).wrap());
+            ui.add(egui::Label::new(egui::RichText::new(t!("key-passphrase-line")).size(12.0 * rivet_look::fonts::scale()).color(weak)).wrap());
             if let Some(e) = &nk.error {
                 ui.add_space(4.0);
                 ui.label(egui::RichText::new(e).color(status(ctx).danger));
@@ -883,7 +883,7 @@ impl FtpApp {
                     let weak = ui.visuals().weak_text_color();
                     let mono = egui::FontId::monospace(12.5);
                     let fingerprint = |ui: &mut egui::Ui, label: &str, fp: &str| {
-                        ui.label(egui::RichText::new(label).size(12.0).color(weak));
+                        ui.label(egui::RichText::new(label).size(12.0 * rivet_look::fonts::scale()).color(weak));
                         ui.add(egui::Label::new(egui::RichText::new(rivet_connections::certs::shown(fp)).font(mono.clone())).selectable(true));
                     };
                     match &ask.previous {

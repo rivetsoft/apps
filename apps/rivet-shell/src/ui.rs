@@ -1992,7 +1992,7 @@ pub(crate) fn calendar_grid(ui: &mut egui::Ui, month: &mut i32, picked: &mut Opt
             }
             ui.centered_and_justified(|ui| {
                 let t = t!("ui-month-year", month = rivet_i18n::fmt::month_name(first.month(), true), year = first.year().to_string());
-                if ui.add(egui::Label::new(egui::RichText::new(t).strong().size(15.0)).sense(Sense::click())).on_hover_text(t!("ui-back-to-this-month")).clicked() {
+                if ui.add(egui::Label::new(egui::RichText::new(t).strong().size(15.0 * rivet_look::fonts::scale())).sense(Sense::click())).on_hover_text(t!("ui-back-to-this-month")).clicked() {
                     *month = 0;
                     *picked = None;
                 }

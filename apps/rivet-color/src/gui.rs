@@ -593,7 +593,7 @@ impl ColorApp {
                 for (h, colors) in line {
                     ui.allocate_ui_with_layout(Vec2::new(col, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
                         ui.set_width(col);
-                        ui.label(egui::RichText::new(h.name()).size(12.0).color(ui.visuals().weak_text_color()));
+                        ui.label(egui::RichText::new(h.name()).size(12.0 * rivet_look::fonts::scale()).color(ui.visuals().weak_text_color()));
                         row(ui, colors, Some(0), w, From::Elsewhere, palettes, todo);
                     });
                 }
@@ -811,7 +811,7 @@ impl ColorApp {
         egui::Panel::bottom("color-status").show_separator_line(true).frame(egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: 12, right: 12, top: 3, bottom: 4 })).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.set_min_height(24.0);
-                ui.label(egui::RichText::new(text).size(12.5).color(v.weak_text_color()));
+                ui.label(egui::RichText::new(text).size(12.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
             });
         });
     }
@@ -840,7 +840,7 @@ fn heading(ui: &mut egui::Ui, text: &str, i: usize) {
     if rivet_look::style::retro(ui.ctx()) {
         rivet_look::ink::tag_heading(ui, text, 13.0, rivet_look::style::drawn(ui.ctx()).bold(i), i);
     } else {
-        ui.label(egui::RichText::new(text).strong().size(14.0));
+        ui.label(egui::RichText::new(text).strong().size(14.0 * rivet_look::fonts::scale()));
     }
     ui.add_space(2.0);
 }
@@ -851,13 +851,13 @@ fn edge(v: &egui::Visuals, retro: bool) -> Stroke {
 }
 
 fn quiet(ui: &mut egui::Ui, text: &str) {
-    ui.label(egui::RichText::new(text).size(12.5).color(ui.visuals().weak_text_color()));
+    ui.label(egui::RichText::new(text).size(12.5 * rivet_look::fonts::scale()).color(ui.visuals().weak_text_color()));
 }
 
 /// A slider drawn as the colors it runs through, with a ring where it is.
 fn gradient(ui: &mut egui::Ui, name: &str, value: &mut f32, whole: f32, at: impl Fn(f32) -> Rgb) -> bool {
     let v = ui.visuals().clone();
-    ui.label(egui::RichText::new(name).size(12.0).color(v.weak_text_color()));
+    ui.label(egui::RichText::new(name).size(12.0 * rivet_look::fonts::scale()).color(v.weak_text_color()));
     let w = ui.available_width();
     let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 18.0), Sense::click_and_drag());
     let bar = r.shrink2(Vec2::new(8.0, 2.0));

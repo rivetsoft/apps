@@ -279,7 +279,7 @@ impl SettingsApp {
         } else if let Some((text, bad)) = &self.profiles.said {
             let col = if *bad { rivet_look::theme::status(&ctx).danger } else { ui.visuals().weak_text_color() };
             ui.add_space(4.0);
-            ui.add(egui::Label::new(egui::RichText::new(text).size(12.5).color(col)).wrap());
+            ui.add(egui::Label::new(egui::RichText::new(text).size(12.5 * rivet_look::fonts::scale()).color(col)).wrap());
         }
     }
 
@@ -347,7 +347,7 @@ impl SettingsApp {
                         ui.horizontal(|ui| {
                             ui.vertical(|ui| {
                                 ui.label(egui::RichText::new(&e.name).strong());
-                                ui.label(egui::RichText::new(t!("set-profiles-page-from", computer = e.computer.as_str(), day = day(e.made))).size(12.0).color(ui.visuals().weak_text_color()));
+                                ui.label(egui::RichText::new(t!("set-profiles-page-from", computer = e.computer.as_str(), day = day(e.made))).size(12.0 * rivet_look::fonts::scale()).color(ui.visuals().weak_text_color()));
                             });
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 if sure.as_deref() == Some(e.id.as_str()) {

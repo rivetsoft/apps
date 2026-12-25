@@ -173,11 +173,11 @@ fn row(ui: &mut egui::Ui, k: usize, n: &Line) -> Option<Click> {
             }
         }
         if !n.who.is_empty() {
-            ui.label(egui::RichText::new(&n.who).size(12.5).strong().color(v.strong_text_color()));
+            ui.label(egui::RichText::new(&n.who).size(12.5 * crate::fonts::scale()).strong().color(v.strong_text_color()));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            let small = |t: &str| egui::Button::new(egui::RichText::new(t).size(12.5));
+            let small = |t: &str| egui::Button::new(egui::RichText::new(t).size(12.5 * crate::fonts::scale()));
             if n.mark != Mark::Working && ui.add(small(rivet_i18n::t!("status-dismiss"))).clicked() {
                 act = Some(Click::Dismiss(k));
             }
@@ -187,10 +187,10 @@ fn row(ui: &mut egui::Ui, k: usize, n: &Line) -> Option<Click> {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
                 let color = if n.mark == Mark::Problem { v.text_color() } else { v.weak_text_color() };
-                let line = egui::Label::new(egui::RichText::new(&n.text).size(12.5).color(color)).truncate();
+                let line = egui::Label::new(egui::RichText::new(&n.text).size(12.5 * crate::fonts::scale()).color(color)).truncate();
                 let r = ui.add(line).announce();
                 if !n.detail.is_empty() && !n.detail.eq_ignore_ascii_case(&n.text) {
-                    ui.add(egui::Label::new(egui::RichText::new(&n.detail).size(12.0).color(v.weak_text_color())).truncate()).on_hover_text(n.detail.as_str());
+                    ui.add(egui::Label::new(egui::RichText::new(&n.detail).size(12.0 * crate::fonts::scale()).color(v.weak_text_color())).truncate()).on_hover_text(n.detail.as_str());
                 } else {
                     r.on_hover_text(n.text.as_str());
                 }

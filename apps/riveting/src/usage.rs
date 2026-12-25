@@ -59,7 +59,7 @@ impl App {
         let tip = format!("Usage: {} {} {:.0}% used", name(p.id), w.name, w.used);
         // One button, the icon and the number side by side and centred together, so they line
         // up and the pointer lights both.
-        let pct = RichText::new(format!("{:.0}%", w.used)).size(12.0).color(if w.used >= 75.0 && !(self.usage_open && theme::beige_drawn()) {
+        let pct = RichText::new(format!("{:.0}%", w.used)).size(12.0 * rivet_look::fonts::scale()).color(if w.used >= 75.0 && !(self.usage_open && theme::beige_drawn()) {
             level(ui, w.used)
         } else if self.usage_open {
             theme::selected_text(ui.visuals(), ui.visuals().text_color())
@@ -104,22 +104,22 @@ fn usage_popover(ui: &mut egui::Ui, q: &Quotas) {
     let v = ui.visuals().clone();
     let w = ui.available_width();
     ui.label(RichText::new("Usage").font(ui_font(14.5)).color(v.strong_text_color()));
-    ui.label(RichText::new("Your own plans, read from your sign-ins.").size(12.0).color(v.weak_text_color()));
+    ui.label(RichText::new("Your own plans, read from your sign-ins.").size(12.0 * rivet_look::fonts::scale()).color(v.weak_text_color()));
     ui.add_space(6.0);
     for p in &q.providers {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.label(RichText::new(name(p.id)).strong());
             if !p.plan.is_empty() {
-                ui.label(RichText::new(&p.plan).size(11.5).color(v.weak_text_color()));
+                ui.label(RichText::new(&p.plan).size(11.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
             }
             if p.state == State::Ok && p.at > 0 {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(RichText::new(ago(p.at)).size(11.5).color(v.weak_text_color())));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(RichText::new(ago(p.at)).size(11.5 * rivet_look::fonts::scale()).color(v.weak_text_color())));
             }
         });
         match &p.state {
             State::Ok if p.windows.is_empty() => {
-                ui.label(RichText::new("No limits to show.").size(12.0).color(v.weak_text_color()));
+                ui.label(RichText::new("No limits to show.").size(12.0 * rivet_look::fonts::scale()).color(v.weak_text_color()));
             }
             State::Ok => {
                 for win in &p.windows {
@@ -138,18 +138,18 @@ fn usage_popover(ui: &mut egui::Ui, q: &Quotas) {
                 }
             }
             State::Missing(why) => {
-                ui.add(egui::Label::new(RichText::new(why).size(12.0).color(v.weak_text_color())).wrap());
+                ui.add(egui::Label::new(RichText::new(why).size(12.0 * rivet_look::fonts::scale()).color(v.weak_text_color())).wrap());
             }
             State::Error(why) => {
-                ui.add(egui::Label::new(RichText::new(why).size(12.0).color(theme::status(ui.ctx()).danger)).wrap());
+                ui.add(egui::Label::new(RichText::new(why).size(12.0 * rivet_look::fonts::scale()).color(theme::status(ui.ctx()).danger)).wrap());
             }
             State::Unknown => {
-                ui.label(RichText::new("Reading…").size(12.0).color(v.weak_text_color()));
+                ui.label(RichText::new("Reading…").size(12.0 * rivet_look::fonts::scale()).color(v.weak_text_color()));
             }
         }
     }
     if q.providers.is_empty() {
-        ui.label(RichText::new("Every provider is turned off. Turn one on in Preferences, under Providers.").size(12.0).color(v.weak_text_color()));
+        ui.label(RichText::new("Every provider is turned off. Turn one on in Preferences, under Providers.").size(12.0 * rivet_look::fonts::scale()).color(v.weak_text_color()));
     }
 }
 

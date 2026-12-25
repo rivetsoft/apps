@@ -79,8 +79,8 @@ tool asks for the tree: egui only builds it while one is listening.
   already watches (`~/.config/rivet/look`), read through `a11y::desktop()`. `high_contrast()`
   and `reduced_motion()` are on when either the desktop or these ask; `a11y::text_scale()`
   multiplies each app's own text size (`LiveLook` and Rivet Files apply it through
-  `fonts::scale`, so text drawn with `ui_font` or scaled by `fonts::scale()` follows; a fixed
-  `RichText::size` doesn't). Softcore serves `contrast` and `reduced-motion` from them through
+  `fonts::scale`, so text drawn with `ui_font` or scaled by `fonts::scale()` follows; give
+  `RichText::size` a size times `fonts::scale()`, never a bare number). Softcore serves `contrast` and `reduced-motion` from them through
   its portal, and with reduced motion its layout stops sliding and springing.
   `RIVET_TEXT_SCALE=150` sets the text size for a screenshot.
 

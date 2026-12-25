@@ -67,7 +67,7 @@ impl App {
                     let (r, _) = ui.allocate_exact_size(Vec2::splat(176.0), Sense::hover());
                     self.faces.card(ui, r.shrink(4.0), &d.face.pose, d.face.color);
                     ui.add_space(4.0);
-                    ui.label(RichText::new("Pose").size(12.0).color(weak));
+                    ui.label(RichText::new("Pose").size(12.0 * rivet_look::fonts::scale()).color(weak));
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
                         for pose in POSES {
@@ -83,7 +83,7 @@ impl App {
                         }
                     });
                     ui.add_space(2.0);
-                    ui.label(RichText::new("Color").size(12.0).color(weak));
+                    ui.label(RichText::new("Color").size(12.0 * rivet_look::fonts::scale()).color(weak));
                     ui.horizontal(|ui| {
                         for (i, c) in FACE_COLORS.into_iter().enumerate() {
                             let (r, resp) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::click());
@@ -145,14 +145,14 @@ impl App {
                             ui.horizontal(|ui| {
                                 let name = if d.name.trim().is_empty() { "Name" } else { d.name.trim() };
                                 ui.label(RichText::new(name).font(ui_font(14.0)).color(v.strong_text_color()));
-                                ui.label(RichText::new(d.title.trim()).size(12.0).color(weak));
+                                ui.label(RichText::new(d.title.trim()).size(12.0 * rivet_look::fonts::scale()).color(weak));
                             });
-                            ui.label(RichText::new("No messages yet").size(12.5).color(weak));
+                            ui.label(RichText::new("No messages yet").size(12.5 * rivet_look::fonts::scale()).color(weak));
                         });
                     });
                 });
                 ui.add_space(8.0);
-                ui.add(egui::Label::new(RichText::new("How it looks in the sidebar. When you create it, its chat opens, ready for your first message.").size(12.5).color(weak)).wrap());
+                ui.add(egui::Label::new(RichText::new("How it looks in the sidebar. When you create it, its chat opens, ready for your first message.").size(12.5 * rivet_look::fonts::scale()).color(weak)).wrap());
             });
             if !d.error.is_empty() {
                 ui.label(RichText::new(&d.error).color(theme::status(ui.ctx()).danger));

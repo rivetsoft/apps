@@ -242,7 +242,7 @@ pub(super) fn editor(ui: &mut egui::Ui, d: &mut Doc, place: Place) -> bool {
         if keep {
             d.new_prop = Some(name);
         }
-    } else if ui.add(egui::Button::new(egui::RichText::new(t!("props-add-one")).size(12.5).color(weak)).frame_when_inactive(false).corner_radius(r_sm())).clicked() {
+    } else if ui.add(egui::Button::new(egui::RichText::new(t!("props-add-one")).size(12.5 * rivet_look::fonts::scale()).color(weak)).frame_when_inactive(false).corner_radius(r_sm())).clicked() {
         d.new_prop = Some(String::new());
         d.new_type = PropType::Text;
         d.prop_place = place;
@@ -347,7 +347,7 @@ fn name_ui(ui: &mut egui::Ui, renaming: Option<&mut String>, key: &str, ty: Prop
 /// A row's ×, shown while the row is pointed at. Returns true when it was clicked.
 fn remove_ui(ui: &mut egui::Ui, visible: bool) -> bool {
     let weak = ui.visuals().weak_text_color();
-    let b = egui::Button::new(egui::RichText::new("×").size(15.0).color(weak)).frame_when_inactive(false).min_size(Vec2::splat(24.0)).corner_radius(r_sm());
+    let b = egui::Button::new(egui::RichText::new("×").size(15.0 * rivet_look::fonts::scale()).color(weak)).frame_when_inactive(false).min_size(Vec2::splat(24.0)).corner_radius(r_sm());
     ui.add_visible(visible, b).role(Role::Button, t!("props-remove-property")).on_hover_text(t!("props-remove-property-tip")).clicked()
 }
 
@@ -370,7 +370,7 @@ fn value_ui(ui: &mut egui::Ui, key: &str, ty: PropType, val: &mut Value, inputs:
     let mut changed = false;
     match (ty, &mut *val) {
         (PropType::Raw, Value::Raw(r)) => {
-            ui.add(egui::Label::new(egui::RichText::new(r.trim()).monospace().size(12.0).color(weak)).wrap()).on_hover_text(t!("props-nested-tip"));
+            ui.add(egui::Label::new(egui::RichText::new(r.trim()).monospace().size(12.0 * rivet_look::fonts::scale()).color(weak)).wrap()).on_hover_text(t!("props-nested-tip"));
         }
         (PropType::Checkbox, Value::Text(t)) => {
             let mut b = props::parse_bool(t).unwrap_or(false);
@@ -618,7 +618,7 @@ pub(super) fn calendar(ui: &mut egui::Ui, value: &str) -> Option<chrono::NaiveDa
     // Month and year between the previous and next buttons.
     let (hr, _) = ui.allocate_exact_size(Vec2::new(7.0 * 32.0, 28.0), Sense::hover());
     ui.painter().text(hr.center(), Align2::CENTER_CENTER, crate::when::month_year(month), fonts::ui_font(13.5), v.strong_text_color());
-    let nav = |ui: &mut egui::Ui, r: Rect, text: &str, tip: &str| ui.put(r, egui::Button::new(egui::RichText::new(text).size(16.0)).frame_when_inactive(false).corner_radius(r_sm())).role(Role::Button, tip).on_hover_text(tip).clicked();
+    let nav = |ui: &mut egui::Ui, r: Rect, text: &str, tip: &str| ui.put(r, egui::Button::new(egui::RichText::new(text).size(16.0 * rivet_look::fonts::scale())).frame_when_inactive(false).corner_radius(r_sm())).role(Role::Button, tip).on_hover_text(tip).clicked();
     if nav(ui, Rect::from_min_size(hr.min, Vec2::splat(28.0)), "‹", t!("props-previous-month")) {
         month = month.checked_sub_months(chrono::Months::new(1)).unwrap_or(month);
     }
