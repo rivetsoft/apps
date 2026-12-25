@@ -688,6 +688,15 @@ impl XdgActivationHandler for State {
         &mut self.xdg_activation_state
     }
 
+    fn token_created(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData) -> bool {
+        // A sandboxed app gets a token only while one of its own windows has the keyboard, and
+        // for something the person did there: one in the background can't bring itself forward.
+        let Some(id) = data.client_id.clone() else { return true };
+        let trusted = self.dh.backend_handle().get_client_data(id.clone()).ok().is_none_or(|d| d.downcast_ref::<crate::state::ClientState>().is_none_or(|c| c.sandbox.is_none()));
+        let focused = self.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|s| s.client()).is_some_and(|c| c.id() == id);
+        crate::sandbox::may_ask_for_focus(trusted, data.serial.is_some(), focused)
+    }
+
     fn request_activation(&mut self, _token: XdgActivationToken, token_data: XdgActivationTokenData, surface: WlSurface) {
         // An app asked for one of its windows to come forward (a notification clicked, a file
         // opened in a running app). Recent requests only, so nothing steals the focus later.

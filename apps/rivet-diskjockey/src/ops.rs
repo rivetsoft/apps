@@ -142,9 +142,11 @@ pub fn checks() -> Vec<&'static str> {
 }
 
 /// Whether `now` is the drive that was chosen: the same device, behind the same drive, with the
-/// same size, model and serial. A stick swapped for another gets the same device name.
+/// same size, model and serial, and the same partitions on it. A stick swapped for another gets
+/// the same device name, and two cheap ones of a kind have no serial to tell them apart.
 pub fn same(chosen: &Disk, now: &Disk) -> bool {
-    (&now.object, &now.drive, &now.device, now.size, &now.serial, &now.name) == (&chosen.object, &chosen.drive, &chosen.device, chosen.size, &chosen.serial, &chosen.name)
+    let layout = |d: &Disk| (d.table.clone(), d.volumes.iter().map(|v| (v.object.clone(), v.number, v.size, v.fs.clone(), v.label.clone())).collect::<Vec<_>>());
+    (&now.object, &now.drive, &now.device, now.size, &now.serial, &now.name) == (&chosen.object, &chosen.drive, &chosen.device, chosen.size, &chosen.serial, &chosen.name) && layout(now) == layout(chosen)
 }
 
 /// The disk again, read fresh, only if it's still the one chosen and may still be erased.
@@ -217,6 +219,7 @@ pub fn rescan(disk: &Disk) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::disks::Volume;
 
     #[test]
     fn a_swapped_stick_isnt_the_same_drive() {
@@ -226,6 +229,11 @@ mod tests {
         // Two of the same model with no serial still differ in their drive object or size.
         assert!(!same(&chosen, &Disk { drive: "/d/SanDisk_Ultra".into(), serial: String::new(), ..chosen.clone() }));
         assert!(!same(&chosen, &Disk { size: 64, ..chosen.clone() }));
+        // Two of a kind with no serial at all: what's on them tells them apart.
+        let photos = Disk { volumes: vec![Volume { object: "/b/sda1".into(), number: 1, size: 30, fs: "vfat".into(), label: "PHOTOS".into(), ..Volume::default() }], ..chosen.clone() };
+        assert!(same(&photos, &Disk { volumes: vec![Volume { mounts: vec!["/run/media/sam/PHOTOS".into()], ..photos.volumes[0].clone() }], ..photos.clone() }));
+        assert!(!same(&photos, &Disk { volumes: vec![Volume { label: "THESIS".into(), ..photos.volumes[0].clone() }], ..photos.clone() }));
+        assert!(!same(&photos, &chosen));
     }
 
     #[test]

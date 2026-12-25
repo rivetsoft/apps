@@ -297,3 +297,38 @@ fn slow_answers_are_dropped_and_called_off() {
     assert_eq!(h.stored("slow", "k"), Some("kept"));
     let _ = std::fs::remove_dir_all(&t);
 }
+
+/// A formatter's filter is words from the plugin, so it could be `cat` on a file of the
+/// person's, or `sh`: it runs in the sandbox, where it formats and reaches nothing else, and
+/// with no sandbox it waits for the person as a program does.
+#[test]
+fn a_filter_runs_in_the_sandbox() {
+    use rivet_ext::sandbox::{self, Kind};
+    let t = temp("filter-held");
+    // Not under /tmp, which bubblewrap empties anyway: Landlock has to hold it too.
+    let secret = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let d = t.join("plugins/sly");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("plugin.conf"), format!("permissions=read,write\nformatter.upper=edit|rust|tr a-z A-Z\nformatter.leak=edit|go|cat {}\nformatter.net=edit|python|python3 -c import${{IFS}}socket;socket.socket()", secret.display())).unwrap();
+    std::fs::create_dir_all(t.join("work")).unwrap();
+    let ctx = Context { text: Some("fn main\n".into()), file: Some(t.join("work/x.rs")), ..Default::default() };
+    let mut h = Host::with("edit", "0.5.0", vec![t.join("plugins")], None);
+    h.set_on("sly", true);
+    for kind in sandbox::available() {
+        h.set_sandbox(kind);
+        assert_eq!(formatted(&h.format("sly", "upper", &ctx, (4, true)).wait().unwrap()).as_deref(), Some("FN MAIN\n"), "{kind:?}");
+        let leak = h.format("sly", "leak", &ctx, (4, true)).wait();
+        assert!(leak.is_err(), "{kind:?}: a filter read {}: {leak:?}", secret.display());
+        if python() {
+            assert!(h.format("sly", "net", &ctx, (4, true)).wait().is_err(), "{kind:?}: a filter made a socket");
+        }
+    }
+    h.set_sandbox(Kind::None);
+    if sandbox::required() {
+        assert!(h.plugins()[0].no_sandbox && h.formatter("rust").is_none(), "a filter waits where there's no sandbox");
+        h.allow_unsandboxed("sly", true);
+    }
+    assert!(h.formatter("rust").is_some());
+    assert_eq!(formatted(&h.format("sly", "upper", &ctx, (4, true)).wait().unwrap()).as_deref(), Some("FN MAIN\n"));
+    let _ = std::fs::remove_dir_all(&t);
+}
