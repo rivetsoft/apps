@@ -489,7 +489,6 @@ impl SeatHandler for State {
         let client = focused.and_then(|s| self.dh.get_client(s.id()).ok());
         set_data_device_focus(&self.dh, seat, client.clone());
         set_primary_focus(&self.dh, seat, client);
-        self.pads_follow(focused);
     }
 }
 

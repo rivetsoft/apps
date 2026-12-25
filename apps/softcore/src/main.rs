@@ -39,7 +39,6 @@ mod output_management;
 mod output_power;
 mod overview;
 mod pacing;
-mod pads;
 mod picker;
 mod portal;
 mod portal_desktop;

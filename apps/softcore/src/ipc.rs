@@ -268,10 +268,6 @@ fn request(state: &mut State, args: &[String]) -> Result<Value, String> {
                     state.backend = Some(crate::backend::Backend::Headless(h));
                     return debug_pen(state, name, rest);
                 }
-                ["pad", name, rest @ ..] => {
-                    state.backend = Some(crate::backend::Backend::Headless(h));
-                    return debug_pad(state, name, rest);
-                }
                 ["lid", "closed"] => {
                     state.backend = Some(crate::backend::Backend::Headless(h));
                     state.set_lid(true);
@@ -282,7 +278,7 @@ fn request(state: &mut State, args: &[String]) -> Result<Value, String> {
                     state.set_lid(false);
                     return Ok(Value::Null);
                 }
-                _ => Err("debug: plug NAME WIDTHxHEIGHT [MAKE MODEL SERIAL], unplug NAME, pointer X Y, key CODE press|release, touch NAME down|move SLOT X Y, touch NAME up SLOT, touch NAME cancel, pen NAME in|eraser|move X Y [PRESSURE], pen NAME down|up|out, pen NAME button 1|2 press|release, pad NAME button N press|release, pad NAME ring|strip N VALUE|stop, pad NAME mode GROUP MODE, or lid closed|open".into()),
+                _ => Err("debug: plug NAME WIDTHxHEIGHT [MAKE MODEL SERIAL], unplug NAME, pointer X Y, key CODE press|release, touch NAME down|move SLOT X Y, touch NAME up SLOT, touch NAME cancel, pen NAME in|eraser|move X Y [PRESSURE], pen NAME down|up|out, pen NAME button 1|2 press|release, or lid closed|open".into()),
             };
             state.backend = Some(crate::backend::Backend::Headless(h));
             done.map(|()| Value::Null)
@@ -675,32 +671,6 @@ fn debug_pen(state: &mut State, name: &str, words: &[&str]) -> Result<Value, Str
         }
         _ => Err("debug pen NAME in|eraser|move X Y [PRESSURE], down|up|out, or button 1|2 press|release".into()),
     }
-}
-
-/// The pad on the tablet called `name` (pads.rs): four buttons, then a ring (with three
-/// modes) and a strip, each in a group of its own with two of the buttons. A ring's VALUE is
-/// its angle in degrees, a strip's its place from 0 to 1; `stop` is the finger lifting.
-fn debug_pad(state: &mut State, name: &str, words: &[&str]) -> Result<Value, String> {
-    use crate::pads::PadInput;
-    use smithay::wayland::tablet_manager::PadAxisSource;
-    let time = smithay::backend::input::InputTime::from_millis(state.start.elapsed().as_millis() as u32);
-    let number = |n: &str| n.parse::<u32>().map_err(|_| format!("{n} isn't a number"));
-    let value = |v: &str| if v == "stop" { Ok(None) } else { v.parse::<f64>().map(Some).map_err(|_| format!("{v} isn't a value or stop")) };
-    let input = match words {
-        ["button", n, how @ ("press" | "release")] => PadInput::Button(number(n)?, *how == "press"),
-        ["ring", n, v] => PadInput::Ring(number(n)?, value(v)?, PadAxisSource::Finger),
-        ["strip", n, v] => PadInput::Strip(number(n)?, value(v)?, PadAxisSource::Finger),
-        ["mode", group, mode] => {
-            let handle = state.debug_pad(name);
-            state.pads_follow_keyboard();
-            handle.mode_switch(time.millis(), smithay::utils::SERIAL_COUNTER.next_serial(), number(group)? as usize, number(mode)?);
-            return Ok(Value::Null);
-        }
-        _ => return Err("debug pad NAME button N press|release, ring|strip N VALUE|stop, or mode GROUP MODE".into()),
-    };
-    let handle = state.debug_pad(name);
-    state.pad_input(&handle, input, None, time);
-    Ok(Value::Null)
 }
 
 #[cfg(test)]

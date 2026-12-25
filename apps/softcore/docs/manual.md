@@ -589,11 +589,7 @@ tablet-v2, and its other end as an eraser. An app that doesn't take pens gets cl
 instead: the tip is the left button, and the pen's two buttons are the right and the middle.
 `pen_button_1` (the button nearer the tip) and `pen_button_2` change what they click as:
 `right`, `middle`, `back`, `forward` or `nothing`. An app that takes pens always gets the
-buttons themselves.
-
-A tablet's pad, the buttons, rings and strips on the tablet itself, goes to the app with the
-keyboard, which hears which tablet it belongs to (libinput's device group) and the mode each
-group of its buttons, rings and strips is in. Apps that don't take tablets get nothing from it.
+buttons themselves. A tablet's own keys and rings (its pad) aren't passed on yet.
 
 A touchscreen lies over the laptop's own screen, or the first display where there is none,
 and so does a tablet. `touch_output=DP-1` puts every touchscreen over another display and
@@ -610,14 +606,12 @@ the edges and the touchscreen's display are on the Softcore page under Gestures,
 tablet's display and the pen's buttons under Pen.
 
 With `--headless`, where there is no touchscreen, `softcore msg debug touch NAME down SLOT
-X Y`, `move SLOT X Y`, `up SLOT` and `cancel` simulate touches on one called NAME (`down` says where it landed and whether the app took
-the finger itself: `to` is `touch`, or `pointer` for an app without touch), and `debug pen
+X Y`, `move SLOT X Y`, `up SLOT` and `cancel` simulate touches on one called
+NAME (`down` says where it landed and whether the app took the finger itself: `to` is
+`touch`, or `pointer` for an app without touch), and `debug pen
 NAME in X Y` (`eraser X Y` for its other end), `move X Y [PRESSURE]`, `down`, `up`, `button
 1|2 press|release` and `out` work a pen on a tablet called NAME. X, Y and the pressure go
-from 0 to 1 across the device, so they land on the display the settings give it. `debug pad
-NAME button N press|release`, `ring N DEGREES|stop`, `strip N PLACE|stop` and `mode GROUP
-MODE` work the pad of the tablet called NAME: four buttons, then a ring with three modes and a
-strip, each in a group with two of the buttons.
+from 0 to 1 across the device, so they land on the display the settings give it.
 `cargo test -p softcore --test touch_tablet -- --ignored` runs Wayland clients against it.
 
 A touchscreen or tablet is matched to the laptop's own screen (eDP, LVDS or DSI), or the first

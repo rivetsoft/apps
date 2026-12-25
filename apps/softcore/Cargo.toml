@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 softcore-settings = { path = "crates/softcore-settings" }
-# The compositor toolkit, from Rivetsoft's fork: upstream a38bb709 plus six commits. Pinned:
+# The compositor toolkit, from Rivetsoft's fork: upstream a38bb709 plus five commits. Pinned:
 # smithay's API moves between commits.
 # - wayland/dmabuf: DmabufState::set_feedback_version, so Softcore offers linux-dmabuf v5. Mesa
 #   ignores surface feedback without main_device, which v6 doesn't send, so on v6 games never pick
@@ -24,10 +24,7 @@ softcore-settings = { path = "crates/softcore-settings" }
 #   Drop it once Smithay can set them itself.
 # - drm-extras: libdisplay-info 0.4, which builds against the system library from 0.1 to 0.4 (Arch
 #   and FreeBSD ship 0.4). Drop it once Smithay moves to libdisplay-info 0.4.
-# - tablet: tablet pads (zwp_tablet_pad_v2: buttons, rings, strips and their groups), and the
-#   libinput backend's pad events as InputEvent::Special, which upstream drops. Drop it once
-#   Smithay has pads.
-smithay = { git = "https://github.com/rivetsoft/smithay.git", rev = "a03371310ed624d7cc355da71d825ac81ac8a07c", default-features = false, features = [
+smithay = { git = "https://github.com/rivetsoft/smithay.git", rev = "27acc1efc75489fbb127aae41892e415ae7c5e85", default-features = false, features = [
     "backend_winit",
     "backend_udev",
     "backend_drm",
@@ -39,7 +36,7 @@ smithay = { git = "https://github.com/rivetsoft/smithay.git", rev = "a03371310ed
     "wayland_frontend",
     "desktop",
 ] }
-smithay-drm-extras = { git = "https://github.com/rivetsoft/smithay.git", rev = "a03371310ed624d7cc355da71d825ac81ac8a07c" }
+smithay-drm-extras = { git = "https://github.com/rivetsoft/smithay.git", rev = "27acc1efc75489fbb127aae41892e415ae7c5e85" }
 
 # Rivet's shared crates. Anything Softcore draws itself goes through these: colors, radii and
 # fonts from rivet-look, egui painted in memory by rivet-kit.
