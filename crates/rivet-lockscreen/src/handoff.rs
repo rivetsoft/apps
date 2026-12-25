@@ -214,13 +214,13 @@ fn people_in(passwd: &str, root: &Path, default_wallpaper: Option<PathBuf>) -> V
             // Only a folder its owner made counts: anyone could make one under another's name.
             let own = std::fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir() && m.uid() == uid);
             let file = |n: &str| Some(dir.join(n)).filter(|p| own && open_own(p, uid, PICTURE_MAX).is_some());
-            let read = |n: &str| Some(dir.join(n)).filter(|_| own).and_then(|p| read_own(&p, uid)).unwrap_or_default();
+            let read = |n: &str| own.then(|| dir.join(n)).and_then(|p| read_own(&p, uid)).unwrap_or_default();
             let wallpaper = file("wallpaper.png");
             let changed = wallpaper.as_ref().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
             let wallpaper = wallpaper.or_else(|| default_wallpaper.clone());
             let name = Some(crate::look::one_line(&read("name"))).filter(|n| !n.is_empty()).unwrap_or_else(|| gecos.split(',').next().filter(|g| !g.trim().is_empty()).unwrap_or(login).trim().to_string());
             // The desktop they chose at the login screen, or the one their session left, whichever is newer.
-            let left = Some(dir.join("session")).filter(|_| own).and_then(|p| Some((std::fs::symlink_metadata(&p).ok()?.modified().ok(), read_own(&p, uid)?)));
+            let left = own.then(|| dir.join("session")).and_then(|p| Some((std::fs::symlink_metadata(&p).ok()?.modified().ok(), read_own(&p, uid)?)));
             let session = [left, chosen(root, login)].into_iter().flatten().filter(|(_, s)| !s.trim().is_empty()).max_by_key(|(t, _)| *t).map(|(_, s)| s.trim().to_string()).unwrap_or_else(|| fallback.clone());
             let faces = file("face.png").into_iter().chain([crate::accounts_face(login)]).collect();
             Some((Person { login: login.to_string(), name, look: Look::from_text(&read("look")), wallpaper, faces, session: command(&session) }, changed))
