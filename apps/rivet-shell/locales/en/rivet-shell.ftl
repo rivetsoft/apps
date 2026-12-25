@@ -1150,7 +1150,14 @@ settings-about = About
 settings-about-docs = Docs
 settings-about-report-a-problem = Report a Problem
 # Over a Keys card's rows under Softcore: each row shows what a key does and Softcore's keys for it.
-set-shortcuts-softcore-has-these-keys = Softcore already has keys for these.
+set-shortcuts-softcore-has-these-keys = These are Softcore's keys. Change them here.
+set-shortcuts-change = Change
+set-shortcuts-press-the-new-keys = Press the new keys
+set-shortcuts-with-key = With { $key }
+set-shortcuts-hold-a-key-with-it = Hold { $key }, Ctrl or Alt while you press the key.
+set-shortcuts-no-keys = No keys
+set-shortcuts-keys-already-do = { $keys } is already used for: { $what }
+set-shortcuts-use-them-here = Use Them Here
 settings-shortcuts = Shortcuts
 settings-simple = Simple
 settings-advanced = Advanced
