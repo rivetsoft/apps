@@ -1,0 +1,4 @@
+- **Pickier about what it erases.** Internal NVMe and SATA drives stay off the list even when they claim to be removable, and a drive counts as the system's when it holds a swap file, a live system's saved changes, a partition `/etc/fstab` gives the system, or anything the system has mounted that the app can't see from inside a container.
+- **Drives in use are refused in more cases.** A drive used through a loop device over the whole disk, or with a mounted partition missing from the list, is no longer offered.
+- **Two sticks of a kind are told apart.** A stick swapped for an identical one with no serial number is caught by what's on it.
+- **A cut-off download leaves the stick alone.** A damaged `.xz` or `.zst` image is refused before anything is erased.
