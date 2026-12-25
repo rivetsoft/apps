@@ -21,6 +21,7 @@ Get plugins right from Preferences, your tabs come back after a login, and an ar
 - A Rivet Files window left open no longer wakes the processor 33 times a second to look for clipboard work.
 - Scrolling a big folder takes about a sixth less processor time: icons are looked up, not searched for.
 - **Tabs come back after a login.** When Softcore reopens your windows, Rivet Files opens the folders its tabs had, with the same tab in front.
+- In Aged Beige and Retro, the buttons on the app's own title bar light up under the pointer, maximize and minimize included.
 
 ## 0.15.1
 
