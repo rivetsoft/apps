@@ -1034,7 +1034,7 @@ fn draw_dialog(f: &mut Frame, app: &App) {
             hints(f, app, keys, &[("Enter", yes, Some(KeyCode::Enter)), ("Esc", "Cancel", Some(KeyCode::Esc))]);
         }
         Dialog::Priority(_, name, now, at) => {
-            let (body, keys) = frame(f, 52, LEVELS.len() as u16 + 6, format!(" Priority for “{name}” "));
+            let (body, keys) = frame(f, 62, LEVELS.len() as u16 + 6, format!(" Priority for “{name}” "));
             for (i, (level, nice)) in LEVELS.iter().enumerate() {
                 let line = Rect { y: body.y + i as u16, height: 1, ..body };
                 if line.y >= body.bottom() {
@@ -1046,7 +1046,7 @@ fn draw_dialog(f: &mut Frame, app: &App) {
                 f.render_widget(Paragraph::new(text).style(if i == *at { look.picked() } else { Style::new() }), line);
             }
             let hint = Rect { y: body.bottom(), height: 1, ..body };
-            f.render_widget(Paragraph::new("Raising a priority can take an administrator.").style(look.dim()), hint);
+            f.render_widget(Paragraph::new("Raising a priority may need an administrator's password.").style(look.dim()), hint);
             hints(f, app, keys, &[("Enter", "Set Priority", Some(KeyCode::Enter)), ("Esc", "Cancel", Some(KeyCode::Esc))]);
         }
         Dialog::Menu(at) => {

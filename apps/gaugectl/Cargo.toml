@@ -37,7 +37,7 @@ kind = "tui"
 # rivet copy sync (docs/copy.md). The headline is a draft until it's picked (rivet-voice).
 [package.metadata.rivet.copy]
 headline = "See what's eating your server."
-line = "Every process with its share of the processor, memory and disk, live graphs for the rest, and End Process for the one that won't quit, in any terminal, over SSH included."
+line = "Every process with its share of the processor, memory and disk, live graphs for the rest, and End Process for the one that won't quit, in any terminal, over SSH too."
 short = "Watch the processor, memory, disks and network, and end processes, in a terminal"
 pending = true
 

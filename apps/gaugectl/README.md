@@ -1,7 +1,7 @@
 # gaugectl
 
 <!-- copy:lead -->
-**See what's eating your server.** Every process with its share of the processor, memory and disk, live graphs for the rest, and End Process for the one that won't quit, in any terminal, over SSH included.
+**See what's eating your server.** Every process with its share of the processor, memory and disk, live graphs for the rest, and End Process for the one that won't quit, in any terminal, over SSH too.
 <!-- /copy:lead -->
 
 Rivet Gauge for the terminal. **Early alpha**, held back from release: build it from source with
