@@ -375,7 +375,8 @@ pub(super) fn row(ui: &mut egui::Ui, simple: bool, what: &str, cmd: &str) {
         let mut stop = false;
         // Before the row's own controls, so a key meant for the binding doesn't press one.
         let pressed = capture(ui, k);
-        ui.horizontal(|ui| {
+        // Wrapped, so a narrow window puts what doesn't fit on a second line.
+        ui.horizontal_wrapped(|ui| {
             what_label(ui, what);
             ui.label(egui::RichText::new(t!("set-shortcuts-press-the-new-keys")).strong());
             ui.checkbox(&mut k.with_mod, t!("set-shortcuts-with-key", key = held));
@@ -400,7 +401,7 @@ pub(super) fn row(ui: &mut egui::Ui, simple: bool, what: &str, cmd: &str) {
         ui.ctx().request_repaint();
     } else {
         let (mut change, mut back) = (false, false);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             what_label(ui, what);
             let keys: Vec<&String> = k.binds.iter().filter(|(keys, c)| c == cmd && !keys.contains("XF86")).map(|(keys, _)| keys).collect();
             if keys.is_empty() {
