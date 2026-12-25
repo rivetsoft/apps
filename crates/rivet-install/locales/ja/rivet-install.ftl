@@ -25,6 +25,7 @@ error-kept-at = { $version }に固定されているため、何もインスト�
 error-newer-installed = その間により新しい{ $version }がインストールされたため、何もインストールしませんでした
 error-needs-client = { $app }のインストールには{ $program } { $version }以降が必要です。先に{ $program }を更新してから再試行してください
 error-not-this-apps-release = このアプリのリリースではありません
+error-yanked = { $app } { $version } は取り下げられました。新しいバージョンを選んでください。
 error-no-download = { $release }にはこのコンピューター（{ $os } { $arch }）用のダウンロードがないため、何もインストールしませんでした
 error-no-checksum = { $release }にはダウンロードを確認するチェックサムがないため、何もインストールしませんでした
 error-no-installer = ダウンロードにインストーラー（install.sh）が含まれていません

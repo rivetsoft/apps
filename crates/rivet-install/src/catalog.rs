@@ -95,6 +95,8 @@ pub struct Entry {
     /// The oldest Rivet Manager or rivetctl (whichever this is) that can install it, when this
     /// one is older: it's listed, but not installed or updated until this program is.
     pub needs_client: Option<Version>,
+    /// Versions pulled for a bug or security hole (`yanked`): never offered or installed.
+    pub yanked: Vec<Version>,
 }
 
 impl Entry {
@@ -143,6 +145,7 @@ impl Entry {
             bin_was: None,
             os: Vec::new(),
             needs_client: None,
+            yanked: Vec::new(),
         }
     }
 }
@@ -281,6 +284,7 @@ pub fn parse(json: &str, host: (&str, &str), icon: &dyn Fn(&IconRef) -> Option<A
         e.bin_was = bin_was;
         e.os = a.get("os").and_then(Value::as_array).map(|l| l.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default();
         e.needs_client = needs_client;
+        e.yanked = a.get("yanked").and_then(Value::as_array).map(|l| l.iter().filter_map(Value::as_str).filter_map(Version::parse).collect()).unwrap_or_default();
         if apps.iter().any(|o: &Entry| o.id == e.id) {
             return Err(Unusable::Bad(format!("{} twice", e.id)));
         }
@@ -336,6 +340,8 @@ pub fn vet(fetched: Catalog, builtin: &Catalog) -> Catalog {
             e.was = b.was.clone();
             e.bin_was = b.bin_was.clone();
             e.system |= b.system;
+            // Nor does one give a pulled version back.
+            e.yanked.extend(b.yanked.iter().cloned());
             // A catalog from before categories doesn't take a utility out of its group.
             e.utility |= b.utility;
             if e.kind == Kind::Manager || b.kind == Kind::Manager {
@@ -514,7 +520,7 @@ pub fn latest<'a>(
     let mine: Vec<(&'a Release, Version)> = releases
         .iter()
         .filter_map(|r| Some((r, tag_version(&e.tag_prefix, &r.tag)?)))
-        .filter(|(r, _)| archive(e, r).is_some())
+        .filter(|(r, v)| archive(e, r).is_some() && !e.yanked.contains(v))
         .collect();
     let newest = |stable_only: bool| {
         mine.iter()
@@ -657,6 +663,31 @@ mod tests {
             tag_version("rivet-notes-v", "rivet-notes-v0.4"),
             Version::parse("0.4.0")
         );
+    }
+
+    #[test]
+    fn a_yanked_version_is_never_offered() {
+        let mut notes = entry_of("notes");
+        let list = vec![
+            release("rivet-notes-v0.4.1", false, &["rivet-notes-0.4.1-ARCH-linux.tar.gz"]),
+            release("rivet-notes-v0.4.2", false, &["rivet-notes-0.4.2-ARCH-linux.tar.gz"]),
+        ];
+        notes.yanked = vec![Version::parse("0.4.2").unwrap()];
+        for c in Channel::ALL {
+            assert_eq!(latest(&notes, &list, c).unwrap().0.tag, "rivet-notes-v0.4.1");
+        }
+        notes.yanked.push(Version::parse("0.4.1").unwrap());
+        assert!(latest(&notes, &list, Channel::Stable).is_none());
+    }
+
+    #[test]
+    fn a_fetched_catalog_can_yank_and_cant_unyank() {
+        let mut shipped = (*builtin()).clone();
+        shipped.apps[0].yanked = vec![Version::parse("0.1.0").unwrap()];
+        let mut fetched = (*builtin()).clone();
+        fetched.apps[0].yanked = vec![Version::parse("0.2.0").unwrap()];
+        let used = vet(fetched, &shipped);
+        assert_eq!(used.apps[0].yanked, [Version::parse("0.2.0").unwrap(), Version::parse("0.1.0").unwrap()]);
     }
 
     #[test]

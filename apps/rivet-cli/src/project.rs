@@ -108,6 +108,9 @@ pub struct Release {
     /// rivetctl = "0.6.0" }`): older ones list it as needing an update first (docs/catalog.md).
     #[serde(default)]
     pub min_client: BTreeMap<String, String>,
+    /// Versions pulled for a bug or security hole (`rivet yank`): never offered or installed.
+    #[serde(default)]
+    pub yanked: Vec<String>,
     /// The glibc the release program is linked for, when newer than the default 2.31.
     pub glibc: Option<String>,
     /// Its release carries a FreeBSD download too (alpha), built by the Release workflow. Yes when
@@ -456,6 +459,11 @@ impl Project {
             }
         }
 
+        for v in &r.yanked {
+            if !crate::catalog::is_version(v) {
+                say(format!("yanked: \"{v}\" isn't a version like 0.13.0"));
+            }
+        }
         if r.tag != "v" && !r.tag.ends_with("-v") {
             say(format!("release tag \"{}\" ends in -v (or is v alone)", r.tag));
         }

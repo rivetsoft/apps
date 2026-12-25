@@ -25,6 +25,7 @@ error-kept-at = ele está mantido em { $version }, então nada foi instalado
 error-newer-installed = { $version }, que é mais nova, foi instalada nesse meio-tempo, então nada foi instalado
 error-needs-client = { $app } precisa do { $program } { $version } ou mais recente para ser instalado: atualize o { $program } primeiro e tente de novo
 error-not-this-apps-release = essa versão não é deste app
+error-yanked = { $app } { $version } foi retirada. Escolha uma versão mais nova.
 error-no-download = { $release } não tem download para este computador ({ $os } { $arch }), então nada foi instalado
 error-no-checksum = { $release } não tem checksum para verificar o download, então nada foi instalado
 error-no-installer = o download não tem instalador (install.sh)

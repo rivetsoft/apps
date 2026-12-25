@@ -1,0 +1,1 @@
+- `rivet prune-releases` removes old releases' downloads, and `rivet yank` marks a release don't-use.

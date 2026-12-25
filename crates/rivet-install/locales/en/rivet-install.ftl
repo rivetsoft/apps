@@ -41,6 +41,7 @@ error-newer-installed = { $version } was installed in the meantime, which is new
 # $version is the oldest Rivet Manager or rivetctl that can install $app.
 error-needs-client = { $app } needs { $program } { $version } or newer to install it: update { $program } first, then try again
 error-not-this-apps-release = that release isn't one of this app's
+error-yanked = { $app } { $version } was pulled. Pick a newer version.
 # $release is a release's name, like "Rivet Notes 0.2.0"; $os and $arch are like "linux" and "x86_64".
 error-no-download = { $release } has no download for this computer ({ $os } { $arch }), so nothing was installed
 error-no-checksum = { $release } has no checksum to check the download against, so nothing was installed
