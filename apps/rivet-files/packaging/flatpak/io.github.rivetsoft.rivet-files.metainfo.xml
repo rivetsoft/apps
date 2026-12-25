@@ -59,6 +59,7 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.15.1" date="2026-12-24"/>
     <release version="0.15.0" date="2026-12-24"/>
     <release version="0.14.1" date="2026-12-14">
       <url type="details">https://github.com/rivetsoft/apps/releases/tag/v0.14.1</url>

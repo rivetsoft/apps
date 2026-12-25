@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+We recounted the cursor themes. There are four.
+
+- `--help` no longer says Rivet has three cursor themes.
+
 ## 0.2.0
 
 A fourth pointer, Rivet Beige, hourglass included. Please wait.

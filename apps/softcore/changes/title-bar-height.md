@@ -1,1 +1,0 @@
-- A new title bar height chosen in Rivet Shell's Appearance resizes Softcore's bars right away.

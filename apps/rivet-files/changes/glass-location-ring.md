@@ -1,1 +1,0 @@
-- In Glass, the location bar shows a focus ring while you type a path.

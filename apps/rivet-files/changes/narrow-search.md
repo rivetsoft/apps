@@ -1,1 +1,0 @@
-- In a narrow window, search no longer runs under the toolbar buttons: Search Subfolders becomes an icon.
