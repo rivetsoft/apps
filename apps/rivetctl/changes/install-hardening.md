@@ -1,1 +1,0 @@
-- **Harder to fool.** Adding Softcore to the login screen hands its script straight to the password prompt, so nothing can swap it while you type. A catalog older than the one rivetctl already has is turned away, the catalog it keeps is checked against its signature every time it's read, and a download has to be a plain file from a web address.

@@ -1,1 +1,0 @@
-- **`rivetctl mcp` asks you, not only the assistant.** When an AI program can put a question to you, installing, updating, pinning or removing an app or a plugin waits for your yes, even when the assistant says you agreed.
