@@ -34,8 +34,8 @@ pub struct Plugin {
     pub needs: Option<String>,
     /// Why the list took this version back, when it did: it isn't run, whatever its switch says.
     pub revoked: Option<String>,
-    /// It runs a program and there's no sandbox here: it runs only once the person allows it
-    /// ([Host::allow_unsandboxed]).
+    /// It runs a program (its own, or a formatter's filter) and there's no sandbox here: it runs
+    /// only once the person allows it ([Host::allow_unsandboxed]).
     pub no_sandbox: bool,
 }
 
@@ -100,6 +100,46 @@ impl Context {
 fn sandbox_command(kind: Kind, m: &Manifest, env: &[(String, String)], grants: &[Grant]) -> Result<std::process::Command, String> {
     let path = crate::rpc::resolve(&m.program, &m.dir)?;
     sandbox::command(kind, m, &path, env, grants).map_err(|e| t!("cant-start", program = m.program[0].as_str(), error = e.to_string()))
+}
+
+/// The folders in the person's home that programs they installed for themselves live in, which a
+/// filter may read: rustfmt is rustup's, in `~/.cargo/bin` with its toolchains in `~/.rustup`.
+const TOOL_HOMES: &[&str] = &[".cargo/bin", ".rustup", ".local/bin", ".local/share/pipx", ".local/pipx", ".local/share/uv", "go/bin", ".npm-global", ".bun", ".deno", ".nvm", ".volta", ".asdf", ".local/share/mise", ".local/share/fnm"];
+
+/// The command that runs a formatter's filter, held by `kind` as the plugin's program is: its
+/// words come from the plugin, so `sh -c …` is one too. It reads the file's folder (the open
+/// folder, when the file is in it) for the project's own settings and the person's own tools,
+/// changes nothing, and has no network. A folder that holds the whole home is left out.
+fn filter_command(kind: Kind, m: &Manifest, argv: &[String], ctx: &Context, env: &[(String, String)]) -> Result<std::process::Command, String> {
+    let prog = argv.first().ok_or(t!("formatter-no-program"))?;
+    let path = crate::manifest::which(prog).ok_or_else(|| t!("not-installed", program = prog.as_str()))?;
+    let args = crate::filter::fill(&argv[1..], ctx.file.as_deref());
+    let parent = ctx.file.as_deref().and_then(Path::parent).filter(|d| d.is_dir());
+    let home = rivet_xdg::places::home();
+    let mut grants: Vec<Grant> = Vec::new();
+    let mut read = |p: &Path| {
+        if p.exists() && !home.starts_with(p) && !grants.iter().any(|g| p.starts_with(&g.path)) {
+            grants.push(Grant { path: p.to_path_buf(), write: false });
+        }
+    };
+    if kind != Kind::None {
+        match (&ctx.folder, parent) {
+            (Some(f), Some(p)) if p.starts_with(f) => read(f),
+            (_, Some(p)) => read(p),
+            _ => {}
+        }
+        for t in TOOL_HOMES {
+            read(&home.join(t));
+        }
+        for p in [Some(path.clone()), path.canonicalize().ok()].into_iter().flatten().filter(|p| p.starts_with(&home)) {
+            if let Some(d) = p.parent() {
+                read(d);
+            }
+        }
+    }
+    // It starts in the file's folder, to find the project's settings, when it can be there.
+    let cwd = parent.filter(|p| kind == Kind::None || grants.iter().any(|g| p.starts_with(&g.path))).unwrap_or(&m.dir);
+    sandbox::command_for(kind, m, &sandbox::Run { program: &path, args: &args, cwd, network: false }, env, &grants).map_err(|e| t!("cant-start", program = prog.as_str(), error = e.to_string()))
 }
 
 /// What a command, a click or an action asks the app to do. A change to the open text needs
@@ -325,8 +365,11 @@ impl Host {
         let store = Store::apps();
         let revoked = if self.state_path.is_some() { store.revoked() } else { Vec::new() };
         let unheld = sandbox::required() && self.sandbox == Kind::None;
-        self.plugins =
-            places::scan(&self.dirs).into_iter().filter(|m| m.for_app(&app)).map(|m| Plugin { on: self.state.is_on(&m.id), needs: m.needs(), revoked: store.revoked_why(&m.id, &m.version, &m.dir, &revoked).map(String::from), no_sandbox: unheld && !m.program.is_empty(), manifest: m }).collect();
+        self.plugins = places::scan(&self.dirs)
+            .into_iter()
+            .filter(|m| m.for_app(&app))
+            .map(|m| Plugin { on: self.state.is_on(&m.id), needs: m.needs(), revoked: store.revoked_why(&m.id, &m.version, &m.dir, &revoked).map(String::from), no_sandbox: unheld && (!m.program.is_empty() || m.formatters.iter().any(|f| !f.filter.is_empty())), manifest: m })
+            .collect();
         let keep: Vec<String> = self.plugins.iter().filter(|p| p.on).map(|p| p.manifest.id.clone()).collect();
         self.running.retain(|id, _| keep.contains(id));
         self.forget_stopped();
@@ -896,8 +939,11 @@ impl Host {
         let Some(f) = self.manifest(id).and_then(|m| m.formatters.iter().find(|f| f.id == formatter)).cloned() else { return Ticket::ready(Err(t!("plugin-off").into())) };
         let text = ctx.text.clone().unwrap_or_default();
         if !f.filter.is_empty() {
-            let env = self.state.env(id);
-            return crate::filter::run(&f.filter, ctx.file.as_deref(), &env, text, FORMAT);
+            let Some(m) = self.manifest(id).cloned() else { return Ticket::ready(Err(t!("plugin-off").into())) };
+            return match filter_command(self.sandbox, &m, &f.filter, ctx, &self.state.env(id)) {
+                Ok(c) => crate::filter::run_command(c, f.filter[0].clone(), text, FORMAT),
+                Err(e) => Ticket::ready(Err(e)),
+            };
         }
         let (c, need) = self.manifest(id).map(|m| (ctx.json(m), ctx.grants(m))).unwrap_or_default();
         self.call(id, "format", json!({"formatter": formatter, "context": c, "tabSize": indent.0, "spaces": indent.1}), FORMAT, need)

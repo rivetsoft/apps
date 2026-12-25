@@ -13,14 +13,35 @@ use std::time::{Duration, Instant};
 
 use crate::rpc::{Answer, Ticket};
 
-/// Runs `argv` on `text` on a thread; the formatted text comes back as a string.
+/// Runs `argv` on `text` on a thread, as the person, with nothing holding it: for a command line
+/// or a test. An app's formatters go through [run_command], in the plugin's sandbox.
 pub fn run(argv: &[String], file: Option<&Path>, env: &[(String, String)], text: String, limit: Duration) -> Ticket {
+    let Some(prog) = argv.first().cloned() else { return Ticket::ready(Err(t!("formatter-no-program").into())) };
+    let Some(path) = crate::manifest::which(&prog) else { return Ticket::ready(Err(t!("not-installed", program = prog.as_str()))) };
+    let mut c = Command::new(path);
+    c.args(fill(&argv[1..], file)).envs(env.iter().cloned());
+    if let Some(dir) = file.and_then(Path::parent).filter(|d| d.is_dir()) {
+        c.current_dir(dir);
+    }
+    run_command(c, prog, text, limit)
+}
+
+/// A filter's arguments, with `{file}` replaced by the file's path.
+pub fn fill(args: &[String], file: Option<&Path>) -> Vec<String> {
+    args.iter()
+        .map(|a| match file {
+            Some(f) => a.replace("{file}", &f.to_string_lossy()),
+            None => a.clone(),
+        })
+        .collect()
+}
+
+/// Runs `c`, the command for the filter `prog`, on `text` on a thread; the formatted text comes
+/// back as a string.
+pub fn run_command(c: Command, prog: String, text: String, limit: Duration) -> Ticket {
     let (tx, rx) = channel();
-    let argv = argv.to_vec();
-    let file = file.map(Path::to_path_buf);
-    let env = env.to_vec();
     let spawned = std::thread::Builder::new().name("rivet-ext filter".into()).spawn(move || {
-        let _ = tx.send(filter(&argv, file.as_deref(), &env, &text, limit));
+        let _ = tx.send(filter(c, &prog, &text, limit));
     });
     if spawned.is_err() {
         return Ticket::ready(Err(t!("formatter-cant-start").into()));
@@ -28,19 +49,9 @@ pub fn run(argv: &[String], file: Option<&Path>, env: &[(String, String)], text:
     Ticket::new(rx, limit + Duration::from_secs(1))
 }
 
-fn filter(argv: &[String], file: Option<&Path>, env: &[(String, String)], text: &str, limit: Duration) -> Answer {
-    let prog = argv.first().ok_or(t!("formatter-no-program"))?;
-    let path = crate::manifest::which(prog).ok_or_else(|| t!("not-installed", program = prog.as_str()))?;
-    let fill = |a: &String| match file {
-        Some(f) => a.replace("{file}", &f.to_string_lossy()),
-        None => a.clone(),
-    };
-    let mut c = Command::new(path);
-    c.args(argv[1..].iter().map(fill)).envs(env.iter().cloned()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    if let Some(dir) = file.and_then(Path::parent).filter(|d| d.is_dir()) {
-        c.current_dir(dir);
-    }
-    let mut child = c.spawn().map_err(|e| t!("cant-start", program = prog.as_str(), error = e.to_string()))?;
+fn filter(mut c: Command, prog: &str, text: &str, limit: Duration) -> Answer {
+    c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = c.spawn().map_err(|e| t!("cant-start", program = prog, error = e.to_string()))?;
     let mut stdin = child.stdin.take().ok_or(t!("no-pipe"))?;
     let input = text.to_string();
     let writer = std::thread::spawn(move || {
@@ -66,7 +77,7 @@ fn filter(argv: &[String], file: Option<&Path>, env: &[(String, String)], text: 
         if start.elapsed() > limit {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(t!("formatter-too-long", program = prog.as_str(), seconds = limit.as_secs()));
+            return Err(t!("formatter-too-long", program = prog, seconds = limit.as_secs()));
         }
         std::thread::sleep(Duration::from_millis(10));
     };
@@ -75,9 +86,9 @@ fn filter(argv: &[String], file: Option<&Path>, env: &[(String, String)], text: 
     let err = err_t.join().unwrap_or_default();
     if !status.success() {
         let why = String::from_utf8_lossy(&err).lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").chars().take(200).collect::<String>();
-        return Err(if why.is_empty() { t!("cant-format", program = prog.as_str()) } else { t!("formatter-said", program = prog.as_str(), why = why.as_str()) });
+        return Err(if why.is_empty() { t!("cant-format", program = prog) } else { t!("formatter-said", program = prog, why = why.as_str()) });
     }
-    String::from_utf8(out).map(Into::into).map_err(|_| t!("not-text", program = prog.as_str()))
+    String::from_utf8(out).map(Into::into).map_err(|_| t!("not-text", program = prog))
 }
 
 #[cfg(test)]

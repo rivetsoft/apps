@@ -100,31 +100,86 @@ fn base_env(tmp: &Path) -> Vec<(String, String)> {
     env
 }
 
+/// What runs in the sandbox: a program with its arguments, the folder it starts in, and whether
+/// it reaches the network.
+pub struct Run<'a> {
+    pub program: &'a Path,
+    pub args: &'a [String],
+    pub cwd: &'a Path,
+    pub network: bool,
+}
+
 /// The command that runs a plugin's program, found at `program`, in its folder, held by `kind`,
 /// with `env` added; `grants` are the paths its calls named.
 pub fn command(kind: Kind, m: &Manifest, program: &Path, env: &[(String, String)], grants: &[Grant]) -> std::io::Result<Command> {
-    let (id, args, dir, network) = (m.id.as_str(), m.program.get(1..).unwrap_or_default(), m.dir.as_path(), m.can(Permission::Network));
+    command_for(kind, m, &Run { program, args: m.program.get(1..).unwrap_or_default(), cwd: &m.dir, network: m.can(Permission::Network) }, env, grants)
+}
+
+/// The command that runs `run` for a plugin (its program, or a formatter's filter), held by
+/// `kind`, with `env` added; `grants` are the paths it may reach besides the plugin's folder.
+pub fn command_for(kind: Kind, m: &Manifest, run: &Run, env: &[(String, String)], grants: &[Grant]) -> std::io::Result<Command> {
+    let (id, dir) = (m.id.as_str(), m.dir.as_path());
     if kind == Kind::None {
-        let mut c = Command::new(program);
-        c.args(args).current_dir(dir).envs(env.iter().cloned());
+        let mut c = Command::new(run.program);
+        c.args(run.args).current_dir(run.cwd).envs(env.iter().cloned());
         return Ok(c);
     }
     let tmp = temp_dir(id);
-    std::fs::create_dir_all(&tmp)?;
+    make_private(&tmp)?;
     let env: Vec<(String, String)> = base_env(&tmp).into_iter().chain(env.iter().cloned()).collect();
     let mut c = match kind {
-        Kind::Bubblewrap => bubblewrap(program, args, dir, &tmp, network, grants),
-        _ => landlock(kind, program, args, dir, &tmp, network, grants),
+        Kind::Bubblewrap => bubblewrap(run, dir, &tmp, grants)?,
+        _ => landlock(kind, run, dir, &tmp, grants),
     };
-    c.env_clear().envs(env).current_dir(dir);
+    c.env_clear().envs(env).current_dir(run.cwd);
     Ok(c)
 }
 
-fn bubblewrap(program: &Path, args: &[String], dir: &Path, tmp: &Path, network: bool, grants: &[Grant]) -> Command {
+/// Makes a plugin's temporary folder, for this person only. Where there's no runtime folder it's
+/// under the shared `/tmp`, so the folders must be this person's own and no link: someone else's
+/// `rivet-plugins` there is refused rather than written into.
+fn make_private(tmp: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+    let mut b = std::fs::DirBuilder::new();
+    b.recursive(true).mode(0o700);
+    b.create(tmp)?;
+    for d in [tmp.parent(), Some(tmp)].into_iter().flatten() {
+        let meta = std::fs::symlink_metadata(d)?;
+        #[cfg(target_os = "linux")]
+        // SAFETY: geteuid has no arguments and can't fail.
+        let mine = meta.uid() == unsafe { libc::geteuid() };
+        #[cfg(not(target_os = "linux"))]
+        let mine = meta.uid() == std::fs::metadata(rivet_xdg::places::home()).map(|h| h.uid()).unwrap_or(meta.uid());
+        if !meta.is_dir() || !mine {
+            return Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, format!("{} isn't a folder of your own", d.display())));
+        }
+        if meta.permissions().mode() & 0o077 != 0 {
+            std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700))?;
+        }
+    }
+    Ok(())
+}
+
+fn bubblewrap(run: &Run, dir: &Path, tmp: &Path, grants: &[Grant]) -> std::io::Result<Command> {
+    let network = run.network;
     let mut c = Command::new(crate::manifest::which("bwrap").unwrap_or_else(|| "bwrap".into()));
     c.args(["--die-with-parent", "--new-session", "--unshare-all"]);
     if network {
         c.arg("--share-net");
+    }
+    // The sockets of the person's session (the abstract ones are still there with the network
+    // shared: X11's, an older session bus) and every socket without `network` are held here.
+    #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+    {
+        use std::os::fd::AsRawFd;
+        use std::os::unix::process::CommandExt;
+        let fd = seccomp::file(network)?;
+        c.arg("--seccomp").arg(fd.as_raw_fd().to_string());
+        // SAFETY: the closure runs in the child between fork and exec and makes one system
+        // call, on a descriptor it owns: bwrap is handed the filter's file.
+        unsafe {
+            c.pre_exec(move || if libc::fcntl(fd.as_raw_fd(), libc::F_SETFD, 0) == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) });
+        }
     }
     let mut a = |xs: &[&str]| {
         c.args(xs);
@@ -145,18 +200,19 @@ fn bubblewrap(program: &Path, args: &[String], dir: &Path, tmp: &Path, network: 
     for g in grants {
         a(&[if g.write { "--bind-try" } else { "--ro-bind-try" }, &p(&g.path), &p(&g.path)]);
     }
-    a(&["--chdir", &p(dir), "--", &p(program)]);
-    c.args(args);
-    c
+    a(&["--chdir", &p(run.cwd), "--", &p(run.program)]);
+    c.args(run.args);
+    Ok(c)
 }
 
 #[cfg(target_os = "linux")]
-fn landlock(kind: Kind, program: &Path, args: &[String], dir: &Path, tmp: &Path, network: bool, grants: &[Grant]) -> Command {
+fn landlock(kind: Kind, run: &Run, dir: &Path, tmp: &Path, grants: &[Grant]) -> Command {
     use std::os::unix::process::CommandExt;
     let Kind::Landlock(abi) = kind else { unreachable!() };
+    let network = run.network;
     let rules = landlock::rules(dir, tmp, network, grants);
-    let mut c = Command::new(program);
-    c.args(args);
+    let mut c = Command::new(run.program);
+    c.args(run.args);
     // SAFETY: the closure runs in the child between fork and exec; it only makes system calls
     // on what was made ready before the fork, and allocates nothing.
     unsafe {
@@ -166,9 +222,9 @@ fn landlock(kind: Kind, program: &Path, args: &[String], dir: &Path, tmp: &Path,
 }
 
 #[cfg(not(target_os = "linux"))]
-fn landlock(_: Kind, program: &Path, args: &[String], _: &Path, _: &Path, _: bool, _: &[Grant]) -> Command {
-    let mut c = Command::new(program);
-    c.args(args);
+fn landlock(_: Kind, run: &Run, _: &Path, _: &Path, _: &[Grant]) -> Command {
+    let mut c = Command::new(run.program);
+    c.args(run.args);
     c
 }
 
@@ -225,7 +281,12 @@ mod landlock {
     struct RulesetAttr {
         fs: u64,
         net: u64,
+        scoped: u64,
     }
+
+    /// From ABI 6: no connecting to an abstract socket, and no signal, outside the sandbox.
+    const SCOPE_ABSTRACT_UNIX_SOCKET: u64 = 1;
+    const SCOPE_SIGNAL: u64 = 1 << 1;
 
     #[repr(C, packed)]
     struct PathBeneath {
@@ -237,8 +298,16 @@ mod landlock {
     pub fn restrict(abi: i32, network: bool, rules: &[Rule]) -> std::io::Result<()> {
         let fs = handled(abi);
         let net = if abi >= 4 && !network { BIND_TCP | CONNECT_TCP } else { 0 };
-        let attr = RulesetAttr { fs, net };
-        let size = if abi >= 4 { std::mem::size_of::<RulesetAttr>() } else { std::mem::size_of::<u64>() };
+        let scoped = if abi >= 6 { SCOPE_ABSTRACT_UNIX_SOCKET | SCOPE_SIGNAL } else { 0 };
+        let attr = RulesetAttr { fs, net, scoped };
+        let size = std::mem::size_of::<u64>()
+            * if abi >= 6 {
+                3
+            } else if abi >= 4 {
+                2
+            } else {
+                1
+            };
         // SAFETY: plain Landlock system calls on memory owned here and file descriptors opened
         // here, each closed before returning.
         unsafe {
@@ -269,6 +338,145 @@ mod landlock {
                 return Err(std::io::Error::last_os_error());
             }
         }
+        // Landlock doesn't hold a socket's path (the session bus, the compositor's own), nor
+        // anything but TCP: the system call filter does.
+        #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+        super::seccomp::install(network)?;
         Ok(())
+    }
+}
+
+/// The system call filter both sandboxes add: no Unix socket (the session bus, Wayland, X11 and
+/// the compositor's own would each be a way out), no socket at all without `network`, and no
+/// io_uring, which makes sockets without the call. Pipes and `socketpair` are untouched.
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+mod seccomp {
+    /// One instruction of a classic BPF program (the kernel's `sock_filter`).
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    pub struct Ins {
+        code: u16,
+        jt: u8,
+        jf: u8,
+        k: u32,
+    }
+
+    #[repr(C)]
+    struct Program {
+        len: u16,
+        filter: *const Ins,
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    const ARCH: u32 = 0xC000_003E;
+    #[cfg(target_arch = "aarch64")]
+    const ARCH: u32 = 0xC000_00B7;
+    const ALLOW: u32 = 0x7fff_0000;
+    const ERRNO: u32 = 0x0005_0000;
+    const LEN: usize = 11;
+
+    /// Reads the architecture and the call's number, then for `socket` its first argument.
+    pub fn filter(network: bool) -> [Ins; LEN] {
+        let ld = |k| Ins { code: 0x20, jt: 0, jf: 0, k };
+        let jeq = |k, jt, jf| Ins { code: 0x15, jt, jf, k };
+        let jge = |k, jt, jf| Ins { code: 0x35, jt, jf, k };
+        let ret = |k| Ins { code: 0x06, jt: 0, jf: 0, k };
+        let deny = ret(ERRNO | libc::EACCES as u32);
+        [
+            ld(4),
+            jeq(ARCH, 1, 0),
+            deny,
+            ld(0),
+            // Another ABI's numbers (x32) would slip past the names below.
+            jge(0x4000_0000, 5, 0),
+            jeq(libc::SYS_io_uring_setup as u32, 4, 0),
+            jeq(libc::SYS_socket as u32, 0, 2),
+            ld(16),
+            jeq(libc::AF_UNIX as u32, 1, if network { 0 } else { 1 }),
+            ret(ALLOW),
+            deny,
+        ]
+    }
+
+    /// Runs in the child before exec, after no_new_privs is set: no allocation.
+    pub fn install(network: bool) -> std::io::Result<()> {
+        let f = filter(network);
+        let prog = Program { len: LEN as u16, filter: f.as_ptr() };
+        // SAFETY: the program outlives the call, which copies it.
+        if unsafe { libc::prctl(libc::PR_SET_SECCOMP, libc::SECCOMP_MODE_FILTER as libc::c_ulong, &prog as *const Program) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    /// The filter in a file in memory, as bubblewrap's `--seccomp` reads it.
+    pub fn file(network: bool) -> std::io::Result<std::os::fd::OwnedFd> {
+        use std::io::{Seek, Write};
+        use std::os::fd::FromRawFd;
+        let f = filter(network);
+        // SAFETY: Ins is plain data with no padding (8 bytes), read as bytes for its own length.
+        let bytes = unsafe { std::slice::from_raw_parts(f.as_ptr() as *const u8, std::mem::size_of_val(&f)) };
+        // SAFETY: a new descriptor, owned by the File from here.
+        let fd = unsafe { libc::memfd_create(c"rivet-plugin-seccomp".as_ptr(), libc::MFD_CLOEXEC) };
+        if fd < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
+        file.write_all(bytes)?;
+        file.rewind()?;
+        Ok(file.into())
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    fn says(kind: Kind, network: bool, script: &str) -> String {
+        let dir = std::env::temp_dir().join(format!("rivet-ext-sandbox-unit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let m = Manifest::parse("sockets", &dir, "");
+        let python = crate::manifest::which("python3").unwrap();
+        let args = ["-c".to_string(), script.to_string()];
+        let mut c = command_for(kind, &m, &Run { program: &python, args: &args, cwd: &dir, network }, &[], &[]).unwrap();
+        let out = c.output().unwrap();
+        assert!(out.status.success(), "{kind:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    /// The session bus, Wayland and the compositor's socket are Unix sockets: a plugin's program
+    /// can't make one under either sandbox, with the network or without, and without it can make
+    /// no socket at all. Pipes between its own processes still work.
+    #[test]
+    fn no_way_out_through_a_socket() {
+        if crate::manifest::which("python3").is_none() || !cfg!(any(target_arch = "x86_64", target_arch = "aarch64")) {
+            eprintln!("no python3: skipped");
+            return;
+        }
+        let try_socket = |family: &str| format!("import socket\ntry:\n    socket.socket(socket.{family}, socket.SOCK_DGRAM).close()\n    print('open')\nexcept OSError:\n    print('held')");
+        for kind in available() {
+            for network in [false, true] {
+                assert_eq!(says(kind, network, &try_socket("AF_UNIX")), "held", "{kind:?}, network {network}");
+            }
+            assert_eq!(says(kind, false, &try_socket("AF_INET")), "held", "{kind:?}");
+            assert_eq!(says(kind, true, &try_socket("AF_INET")), "open", "{kind:?}");
+            assert_eq!(says(kind, false, "import socket, subprocess\na, b = socket.socketpair()\na.send(b'x')\nprint(subprocess.run(['echo', b.recv(1).decode()], capture_output=True, text=True).stdout.strip())"), "x", "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn the_temporary_folder_is_private() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = std::env::temp_dir().join(format!("rivet-ext-private-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        std::fs::create_dir_all(&t).unwrap();
+        make_private(&t.join("rivet-plugins/mine")).unwrap();
+        assert_eq!(std::fs::metadata(t.join("rivet-plugins")).unwrap().permissions().mode() & 0o777, 0o700);
+        // A link where the folder should be (someone else's, in a shared /tmp) is refused.
+        std::fs::create_dir_all(t.join("elsewhere")).unwrap();
+        std::fs::create_dir_all(t.join("shared")).unwrap();
+        std::os::unix::fs::symlink(t.join("elsewhere"), t.join("shared/rivet-plugins")).unwrap();
+        assert!(make_private(&t.join("shared/rivet-plugins/mine")).is_err());
+        let _ = std::fs::remove_dir_all(&t);
     }
 }
