@@ -15,5 +15,5 @@ error-read = 読み込めませんでした（{ $error }）。
 error-picture = 画像を読み込めませんでした（{ $error }）。
 
 error-helper-start = Reader の書類を読む部分を起動できませんでした（{ $error }）。
-error-helper-stopped = 読み込み中に Reader の書類リーダーが止まりました。ファイルが壊れている可能性があります。
+error-helper-stopped = このファイルで Reader の書類リーダーが止まりました。壊れている可能性があります。
 error-helper-slow = 1 ページの読み込みに 1 分以上かかったため、Reader は中止しました。

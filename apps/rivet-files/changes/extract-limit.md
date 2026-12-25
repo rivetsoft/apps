@@ -1,1 +1,1 @@
-- Extract Here stops an archive that unpacks to more than 10 GB or 100,000 files and leaves nothing of it; Files asks before extracting it anyway.
+- Extract Here stops an archive that unpacks to more than 10 GB or 100,000 files and removes what it had unpacked; Files asks before extracting it anyway.

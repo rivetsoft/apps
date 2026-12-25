@@ -1,1 +1,1 @@
-- A video, a sound file or a HEIC, AVIF or JPEG XL picture that keeps its helper program busy without end no longer holds up the preview: the helper is ended after 10 to 30 seconds.
+- A video, a sound file or a HEIC, AVIF or JPEG XL picture that keeps its helper program busy forever no longer holds up the preview: the helper is ended after 10 to 30 seconds.

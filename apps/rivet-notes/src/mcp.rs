@@ -65,7 +65,7 @@ impl Ctx {
         match vaults.iter().find(|v| same(v)) {
             Some(v) => Ok(v.clone()),
             None if vaults.is_empty() => Err(NO_VAULTS.to_string()),
-            None => Err(format!("{asked} isn't a vault in Rivet Notes. Name a vault from notes_list_vaults; a new one is opened in Rivet Notes first.")),
+            None => Err(format!("{asked} isn't a vault in Rivet Notes. Use a vault name from notes_list_vaults. To use another folder, open it as a vault in Rivet Notes first.")),
         }
     }
 }

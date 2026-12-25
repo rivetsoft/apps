@@ -15,5 +15,5 @@ error-read = Não foi possível lê-lo ({ $error }).
 error-picture = Não foi possível ler a imagem ({ $error }).
 
 error-helper-start = A parte do Reader que lê documentos não pôde ser iniciada ({ $error }).
-error-helper-stopped = A leitura dele parou o leitor de documentos do Reader. O arquivo pode estar danificado.
+error-helper-stopped = Este arquivo parou o leitor de documentos do Reader. Ele pode estar danificado.
 error-helper-slow = Uma página levou mais de um minuto para ser lida, então o Reader desistiu dela.
