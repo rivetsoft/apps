@@ -16,10 +16,11 @@ pub enum Group {
     Keyboard,
     Pointer,
     Gestures,
+    Zoom,
 }
 
 impl Group {
-    pub const ALL: [Group; 7] = [Group::Windows, Group::Columns, Group::Look, Group::Motion, Group::Keyboard, Group::Pointer, Group::Gestures];
+    pub const ALL: [Group; 8] = [Group::Windows, Group::Columns, Group::Look, Group::Motion, Group::Keyboard, Group::Pointer, Group::Gestures, Group::Zoom];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -30,6 +31,7 @@ impl Group {
             Group::Keyboard => "Keyboard",
             Group::Pointer => "Pointer",
             Group::Gestures => "Gestures",
+            Group::Zoom => "Zoom",
         }
     }
 }
@@ -164,6 +166,9 @@ pub const SETTINGS: &[Setting] = &[
     s("gesture_speed", Group::Gestures, "Gesture speed", "How far things move for how far the fingers go on the touchpad. 1 is one to one.", Kind::Float { min: 0.25, max: 4.0, step: 0.25 }, "1"),
     s("touch_gestures", Group::Gestures, "Touchscreen gestures", "Three fingers on a touchscreen move the strip, the workspaces and the overview. Off: apps get every finger.", Kind::Bool, "true"),
     s("touch_clicks", Group::Gestures, "Taps click in apps without touch", "A finger on an app that doesn't take touch works as the pointer: a tap is a click, a drag is a drag.", Kind::Bool, "true"),
+    s("zoom_follows", Group::Zoom, "Zoom follows", "pointer: the view moves when the pointer nears its edge. focus: it jumps to a window as it takes the focus. both: whichever moved last.", Kind::Choice(&["both", "pointer", "focus"]), "both"),
+    s("zoom_step", Group::Zoom, "Zoom step", "How much each zoom in or out adds to the size, where 1 is the usual size.", Kind::Float { min: 0.1, max: 2.0, step: 0.1 }, "0.5"),
+    s("zoom_max", Group::Zoom, "Maximum zoom", "How many times larger the screen can get.", Kind::Float { min: 1.5, max: 20.0, step: 0.5 }, "8"),
 ];
 
 pub fn setting(key: &str) -> Option<&'static Setting> {
@@ -291,6 +296,12 @@ pub struct Config {
     pub touch_gestures: bool,
     /// A finger on an app that doesn't take touch works as the pointer.
     pub touch_clicks: bool,
+    /// What the magnifier's view follows: the pointer, the focused window, or both.
+    pub zoom_follows_pointer: bool,
+    pub zoom_follows_focus: bool,
+    /// How much a zoom key changes the level, and the highest level.
+    pub zoom_step: f64,
+    pub zoom_max: f64,
     /// Which display each touchscreen and pen tablet lies over, in the order their lines stand.
     pub inputs: Vec<InputRule>,
     pub cursor_theme: String,
@@ -380,6 +391,10 @@ impl Default for Config {
             gesture_speed: 1.0,
             touch_gestures: true,
             touch_clicks: true,
+            zoom_follows_pointer: true,
+            zoom_follows_focus: true,
+            zoom_step: 0.5,
+            zoom_max: 8.0,
             inputs: Vec::new(),
             cursor_theme: String::new(),
             screenshot_dir: String::new(),
@@ -675,6 +690,9 @@ impl Config {
             "gesture_speed" => self.gesture_speed = v.parse().unwrap_or(1.0),
             "touch_gestures" => self.touch_gestures = boolean(),
             "touch_clicks" => self.touch_clicks = boolean(),
+            "zoom_follows" => (self.zoom_follows_pointer, self.zoom_follows_focus) = (v != "focus", v != "pointer"),
+            "zoom_step" => self.zoom_step = v.parse().unwrap_or(0.5),
+            "zoom_max" => self.zoom_max = v.parse().unwrap_or(8.0),
             other => unreachable!("{other} is in SETTINGS but not read"),
         }
         self.values.insert(s.key, v.to_string());
