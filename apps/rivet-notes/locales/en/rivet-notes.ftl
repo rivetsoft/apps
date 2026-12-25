@@ -972,6 +972,9 @@ read-back = ‹ Back
 read-back-tip = Back (Backspace)
 read-empty = This note is empty.
 read-no-note = There's no note "{ $name }" in this vault.
+read-link-refused = Only web, mail, phone and map links open from a note.
+# $name is a file's name.
+read-file-refused = Notes doesn't open { $name }. It's outside this vault, or opening it could run it.
 # The right-click menu on a misspelled word.
 spell-looking = Looking for Suggestions…
 spell-none = No Suggestions

@@ -1,0 +1,1 @@
+- A link in a note opens only when it's a web, mail, phone or map link, or a file inside the vault that opening can't run. Anything else says so and does nothing.

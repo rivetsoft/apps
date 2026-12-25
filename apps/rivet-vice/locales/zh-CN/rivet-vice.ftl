@@ -14,6 +14,7 @@ help-open-archive = 打开压缩包并显示其中内容
 help-open-files = 打开以准备压缩它们
 help-extract-here = 将每个压缩包解压到其旁边，不打开窗口
 help-extract-to = 将每个压缩包解压到 FOLDER，不打开窗口
+help-no-limit = 与以上两者同用，无论解压后多大都解压
 help-compress =
     将这些文件制成一个压缩包，放在第一个文件旁边，
     不打开窗口，并输出它的位置
@@ -33,6 +34,7 @@ error-nothing-named = 未指定任何内容（参见 --help）
 error-no-tool = 未安装用于制作 { $kind } 压缩包的工具
 error-no-file = { $path }：没有这个文件
 error-extract-to = --extract-to 需要一个文件夹
+error-past-limit = { $path }：解压后超过 { $size } 或 { $files } 个文件，因此没有解压。加上 --no-limit 可仍然解压。
 error-format = --format 可用 zip、tar.gz、tar.xz、tar.zst 或 7z
 
 ## The menus. Menu items are Title Case in English; use your language's convention.

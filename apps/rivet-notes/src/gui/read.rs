@@ -638,8 +638,14 @@ impl NotesApp {
         let act = pen.act.take();
         let dir = pen.dir.clone();
         match act {
+            // A note can come from someone else (a shared vault, a download), so its links
+            // are held to what Mail's are.
             Some(Act::Url(u)) => {
-                let _ = rivet_xdg::launch::open_url(&u);
+                if rivet_html::opens_outside(&u) {
+                    let _ = rivet_xdg::launch::open_url(&u);
+                } else {
+                    self.note_msg = Some((t!("read-link-refused").into(), true));
+                }
             }
             Some(Act::Copy(t)) => {
                 ctx.copy_text(t);
@@ -655,9 +661,10 @@ impl NotesApp {
                     self.open_note(&p);
                     rd.scroll_to = Some(0.0);
                 }
-                Some(p) => {
+                Some(p) if file_opens(self.vault.as_deref(), &p) => {
                     let _ = rivet_xdg::launch::open_url(&p.to_string_lossy());
                 }
+                Some(p) => self.note_msg = Some((t!("read-file-refused", name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), true)),
                 None => self.note_msg = Some((t!("read-no-note", name = n.as_str()), true)),
             },
             None => {}
@@ -669,5 +676,45 @@ impl NotesApp {
         if !close {
             self.reading = Some(rd);
         }
+    }
+}
+
+/// Whether a file a note links to is handed to the desktop: one inside the vault (where a
+/// link, `../` or a full path really leads), and not one that opening would run.
+fn file_opens(vault: Option<&Path>, file: &Path) -> bool {
+    let (Some(Ok(vault)), Ok(file)) = (vault.map(std::fs::canonicalize), std::fs::canonicalize(file)) else { return false };
+    file.starts_with(&vault) && !rivet_xdg::launch::runs_when_opened(&file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::*;
+
+    /// A note's link to a file opens what is in the vault and is a document; not a file
+    /// outside it (by `../`, a full path or a link planted in the vault), nor a launcher.
+    #[test]
+    fn linked_files_stay_in_the_vault() {
+        let dir = std::env::temp_dir().join(format!("rivet-notes-links-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let vault = dir.join("vault");
+        std::fs::create_dir_all(vault.join("Trips")).unwrap();
+        std::fs::write(vault.join("Trips/tickets.pdf"), "%PDF").unwrap();
+        std::fs::write(vault.join("Trips/run me.desktop"), "[Desktop Entry]").unwrap();
+        std::fs::write(vault.join("Trips/page.html"), "<script>").unwrap();
+        std::fs::write(vault.join("Trips/README"), "x").unwrap();
+        std::fs::write(dir.join("keys.txt"), "secret").unwrap();
+        std::os::unix::fs::symlink(dir.join("keys.txt"), vault.join("Trips/map.txt")).unwrap();
+
+        let v = Some(vault.as_path());
+        assert!(file_opens(v, &vault.join("Trips/tickets.pdf")));
+        assert!(file_opens(v, &vault.join("Trips/../Trips/tickets.pdf")));
+        assert!(!file_opens(v, &vault.join("Trips/../../keys.txt")));
+        assert!(!file_opens(v, &dir.join("keys.txt")));
+        assert!(!file_opens(v, &vault.join("Trips/map.txt")));
+        assert!(!file_opens(v, &vault.join("Trips/run me.desktop")));
+        assert!(!file_opens(v, &vault.join("Trips/page.html")));
+        assert!(!file_opens(v, &vault.join("Trips/README")));
+        assert!(!file_opens(None, &vault.join("Trips/tickets.pdf")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

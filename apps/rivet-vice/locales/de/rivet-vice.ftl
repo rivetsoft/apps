@@ -14,6 +14,7 @@ help-open-archive = Ein Archiv öffnen und seinen Inhalt zeigen
 help-open-files = Öffnen, bereit zum Komprimieren
 help-extract-here = Jedes Archiv neben sich entpacken, ohne Fenster
 help-extract-to = Jedes Archiv nach FOLDER entpacken, ohne Fenster
+help-no-limit = Mit beiden: ein Archiv entpacken, egal wie groß es wird
 help-compress =
     Ein Archiv aus den Dateien erstellen, neben der ersten
     davon, ohne Fenster, und ausgeben, wo es liegt
@@ -33,6 +34,7 @@ error-nothing-named = nichts angegeben (siehe --help)
 error-no-tool = das Programm für { $kind }-Archive ist nicht installiert
 error-no-file = { $path }: diese Datei gibt es nicht
 error-extract-to = --extract-to braucht einen Ordner
+error-past-limit = { $path }: Entpackt wären es mehr als { $size } oder { $files } Dateien, daher wurde es nicht entpackt. Mit --no-limit wird es trotzdem entpackt.
 error-format = --format nimmt zip, tar.gz, tar.xz, tar.zst oder 7z
 
 ## The menus. Menu items are Title Case in English; use your language's convention.
