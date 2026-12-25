@@ -31,6 +31,26 @@ pub struct Track {
     pub device: Option<String>,
 }
 
+/// How tracks are recorded. The default is what transcription takes: 16 kHz mono.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Format {
+    pub rate: u32,
+    pub channels: u16,
+    /// PipeWire's media role. "Communication" lets a headset switch to its call profile.
+    pub role: &'static str,
+}
+
+impl Default for Format {
+    fn default() -> Self {
+        Format { rate: RATE, channels: 1, role: "Communication" }
+    }
+}
+
+impl Format {
+    /// 48 kHz stereo, for sound that is kept to be listened to.
+    pub const LISTENING: Format = Format { rate: 48_000, channels: 2, role: "Production" };
+}
+
 /// How loud a track is: over the last tenth of a second, from 0 to 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Level {
@@ -79,6 +99,11 @@ impl Recorder {
     /// PipeWire (and in a desktop's list of what's recording). A track PipeWire can't record
     /// shows as [TrackState::Failed] while the others go on.
     pub fn start(dir: &Path, app: &str, tracks: &[Track]) -> Result<Recorder, String> {
+        Recorder::start_as(dir, app, tracks, Format::default())
+    }
+
+    /// [Recorder::start] in another format.
+    pub fn start_as(dir: &Path, app: &str, tracks: &[Track], format: Format) -> Result<Recorder, String> {
         if crate::which("pw-record").is_none() {
             return Err("PipeWire's recording tool, pw-record, isn't installed".into());
         }
@@ -86,8 +111,8 @@ impl Recorder {
         let mut running = Vec::new();
         for t in tracks {
             let path = dir.join(format!("{}.wav", t.name));
-            let writer = Writer::create(&path, RATE).map_err(|e| format!("couldn't write {} ({e})", path.display()))?;
-            let mut child = command(app, t).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("couldn't start pw-record ({e})"))?;
+            let writer = Writer::create_with(&path, format.rate, format.channels).map_err(|e| format!("couldn't write {} ({e})", path.display()))?;
+            let mut child = command(app, t, format).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("couldn't start pw-record ({e})"))?;
             let live = Arc::new(Mutex::new(Live { level: Level::default(), state: TrackState::Starting, seconds: 0.0 }));
             // pw-record's last line of trouble, there once its standard error closes.
             let problem = child.stderr.take().and_then(|err| std::thread::Builder::new().name(format!("record {} errors", t.name)).spawn(move || BufReader::new(err).lines().map_while(Result::ok).last().unwrap_or_default()).ok());
@@ -150,14 +175,14 @@ impl Drop for Recorder {
     }
 }
 
-fn command(app: &str, t: &Track) -> Command {
+fn command(app: &str, t: &Track, format: Format) -> Command {
     let mut props = format!("{{ application.name=\"{}\" media.name=\"{}\" node.name=\"{}\"", quote(app), quote(&t.name), quote(&format!("{app} {}", t.name).to_lowercase().replace(' ', "-")));
     if t.source == Source::Output {
         props.push_str(" stream.capture.sink=true");
     }
     props.push_str(" }");
     let mut c = Command::new("pw-record");
-    c.args(["--raw", "--format", "s16", "--rate", &RATE.to_string(), "--channels", "1", "--media-category", "Capture", "--media-role", "Communication", "-P", &props]);
+    c.args(["--raw", "--format", "s16", "--rate", &format.rate.to_string(), "--channels", &format.channels.to_string(), "--media-category", "Capture", "--media-role", format.role, "-P", &props]);
     if let Some(d) = &t.device {
         c.args(["--target", d]);
     }
@@ -250,12 +275,12 @@ mod tests {
     #[test]
     fn the_command_asks_for_the_monitor() {
         let t = Track { name: "others".into(), source: Source::Output, device: Some("alsa_output.x".into()) };
-        let c = command("Rivet Recap", &t);
+        let c = command("Rivet Recap", &t, Format::default());
         let args: Vec<String> = c.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
         let props = &args[args.iter().position(|a| a == "-P").unwrap() + 1];
         assert!(props.contains("stream.capture.sink=true") && props.contains("media.name=\"others\"") && props.contains("node.name=\"rivet-recap-others\""), "{props}");
         assert_eq!(&args[args.len() - 3..], ["--target", "alsa_output.x", "-"]);
-        let mic = command("Rivet Recap", &Track { name: "you".into(), source: Source::Microphone, device: None });
+        let mic = command("Rivet Recap", &Track { name: "you".into(), source: Source::Microphone, device: None }, Format::default());
         assert!(!mic.get_args().any(|a| a.to_string_lossy().contains("capture.sink")));
     }
 

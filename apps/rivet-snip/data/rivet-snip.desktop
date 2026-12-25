@@ -10,8 +10,12 @@ Categories=Graphics;Utility;
 Keywords=rivet;screenshot;snip;clip;crop;annotate;arrow;blur;capture;
 MimeType=image/png;image/jpeg;image/webp;
 StartupWMClass=rivet-snip
-Actions=capture;
+Actions=capture;record;
 
 [Desktop Action capture]
 Name=Take a Screenshot
 Exec=rivet-snip capture --delay 1
+
+[Desktop Action record]
+Name=Record the Screen
+Exec=rivet-snip record

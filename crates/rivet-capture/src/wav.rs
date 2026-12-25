@@ -8,17 +8,18 @@ use std::path::Path;
 
 const HEADER: u64 = 44;
 
-fn header(rate: u32, data_len: u32) -> [u8; 44] {
+fn header(rate: u32, channels: u16, data_len: u32) -> [u8; 44] {
+    let block = 2 * channels as u32;
     let mut h = [0u8; 44];
     h[0..4].copy_from_slice(b"RIFF");
     h[4..8].copy_from_slice(&(36u32.saturating_add(data_len)).to_le_bytes());
     h[8..16].copy_from_slice(b"WAVEfmt ");
     h[16..20].copy_from_slice(&16u32.to_le_bytes());
     h[20..22].copy_from_slice(&1u16.to_le_bytes());
-    h[22..24].copy_from_slice(&1u16.to_le_bytes());
+    h[22..24].copy_from_slice(&channels.to_le_bytes());
     h[24..28].copy_from_slice(&rate.to_le_bytes());
-    h[28..32].copy_from_slice(&(rate * 2).to_le_bytes());
-    h[32..34].copy_from_slice(&2u16.to_le_bytes());
+    h[28..32].copy_from_slice(&(rate * block).to_le_bytes());
+    h[32..34].copy_from_slice(&(block as u16).to_le_bytes());
     h[34..36].copy_from_slice(&16u16.to_le_bytes());
     h[36..40].copy_from_slice(b"data");
     h[40..44].copy_from_slice(&data_len.to_le_bytes());
@@ -29,14 +30,20 @@ fn header(rate: u32, data_len: u32) -> [u8; 44] {
 pub struct Writer {
     file: File,
     rate: u32,
+    channels: u16,
     bytes: u64,
 }
 
 impl Writer {
     pub fn create(path: &Path, rate: u32) -> std::io::Result<Writer> {
+        Writer::create_with(path, rate, 1)
+    }
+
+    /// The same with `channels` samples to a frame, interleaved.
+    pub fn create_with(path: &Path, rate: u32, channels: u16) -> std::io::Result<Writer> {
         let mut file = File::create(path)?;
-        file.write_all(&header(rate, 0))?;
-        Ok(Writer { file, rate, bytes: 0 })
+        file.write_all(&header(rate, channels, 0))?;
+        Ok(Writer { file, rate, channels, bytes: 0 })
     }
 
     /// Little-endian 16-bit samples, as `pw-record` gives them.
@@ -50,14 +57,14 @@ impl Writer {
     pub fn sync(&mut self) -> std::io::Result<()> {
         let len = self.bytes.min(u32::MAX as u64 - 36) as u32;
         self.file.seek(SeekFrom::Start(0))?;
-        self.file.write_all(&header(self.rate, len & !1))?;
+        self.file.write_all(&header(self.rate, self.channels, len & !1))?;
         self.file.seek(SeekFrom::End(0))?;
         self.file.sync_data()
     }
 
     /// How long the file is, in seconds.
     pub fn seconds(&self) -> f64 {
-        self.bytes as f64 / (self.rate as f64 * 2.0)
+        self.bytes as f64 / (self.rate as f64 * 2.0 * self.channels as f64)
     }
 
     pub fn finish(mut self) -> std::io::Result<()> {
@@ -78,12 +85,13 @@ pub fn repair(path: &Path) -> std::io::Result<bool> {
         return Ok(false);
     }
     let rate = u32::from_le_bytes([h[24], h[25], h[26], h[27]]);
+    let channels = u16::from_le_bytes([h[22], h[23]]).max(1);
     let data = ((len - HEADER).min(u32::MAX as u64 - 36) as u32) & !1;
     if u32::from_le_bytes([h[40], h[41], h[42], h[43]]) == data {
         return Ok(false);
     }
     f.seek(SeekFrom::Start(0))?;
-    f.write_all(&header(rate, data))?;
+    f.write_all(&header(rate, channels, data))?;
     Ok(true)
 }
 
@@ -93,7 +101,8 @@ pub fn seconds(path: &Path) -> Option<f64> {
     File::open(path).ok()?.read_exact(&mut h).ok()?;
     let rate = u32::from_le_bytes([h[24], h[25], h[26], h[27]]);
     let data = u32::from_le_bytes([h[40], h[41], h[42], h[43]]);
-    (rate > 0).then_some(data as f64 / (rate as f64 * 2.0))
+    let channels = u16::from_le_bytes([h[22], h[23]]).max(1);
+    (rate > 0).then_some(data as f64 / (rate as f64 * 2.0 * channels as f64))
 }
 
 /// Copy `from_ms`..`to_ms` of a 16 kHz 16-bit mono file into a new WAV, for sending one stretch
@@ -104,7 +113,7 @@ pub fn slice(src: &Path, from_ms: u64, to_ms: u64, dest: &Path) -> std::io::Resu
         return Ok(false);
     }
     let mut out = File::create(dest)?;
-    out.write_all(&header(rate, pcm.len() as u32))?;
+    out.write_all(&header(rate, 1, pcm.len() as u32))?;
     out.write_all(&pcm)?;
     Ok(true)
 }

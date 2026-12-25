@@ -260,6 +260,108 @@ pub fn screenshot() -> Result<Option<PathBuf>, String> {
     answered(&mut answers, "uri")
 }
 
+/// A screen or window being shared to this program (xdg-desktop-portal's ScreenCast). The
+/// sharing ends when this is dropped.
+pub struct Screencast {
+    /// The PipeWire node the picture comes from.
+    pub node: u32,
+    /// Its size in pixels, when the desktop says.
+    pub size: Option<(u32, u32)>,
+    conn: Connection,
+    session: OwnedObjectPath,
+}
+
+impl Screencast {
+    /// A connection to the PipeWire that has the node, for one program to read it.
+    pub fn open_remote(&self) -> Result<std::os::fd::OwnedFd, String> {
+        let cast = Proxy::new(&self.conn, DEST, PATH, CAST).map_err(|e| e.to_string())?;
+        let none: HashMap<&str, Value> = HashMap::new();
+        let fd: zbus::zvariant::OwnedFd = cast.call("OpenPipeWireRemote", &(&self.session, none)).map_err(|e| format!("the desktop didn't open the shared screen: {e}"))?;
+        Ok(fd.into())
+    }
+}
+
+impl Drop for Screencast {
+    fn drop(&mut self) {
+        if let Ok(session) = Proxy::new(&self.conn, DEST, self.session.as_str(), "org.freedesktop.portal.Session") {
+            let _: Result<(), _> = session.call("Close", &());
+        }
+    }
+}
+
+const CAST: &str = "org.freedesktop.portal.ScreenCast";
+
+/// What can be shared, as ScreenCast's source types.
+pub const CAST_SCREEN: u32 = 1;
+pub const CAST_WINDOW: u32 = 2;
+
+/// Whether the desktop can share its screen with a program. Blocking.
+pub fn can_screencast() -> bool {
+    let Ok(conn) = Connection::session() else { return false };
+    Proxy::new(&conn, DEST, PATH, CAST).ok().and_then(|p| p.get_property::<u32>("version").ok()).is_some()
+}
+
+/// One ScreenCast request: `call` is handed the token to ask with, and its answer's results come
+/// back. `Ok(None)` when the person said no.
+fn cast_step(conn: &Connection, call: impl FnOnce(&Proxy, String) -> zbus::Result<OwnedObjectPath>) -> Result<Option<HashMap<String, OwnedValue>>, String> {
+    let (token, mut answers) = request(conn)?;
+    let cast = Proxy::new(conn, DEST, PATH, CAST).map_err(|e| e.to_string())?;
+    call(&cast, token).map_err(|e| format!("the desktop can't share the screen with an app (xdg-desktop-portal): {e}"))?;
+    let msg = answers.next().ok_or("the desktop gave no answer")?;
+    let (code, results): (u32, HashMap<String, OwnedValue>) = msg.body().deserialize().map_err(|e| e.to_string())?;
+    match code {
+        0 => Ok(Some(results)),
+        1 => Ok(None),
+        _ => Err("the desktop stopped sharing the screen".into()),
+    }
+}
+
+/// Ask to see a screen or a window (`types`: [CAST_SCREEN], [CAST_WINDOW] or both). The desktop
+/// asks the person which, and the pointer is drawn in the picture where it can be.
+/// `Ok(None)` when it was cancelled. Blocking: call it from a thread.
+pub fn screencast(types: u32) -> Result<Option<Screencast>, String> {
+    let conn = Connection::session().map_err(|e| format!("no session bus ({e})"))?;
+    let session_token = format!("rivet_cast_{}", std::process::id());
+    let Some(made) = cast_step(&conn, |cast, token| {
+        let mut opts: HashMap<&str, Value> = HashMap::new();
+        opts.insert("handle_token", Value::from(token));
+        opts.insert("session_handle_token", Value::from(session_token.as_str()));
+        cast.call("CreateSession", &(opts,))
+    })?
+    else {
+        return Ok(None);
+    };
+    let handle = made.get("session_handle").and_then(|v| v.try_clone().ok()).and_then(|v| String::try_from(v).ok()).ok_or("the desktop gave no sharing session")?;
+    let session = OwnedObjectPath::try_from(handle).map_err(|e| e.to_string())?;
+    let cursors = Proxy::new(&conn, DEST, PATH, CAST).ok().and_then(|p| p.get_property::<u32>("AvailableCursorModes").ok()).unwrap_or(0);
+    let selected = cast_step(&conn, |cast, token| {
+        let mut opts: HashMap<&str, Value> = HashMap::new();
+        opts.insert("handle_token", Value::from(token));
+        opts.insert("types", Value::from(types));
+        opts.insert("multiple", Value::from(false));
+        // 2 draws the pointer into the picture.
+        if cursors & 2 != 0 {
+            opts.insert("cursor_mode", Value::from(2u32));
+        }
+        cast.call("SelectSources", &(&session, opts))
+    })?;
+    if selected.is_none() {
+        return Ok(None);
+    }
+    let Some(started) = cast_step(&conn, |cast, token| {
+        let mut opts: HashMap<&str, Value> = HashMap::new();
+        opts.insert("handle_token", Value::from(token));
+        cast.call("Start", &(&session, "", opts))
+    })?
+    else {
+        return Ok(None);
+    };
+    let streams = started.get("streams").and_then(|v| v.try_clone().ok()).and_then(|v| <Vec<(u32, HashMap<String, OwnedValue>)>>::try_from(v).ok()).unwrap_or_default();
+    let (node, props) = streams.into_iter().next().ok_or("the desktop shared nothing")?;
+    let size = props.get("size").and_then(|v| v.try_clone().ok()).and_then(|v| <(i32, i32)>::try_from(v).ok()).filter(|(w, h)| *w > 0 && *h > 0).map(|(w, h)| (w as u32, h as u32));
+    Ok(Some(Screencast { node, size, conn, session }))
+}
+
 /// Asks the desktop to let the person pick a color from the screen (xdg-desktop-portal's
 /// Screenshot, PickColor): red, green and blue, 0 to 1. `Ok(None)` when it was cancelled.
 pub fn pick_color() -> Result<Option<[f64; 3]>, String> {

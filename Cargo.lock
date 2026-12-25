@@ -4732,11 +4732,13 @@ dependencies = [
  "eframe",
  "image",
  "libc",
+ "rivet-capture",
  "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "rivet-menu",
  "rivet-xdg",
+ "wayland-client",
 ]
 
 [[package]]
