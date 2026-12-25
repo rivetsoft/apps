@@ -535,7 +535,7 @@ impl Action {
             Action::Zoom(ZoomChange::Out) => "Zoom out".into(),
             Action::Zoom(ZoomChange::Off) => "Zoom off".into(),
             Action::Zoom(ZoomChange::Toggle) => "Zoom on or off".into(),
-            Action::Zoom(ZoomChange::To(n)) => format!("Zoom to {n}x"),
+            Action::Zoom(ZoomChange::To(n)) => format!("Zoom to {n}×"),
         }
     }
 }
