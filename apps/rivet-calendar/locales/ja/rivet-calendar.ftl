@@ -261,6 +261,7 @@ join = { $service }に参加
 meeting = 会議
 copy-link = リンクをコピー
 link-copied = リンクをコピーしました
+link-refused = 予定から開けるのは、ウェブ、メール、電話、地図のリンクだけです。
 call = 発信
 pin = PIN { $pin }
 joining-show = 参加情報を表示
