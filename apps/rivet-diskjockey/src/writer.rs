@@ -205,17 +205,23 @@ impl Drop for Source {
 }
 
 /// How big a packed image is unpacked, when its format says: xz's index, zstd's frame headers.
-fn unpacked_size(image: &Path, unpacker: &str) -> Option<u64> {
-    let out = |cmd: &str, args: &[&str]| Command::new(cmd).args(args).arg(image).stdin(Stdio::null()).stderr(Stdio::null()).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
-    match unpacker {
-        "xz" => out("xz", &["--robot", "--list"])?.lines().find(|l| l.starts_with("totals\t"))?.split('\t').nth(4)?.parse().ok(),
-        "zstd" => {
-            let text = out("zstd", &["-l", "-v"])?;
+/// A file they can't walk to its end is cut off or damaged, and is refused here, before the
+/// drive is touched.
+fn unpacked_size(image: &Path, unpacker: &str) -> Result<Option<u64>, Fail> {
+    let out = |cmd: &str, args: &[&str]| match Command::new(cmd).args(args).arg(image).stdin(Stdio::null()).stderr(Stdio::null()).output() {
+        Ok(o) if o.status.success() => Ok(Some(String::from_utf8_lossy(&o.stdout).into_owned())),
+        Ok(_) => Err(Fail::Corrupt),
+        // The program is missing, which the write itself reports.
+        Err(_) => Ok(None),
+    };
+    Ok(match unpacker {
+        "xz" => out("xz", &["--robot", "--list"])?.and_then(|text| text.lines().find(|l| l.starts_with("totals\t"))?.split('\t').nth(4)?.parse().ok()),
+        "zstd" => out("zstd", &["-l", "-v"])?.and_then(|text| {
             let line = text.lines().find(|l| l.trim_start().starts_with("Decompressed Size:"))?;
             line.rsplit_once('(')?.1.split_whitespace().next()?.parse().ok()
-        }
+        }),
         _ => None,
-    }
+    })
 }
 
 /// Writes the image to the start of `dest`, which holds `capacity` bytes. Gives how many bytes
@@ -225,7 +231,7 @@ pub fn write(image: &Path, dest: &mut File, capacity: u64, cancel: &AtomicBool, 
     // Refused before anything is erased, when the size is known up front.
     let size = match unpacker(image)? {
         None => Some(file_size),
-        Some(cmd) => unpacked_size(image, cmd[0]),
+        Some(cmd) => unpacked_size(image, cmd[0])?,
     };
     if size.is_some_and(|s| s > capacity) {
         return Err(Fail::TooBig);
@@ -398,7 +404,7 @@ mod tests {
             if !Command::new(cmd).args(["-q", "-c"]).arg(&plain).stdout(File::create(&image).unwrap()).status().is_ok_and(|s| s.success()) {
                 continue;
             }
-            assert_eq!(unpacked_size(&image, cmd), Some(data().len() as u64), "{cmd}");
+            assert_eq!(unpacked_size(&image, cmd), Ok(Some(data().len() as u64)), "{cmd}");
             let mut dest = drive(&dir, 1 << 20);
             std::fs::write(dir.join("drive"), vec![7u8; 1 << 20]).unwrap();
             assert_eq!(write(&image, &mut dest, 1 << 20, &cancel, &mut |_| {}), Err(Fail::TooBig), "{cmd}");
@@ -437,11 +443,16 @@ mod tests {
             let whole = std::fs::read(&image).unwrap();
             std::fs::write(&image, &whole[..whole.len() / 2]).unwrap();
             let mut dest = drive(&dir, 16 << 20);
+            std::fs::write(dir.join("drive"), vec![7u8; 16 << 20]).unwrap();
             assert_eq!(write(&image, &mut dest, 16 << 20, &cancel, &mut |_| {}).map(|w| w.0), Err(Fail::Corrupt), "{cmd}");
             let mut junk = whole.clone();
             junk.extend_from_slice(b"not part of the image");
             std::fs::write(&image, &junk).unwrap();
             assert_eq!(write(&image, &mut dest, 16 << 20, &cancel, &mut |_| {}).map(|w| w.0), Err(Fail::Corrupt), "{cmd} with junk after it");
+            // xz and zstd say so before the drive is touched; a gzip only as it runs out.
+            if cmd != "gzip" {
+                assert!(std::fs::read(dir.join("drive")).unwrap().iter().all(|b| *b == 7), "{cmd} wrote before refusing");
+            }
         }
         std::fs::remove_dir_all(dir).unwrap();
     }
