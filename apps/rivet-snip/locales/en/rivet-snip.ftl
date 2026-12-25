@@ -19,6 +19,13 @@ help-capture =
     if asked for
 help-clipboard = Open the picture on the clipboard
 help-empty = Open with no picture: take one, open one or paste one
+help-record = Choose what to record
+help-record-now = Start recording the screen
+# The options of the line above.
+help-record-options = With sound, or as WebM
+help-record-stop = Stop the recording and save it
+# Keep FILE.
+help-video = Open, copy or trim a recording
 # A heading.
 help-options = Options:
 # Two lines. Keep FILE.
@@ -69,6 +76,68 @@ file-screenshot = Screenshot from { $date }
 file-marked = { $name } marked
 # The name used when a picture has none.
 file-picture = Picture
+
+## Screen recording: its windows, its tray item and its errors.
+
+# A menu item (keep the …).
+action-record_screen = Record the Screen…
+# Headings in the window that asks what to record.
+record-what = Record
+record-sound = Sound
+# What to record.
+record-screen = Screen
+record-window = Window
+# A part of the screen that is dragged.
+record-region = Region
+record-microphone = Microphone
+# What the computer plays through its speakers.
+record-computer-sound = Computer sound
+record-format = Format
+# Buttons.
+record-start = Record
+record-cancel = Cancel
+record-stop = Stop Recording
+record-close = Close
+record-open = Open
+record-copy-path = Copy Path
+record-trim = Trim…
+record-save-trimmed = Save Trimmed
+record-trim-start = Start
+record-trim-end = End
+# Why Trim is grayed out. Keep ffmpeg.
+record-trim-needs = Trimming needs ffmpeg.
+record-trim-failed = Couldn't trim the recording: { $error }
+record-saved = Recording saved
+record-failed = Couldn't record the screen
+record-copied-path = Path copied
+# Over the screen while a region is chosen.
+record-drag = Drag over the part to record. Press Esc to cancel.
+# The tray item. $time is like "1:23".
+record-tray-time = Recording { $time }
+# The name a recording is saved under, before ".mp4". $date is like "2026-12-22 14-05-09". No slashes.
+record-file = Screen recording from { $date }
+# The name of a trimmed copy. $name is the recording's name. No slashes.
+record-file-trimmed = { $name } trimmed
+record-none-running = nothing is being recorded
+record-already = a recording is already running
+record-cant-listen = couldn't listen for Stop: { $error }
+# $path is a folder or a file.
+record-cant-write = couldn't write { $path }: { $error }
+# $error is the recording program's own last line.
+record-didnt-start = The recording didn't start: { $error }
+record-nothing = Nothing was recorded. { $error }
+record-no-frame = couldn't get a picture of the shared screen
+# $path is the folder the picture and sound are left in.
+record-sound-failed = Couldn't add the sound ({ $error }). The files are in { $path }.
+record-no-sound = no sound arrived, so the recording has none
+# Keep the program names.
+record-missing-screen = Install GStreamer with its PipeWire plugin, or wf-recorder.
+record-missing-encoder = Install a video encoder for GStreamer (gst-plugins-good and gst-plugins-ugly).
+record-missing-portal = Screen sharing isn't available on this desktop. Install xdg-desktop-portal and the backend for your desktop.
+record-missing-window = Recording a window needs GStreamer with its PipeWire plugin, or gpu-screen-recorder.
+record-missing-region = Recording a region needs wf-recorder and slurp.
+record-missing-sound = Recording sound needs ffmpeg.
+record-missing-pipewire = Recording sound needs PipeWire's pw-record.
 
 ## The menus. Menu items are Title Case in English; use your language's convention.
 

@@ -142,6 +142,7 @@ impl Tool {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Cmd {
     TakeScreenshot,
+    Record,
     Open,
     Copy,
     Save,
@@ -165,6 +166,7 @@ enum Cmd {
 /// Each action and the command it runs, but the tools' (`Tool::action`).
 const BINDINGS: &[(rivet_look::keys::Action, Cmd)] = &[
     (keys::TAKE_SCREENSHOT, Cmd::TakeScreenshot),
+    (keys::RECORD, Cmd::Record),
     (keys::OPEN, Cmd::Open),
     (keys::COPY, Cmd::Copy),
     (keys::SAVE, Cmd::Save),
@@ -579,6 +581,20 @@ impl SnipApp {
         }
     }
 
+    /// The window that asks what to record, as a program of its own.
+    fn record(&mut self, ctx: &egui::Context) {
+        if self.shot.is_some() {
+            return;
+        }
+        let Ok(exe) = std::env::current_exe() else { return };
+        match std::process::Command::new(exe).arg("record").stdin(std::process::Stdio::null()).spawn() {
+            Ok(mut child) => {
+                std::thread::spawn(move || child.wait());
+            }
+            Err(e) => self.say(ctx, e.to_string(), true),
+        }
+    }
+
     fn poll(&mut self, ctx: &egui::Context) {
         while let Ok(done) = self.rx.try_recv() {
             self.busy = false;
@@ -740,6 +756,7 @@ impl SnipApp {
         let has = self.doc.is_some();
         match cmd {
             Cmd::TakeScreenshot if !self.unsaved() => self.take_another(ctx),
+            Cmd::Record => self.record(ctx),
             Cmd::Open => self.open(),
             Cmd::Copy => self.copy(),
             Cmd::Save => self.save(None, false),
@@ -834,6 +851,7 @@ impl SnipApp {
         let (can_undo, can_redo) = self.doc.as_ref().map(|d| (d.can_undo(), d.can_redo())).unwrap_or_default();
         m.menu(t!("menu-file"), |m| {
             self.item(m, ctx, &keys::TAKE_SCREENSHOT, !self.unsaved());
+            self.item(m, ctx, &keys::RECORD, true);
             self.item(m, ctx, &keys::OPEN, true);
             m.separator();
             self.item(m, ctx, &keys::COPY, has && !self.busy);
@@ -1354,7 +1372,8 @@ impl SnipApp {
 }
 
 /// A tool's picture on its button. The markup tools have no glyph in `rivet_look::glyphs` yet.
-fn tool_glyph(p: &egui::Painter, r: Rect, t: Tool, col: Color32) /* check-app: allow (no shared glyphs for markup tools yet) */ {
+fn tool_glyph(p: &egui::Painter, r: Rect, t: Tool, col: Color32) /* check-app: allow (no shared glyphs for markup tools yet) */
+{
     let s = Stroke::new(1.6, col);
     let at = |x: f32, y: f32| r.min + Vec2::new(r.width() * x, r.height() * y);
     match t {
@@ -1412,7 +1431,7 @@ fn tool_glyph(p: &egui::Painter, r: Rect, t: Tool, col: Color32) /* check-app: a
 }
 
 /// A made-up desktop and a few marks on it, for screenshot runs.
-mod demo {
+pub(crate) mod demo {
     use super::*;
 
     pub fn picture() -> egui::ColorImage {

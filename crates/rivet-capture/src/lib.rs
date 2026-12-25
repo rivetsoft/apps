@@ -18,7 +18,7 @@ pub mod streams;
 pub mod wav;
 
 pub use devices::{Device, Devices, devices};
-pub use record::{Level, Recorder, Source, Track, TrackState};
+pub use record::{Format, Level, Recorder, Source, Track, TrackState};
 pub use streams::{Stream, list as streams, parse as parse_streams};
 
 /// The rate tracks are recorded at: what whisper.cpp and the transcription services take.
