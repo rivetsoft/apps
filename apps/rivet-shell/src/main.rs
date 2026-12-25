@@ -72,6 +72,7 @@ mod wl;
 mod wall_pop;
 mod weather;
 mod weather_ui;
+mod zoom;
 
 rivet_i18n::catalog!("rivet-shell");
 
@@ -190,13 +191,14 @@ fn settings_window(screenshot: Option<PathBuf>) -> ExitCode {
     }
     rivet_xdg::crash::install(CRASH);
     let glass = rivet_kit::glass::see_through("rivet-shell-settings");
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Shell Settings").with_app_id("rivet-shell-settings").with_inner_size([960.0, 680.0]).with_min_inner_size([640.0, 420.0]).with_transparent(glass);
+    let mut viewport = eframe::egui::ViewportBuilder::default().with_title(t!("settings-window-title")).with_app_id("rivet-shell-settings").with_inner_size([960.0, 680.0]).with_min_inner_size([640.0, 420.0]).with_transparent(glass);
     if let Some(icon) = rivet_look::app_icon::start(&settings_app::ICON) {
         viewport = viewport.with_icon(icon);
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     rivet_kit::gui_libs::require();
     match eframe::run_native(
+        // The name eframe keeps its own state under, not the window's title.
         "Rivet Shell Settings",
         options,
         Box::new(move |cc| {
@@ -403,6 +405,19 @@ fn main() -> ExitCode {
             if line.is_empty() {
                 eprintln!("rivet-shell: {}", t!("cli-msg-what", commands = "launcher, settings, wallpaper PATH, reload, quit"));
                 return ExitCode::FAILURE;
+            }
+            // The magnifier is the compositor's: no running shell needed.
+            if let [what] = &args[2..]
+                && args[1] == "zoom"
+                && zoom::WORDS.contains(&what.as_str())
+            {
+                return match zoom::run(sys::Compositor::detect(), what) {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(e) => {
+                        eprintln!("rivet-shell: {e}");
+                        ExitCode::FAILURE
+                    }
+                };
             }
             match ipc::send(&line) {
                 Ok(()) => ExitCode::SUCCESS,

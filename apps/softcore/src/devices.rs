@@ -270,6 +270,7 @@ impl State {
     /// The pen is over this point: the pointer follows it. Says what is under it.
     fn pen_moved(&mut self, pos: Point<f64, Logical>, time: smithay::backend::input::InputTime) -> Option<(WlSurface, Point<f64, Logical>)> {
         self.pointer_pos = pos;
+        crate::zoom::pointer_moved(self);
         let under = self.surface_under(pos);
         let pointer = self.seat.get_pointer().unwrap();
         pointer.motion(self, under.clone(), &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time });

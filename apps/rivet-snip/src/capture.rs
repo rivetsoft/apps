@@ -88,7 +88,7 @@ pub fn copy_png(png: &[u8]) -> bool {
 }
 
 /// The local time as numbers: year, month, day, hour, minute, second.
-fn now() -> [i32; 6] {
+pub fn now() -> [i32; 6] {
     // SAFETY: `localtime_r` fills the struct it is given from a time read just before.
     unsafe {
         let t = libc::time(std::ptr::null_mut());

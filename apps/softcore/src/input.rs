@@ -280,6 +280,7 @@ impl State {
 
     pub fn pointer_moved(&mut self, pos: Point<f64, Logical>, time: smithay::backend::input::InputTime) {
         self.pointer_pos = pos;
+        crate::zoom::pointer_moved(self);
         if self.drag.is_some() {
             // The window follows the pointer; nothing under it hears of the movement.
             crate::float::moved(self);

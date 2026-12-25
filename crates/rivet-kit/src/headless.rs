@@ -38,6 +38,12 @@ pub fn run(size: [f32; 2], make: impl FnOnce(&eframe::CreationContext) -> Box<dy
         rivet_look::glass::set_blurs(std::env::var("RIVET_GLASS_NOBLUR").as_deref() != Ok("1"));
     }
     let ctx = egui::Context::default();
+    // RIVET_SHOT_ACCESS=out.txt: with the screenshot, what a screen reader is given, and the
+    // controls in it with no name (`access::describe`, `access::unlabeled`).
+    let access = std::env::var_os("RIVET_SHOT_ACCESS").map(std::path::PathBuf::from);
+    if access.is_some() {
+        ctx.enable_accesskit();
+    }
     let cc = eframe::CreationContext::_new_kittest(ctx.clone());
     let mut app = make(&cc);
     let mut frame = eframe::Frame::_new_kittest();
@@ -82,6 +88,13 @@ pub fn run(size: [f32; 2], make: impl FnOnce(&eframe::CreationContext) -> Box<dy
             match cmd {
                 ViewportCommand::Close => close = true,
                 ViewportCommand::Screenshot(callback) => {
+                    if let (Some(path), Some(tree)) = (&access, &out.platform_output.accesskit_update) {
+                        let missing = crate::access::unlabeled(tree);
+                        let text = format!("{} with no name\n{}\n{}", missing.len(), missing.join("\n"), crate::access::describe(tree));
+                        if let Err(e) = std::fs::write(path, text) {
+                            eprintln!("{}: {e}", path.display());
+                        }
+                    }
                     let prims = ctx.tessellate(out.shapes.clone(), out.pixels_per_point);
                     let clear = app.clear_color(&ctx.global_style().visuals);
                     let px = [(size[0] * scale).round() as usize, (size[1] * scale).round() as usize];

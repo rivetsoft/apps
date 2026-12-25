@@ -41,6 +41,8 @@ scratch: if you know niri's actions and `niri msg`, you already know Softcore's.
   and title bars of Softcore's own, in the Rivet colors, can go on floating windows or on all
   of them.
 
+![Rivet Files and Rivet Terminal with Aged Beige title bars that show each app's icon](../../docs/screenshots/softcore-title-bars.png)
+
 ![A column in Softcore shown as tabs, with a strip across its top](../../docs/screenshots/softcore-tabs.jpg)
 
 ### See it all at a glance

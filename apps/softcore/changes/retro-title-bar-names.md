@@ -1,1 +1,0 @@
-- Retro's title bars show the window's name again instead of a row of empty boxes.

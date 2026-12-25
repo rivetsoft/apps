@@ -344,13 +344,13 @@ EOF
     echo "$dir/PKGBUILD: $DIST_NAME $ver"
 }
 
-# The second package a Softcore tag with rivet-cursors makes: the program, and Rivet's three
+# The second package a Softcore tag with rivet-cursors makes: the program, and Rivet's four
 # cursor themes it writes in /usr/share/icons, where every desktop and Xcursor look.
 write_cursors_package() {
     cat <<'EOF'
 
 package_rivet-cursors() {
-  pkgdesc="Rivet's cursors, Modern, Retro and Glass, as cursor themes for any desktop (Xcursor and hyprcursor)"
+  pkgdesc="Rivet's Modern, Retro, Glass and Beige cursor themes for any desktop (Xcursor and hyprcursor)"
   depends=('gcc-libs' 'glibc')
   optdepends=()
   cd "$_dir"

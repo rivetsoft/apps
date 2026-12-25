@@ -9,6 +9,7 @@ mod gui;
 mod keys;
 mod paint;
 mod prefs;
+mod record;
 mod settings;
 mod tiles;
 
@@ -25,6 +26,11 @@ fn help() -> String {
         ("rivet-snip -", t!("help-stdin")),
         ("rivet-snip capture [--delay SECONDS]", t!("help-capture")),
         ("rivet-snip --clipboard", t!("help-clipboard")),
+        ("rivet-snip record", t!("help-record")),
+        ("rivet-snip record --screen|--window|--region", t!("help-record-now")),
+        ("  [--microphone] [--computer-sound] [--webm]", t!("help-record-options")),
+        ("rivet-snip record --stop", t!("help-record-stop")),
+        ("rivet-snip video FILE", t!("help-video")),
         ("rivet-snip", t!("help-empty")),
         ("rivet-snip --install-desktop-entry", t!("help-desktop-entry")),
         ("rivet-snip -h, --help", t!("help-help")),
@@ -92,6 +98,11 @@ fn main() -> ExitCode {
         if i < args.len() {
             screenshot = Some(PathBuf::from(args.remove(i)));
         }
+    }
+    match args.first().map(String::as_str) {
+        Some("record") => return record_command(&args[1..], screenshot),
+        Some("video") => return video_command(&args[1..], screenshot),
+        _ => {}
     }
     let mut start = gui::Start::default();
     let (mut take, mut delay, mut from_clipboard, mut from_stdin) = (false, 0.0f32, false, false);
@@ -195,6 +206,52 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-snip: {}", t!("error-window", error = e.to_string()));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `rivet-snip record …`
+fn record_command(args: &[String], screenshot: Option<PathBuf>) -> ExitCode {
+    let mut args = args.to_vec();
+    let mut delay = 0.0f32;
+    if let Some(i) = args.iter().position(|a| a == "--delay") {
+        args.remove(i);
+        match (i < args.len()).then(|| args.remove(i)).and_then(|v| v.parse::<f32>().ok()).filter(|v| (0.0..=60.0).contains(v)) {
+            Some(v) => delay = v,
+            None => {
+                eprintln!("rivet-snip: {}", t!("error-delay"));
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    let asked = match record::parse(&args) {
+        Ok(a) => a,
+        Err(word) => {
+            eprintln!("rivet-snip: {}", t!("error-unknown-option", option = word));
+            return ExitCode::FAILURE;
+        }
+    };
+    if asked.stop {
+        return record::send_stop();
+    }
+    if let Some(frame) = asked.pick {
+        return record::windows::pick(&frame);
+    }
+    match asked.start {
+        Some(_) => record::run(asked.options, delay),
+        None => record::windows::setup(screenshot),
+    }
+}
+
+/// `rivet-snip video FILE`: the window on a recording. `--problem TEXT` says why there is none.
+fn video_command(args: &[String], screenshot: Option<PathBuf>) -> ExitCode {
+    match args {
+        [flag, text] if flag == "--problem" => record::windows::problem(text.clone(), screenshot),
+        [file] => record::windows::saved(PathBuf::from(file), screenshot),
+        [] if screenshot.is_some() => record::windows::saved(PathBuf::new(), screenshot),
+        _ => {
+            println!("{}", help());
             ExitCode::FAILURE
         }
     }

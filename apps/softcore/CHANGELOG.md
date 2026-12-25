@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0
+
+Softcore scrolls on FreeBSD now (alpha), and title bars can wear the app's icon.
+
+- **FreeBSD.** Softcore builds and runs on FreeBSD 15, as an alpha, and each release has a FreeBSD download. Screen sharing and freezing apps in the background are Linux-only for now. The manual's FreeBSD section has the packages and setup.
+- In Aged Beige, whatever is chosen, held in or lit in the accent (tabs, sidebar items, list choices, menu items, toggle buttons) now draws its text and symbols in the selection's own color, so it stays readable on the accent.
+- Retro's title bars show the window's name again instead of a row of empty boxes.
+- Softcore's title bars show the app's icon where the title bar style or Rivet Shell's App icon setting asks for it.
+- A new title bar height chosen in Rivet Shell's Appearance resizes Softcore's bars right away.
+
 ## 0.8.0
 
 Title bars that match the rest of your desktop, including the beige one.

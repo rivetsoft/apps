@@ -122,6 +122,7 @@ Docs and checks
                                    from the shared crates, light, dark and Retro
   app-screenshots                  Regenerate Snip, Vice, Calendar, Color, Long Shot, Fetch and Reader' pictures
   cinema-screenshots                 Regenerate Rivet Cinema's pictures (sample media it makes)
+  softcore-screenshots             Regenerate Softcore's title bars picture (headless, Files and Terminal)
   flatpak-sources                  Add new crates from Cargo.lock to the Flatpak's offline list
   bench [--runs N] [--views …]     The 100,000-file benchmark (see the README)
   edit-bench                       How long Rivet Edit's frames take on a 100,000-line file
@@ -181,6 +182,7 @@ case "$cmd" in
     edit-screenshots) exec sh "$LIB/edit-screenshots.sh" "$@" ;;
     app-screenshots) exec sh "$LIB/app-screenshots.sh" "$@" ;;
     cinema-screenshots) exec sh "$LIB/cinema-screenshots.sh" "$@" ;;
+    softcore-screenshots) exec sh "$LIB/softcore-screenshots.sh" "$@" ;;
     flatpak-sources) exec python3 "$LIB/flatpak-sources-sync.py" "$@" ;;
     bench)         exec python3 "$LIB/bench-100k.py" "$@" ;;
     edit-bench)    cd "$HERE/.." && exec cargo test --release -p rivet-edit edit_bench -- --ignored --nocapture ;;

@@ -933,7 +933,10 @@ impl SettingsApp {
 
     fn appearance_page(&mut self, ui: &mut egui::Ui) {
         // In the order of its parts (appearance::Part), which the sidebar names under the page.
-        self.colors_preview(ui);
+        ui.scope(|ui| {
+            rivet_look::a11y::picture_only(ui);
+            self.colors_preview(ui);
+        });
         self.style_section(ui);
         self.colors_section(ui);
         self.color_use_section(ui);
@@ -1182,7 +1185,10 @@ impl SettingsApp {
             hint(ui, t!("settings-past-notifications-stay-in-quick-settings"));
             controls::rule(ui);
             if self.s.notifications {
-                self.notes_preview(ui);
+                ui.scope(|ui| {
+                    rivet_look::a11y::picture_only(ui);
+                    self.notes_preview(ui);
+                });
                 ui.add_space(10.0);
             }
             let on = self.s.notifications;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+GTK windows you left open get the new icon colors too.
+
+- GTK windows that are already open pick up icons redrawn in new colors.
+
 ## 0.2.0
 
 Bigger app icons you can tell apart, plus square beveled tiles for the beige crowd.

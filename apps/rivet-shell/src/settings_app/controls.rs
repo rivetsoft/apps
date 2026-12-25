@@ -168,16 +168,21 @@ pub(super) fn primary(ui: &mut egui::Ui, icon: Icon, text: &str) -> Response {
 }
 
 /// "Reset" after a control: a quiet link, since it's there on every row that's been changed.
+/// Where the row has no room for the word, its symbol alone, named in its tooltip.
 pub(super) fn reset(ui: &mut egui::Ui) -> Response {
     let v = ui.visuals().clone();
     let g = ui.painter().layout_no_wrap(t!("set-controls-reset").to_string(), ui_font(12.0), Color32::PLACEHOLDER);
-    let (r, resp) = ui.allocate_exact_size(Vec2::new(g.size().x + 26.0, 24.0), Sense::click());
+    let worded = g.size().x + 26.0 <= ui.available_width();
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(if worded { g.size().x + 26.0 } else { 24.0 }, 24.0), Sense::click());
     let resp = resp.role(Role::Button, t!("set-controls-reset"));
     let col = if resp.hovered() { v.text_color() } else { v.weak_text_color() };
     if resp.hovered() {
         ui.painter().rect_filled(r, r_button(), v.widgets.inactive.weak_bg_fill);
     }
-    draw_icon(ui.painter(), Icon::Reset, Pos2::new(r.left() + 11.0, r.center().y), col);
+    draw_icon(ui.painter(), Icon::Reset, Pos2::new(r.left() + if worded { 11.0 } else { 12.0 }, r.center().y), col);
+    if !worded {
+        return resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("set-controls-reset"));
+    }
     ui.painter().galley(Pos2::new(r.left() + 21.0, r.center().y - g.size().y / 2.0), g, col);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -186,6 +191,8 @@ pub(super) fn reset(ui: &mut egui::Ui) -> Response {
 pub(super) fn icon_button(ui: &mut egui::Ui, icon: Icon) -> Response {
     let v = ui.visuals().clone();
     let (r, resp) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::click());
+    // Named by the caller's `.tip`.
+    let resp = resp.role(Role::Button, "");
     if resp.hovered() {
         ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
     }

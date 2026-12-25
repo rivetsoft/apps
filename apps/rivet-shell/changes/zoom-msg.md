@@ -1,0 +1,1 @@
+- `rivet-shell msg zoom in|out|off|toggle` zooms the screen: Softcore's magnifier, or Hyprland's zoom. Other compositors have none, and nothing happens.

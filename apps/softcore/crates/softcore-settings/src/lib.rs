@@ -340,6 +340,36 @@ pub enum Action {
     /// focused app, on this workspace. Releasing the binding's modifier (not Shift) switches
     /// to the window the selection landed on.
     SwitchWindows { back: bool, app: bool },
+    /// The magnifier: the whole display drawn larger around the pointer or the focus.
+    Zoom(ZoomChange),
+}
+
+/// What a zoom key or `softcore msg zoom` does to the magnifier.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ZoomChange {
+    /// Larger by `zoom_step`, up to `zoom_max`.
+    In,
+    /// Smaller by `zoom_step`, down to off.
+    Out,
+    Off,
+    /// Off when on, else back to the last level it had.
+    Toggle,
+    /// This many times larger; 1 is off.
+    To(f64),
+}
+
+impl ZoomChange {
+    /// `softcore msg zoom`'s words: `in`, `out`, `off`, `toggle` or `set N`.
+    pub fn parse(words: &[&str]) -> Result<ZoomChange, String> {
+        match words {
+            ["in"] => Ok(ZoomChange::In),
+            ["out"] => Ok(ZoomChange::Out),
+            ["off"] => Ok(ZoomChange::Off),
+            ["toggle"] => Ok(ZoomChange::Toggle),
+            ["set", n] => n.parse::<f64>().ok().filter(|n| n.is_finite() && *n >= 1.0).map(ZoomChange::To).ok_or(format!("zoom set needs a number from 1 up, not {n:?}")),
+            _ => Err("zoom: in, out, off, toggle or set N".into()),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -430,6 +460,11 @@ impl Action {
             "switch-windows-previous" => Action::SwitchWindows { back: true, app: false },
             "switch-app-windows" => Action::SwitchWindows { back: false, app: true },
             "switch-app-windows-previous" => Action::SwitchWindows { back: true, app: true },
+            "zoom-in" => Action::Zoom(ZoomChange::In),
+            "zoom-out" => Action::Zoom(ZoomChange::Out),
+            "zoom-off" => Action::Zoom(ZoomChange::Off),
+            "toggle-zoom" => Action::Zoom(ZoomChange::Toggle),
+            "set-zoom" => Action::Zoom(ZoomChange::parse(&["set", rest]).map_err(|_| format!("{name} needs a number from 1 up"))?),
             _ => return Err(format!("no action called {name}")),
         })
     }
@@ -496,6 +531,11 @@ impl Action {
             Action::SwitchWindows { app: false, back: true } => "Previous window on this workspace".into(),
             Action::SwitchWindows { app: true, back: false } => "Next window of this app".into(),
             Action::SwitchWindows { app: true, back: true } => "Previous window of this app".into(),
+            Action::Zoom(ZoomChange::In) => "Zoom in".into(),
+            Action::Zoom(ZoomChange::Out) => "Zoom out".into(),
+            Action::Zoom(ZoomChange::Off) => "Zoom off".into(),
+            Action::Zoom(ZoomChange::Toggle) => "Zoom on or off".into(),
+            Action::Zoom(ZoomChange::To(n)) => format!("Zoom to {n}×"),
         }
     }
 }
@@ -826,6 +866,9 @@ Mod+Shift+Ctrl+Right move-column-to-monitor-right
 Mod+Shift+Slash show-hotkey-overlay
 Mod+Shift+Escape toggle-keyboard-shortcuts-inhibit
 Mod+Shift+E quit
+Mod+Alt+8 toggle-zoom
+Mod+Alt+Equal zoom-in
+Mod+Alt+Minus zoom-out
 Print screenshot
 Mod+S screenshot
 Ctrl+Print screenshot-screen
@@ -1071,6 +1114,48 @@ mod tests {
         assert_eq!(Action::parse("set-column-width -10%"), Ok(Action::SetColumnWidth(WidthChange::By(-0.1))));
         assert_eq!(Action::parse("quit --skip-confirmation"), Ok(Action::Quit { confirm: false }));
         assert!(Action::parse("focus-workspace").is_err());
+        assert_eq!(Action::parse("toggle-zoom"), Ok(Action::Zoom(ZoomChange::Toggle)));
+        assert_eq!(Action::parse("set-zoom 2.5"), Ok(Action::Zoom(ZoomChange::To(2.5))));
+        assert!(Action::parse("set-zoom 0.5").is_err() && Action::parse("set-zoom").is_err());
+    }
+
+    #[test]
+    fn zoom_words_parse() {
+        assert_eq!(ZoomChange::parse(&["in"]), Ok(ZoomChange::In));
+        assert_eq!(ZoomChange::parse(&["out"]), Ok(ZoomChange::Out));
+        assert_eq!(ZoomChange::parse(&["off"]), Ok(ZoomChange::Off));
+        assert_eq!(ZoomChange::parse(&["toggle"]), Ok(ZoomChange::Toggle));
+        assert_eq!(ZoomChange::parse(&["set", "2"]), Ok(ZoomChange::To(2.0)));
+        for bad in [&["set", "0.9"][..], &["set", "big"], &["set", "NaN"], &["sideways"], &[]] {
+            assert!(ZoomChange::parse(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn zoom_settings_read() {
+        let d = Config::default();
+        assert!(d.zoom_follows_pointer && d.zoom_follows_focus && d.zoom_step == 0.5 && d.zoom_max == 8.0);
+        let c = Config::from_text("zoom_follows=pointer\nzoom_step=1\nzoom_max=4\n");
+        assert!(c.errors.is_empty(), "{:?}", c.errors);
+        assert!(c.zoom_follows_pointer && !c.zoom_follows_focus && c.zoom_step == 1.0 && c.zoom_max == 4.0);
+        let f = Config::from_text("zoom_follows=focus\n");
+        assert!(!f.zoom_follows_pointer && f.zoom_follows_focus);
+        assert_eq!(Config::from_text("zoom_follows=eyes\nzoom_max=100\nzoom_step=0\n").errors.len(), 3);
+    }
+
+    #[test]
+    fn zoom_keys_are_gnomes_and_take_no_other_binding() {
+        let c = Config::default();
+        let action = |keys: &str| c.binds.iter().find(|b| b.shown == keys).map(|b| b.action.clone());
+        assert_eq!(action("Mod+Alt+8"), Some(Action::Zoom(ZoomChange::Toggle)));
+        assert_eq!(action("Mod+Alt+Equal"), Some(Action::Zoom(ZoomChange::In)));
+        assert_eq!(action("Mod+Alt+Minus"), Some(Action::Zoom(ZoomChange::Out)));
+        // The column width keys are still there, without Alt.
+        assert_eq!(action("Mod+Equal"), Some(Action::SetColumnWidth(WidthChange::By(0.1))));
+        let mut seen = std::collections::HashSet::new();
+        for b in &c.binds {
+            assert!(seen.insert(keys_id(&b.keys())), "{} is bound twice", b.shown);
+        }
     }
 
     #[test]

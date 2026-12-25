@@ -131,6 +131,7 @@ pub fn setup(ctx: &egui::Context, live: bool) {
     if !ctx.data(|d| d.get_temp::<bool>(Id::unique("rivet-a11y-setup")).is_some()) {
         ctx.data_mut(|d| d.insert_temp(Id::unique("rivet-a11y-setup"), true));
         ctx.add_plugin(FocusRing::default());
+        ctx.add_plugin(Names);
         ctx.add_plugin(crate::clip::TextMenu::default());
         if live {
             WINDOWS.lock().unwrap_or_else(|e| e.into_inner()).push(ctx.clone());
@@ -156,6 +157,56 @@ pub fn setup(ctx: &egui::Context, live: bool) {
             });
         });
     });
+}
+
+/// What `ui` holds is a picture of something, not the thing (a preview of settings, drawn with
+/// the real widgets): a screen reader skips all of it, as it would a picture. Call it first in a
+/// scope of its own, and say what the picture is in words beside it.
+pub fn picture_only(ui: &egui::Ui) {
+    ui.ctx().accesskit_node_builder(ui.unique_id(), |n| n.set_hidden());
+}
+
+// ---- names a control didn't give itself
+
+/// Fills in what a screen reader would otherwise read as "unknown" or say nothing for, after
+/// each frame's tree is built: a field, list or slider with its label to its left in a grid
+/// (`prefs::grid`'s "label, control" rows) is labelled by that label, and something that takes
+/// a click and has a name but no role is a button. A control that names itself is left alone.
+struct Names;
+
+impl egui::Plugin for Names {
+    fn debug_name(&self) -> &'static str {
+        "rivet-names"
+    }
+
+    fn output_hook(&mut self, _: &egui::Context, output: &mut egui::FullOutput) {
+        if let Some(tree) = output.platform_output.accesskit_update.as_mut() {
+            name_from_labels(tree);
+        }
+    }
+}
+
+/// The inferences [`Names`] makes, on one frame's tree.
+pub fn name_from_labels(tree: &mut egui::accesskit::TreeUpdate) {
+    use egui::accesskit::{Action, Node};
+    let unnamed = |n: &Node| n.label().is_none_or(|l| l.trim().is_empty()) && n.labelled_by().is_empty();
+    let takes_label = |n: &Node| matches!(n.role(), Role::ComboBox | Role::Slider | Role::SpinButton | Role::TextInput | Role::MultilineTextInput | Role::SearchInput | Role::ProgressIndicator);
+    let labels: Vec<(egui::accesskit::NodeId, egui::accesskit::Rect)> = tree.nodes.iter().filter(|(_, n)| n.role() == Role::Label && n.value().or(n.label()).is_some_and(|t| !t.trim().is_empty())).filter_map(|(id, n)| Some((*id, n.bounds()?))).collect();
+    for (_, n) in tree.nodes.iter_mut() {
+        if n.role() == Role::Unknown && n.supports_action(Action::Click) && !unnamed(n) {
+            n.set_role(Role::Button);
+        }
+        if !takes_label(n) || !unnamed(n) || n.role() == Role::TextInput && n.placeholder().is_some() {
+            continue;
+        }
+        let Some(b) = n.bounds() else { continue };
+        let mid = (b.y0 + b.y1) / 2.0;
+        // The nearest label that ends left of it, on its line, within a grid's reach.
+        let near = labels.iter().filter(|(_, l)| l.x1 <= b.x0 + 1.0 && b.x0 - l.x1 < 360.0 && l.y0 - 4.0 <= mid && mid <= l.y1 + 4.0).min_by(|a, c| (b.x0 - a.1.x1).total_cmp(&(b.x0 - c.1.x1)));
+        if let Some((id, _)) = near {
+            n.push_labelled_by(*id);
+        }
+    }
 }
 
 // ---- the focus ring
@@ -273,6 +324,34 @@ impl egui::Plugin for FocusRing {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_control_in_a_grid_row_is_named_by_its_label_and_a_named_click_is_a_button() {
+        use egui::accesskit::{Action, Node, NodeId, Rect, TreeId, TreeInfo, TreeUpdate};
+        let at = |x0, y0, x1, y1| Rect { x0, y0, x1, y1 };
+        let mut label = Node::new(Role::Label);
+        label.set_value("Copies to keep");
+        label.set_bounds(at(10.0, 102.0, 120.0, 120.0));
+        let mut other = Node::new(Role::Label);
+        other.set_value("Another row");
+        other.set_bounds(at(10.0, 140.0, 120.0, 158.0));
+        let mut slider = Node::new(Role::Slider);
+        slider.set_bounds(at(200.0, 100.0, 300.0, 124.0));
+        let mut named = Node::new(Role::Slider);
+        named.set_label("Volume");
+        named.set_bounds(at(200.0, 138.0, 300.0, 160.0));
+        let mut icon = Node::new(Role::Unknown);
+        icon.set_label("Copy");
+        icon.add_action(Action::Click);
+        let mut root = Node::new(Role::Window);
+        root.set_children((1..=5).map(NodeId).collect::<Vec<_>>());
+        let mut tree = TreeUpdate { nodes: vec![(NodeId(0), root), (NodeId(1), label), (NodeId(2), other), (NodeId(3), slider), (NodeId(4), named), (NodeId(5), icon)], tree: Some(TreeInfo::new(NodeId(0))), tree_id: TreeId::ROOT, focus: NodeId(0) };
+        name_from_labels(&mut tree);
+        let node = |i: u64| &tree.nodes.iter().find(|(id, _)| *id == NodeId(i)).unwrap().1;
+        assert_eq!(node(3).labelled_by(), [NodeId(1)]);
+        assert!(node(4).labelled_by().is_empty(), "a control that names itself keeps its name");
+        assert_eq!(node(5).role(), Role::Button);
+    }
 
     #[test]
     fn a_drawn_control_gets_its_name_role_and_state() {

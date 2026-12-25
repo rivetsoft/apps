@@ -43,6 +43,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("doc-pictures", "The anatomy pictures and the component gallery in docs/"),
     ("app-screenshots", "Snip, Vice, Calendar, Color, Long Shot, Fetch, Reader, Mail, Bookmarks and Recap's pictures"),
     ("cinema-screenshots", "Rivet Cinema's pictures"),
+    ("softcore-screenshots", "Softcore's title bars picture"),
     ("flatpak-sources", "Add new crates from Cargo.lock to the Flatpak's offline list"),
     ("bench", "The 100,000-file benchmark"),
     ("edit-bench", "How long Rivet Edit's frames take on a 100,000-line file"),

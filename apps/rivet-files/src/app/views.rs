@@ -24,6 +24,15 @@ pub(super) struct MenuSel {
 /// name, name position, name color, cut, entry).
 type Expanded = (Rect, Option<egui::TextureHandle>, Rect, Color32, Arc<egui::Galley>, Pos2, Color32, bool, Entry);
 
+/// Behind the icon of a selected item in Aged Beige dark, a sunken well: the selection there is
+/// the accent filled solid, which an icon tinted in the accent is lost on.
+pub(super) fn icon_well(painter: &egui::Painter, icon: Rect, v: &egui::Visuals) {
+    if rivet_look::theme::beige_drawn() && v.dark_mode {
+        let c = rivet_look::beige::of(v);
+        rivet_look::beige::paint_filled(painter, icon.expand(2.0), c.well, rivet_look::beige::Bevel::Sunken, &c);
+    }
+}
+
 impl RivetApp {
     /// A file as a screen reader reads it: its name, whether it's a folder, and whether it's
     /// selected. The one under the keyboard is the file list's active descendant, so moving
@@ -338,6 +347,9 @@ impl RivetApp {
                     } else if resp.hovered() {
                         ui.painter().rect_filled(tile, r_sm(), v.widgets.hovered.weak_bg_fill.gamma_multiply(0.8));
                     }
+                    if selected {
+                        icon_well(ui.painter(), icon_rect, &v);
+                    }
                     if let Some(t) = &tex {
                         let painter = ui.painter().clone();
                         self.icon_lift(ctx, &painter, &e, t, icon_rect, v.dark_mode);
@@ -366,6 +378,7 @@ impl RivetApp {
                 let (fill, stroke) = super::selected_tile(&v, v.extreme_bg_color);
                 p.rect_filled(tile, r_sm(), fill);
                 p.rect_stroke(tile, r_sm(), stroke, StrokeKind::Inside);
+                icon_well(p, icon_rect, &v);
                 if let Some(t) = &tex {
                     let painter = p.clone();
                     self.icon_lift(ctx, &painter, &ent, t, icon_rect, v.dark_mode);
@@ -457,6 +470,9 @@ impl RivetApp {
                 self.drop_highlight(ui, row, &resp, e.is_dir);
                 let (fg, weak) = (ink.text, ink.weak);
                 let icon_rect = Rect::from_min_size(Pos2::new(row.left() + 10.0, row.center().y - z / 2.0), Vec2::splat(z));
+                if selected {
+                    icon_well(ui.painter(), icon_rect, &v);
+                }
                 let tint = self.tint_for(&e);
                 if let Some(t) = self.entry_texture(ctx, &e, z) {
                     let painter = ui.painter().clone();
@@ -545,6 +561,9 @@ impl RivetApp {
                 let fg = rivet_look::list::paint(ui.painter(), item, &v, v.extreme_bg_color, selected, resp.hovered(), None).text;
                 self.drop_highlight(ui, item, &resp, e.is_dir);
                 let icon_rect = Rect::from_min_size(Pos2::new(item.left() + 6.0, item.center().y - z / 2.0), Vec2::splat(z));
+                if selected {
+                    icon_well(ui.painter(), icon_rect, &v);
+                }
                 let tint = self.tint_for(&e);
                 if let Some(t) = self.entry_texture(ctx, &e, z) {
                     let painter = ui.painter().clone();

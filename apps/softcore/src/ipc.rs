@@ -177,6 +177,15 @@ fn request(state: &mut State, args: &[String]) -> Result<Value, String> {
                     }
                 }
                 ["unplug", name] => h.unplug(state, name),
+                ["pointer", x, y] => match (x.parse::<f64>(), y.parse::<f64>()) {
+                    (Ok(x), Ok(y)) => {
+                        state.backend = Some(crate::backend::Backend::Headless(h));
+                        let time = smithay::backend::input::InputTime::from_millis(state.start.elapsed().as_millis() as u32);
+                        state.pointer_moved((x, y).into(), time);
+                        return Ok(Value::Null);
+                    }
+                    _ => Err(format!("{x} {y} isn't a place")),
+                },
                 // A key from a keyboard, by its evdev code, as sticky, slow and bounce keys see it.
                 ["key", code, how @ ("press" | "release")] => match code.parse::<u32>() {
                     Ok(code) => {
@@ -197,7 +206,7 @@ fn request(state: &mut State, args: &[String]) -> Result<Value, String> {
                     state.set_lid(false);
                     return Ok(Value::Null);
                 }
-                _ => Err("debug: plug NAME WIDTHxHEIGHT [MAKE MODEL SERIAL], unplug NAME, key CODE press|release, or lid closed|open".into()),
+                _ => Err("debug: plug NAME WIDTHxHEIGHT [MAKE MODEL SERIAL], unplug NAME, pointer X Y, key CODE press|release, or lid closed|open".into()),
             };
             state.backend = Some(crate::backend::Backend::Headless(h));
             done.map(|()| Value::Null)
@@ -222,6 +231,11 @@ fn request(state: &mut State, args: &[String]) -> Result<Value, String> {
             Ok(name.and_then(|n| outputs(state).get(&n).cloned()).unwrap_or(Value::Null))
         }
         ["casts"] => Ok(crate::cast::list(state)),
+        ["zoom"] => Ok(crate::zoom::status(state)),
+        ["zoom", rest @ ..] => {
+            state.do_action(Action::Zoom(crate::config::ZoomChange::parse(rest)?));
+            Ok(crate::zoom::status(state))
+        }
         ["cast", "stop", id] => {
             let id: u32 = id.parse().map_err(|_| format!("{id:?} isn't a cast's number"))?;
             if crate::cast::stop(state, id) { Ok(Value::Null) } else { Err(format!("no cast {id}")) }
@@ -481,7 +495,7 @@ pub fn client(args: &[String]) -> i32 {
     let words: Vec<&String> = args.iter().filter(|a| *a != "-j" && *a != "--json").collect();
     if words.is_empty() {
         eprintln!(
-            "softcore msg: say what to ask: outputs, workspaces, workspace-homes, lid, windows, focused-window, focused-output, action NAME, screenshot [FILE], switcher, casts, cast start output NAME|window ID [--cursor], cast stop ID, pick-cast [--types output,window] [--app NAME], pick-screenshot [--now] FILE, pick-color, inhibit-idle, app-shortcuts APP ID=KEYS..., event-stream, version"
+            "softcore msg: say what to ask: outputs, workspaces, workspace-homes, lid, windows, focused-window, focused-output, action NAME, screenshot [FILE], switcher, casts, cast start output NAME|window ID [--cursor], cast stop ID, zoom [in|out|off|toggle|set N], pick-cast [--types output,window] [--app NAME], pick-screenshot [--now] FILE, pick-color, inhibit-idle, app-shortcuts APP ID=KEYS..., event-stream, version"
         );
         return 2;
     }

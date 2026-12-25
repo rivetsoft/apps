@@ -1,1 +1,0 @@
-- Esc in the Properties window's name field puts the name back. Press it again to close the window.

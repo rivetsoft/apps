@@ -5,6 +5,7 @@
 
 prefs-title = 偏好设置
 prefs-search = 搜索偏好设置
+prefs-search-short = 搜索
 prefs-no-pages = 没有匹配的页面
 prefs-page-keyboard = 键盘
 prefs-page-about = 关于

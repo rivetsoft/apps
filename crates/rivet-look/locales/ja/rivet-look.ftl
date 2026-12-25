@@ -5,6 +5,7 @@
 
 prefs-title = 設定
 prefs-search = 設定を検索
+prefs-search-short = 検索
 prefs-no-pages = 一致するページはありません
 prefs-page-keyboard = キーボード
 prefs-page-about = 情報

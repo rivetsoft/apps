@@ -1194,8 +1194,45 @@ fn switcher_elements(state: &mut State, renderer: &mut GlesRenderer, output: &Ou
     out.push(Elem::Solid(smithay::backend::renderer::element::solid::SolidColorRenderElement::new(id, geo, smithay::backend::renderer::utils::CommitCounter::default(), [0.0, 0.0, 0.0, a], Kind::Unspecified)));
 }
 
-/// Everything on a display, top first, and the colour behind it all.
+/// Everything on a display, top first, and the colour behind it all: magnified when the
+/// magnifier is on.
 pub fn elements(state: &mut State, renderer: &mut GlesRenderer, output: &Output, cursor: bool, panels: bool) -> (Vec<Elem>, [f32; 4]) {
+    let (out, clear) = scene(state, renderer, output, cursor, panels);
+    if out.is_empty() {
+        return (out, clear);
+    }
+    match crate::zoom::view(state, output) {
+        Some(view) => match magnified(state, renderer, output, &out, clear, view) {
+            Some(e) => (vec![e], clear),
+            None => (out, clear),
+        },
+        None => (out, clear),
+    }
+}
+
+/// The frame drawn at its usual size into a picture, and the view's part of that picture
+/// drawn over the whole display.
+fn magnified(state: &mut State, renderer: &mut GlesRenderer, output: &Output, out: &[Elem], clear: [f32; 4], view: Rectangle<f64, Logical>) -> Option<Elem> {
+    let scale = Scale::from(output.current_scale().fractional_scale());
+    let mode = output.current_mode().map(|m| output.current_transform().transform_size(m.size))?;
+    let name = output.name();
+    let context = renderer.context_id();
+    let kept = state.zoom.pictures.remove(&name).filter(|(c, t)| *c == context && t.size().w == mode.w && t.size().h == mode.h).map(|(_, t)| t);
+    let mut texture = match kept {
+        Some(t) => t,
+        None => renderer.create_buffer(Fourcc::Abgr8888, (mode.w, mode.h).into()).ok()?,
+    };
+    {
+        let mut fb = renderer.bind(&mut texture).ok()?;
+        OutputDamageTracker::new(mode, scale, Transform::Normal).render_output(renderer, &mut fb, 0, out, clear).ok()?;
+    }
+    state.zoom.pictures.insert(name, (context.clone(), texture.clone()));
+    let size = State::output_size(output);
+    let src = Rectangle::<f64, Logical>::new((view.loc.x * scale.x, view.loc.y * scale.y).into(), (view.size.w * scale.x, view.size.h * scale.y).into());
+    Some(Elem::Texture(TextureRenderElement::from_static_texture(Id::new(), context, (0.0, 0.0), texture, 1, Transform::Normal, None, Some(src), Some(size), None, Kind::Unspecified)))
+}
+
+fn scene(state: &mut State, renderer: &mut GlesRenderer, output: &Output, cursor: bool, panels: bool) -> (Vec<Elem>, [f32; 4]) {
     let scale = Scale::from(output.current_scale().fractional_scale());
     let mut out = Vec::new();
     if !state.display_on(output) {

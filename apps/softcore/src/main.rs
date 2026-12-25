@@ -63,6 +63,7 @@ mod window_hints;
 mod wlr_toplevels;
 mod xwayland;
 mod ui;
+mod zoom;
 
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::time::Duration;
