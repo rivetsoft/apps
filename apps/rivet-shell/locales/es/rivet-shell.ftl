@@ -2770,6 +2770,7 @@ find-title-bars-words = decoraciones ventana botones cerrar minimizar maximizar 
 section-windows = Ventanas
 section-keyboard-and-touchpad = Teclado y touchpad
 set-softcore-page-a-softcore-setting = Un ajuste de Softcore. Haz clic para verlo en la página de Softcore.
+set-softcore-page-see-setting = Ver { $setting } en la página de Softcore
 
 ## What rivet-shell prints on the command line
 cli-no-own-path = no se encontró este programa: { $error }

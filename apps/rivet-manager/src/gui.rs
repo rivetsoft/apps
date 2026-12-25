@@ -125,8 +125,13 @@ const CARD_SPACE: f32 = 12.0;
 /// How tall a card's insides are when its description keeps `lines` lines: the same for every
 /// card, whatever it says.
 fn card_height(lines: usize) -> f32 {
-    let text = NAME_H + LINE_GAP + DESC_ROW * lines as f32 + LINE_GAP + META_H;
-    text.max(CARD_ICON) + 14.0 + ACTION_H
+    let text = tall(NAME_H) + LINE_GAP + tall(DESC_ROW) * lines as f32 + LINE_GAP + tall(META_H);
+    text.max(CARD_ICON) + 14.0 + tall(ACTION_H)
+}
+
+/// A line's height at the desktop's text size: a card's lines grow with their text.
+fn tall(h: f32) -> f32 {
+    (h * fonts::scale()).round()
 }
 
 /// A version as a card shows it: `0.6.0`, or an edge build by its day, `Dec 17 build`.
@@ -1785,14 +1790,14 @@ fn draw_card_body(ui: &mut egui::Ui, rect: Rect, lines: usize, c: &CardView, acc
 
     // The "…" button is a toolbar button, taller than the name's line: it reaches up and right
     // into the card's padding, so it ends where the description starts.
-    let more_r = Rect::from_min_size(egui::pos2(rect.right() + MORE_OUT - toolbar::BUTTON.x, rect.top() + NAME_H + LINE_GAP - toolbar::BUTTON.y), toolbar::BUTTON);
+    let more_r = Rect::from_min_size(egui::pos2(rect.right() + MORE_OUT - toolbar::BUTTON.x, rect.top() + tall(NAME_H) + LINE_GAP - toolbar::BUTTON.y), toolbar::BUTTON);
     if c.more {
         let r = place(ui, more_r, Layout::right_to_left(Align::Center), |ui| widgets::quiet(ui, |ui| toolbar::icon_menu_button(ui, rivet_look::glyphs::Glyph::More, "…", &t!("card-more", app = c.title.as_str()), true, |ui| more(ui)).rect));
         out.parts.push(r);
     }
 
     // The name, and its tag after it.
-    let name_r = Rect::from_min_max(egui::pos2(x, rect.top()), egui::pos2(more_r.left() - 4.0, rect.top() + NAME_H));
+    let name_r = Rect::from_min_max(egui::pos2(x, rect.top()), egui::pos2(more_r.left() - 4.0, rect.top() + tall(NAME_H)));
     let tag_w = c.tag.map_or(0.0, |(t, _)| width_of(ui, t, 12.0) + 24.0);
     place(ui, name_r, Layout::left_to_right(Align::Center), |ui| {
         let r = ui
@@ -1808,7 +1813,7 @@ fn draw_card_body(ui: &mut egui::Ui, rect: Rect, lines: usize, c: &CardView, acc
     });
 
     // The description, in the lines every card keeps for it.
-    let desc_r = Rect::from_min_size(egui::pos2(x, name_r.bottom() + LINE_GAP), Vec2::new(rect.right() - x, DESC_ROW * lines as f32));
+    let desc_r = Rect::from_min_size(egui::pos2(x, name_r.bottom() + LINE_GAP), Vec2::new(rect.right() - x, tall(DESC_ROW) * lines as f32));
     place(ui, desc_r, Layout::top_down(Align::Min), |ui| {
         let mut job = egui::text::LayoutJob::single_section(c.blurb.clone(), egui::TextFormat::simple(fonts::ui_font(12.5), v.text_color()));
         job.wrap.max_rows = lines;
@@ -1822,7 +1827,7 @@ fn draw_card_body(ui: &mut egui::Ui, rect: Rect, lines: usize, c: &CardView, acc
 
     // The status line. When it can't hold both ends, news the button already gives goes first,
     // then the version's "Installed".
-    let meta_r = Rect::from_min_size(egui::pos2(x, desc_r.bottom() + LINE_GAP), Vec2::new(rect.right() - x, META_H));
+    let meta_r = Rect::from_min_size(egui::pos2(x, desc_r.bottom() + LINE_GAP), Vec2::new(rect.right() - x, tall(META_H)));
     let full = |what: &str, ver: &str| width_of(ui, &format!("{what} · {ver}"), 12.0);
     let tight = c.version.as_ref().is_some_and(|(what, ver, _)| width_of(ui, &c.left.0, 12.0) + 12.0 + full(what, ver) > meta_r.width());
     let left = if tight && c.news { "" } else { c.left.0.as_str() };
@@ -1854,7 +1859,7 @@ fn draw_card_body(ui: &mut egui::Ui, rect: Rect, lines: usize, c: &CardView, acc
     });
 
     // The row of actions.
-    let action_r = Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - ACTION_H), rect.right_bottom());
+    let action_r = Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - tall(ACTION_H)), rect.right_bottom());
     let n = c.slots.len().max(1) as f32;
     let each = (action_r.width() - ACTION_GAP * (n - 1.0)) / n;
     let is_button = |s: &Slot| matches!(s, Slot::Button(..) | Slot::Danger(_));
@@ -1867,7 +1872,7 @@ fn draw_card_body(ui: &mut egui::Ui, rect: Rect, lines: usize, c: &CardView, acc
     let mut left = action_r.right() - used;
     for (k, slot) in c.slots.iter().enumerate() {
         let w = if is_button(slot) { button_w } else { other_w };
-        let r = Rect::from_min_size(egui::pos2(left, action_r.top()), Vec2::new(w, ACTION_H));
+        let r = Rect::from_min_size(egui::pos2(left, action_r.top()), Vec2::new(w, tall(ACTION_H)));
         left += w + ACTION_GAP;
         // A danger button fills its place by stretching in a justified row.
         let layout = match slot {
@@ -1878,10 +1883,11 @@ fn draw_card_body(ui: &mut egui::Ui, rect: Rect, lines: usize, c: &CardView, acc
             Slot::Button(label, enabled) => {
                 let b = ui.add_enabled(*enabled, egui::Button::new(label.as_str()).corner_radius(r_button()).truncate().min_size(r.size()));
                 let b = if width_of(ui, label, 14.0) + 16.0 > r.width() { b.on_hover_text(label) } else { b };
+                let b = b.role(Role::Button, t!("card-action", action = label.as_str(), app = c.title.as_str()));
                 (b.clicked(), b.rect)
             }
             Slot::Danger(label) => {
-                let b = widgets::danger_button(ui, label);
+                let b = widgets::danger_button(ui, label).role(Role::Button, t!("card-action", action = label.as_str(), app = c.title.as_str()));
                 (b.clicked(), b.rect)
             }
             Slot::Text(text) => (false, ui.add(egui::Label::new(small(text, weak)).truncate()).rect),

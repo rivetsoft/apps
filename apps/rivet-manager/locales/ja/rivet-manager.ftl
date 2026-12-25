@@ -78,6 +78,7 @@ card-allow-updates = アップデートを許可
 card-keep-version = このバージョンを維持
 card-remove = 削除…
 card-more = { $app }のその他の操作
+card-action = { $action }、{ $app }
 card-icon = { $app }のアイコン
 
 ## An app's card: the tag after its name, when its version isn't from the channel the person picked.

@@ -6,7 +6,7 @@ use eframe::egui::{self, Color32};
 use rivet_i18n::t;
 use rivet_look::a11y::{Desktop, TEXT_SIZES};
 
-use super::panel_editor::segmented;
+use super::panel_editor::segmented_rows;
 use super::{SettingsApp, controls, hint, section, softcore_page};
 
 /// Softcore's zoom and typing settings, shown here when the running Softcore has them.
@@ -36,7 +36,7 @@ impl SettingsApp {
                 let mut pct = a.text_percent();
                 let labels: Vec<(u32, String)> = TEXT_SIZES.iter().map(|p| (*p, format!("{p}%"))).collect();
                 let choices: Vec<(u32, &str)> = labels.iter().map(|(p, l)| (*p, l.as_str())).collect();
-                segmented(ui, &mut pct, &choices);
+                segmented_rows(ui, &mut pct, &choices, ui.available_width());
                 if pct != a.text_percent() {
                     a.text_scale = pct as f32 / 100.0;
                 }

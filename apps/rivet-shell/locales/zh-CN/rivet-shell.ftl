@@ -2700,6 +2700,7 @@ find-title-bars-words = 装饰 窗口 按钮 关闭 最小化 最大化 红绿�
 section-windows = 窗口
 section-keyboard-and-touchpad = 键盘和触控板
 set-softcore-page-a-softcore-setting = 这是 Softcore 的设置。点击可在 Softcore 页面中查看。
+set-softcore-page-see-setting = 在 Softcore 页面中查看 { $setting }
 
 ## What rivet-shell prints on the command line
 cli-no-own-path = 找不到此程序：{ $error }

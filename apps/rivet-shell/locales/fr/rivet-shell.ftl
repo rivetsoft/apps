@@ -2769,6 +2769,7 @@ find-title-bars-words = décorations fenêtre boutons fermer réduire agrandir f
 section-windows = Fenêtres
 section-keyboard-and-touchpad = Clavier et pavé tactile
 set-softcore-page-a-softcore-setting = Un réglage de Softcore. Cliquez pour le voir sur la page Softcore.
+set-softcore-page-see-setting = Voir { $setting } sur la page Softcore
 
 ## What rivet-shell prints on the command line
 cli-no-own-path = programme introuvable : { $error }

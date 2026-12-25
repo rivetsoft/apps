@@ -64,7 +64,8 @@ tool asks for the tree: egui only builds it while one is listening.
   click. `a11y::ring_inside` puts it inside the edge of a large area (Rivet Files' file list).
 - **Right-click menus from the keyboard.** The same plugin turns Shift+F10 into a right-click
   on whatever has the keyboard, so every `context_menu` opens from the keyboard with no work in
-  the app. A list that is one Tab stop says which row's menu to open with `a11y::menu_at`.
+  the app, and puts the keyboard on the menu's first item, so a screen reader says the menu.
+  A list that is one Tab stop says which row's menu to open with `a11y::menu_at`.
 - **The desktop's wishes.** `a11y::high_contrast()` and `a11y::reduced_motion()` follow the
   desktop portal's Settings (`org.freedesktop.appearance` `contrast` and `reduced-motion`, which
   Softcore and GNOME serve, and GNOME's `enable-animations` and `high-contrast`), else the GTK
@@ -81,13 +82,25 @@ tool asks for the tree: egui only builds it while one is listening.
   multiplies each app's own text size (`LiveLook` and Rivet Files apply it through
   `fonts::scale`, so text drawn with `ui_font` or scaled by `fonts::scale()` follows; give
   `RichText::size` a size times `fonts::scale()`, never a bare number). Softcore serves `contrast` and `reduced-motion` from them through
-  its portal, and with reduced motion its layout stops sliding and springing.
+  its portal, and with reduced motion its layout stops sliding and springing. Firefox and GTK
+  read GNOME's `enable-animations` rather than the portal, so Softcore's portal turns it off
+  while Reduce motion is on and back on after, unless the person changed it in between or had
+  it off already (it keeps `~/.local/state/softcore/enable-animations-off` while it's the one
+  that turned it off).
   `RIVET_TEXT_SCALE=150` sets the text size for a screenshot.
 
 - **Names from the row.** The same plugin fills in what a control left out, after each frame's
   tree is built: a list, slider or field with a label to its left on its line (the "label,
   control" rows of `prefs::grid`) is labelled by that label, and something that takes a click,
   has a name and no role is a button. Naming it yourself is still better.
+- **What egui leaves out.** The plugin also calls the window by its title (egui leaves it
+  nameless and Orca says "frame"), makes the buttons, check boxes and radio buttons in a menu
+  menu items (and a menu whose entries sit side by side a menu bar), and reads a panel's edge
+  as a whole percent from 0 to 100 rather than egui's fraction. egui calls every panel edge
+  "Resize panel": name it with `a11y::name_panel_edge(ui, salt, name)` after the panel.
+- **Choices picked from the keyboard.** Orca says a radio button's change only when it saw the
+  Space itself, which it can't under most Wayland compositors, so `widgets::segmented` says the
+  choice picked from the keyboard ("150%, selected") itself.
 - **Pictures, not controls.** `a11y::picture_only(ui)` hides what a `Ui` holds from a screen
   reader, as a picture is: Rivet Shell's Settings draws its previews with the real widgets, and
   without it they read as a second panel of buttons.

@@ -2571,9 +2571,13 @@ impl eframe::App for RivetApp {
         // Only when the background watcher saw a change (no polling here).
         if self.watch.take() {
             if self.color_watch.changed() {
+                let before = self.palette.clone();
                 self.reload_desktop_theme();
                 self.apply_visuals(ctx);
-                self.flash(t!("flash-desktop-colors"));
+                // The look file also holds contrast, motion and text size, which aren't colors.
+                if self.palette != before {
+                    self.flash(t!("flash-desktop-colors"));
+                }
             }
             // Every open folder, including the other pane in split view.
             for t in self.tabs.iter_mut().chain(self.split.as_mut()) {

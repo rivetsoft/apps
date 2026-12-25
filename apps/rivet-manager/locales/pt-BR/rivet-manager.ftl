@@ -81,6 +81,7 @@ card-allow-updates = Permitir atualizações
 card-keep-version = Manter esta versão
 card-remove = Remover…
 card-more = Mais para { $app }
+card-action = { $action }, { $app }
 card-icon = Ícone do { $app }
 
 ## An app's card: the tag after its name, when its version isn't from the channel the person picked.
