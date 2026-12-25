@@ -469,19 +469,19 @@ fn control(ui: &mut egui::Ui, s: &Setting, page: &mut Page, now: &softcore::Now,
         match &s.kind {
             Kind::Bool => {
                 let mut on = shown == "true";
-                if controls::switch(ui, &mut on, "").role(Role::Switch, s.key.as_str()).toggled(on).changed() {
+                if controls::switch(ui, &mut on, "").role(Role::Switch, s.label.as_str()).toggled(on).changed() {
                     change = Some(Some(on.to_string()));
                 }
             }
             Kind::Int { min, max } => {
                 let mut v = shown.parse::<i64>().unwrap_or(*min).clamp(*min, *max);
-                if ui.add(egui::Slider::new(&mut v, *min..=*max)).accessible_name(s.key.as_str()).changed() {
+                if ui.add(egui::Slider::new(&mut v, *min..=*max)).accessible_name(s.label.as_str()).changed() {
                     page.edits.insert(s.key.clone(), v.to_string());
                 }
             }
             Kind::Float { min, max, step } => {
                 let mut v = shown.parse::<f64>().unwrap_or(*min).clamp(*min, *max);
-                if ui.add(egui::Slider::new(&mut v, *min..=*max).step_by(*step)).accessible_name(s.key.as_str()).changed() {
+                if ui.add(egui::Slider::new(&mut v, *min..=*max).step_by(*step)).accessible_name(s.label.as_str()).changed() {
                     page.edits.insert(s.key.clone(), tidy(v, *step));
                 }
             }
@@ -542,7 +542,7 @@ fn control(ui: &mut egui::Ui, s: &Setting, page: &mut Page, now: &softcore::Now,
                                 change = Some(Some(hex(accent)));
                             }
                         }
-                    }).response.accessible_name(s.key.as_str());
+                    }).response.accessible_name(s.label.as_str());
                     if auto {
                         return;
                     }
@@ -567,11 +567,11 @@ fn control(ui: &mut egui::Ui, s: &Setting, page: &mut Page, now: &softcore::Now,
                             change = Some(Some(c.clone()));
                         }
                     }
-                }).response.accessible_name(s.key.as_str());
+                }).response.accessible_name(s.label.as_str());
             }
             Kind::Text => {
                 let mut text = shown.clone();
-                let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(230.0).hint_text(if s.default.is_empty() { t!("set-softcore-page-not-set") } else { s.default.as_str() })).accessible_name(s.key.as_str());
+                let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(230.0).hint_text(if s.default.is_empty() { t!("set-softcore-page-not-set") } else { s.default.as_str() })).accessible_name(s.label.as_str());
                 if r.changed() {
                     page.edits.insert(s.key.clone(), text.clone());
                 }
