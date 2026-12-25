@@ -319,6 +319,7 @@ impl SystemPage {
                 ui,
                 &match (p.system, p.backend) {
                     (system::System::Image, _) => t!("settings-system-image").to_string(),
+                    (system::System::Live, _) => t!("settings-system-live").to_string(),
                     (_, None) => t!("settings-system-needs-packagekit").to_string(),
                     (system::System::Mixtape, Some(_)) => t!("settings-system-mixtape").to_string(),
                     (_, Some(b)) => t!("settings-system-through", program = b.name()),

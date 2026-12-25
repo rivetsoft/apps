@@ -16,6 +16,7 @@ fn system_key(p: &Platform) -> &'static str {
         system::System::Arch => "arch",
         system::System::Linux => "linux",
         system::System::Image => "image",
+        system::System::Live => "live",
         system::System::FreeBsd => "freebsd",
     }
 }
@@ -23,7 +24,8 @@ fn system_key(p: &Platform) -> &'static str {
 /// Why nothing can update the system from here, in a sentence.
 fn no_backend(p: &Platform) -> String {
     match (p.system, &p.other) {
-        (system::System::Image, _) => "This system updates as a whole image, which rivetctl leaves to it.".into(),
+        (system::System::Image, _) => "This system updates as a whole image, so rivetctl leaves updates to it.".into(),
+        (system::System::Live, _) => "A live session isn't updated. System updates start once it's installed.".into(),
         (system::System::FreeBsd, _) => "pkg isn't installed, so there's nothing to update through.".into(),
         (_, Some(u)) => format!("System updates here are {}'s job, and there's no PackageKit for rivetctl to go through.", u.name),
         (_, None) => "There's no PackageKit here for rivetctl to update the system through.".into(),

@@ -603,6 +603,8 @@ settings-system-mixtape = One update covers the system's packages, the Rivet des
 settings-system-through = Updates go through { $program }, and Flatpak apps update with them.
 settings-system-needs-packagekit = Needs PackageKit, which isn't installed here.
 settings-system-image = This system updates as a whole image, so Rivet Manager leaves updates to it.
+# On a live session started from an installer's USB stick.
+settings-system-live = A live session isn't updated. System updates start once it's installed.
 # The tray's tooltip. $summary is rivet-install's system-summary line, like "12 updates, 240 MB to download".
 tray-system-ready = System updates are ready: { $summary }
 # A row in the tray's menu; opens the System view.

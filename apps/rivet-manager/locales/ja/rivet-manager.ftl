@@ -459,6 +459,7 @@ settings-system-mixtape = 1回のアップデートで、システムのパッ�
 settings-system-through = アップデートは{ $program }を通して行われ、Flatpakアプリも一緒に更新されます。
 settings-system-needs-packagekit = PackageKitが必要ですが、ここにはインストールされていません。
 settings-system-image = このシステムはイメージ全体で更新されるため、Rivet Managerはアップデートをシステムに任せます。
+settings-system-live = ライブセッションは更新されません。システムのアップデートはインストール後に始まります。
 tray-system-ready = システムのアップデートがあります：{ $summary }
 tray-system-update = システムをアップデート…
 notify-system = システムのアップデートがあります
