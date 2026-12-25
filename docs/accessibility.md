@@ -227,13 +227,17 @@ Touch works across the desktop, with no setting to turn on.
 
 - **Rivet Shell's own surfaces** (the panels, the dock, the launcher, quick settings and the
   other pop-ups, notifications, the power dialog, the Start Menu and the on-screen keyboard)
-  take `wl_touch` (`apps/rivet-shell/src/touch.rs`). A tap is a click. A long press, eight
+  take `wl_touch` (`crates/rivet-look/src/touch.rs`, `Fingers`). A tap is a click. A long press, eight
   tenths of a second, opens what a right click opens. A drag scrolls a list. A notification
   swiped to the side goes off the screen, and one in the list is removed; the list's Clear
   buttons, which otherwise show under the pointer, are there to tap once a finger has been
   used. A finger on a panel or the dock that hides counts as the pointer being there. The
   hot corner is the pointer's; Softcore's edge swipes are the finger's way to the overview.
-  The lock screen and the login screen get taps as clicks from the compositor.
+  The lock screen and the login screen (`rivet-lockscreen`) take `wl_touch` the same way: a
+  tap on the password, a power button or the player is a click, and the first finger down
+  puts the face on its display. Rivet Shell's on-screen keyboard can't show on the lock
+  screen (nothing of the session is drawn while the screens are locked), so typing the
+  password still takes a keyboard.
 - **Softcore** gives each touch to the app under it, or clicks for an app that doesn't take
   touch, keeps three fingers for the strip, the workspaces and the overview, and a swipe
   in from the top or bottom edge for the overview and the launcher. A pen gets pressure,
@@ -243,11 +247,13 @@ Touch works across the desktop, with no setting to turn on.
   right-click menu, a drag to scroll, and two fingers to zoom where an app zooms. The
   shared widgets that counted on a hovering pointer don't with a finger
   (`crates/rivet-look/src/touch.rs`): a tab's × closes it only once the tab is open and the
-  × shows, and the gaps between panes are wide enough to take hold of.
-- **Not yet.** Text selection handles. Swiping the lock screen away. A tablet's pad keys.
-  Hover-only hints (tooltips) have no finger equivalent. In an app, a list scrolls under a drag
-  once a finger has touched the window: a drag that is the very first touch doesn't (egui
-  learns of the touchscreen from it). The shell's surfaces know from the start.
+  × shows, and the gaps between panes are wide enough to take hold of. egui lets a list be
+  dragged only once it knows of a touchscreen, and judges what a press takes hold of by the
+  frame before; so a window's very first touch gets a frame of its own and the pointer it
+  presses follows in the next (`FirstTouch`), and that first drag scrolls like the rest.
+- **Not yet.** Text selection handles. Swiping the lock screen away. An on-screen keyboard on
+  the lock screen. A tablet's pad keys. Hover-only hints (tooltips) have no finger
+  equivalent.
 
 ## What AccessKit doesn't carry yet
 

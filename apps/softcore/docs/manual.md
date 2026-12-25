@@ -606,7 +606,9 @@ the edges and the touchscreen's display are on the Softcore page under Gestures,
 tablet's display and the pen's buttons under Pen.
 
 With `--headless`, where there is no touchscreen, `softcore msg debug touch NAME down SLOT
-X Y`, `move SLOT X Y`, `up SLOT` and `cancel` simulate touches on one called NAME, and `debug pen
+X Y`, `move SLOT X Y`, `up SLOT` and `cancel` simulate touches on one called
+NAME (`down` says where it landed and whether the app took the finger itself: `to` is
+`touch`, or `pointer` for an app without touch), and `debug pen
 NAME in X Y` (`eraser X Y` for its other end), `move X Y [PRESSURE]`, `down`, `up`, `button
 1|2 press|release` and `out` work a pen on a tablet called NAME. X, Y and the pressure go
 from 0 to 1 across the device, so they land on the display the settings give it.

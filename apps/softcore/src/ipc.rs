@@ -246,7 +246,7 @@ fn request(state: &mut State, args: &[String]) -> Result<Value, String> {
                             state.touch_motion(slot, pos, time);
                         }
                         state.touch_frame();
-                        return Ok(json!({"x": pos.x, "y": pos.y}));
+                        return Ok(json!({"x": pos.x, "y": pos.y, "to": state.touches.going_to()}));
                     }
                     _ => Err(format!("{slot} {x} {y} isn't a finger and a place")),
                 },
