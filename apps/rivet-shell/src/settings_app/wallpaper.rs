@@ -89,7 +89,10 @@ impl SettingsApp {
             self.screen_row(ui);
             let now = self.wall_now();
             let v = ui.visuals().clone();
-            ui.horizontal(|ui| {
+            // Its name and buttons go beside the picture, or under it where they'd run off the side.
+            let beside = ui.available_width() >= 232.0 + 18.0 + 300.0;
+            let layout = if beside { egui::Layout::left_to_right(egui::Align::Min) } else { egui::Layout::top_down(egui::Align::Min) };
+            ui.with_layout(layout, |ui| {
                 ui.spacing_mut().item_spacing.x = 18.0;
                 // The picture showing.
                 let (r, _) = ui.allocate_exact_size(Vec2::new(232.0, 144.0), Sense::hover());

@@ -1099,6 +1099,7 @@ settings-about = Sobre
 settings-about-docs = Documentação
 settings-about-report-a-problem = Relatar um problema
 set-shortcuts-softcore-has-these-keys = O Softcore já tem teclas para isso.
+set-shortcuts-softcore-has-keys-for-some = O Softcore já tem teclas para algumas. Defina o resto nas configurações dele.
 settings-shortcuts = Atalhos
 settings-simple = Simples
 settings-advanced = Avançado

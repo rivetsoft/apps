@@ -1043,6 +1043,7 @@ settings-about = 情報
 settings-about-docs = ドキュメント
 settings-about-report-a-problem = 問題を報告
 set-shortcuts-softcore-has-these-keys = Softcoreにはこれらのキーがすでにあります。
+set-shortcuts-softcore-has-keys-for-some = Softcoreには一部のキーがすでにあります。残りはSoftcoreの設定で割り当ててください。
 settings-shortcuts = ショートカット
 settings-simple = シンプル
 settings-advanced = 詳細

@@ -1,0 +1,1 @@
+- In Aged Beige and Retro, the title bar's maximize and float buttons light up under the pointer, as close does.

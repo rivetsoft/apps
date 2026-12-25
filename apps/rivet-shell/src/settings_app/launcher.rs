@@ -148,7 +148,7 @@ impl SettingsApp {
             return;
         }
         section(ui, "Keys", &mut |ui| {
-            super::shortcuts::lead(ui, &[cmd], t!("set-launcher-bind-this-in-your-compositors-settings"));
+            super::shortcuts::lead(ui, simple, &[cmd], t!("set-launcher-bind-this-in-your-compositors-settings"));
             ui.add_space(6.0);
             super::shortcuts::row(ui, simple, t!("set-launcher-open-the-launcher"), cmd);
         });

@@ -49,9 +49,20 @@ pub(super) fn any(cmds: &[&str]) -> bool {
     cmds.iter().any(|c| !keys_for(c).is_empty())
 }
 
-/// The line over a card's rows: Softcore's keys when it has some for them, else `bind`.
-pub(super) fn lead(ui: &mut egui::Ui, cmds: &[&str], bind: &str) {
-    hint(ui, if any(cmds) { t!("set-shortcuts-softcore-has-these-keys") } else { bind });
+/// The line over a card's rows: that Softcore has keys for them, for some of them (the rest
+/// showing their commands), or else `bind`.
+pub(super) fn lead(ui: &mut egui::Ui, simple: bool, cmds: &[&str], bind: &str) {
+    hint(ui, lead_text(simple, cmds, bind));
+}
+
+fn lead_text<'a>(simple: bool, cmds: &[&str], bind: &'a str) -> &'a str {
+    let keyed = cmds.iter().filter(|c| !keys_for(c).is_empty()).count();
+    match keyed {
+        0 => bind,
+        // Simple leaves out the rows without keys.
+        n if n == cmds.len() || simple => t!("set-shortcuts-softcore-has-these-keys"),
+        _ => t!("set-shortcuts-softcore-has-keys-for-some"),
+    }
 }
 
 /// A row of a Keys card: what it does and Softcore's keys for it, or, with none, the command

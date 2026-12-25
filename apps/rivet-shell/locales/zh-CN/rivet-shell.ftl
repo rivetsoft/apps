@@ -1046,6 +1046,7 @@ settings-about = 关于
 settings-about-docs = 文档
 settings-about-report-a-problem = 报告问题
 set-shortcuts-softcore-has-these-keys = Softcore 已为这些操作设置了按键。
+set-shortcuts-softcore-has-keys-for-some = Softcore 已为其中一些操作设置了按键。其余的请在它的设置中绑定。
 settings-shortcuts = 快捷键
 settings-simple = 简单
 settings-advanced = 高级

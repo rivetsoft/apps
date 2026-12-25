@@ -270,8 +270,13 @@ pub fn paint_title(p: &egui::Painter, r: Rect, c: &Colors, active: bool) -> Colo
 }
 
 /// A small square title-bar button at `r`, raised, or pressed while `down`.
-pub fn paint_title_button(p: &egui::Painter, r: Rect, c: &Colors, down: bool) {
-    paint_filled(p, r, c.face, if down { Bevel::Pressed } else { Bevel::Raised }, c);
+pub fn paint_title_button(p: &egui::Painter, r: Rect, c: &Colors, down: bool, lit: bool) {
+    paint_filled(p, r, title_button_face(c, lit), if down { Bevel::Pressed } else { Bevel::Raised }, c);
+}
+
+/// A title bar button's face: lighter under the pointer.
+pub fn title_button_face(c: &Colors, lit: bool) -> Color32 {
+    if lit { crate::palette::mix(c.face, c.highlight, 0.55) } else { c.face }
 }
 
 /// The dotted rectangle around what has the keyboard, inside `r`.

@@ -920,7 +920,7 @@ impl SettingsApp {
             rivet_look::prefs::grid(ui, "shell-wall-transition", |ui| {
                 ui.label(t!("settings-a-new-picture"));
                 let choices: Vec<(Transition, &str)> = Transition::ALL.iter().map(|t| (*t, t.label())).collect();
-                panel_editor::segmented(ui, &mut self.s.wall_transition, &choices);
+                panel_editor::segmented_rows(ui, &mut self.s.wall_transition, &choices, ui.available_width());
                 ui.end_row();
                 if self.s.settings_simple {
                     if self.s.wall_transition != Transition::None {
@@ -1299,7 +1299,7 @@ impl SettingsApp {
             return;
         }
         section(ui, "Keys", &mut |ui| {
-            shortcuts::lead(ui, &cmds, t!("settings-bind-these-in-your-compositors-settings"));
+            shortcuts::lead(ui, simple, &cmds, t!("settings-bind-these-in-your-compositors-settings"));
             ui.add_space(6.0);
             for (cmd, what) in rows {
                 shortcuts::row(ui, simple, what, cmd);

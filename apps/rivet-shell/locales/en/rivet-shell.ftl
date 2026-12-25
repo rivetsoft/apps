@@ -1144,6 +1144,8 @@ settings-about-docs = Docs
 settings-about-report-a-problem = Report a Problem
 # Over a Keys card's rows under Softcore: each row shows what a key does and Softcore's keys for it.
 set-shortcuts-softcore-has-these-keys = Softcore already has keys for these.
+# Over a Keys card whose rows under Softcore show keys for some and, for the rest, the command to bind.
+set-shortcuts-softcore-has-keys-for-some = Softcore has keys for some of these. Bind the rest in its settings.
 settings-shortcuts = Shortcuts
 settings-simple = Simple
 settings-advanced = Advanced
