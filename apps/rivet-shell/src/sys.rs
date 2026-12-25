@@ -1254,6 +1254,9 @@ pub fn user_name() -> String {
 
 /// How long the computer has been up, in seconds.
 pub fn uptime() -> u64 {
+    if crate::config::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed) {
+        return 3 * 3600 + 12 * 60;
+    }
     rivet_xdg::system::uptime().unwrap_or(0)
 }
 

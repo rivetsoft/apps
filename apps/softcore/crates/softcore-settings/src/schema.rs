@@ -16,12 +16,13 @@ pub enum Group {
     Keyboard,
     Pointer,
     Gestures,
+    Pen,
     Zoom,
     Session,
 }
 
 impl Group {
-    pub const ALL: [Group; 9] = [Group::Windows, Group::Columns, Group::Look, Group::Motion, Group::Keyboard, Group::Pointer, Group::Gestures, Group::Zoom, Group::Session];
+    pub const ALL: [Group; 10] = [Group::Windows, Group::Columns, Group::Look, Group::Motion, Group::Keyboard, Group::Pointer, Group::Gestures, Group::Pen, Group::Zoom, Group::Session];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -32,10 +33,42 @@ impl Group {
             Group::Keyboard => "Keyboard",
             Group::Pointer => "Pointer",
             Group::Gestures => "Gestures",
+            Group::Pen => "Pen",
             Group::Zoom => "Zoom",
             Group::Session => "Session",
         }
     }
+}
+
+/// What one finger swiped in from an edge of a touchscreen does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EdgeSwipe {
+    Nothing,
+    /// Opens the overview, or closes it.
+    Overview,
+    /// Opens the launcher (`rivet-shell msg launcher`).
+    Launcher,
+}
+
+impl EdgeSwipe {
+    fn named(v: &str) -> EdgeSwipe {
+        match v {
+            "overview" => EdgeSwipe::Overview,
+            "launcher" => EdgeSwipe::Launcher,
+            _ => EdgeSwipe::Nothing,
+        }
+    }
+}
+
+/// The pointer's button a pen's button clicks as, as Linux numbers it.
+fn pen_button(v: &str) -> Option<u32> {
+    Some(match v {
+        "right" => 0x111,
+        "middle" => 0x112,
+        "back" => 0x116,
+        "forward" => 0x115,
+        _ => return None,
+    })
 }
 
 /// What kind of value a key takes, which is also what control edits it.
@@ -173,6 +206,12 @@ pub const SETTINGS: &[Setting] = &[
     s("gesture_speed", Group::Gestures, "Gesture speed", "How far things move for how far the fingers go on the touchpad. 1 is one to one.", Kind::Float { min: 0.25, max: 4.0, step: 0.25 }, "1"),
     s("touch_gestures", Group::Gestures, "Touchscreen gestures", "Three fingers on a touchscreen move the strip, the workspaces and the overview. Off: apps get every finger.", Kind::Bool, "true"),
     s("touch_clicks", Group::Gestures, "Taps click in apps without touch", "A finger on an app that doesn't take touch works as the pointer: a tap is a click, a drag is a drag.", Kind::Bool, "true"),
+    s("touch_edge_top", Group::Gestures, "Swipe down from the top edge", "A swipe from the top edge of a touchscreen. overview: opens and closes the overview. launcher: opens the launcher.", Kind::Choice(&["nothing", "overview", "launcher"]), "overview"),
+    s("touch_edge_bottom", Group::Gestures, "Swipe up from the bottom edge", "A swipe from the bottom edge of a touchscreen.", Kind::Choice(&["nothing", "overview", "launcher"]), "launcher"),
+    s("touch_output", Group::Gestures, "Touchscreen's display", "The display a touchscreen lies over, by its name, such as eDP-1. Empty: the laptop's own screen, else the first.", Kind::Text, ""),
+    s("pen_output", Group::Pen, "Tablet's display", "The display a pen tablet draws on, by its name, such as DP-1. Empty: the laptop's own screen, else the first.", Kind::Text, ""),
+    s("pen_button_1", Group::Pen, "First pen button", "What the button nearer the tip clicks as in apps that don't take pens. Apps that take pens get the button itself.", Kind::Choice(&["right", "middle", "back", "forward", "nothing"]), "right"),
+    s("pen_button_2", Group::Pen, "Second pen button", "What the button farther from the tip clicks as in apps that don't take pens.", Kind::Choice(&["right", "middle", "back", "forward", "nothing"]), "middle"),
     s("zoom_follows", Group::Zoom, "Zoom follows", "pointer: the view moves when the pointer nears its edge. focus: it jumps to a window as it takes the focus. both: whichever moved last.", Kind::Choice(&["both", "pointer", "focus"]), "both"),
     s("zoom_step", Group::Zoom, "Zoom step", "How much each zoom in or out adds to the size, where 1 is the usual size.", Kind::Float { min: 0.1, max: 2.0, step: 0.1 }, "0.5"),
     s("zoom_max", Group::Zoom, "Maximum zoom", "How many times larger the screen can get.", Kind::Float { min: 1.5, max: 20.0, step: 0.5 }, "8"),
@@ -312,6 +351,16 @@ pub struct Config {
     pub touch_gestures: bool,
     /// A finger on an app that doesn't take touch works as the pointer.
     pub touch_clicks: bool,
+    /// What one finger from a touchscreen's top edge and its bottom edge does.
+    pub touch_edge_top: EdgeSwipe,
+    pub touch_edge_bottom: EdgeSwipe,
+    /// The display touchscreens lie over and the one pen tablets draw on, where no
+    /// `input.NAME` line says. Empty: the laptop's own screen, else the first.
+    pub touch_output: String,
+    pub pen_output: String,
+    /// The pointer's button each of a pen's two buttons clicks as in an app that doesn't
+    /// take pens, as Linux numbers them. None: nothing.
+    pub pen_buttons: [Option<u32>; 2],
     /// What the magnifier's view follows: the pointer, the focused window, or both.
     pub zoom_follows_pointer: bool,
     pub zoom_follows_focus: bool,
@@ -413,6 +462,11 @@ impl Default for Config {
             gesture_speed: 1.0,
             touch_gestures: true,
             touch_clicks: true,
+            touch_edge_top: EdgeSwipe::Overview,
+            touch_edge_bottom: EdgeSwipe::Launcher,
+            touch_output: String::new(),
+            pen_output: String::new(),
+            pen_buttons: [Some(0x111), Some(0x112)],
             zoom_follows_pointer: true,
             zoom_follows_focus: true,
             zoom_step: 0.5,
@@ -503,6 +557,14 @@ impl Config {
     /// says: the last line that fits.
     pub fn input_output(&self, device: &str) -> Option<&str> {
         self.inputs.iter().rev().find(|r| crate::rules::glob(&r.device, device)).and_then(|r| r.output.as_deref())
+    }
+
+    /// The display this touchscreen (or pen tablet: `pen`) lies over: what its own line
+    /// says, else what `touch_output` or `pen_output` says for them all. None: the laptop's
+    /// own screen, else the first.
+    pub fn device_output(&self, device: &str, pen: bool) -> Option<&str> {
+        let all = if pen { &self.pen_output } else { &self.touch_output };
+        self.input_output(device).or((!all.is_empty()).then_some(all.as_str()))
     }
 
     /// What the lines that fit a shell surface's name give it between them.
@@ -718,6 +780,12 @@ impl Config {
             "gesture_speed" => self.gesture_speed = v.parse().unwrap_or(1.0),
             "touch_gestures" => self.touch_gestures = boolean(),
             "touch_clicks" => self.touch_clicks = boolean(),
+            "touch_edge_top" => self.touch_edge_top = EdgeSwipe::named(v),
+            "touch_edge_bottom" => self.touch_edge_bottom = EdgeSwipe::named(v),
+            "touch_output" => self.touch_output = v.to_string(),
+            "pen_output" => self.pen_output = v.to_string(),
+            "pen_button_1" => self.pen_buttons[0] = pen_button(v),
+            "pen_button_2" => self.pen_buttons[1] = pen_button(v),
             "zoom_follows" => (self.zoom_follows_pointer, self.zoom_follows_focus) = (v != "focus", v != "pointer"),
             "zoom_step" => self.zoom_step = v.parse().unwrap_or(0.5),
             "zoom_max" => self.zoom_max = v.parse().unwrap_or(8.0),

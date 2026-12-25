@@ -1,1 +1,0 @@
-- SFTP: a file or folder with a line break in its name is refused with a line saying so. Before, it ended the connection.

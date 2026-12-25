@@ -53,6 +53,7 @@ pub mod tabdrag;
 pub mod tabs;
 pub mod theme;
 pub mod toolbar;
+pub mod touch;
 pub mod widgets;
 pub mod windows;
 

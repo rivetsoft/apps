@@ -1,1 +1,0 @@
-- Stopping an Extract now ends unpacking a single compressed file (.gz, .xz, .bz2, .zst, .lz) too.

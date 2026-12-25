@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2
+
+Still looks good before you log in, even when someone left junk in its folder.
+
+- **A safer shared folder.** The login screen reads only ordinary files a person owns from `/var/lib/rivet-greeter`, of a sensible size: a link, a pipe or a huge file left there no longer stalls or stops it for everyone. `rivet-greeter sync` refuses to write through a link someone else left under your name, and `sudo rivet-greeter --setup` clears those.
+- **Pictures.** A pipe left in place of a wallpaper or a face is passed over instead of stalling the login screen.
+
 ## 0.4.1
 
 Aged Beige got easier to read, even before your coffee.

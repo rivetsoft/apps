@@ -1,1 +1,0 @@
-- **Files come back after a login.** When Softcore reopens your windows, Rivet Edit opens the folder and the files it had open, with the same file in front.

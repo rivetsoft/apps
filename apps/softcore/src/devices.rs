@@ -2,8 +2,8 @@
 //! touchscreen, a drawing tablet, and a pointer a game has locked in place.
 
 use smithay::backend::input::{
-    AbsolutePositionEvent, ButtonState, Device, DeviceCapability, Event, GestureBeginEvent, GestureEndEvent, GesturePinchUpdateEvent as _, GestureSwipeUpdateEvent as _, InputBackend, InputEvent, PointerMotionEvent, ProximityState, TabletToolButtonEvent, TabletToolEvent, TabletToolProximityEvent,
-    TabletToolTipEvent, TabletToolTipState, TouchEvent,
+    AbsolutePositionEvent, ButtonState, Device, DeviceCapability, Event, GestureBeginEvent, GestureEndEvent, GesturePinchUpdateEvent as _, GestureSwipeUpdateEvent as _, InputBackend, InputEvent, InputTime, PointerMotionEvent, ProximityState, TabletToolButtonEvent, TabletToolDescriptor,
+    TabletToolEvent, TabletToolProximityEvent, TabletToolTipEvent, TabletToolTipState, TouchEvent,
 };
 use smithay::input::pointer::{GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent, GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent, GestureSwipeEndEvent, GestureSwipeUpdateEvent, MotionEvent, RelativeMotionEvent};
 use smithay::input::tablet::{self, TabletDescriptor, TabletSeatTrait};
@@ -15,9 +15,9 @@ use smithay::wayland::pointer_constraints::{PointerConstraint, with_pointer_cons
 use crate::gestures::BTN_LEFT;
 use crate::state::State;
 
-/// A pen's buttons, as Linux numbers them, and the pointer's buttons they click with in an
-/// app that doesn't take pens.
-const PEN_BUTTONS: [(u32, u32); 2] = [(0x14b, 0x111), (0x14c, 0x112)];
+/// A pen's two buttons, as Linux numbers them: the one nearer the tip, then the other. What
+/// each clicks as in an app that doesn't take pens is `pen_button_1` and `pen_button_2`.
+pub const PEN_BUTTONS: [u32; 2] = [0x14b, 0x14c];
 
 /// Whether a display is the laptop's own screen.
 fn built_in(name: &str) -> bool {
@@ -26,14 +26,21 @@ fn built_in(name: &str) -> bool {
 
 impl State {
     /// A point on a touchscreen or tablet, on the display it lies over: the one its
-    /// `input.NAME=output=` line names, else the laptop's own screen, else the first. A
-    /// display that is turned or flipped is turned with it.
-    fn device_position<I: InputBackend, E: AbsolutePositionEvent<I>>(&self, event: &E) -> Option<Point<f64, Logical>> {
-        let named = self.config.input_output(&event.device().name()).and_then(|n| self.outputs.iter().find(|o| o.name() == n));
+    /// `input.NAME=output=` line names, else the one `touch_output` or `pen_output` names
+    /// for them all, else the laptop's own screen, else the first. A display that is turned
+    /// or flipped is turned with it.
+    fn device_position<I: InputBackend, E: AbsolutePositionEvent<I>>(&self, event: &E, pen: bool) -> Option<Point<f64, Logical>> {
+        self.device_point(&event.device().name(), pen, (event.x_transformed(1), event.y_transformed(1)))
+    }
+
+    /// The same, for the device called `name` and a point from 0 to 1 across and down it.
+    pub fn device_point(&self, name: &str, pen: bool, at: (f64, f64)) -> Option<Point<f64, Logical>> {
+        let named = self.config.device_output(name, pen).and_then(|n| self.outputs.iter().find(|o| o.name() == n));
         let output = named.or_else(|| self.outputs.iter().find(|o| built_in(&o.name()))).or(self.outputs.first())?;
         let g = State::output_geometry(output);
-        let at = (event.x_transformed(1), event.y_transformed(1));
-        Some(crate::gestures::on_display(output.current_transform(), at, g.size) + g.loc.to_f64())
+        // The far edges of the device are the display's last pixels, not the one past them.
+        let p = crate::gestures::on_display(output.current_transform(), at, g.size);
+        Some(Point::from((p.x.clamp(0.0, g.size.w as f64 - 0.01), p.y.clamp(0.0, g.size.h as f64 - 0.01))) + g.loc.to_f64())
     }
 
     /// The pointer moved by this much. A program that has locked it gets the movement and
@@ -172,12 +179,12 @@ impl State {
             // ---- a touchscreen ----
             // The apps' (`gestures.rs`), but for three fingers together.
             InputEvent::TouchDown { event, .. } => {
-                if let Some(pos) = self.device_position(&event) {
+                if let Some(pos) = self.device_position(&event, false) {
                     self.touch_down(event.slot(), pos, event.time());
                 }
             }
             InputEvent::TouchMotion { event, .. } => {
-                if let Some(pos) = self.device_position(&event) {
+                if let Some(pos) = self.device_position(&event, false) {
                     self.touch_motion(event.slot(), pos, event.time());
                 }
             }
@@ -186,78 +193,95 @@ impl State {
             InputEvent::TouchCancel { event, .. } => self.touch_cancel(event.time()),
 
             // ---- a drawing tablet ----
-            // The pointer goes where the pen is, so there is something to see, and the
-            // program gets the pen itself with its pressure and tilt. A program that doesn't
-            // take pens gets clicks: the tip is the left button, the pen's two buttons the
-            // right and the middle.
             InputEvent::TabletToolAxis { event, .. } => {
-                let Some(pos) = self.device_position(&event) else { return };
-                let time = event.time();
-                let under = self.pen_moved(pos, time);
-                if let Some(tool) = self.seat.tablet_seat().get_tool(&event.tool()) {
-                    tool.axis(self, pen_axes::<I, _>(&event));
-                    tool.motion(self, under, &tablet::tool::MotionEvent { location: pos, serial, time });
-                    tool.frame(self, time);
+                if let Some(pos) = self.device_position(&event, true) {
+                    self.pen_axis(&event.tool(), pos, pen_axes::<I, _>(&event), event.time());
                 }
             }
             InputEvent::TabletToolProximity { event, .. } => {
-                let Some(pos) = self.device_position(&event) else { return };
-                let time = event.time();
-                let under = self.pen_moved(pos, time);
-                let tablets = self.seat.tablet_seat();
-                let Some(tablet) = tablets.get_tablet(&TabletDescriptor::from(&event.device())) else { return };
-                let desc = event.tool();
-                let dh = self.dh.clone();
-                let tool = tablets.get_tool(&desc).unwrap_or_else(|| tablets.add_wp_tool(self, &dh, &desc));
-                match event.state() {
-                    ProximityState::In => tool.proximity_in(self, under, tablet, &tablet::tool::ProximityInEvent { location: pos, axis: Some(pen_axes::<I, _>(&event)), serial, time }),
-                    ProximityState::Out => tool.proximity_out(self, &tablet::tool::ProximityOutEvent { serial, time }),
-                }
-                tool.frame(self, time);
-            }
-            InputEvent::TabletToolTip { event, .. } => {
-                let Some(tool) = self.seat.tablet_seat().get_tool(&event.tool()) else { return };
-                let time = event.time();
-                match event.tip_state() {
-                    TabletToolTipState::Down if !self.takes_pens(&tool) => {
-                        self.pen_clicks.push(BTN_LEFT);
-                        self.pointer_button(BTN_LEFT, ButtonState::Pressed, time);
-                    }
-                    TabletToolTipState::Down => {
-                        if !self.lock.locked {
-                            self.touched(self.pointer_pos);
-                        }
-                        tool.down(self, &tablet::tool::DownEvent { serial, time });
-                    }
-                    TabletToolTipState::Up if self.pen_clicks.contains(&BTN_LEFT) => {
-                        self.pen_clicks.retain(|b| *b != BTN_LEFT);
-                        self.pointer_button(BTN_LEFT, ButtonState::Released, time);
-                    }
-                    TabletToolTipState::Up => tool.up(self, &tablet::tool::UpEvent { serial, time }),
-                }
-                tool.frame(self, time);
-            }
-            InputEvent::TabletToolButton { event, .. } => {
-                let Some(tool) = self.seat.tablet_seat().get_tool(&event.tool()) else { return };
-                let time = event.time();
-                let (button, state) = (event.button(), event.button_state());
-                let click = PEN_BUTTONS.iter().find(|(pen, _)| *pen == button).map(|(_, b)| *b);
-                match (click, state) {
-                    (Some(b), ButtonState::Pressed) if !self.takes_pens(&tool) => {
-                        self.pen_clicks.push(b);
-                        self.pointer_button(b, ButtonState::Pressed, time);
-                    }
-                    (Some(b), ButtonState::Released) if self.pen_clicks.contains(&b) => {
-                        self.pen_clicks.retain(|c| *c != b);
-                        self.pointer_button(b, ButtonState::Released, time);
-                    }
-                    _ => {
-                        tool.button(self, &tablet::tool::ButtonEvent { serial, button, state, time });
-                        tool.frame(self, time);
-                    }
+                if let Some(pos) = self.device_position(&event, true) {
+                    self.pen_proximity(&TabletDescriptor::from(&event.device()), &event.tool(), pos, event.state() == ProximityState::In, pen_axes::<I, _>(&event), event.time());
                 }
             }
+            InputEvent::TabletToolTip { event, .. } => self.pen_tip(&event.tool(), event.tip_state() == TabletToolTipState::Down, event.time()),
+            InputEvent::TabletToolButton { event, .. } => self.pen_button(&event.tool(), event.button(), event.button_state(), event.time()),
             _ => {}
+        }
+    }
+
+    // ---- a drawing tablet ----
+    // The pointer goes where the pen is, so there is something to see, and the program gets
+    // the pen itself with its pressure and tilt, an eraser as an eraser. A program that
+    // doesn't take pens gets clicks: the tip is the left button, and the pen's two buttons
+    // what `pen_button_1` and `pen_button_2` say (the right and the middle, as it comes).
+
+    /// The pen moved, or pressed harder or leaned.
+    pub fn pen_axis(&mut self, desc: &TabletToolDescriptor, pos: Point<f64, Logical>, axes: tablet::tool::AxisFrame, time: InputTime) {
+        let under = self.pen_moved(pos, time);
+        if let Some(tool) = self.seat.tablet_seat().get_tool(desc) {
+            tool.axis(self, axes);
+            tool.motion(self, under, &tablet::tool::MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time });
+            tool.frame(self, time);
+        }
+    }
+
+    /// The pen came near its tablet (`near`) or left it.
+    pub fn pen_proximity(&mut self, tablet: &TabletDescriptor, desc: &TabletToolDescriptor, pos: Point<f64, Logical>, near: bool, axes: tablet::tool::AxisFrame, time: InputTime) {
+        let serial = SERIAL_COUNTER.next_serial();
+        let under = self.pen_moved(pos, time);
+        let tablets = self.seat.tablet_seat();
+        let Some(tablet) = tablets.get_tablet(tablet) else { return };
+        let dh = self.dh.clone();
+        let tool = tablets.get_tool(desc).unwrap_or_else(|| tablets.add_wp_tool(self, &dh, desc));
+        if near {
+            tool.proximity_in(self, under, tablet, &tablet::tool::ProximityInEvent { location: pos, axis: Some(axes), serial, time });
+        } else {
+            tool.proximity_out(self, &tablet::tool::ProximityOutEvent { serial, time });
+        }
+        tool.frame(self, time);
+    }
+
+    /// The pen's tip touched the tablet (`down`) or lifted.
+    pub fn pen_tip(&mut self, desc: &TabletToolDescriptor, down: bool, time: InputTime) {
+        let Some(tool) = self.seat.tablet_seat().get_tool(desc) else { return };
+        let serial = SERIAL_COUNTER.next_serial();
+        if down && !self.takes_pens(&tool) {
+            self.pen_clicks.push(BTN_LEFT);
+            self.pointer_button(BTN_LEFT, ButtonState::Pressed, time);
+        } else if down {
+            if !self.lock.locked {
+                self.touched(self.pointer_pos);
+            }
+            tool.down(self, &tablet::tool::DownEvent { serial, time });
+        } else if self.pen_clicks.contains(&BTN_LEFT) {
+            self.pen_clicks.retain(|b| *b != BTN_LEFT);
+            self.pointer_button(BTN_LEFT, ButtonState::Released, time);
+        } else {
+            tool.up(self, &tablet::tool::UpEvent { serial, time });
+        }
+        tool.frame(self, time);
+    }
+
+    /// One of the pen's buttons, as Linux numbers it.
+    pub fn pen_button(&mut self, desc: &TabletToolDescriptor, button: u32, state: ButtonState, time: InputTime) {
+        let Some(tool) = self.seat.tablet_seat().get_tool(desc) else { return };
+        let which = PEN_BUTTONS.iter().position(|pen| *pen == button);
+        let click = which.and_then(|i| self.config.pen_buttons[i]);
+        match (click, state) {
+            (Some(b), ButtonState::Pressed) if !self.takes_pens(&tool) => {
+                self.pen_clicks.push(b);
+                self.pointer_button(b, ButtonState::Pressed, time);
+            }
+            (Some(b), ButtonState::Released) if self.pen_clicks.contains(&b) => {
+                self.pen_clicks.retain(|c| *c != b);
+                self.pointer_button(b, ButtonState::Released, time);
+            }
+            // Set to click as nothing, in an app that would only have got a click.
+            (None, _) if which.is_some() && !self.takes_pens(&tool) => {}
+            _ => {
+                tool.button(self, &tablet::tool::ButtonEvent { serial: SERIAL_COUNTER.next_serial(), button, state, time });
+                tool.frame(self, time);
+            }
         }
     }
 
@@ -268,7 +292,7 @@ impl State {
     }
 
     /// The pen is over this point: the pointer follows it. Says what is under it.
-    fn pen_moved(&mut self, pos: Point<f64, Logical>, time: smithay::backend::input::InputTime) -> Option<(WlSurface, Point<f64, Logical>)> {
+    fn pen_moved(&mut self, pos: Point<f64, Logical>, time: InputTime) -> Option<(WlSurface, Point<f64, Logical>)> {
         self.pointer_pos = pos;
         crate::zoom::pointer_moved(self);
         let under = self.surface_under(pos);

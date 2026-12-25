@@ -1,9 +1,9 @@
 //! The notification cards in the corner and the on-screen display (`quick` has the quick
 //! settings).
 
+use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
 use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
-use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
 use rivet_look::palette::mix;
 use rivet_look::theme::r_md;
 
@@ -64,6 +64,13 @@ pub fn cards(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
         let r = Rect::from_min_size(Pos2::new(full.left() + CARD_PAD, y), Vec2::new(full.width() - CARD_PAD * 2.0, card_height(n)));
         y = r.bottom() + CARD_GAP;
         let resp = ui.interact(r, egui::Id::unique(("card", n.id)), Sense::click()).role(Role::Button, format!("{}: {}", n.app, n.summary)).described(n.body.as_str());
+        // Swiped sideways, by a finger or the pointer, the card goes along, and far enough it
+        // is off the screen when let go.
+        let (slid, let_go) = swipe(ui, resp.id, r);
+        if let_go && swiped_away(slid, r.width()) {
+            m.acts.push(Act::NoteHide(n.id));
+        }
+        let r = r.translate(Vec2::new(slid, 0.0));
         crate::ui::surface(&p, r, &v, look.opacity, radius, crate::ui::outline(ui.ctx(), m.s.border_popups, look.border));
         if n.urgency >= 2 {
             p.rect_filled(Rect::from_min_size(r.min + Vec2::new(0.0, 14.0), Vec2::new(3.0, r.height() - 28.0)), 2.0, danger);
@@ -76,6 +83,36 @@ pub fn cards(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
             m.acts.push(Act::NoteClick(n.id));
         }
     }
+}
+
+/// Whether a card `width` wide, let go this far to the side of where it was taken, goes.
+pub fn swiped_away(slid: f32, width: f32) -> bool {
+    slid.abs() >= (width * 0.3).min(110.0)
+}
+
+/// How far the finger or the pointer has to go sideways before a card goes with it.
+const SWIPE_START: f32 = 12.0;
+
+/// A card or a row in `r` taken by the finger or the pointer and swiped sideways: how far it
+/// has gone, and whether it was let go just now. Up and down is left to the list it is in.
+pub fn swipe(ui: &egui::Ui, id: egui::Id, r: Rect) -> (f32, bool) {
+    let (down, released, from, at) = ui.input(|i| (i.pointer.primary_down(), i.pointer.primary_released(), i.pointer.press_origin(), i.pointer.interact_pos()));
+    let key = id.with("swipe");
+    let was: f32 = ui.data(|d| d.get_temp(key)).unwrap_or(0.0);
+    let now = match (down, from, at) {
+        (true, Some(from), Some(at)) if r.contains(from) => {
+            let by = at - from;
+            if was != 0.0 || (by.x.abs() >= SWIPE_START && by.x.abs() > by.y.abs() * 2.0) { by.x } else { 0.0 }
+        }
+        _ => 0.0,
+    };
+    ui.data_mut(|d| d.insert_temp(key, now));
+    if now != 0.0 {
+        ui.ctx().request_repaint();
+        return (now, false);
+    }
+    // Fingers the compositor took back let go far off the surface: that is no swipe.
+    (was, was != 0.0 && released && at.is_some_and(|p| p.x > -5000.0))
 }
 
 /// A notification in `r`: icon, app and time, title, text, its buttons, and a close button
@@ -210,4 +247,55 @@ pub fn osd(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
     p.rect_filled(track, 3.0 * k, mix(v.panel_fill, fg, 0.14));
     let frac = if muted { 0.0 } else { (value as f32 / 100.0).clamp(0.0, 1.0) };
     p.rect_filled(Rect::from_min_size(track.min, Vec2::new(track.width() * frac, track.height())), 3.0 * k, accent);
+}
+
+#[cfg(test)]
+mod swipe_tests {
+    use super::*;
+    use eframe::egui::{Context, Event, Modifiers, PointerButton, RawInput};
+
+    /// One frame with these events: what `swipe` says of a card at (20, 20), 300 by 80.
+    fn frame(ctx: &Context, events: Vec<Event>) -> (f32, bool) {
+        let mut said = (0.0, false);
+        let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 300.0))), events, ..Default::default() };
+        let mut out = ctx.run_ui(input, |ui| said = swipe(ui, egui::Id::unique("card"), Rect::from_min_size(Pos2::new(20.0, 20.0), Vec2::new(300.0, 80.0))));
+        out.textures_delta.clear();
+        said
+    }
+
+    fn button(pos: Pos2, pressed: bool) -> Event {
+        Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE }
+    }
+
+    #[test]
+    fn a_card_swiped_sideways_goes_and_one_nudged_or_scrolled_stays() {
+        let ctx = Context::default();
+        let from = Pos2::new(60.0, 50.0);
+        // Far to the side and let go: gone.
+        frame(&ctx, vec![Event::PointerMoved(from), button(from, true)]);
+        assert_eq!(frame(&ctx, vec![Event::PointerMoved(Pos2::new(66.0, 50.0))]), (0.0, false), "not far enough to be a swipe yet");
+        assert_eq!(frame(&ctx, vec![Event::PointerMoved(Pos2::new(200.0, 56.0))]), (140.0, false));
+        let at = Pos2::new(200.0, 56.0);
+        let (slid, let_go) = frame(&ctx, vec![button(at, false), Event::PointerGone]);
+        assert!(let_go && swiped_away(slid, 300.0));
+        assert_eq!(frame(&ctx, vec![]), (0.0, false));
+        // A little to the side: let go, but not far enough to go.
+        frame(&ctx, vec![Event::PointerMoved(from), button(from, true)]);
+        frame(&ctx, vec![Event::PointerMoved(Pos2::new(90.0, 50.0))]);
+        let (slid, let_go) = frame(&ctx, vec![button(Pos2::new(90.0, 50.0), false)]);
+        assert!(let_go && !swiped_away(slid, 300.0));
+        // Up and down is the list's, and a press beside the card is not the card's.
+        frame(&ctx, vec![Event::PointerMoved(from), button(from, true)]);
+        assert_eq!(frame(&ctx, vec![Event::PointerMoved(Pos2::new(75.0, 120.0))]), (0.0, false));
+        assert_eq!(frame(&ctx, vec![button(Pos2::new(75.0, 120.0), false)]), (0.0, false));
+        let beside = Pos2::new(350.0, 200.0);
+        frame(&ctx, vec![Event::PointerMoved(beside), button(beside, true)]);
+        assert_eq!(frame(&ctx, vec![Event::PointerMoved(Pos2::new(100.0, 200.0))]), (0.0, false));
+        frame(&ctx, vec![button(Pos2::new(100.0, 200.0), false)]);
+        // Fingers taken back mid-swipe dismiss nothing.
+        frame(&ctx, vec![Event::PointerMoved(from), button(from, true)]);
+        frame(&ctx, vec![Event::PointerMoved(Pos2::new(220.0, 50.0))]);
+        let away = Pos2::new(-10_000.0, -10_000.0);
+        assert!(!frame(&ctx, vec![Event::PointerMoved(away), button(away, false), Event::PointerGone]).1);
+    }
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.2
+
+Sign-ins got tougher and links got pickier. The meetings, sadly, are still on.
+
+- A link in an event opens only when it is a web page, a mail address, a phone number or a place.
+- A link Calendar doesn't open now says so along the bottom.
+- Signing in to Google or Microsoft in the browser waits on a port no other program on the computer shares, and reads only a short request from whatever connects to it. A request that starts on https is never sent on to plain http.
+
 ## 0.7.1
 
 Long dates fit in search results now, so you know which meeting to skip.

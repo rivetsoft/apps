@@ -192,7 +192,9 @@ pub fn dividers(ui: &mut egui::Ui, id: egui::Id, area: Rect, n: usize, shares: &
     let rects = across(area, shares, gap);
     for i in 0..n.saturating_sub(1) {
         let r = Rect::from_x_y_ranges(rects[i].right()..=rects[i + 1].left(), area.y_range());
-        let resp = ui.interact(r, id.with(("divider", i)), egui::Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+        // Wide enough for a finger where there is a touchscreen.
+        let grab = r.expand2(egui::Vec2::new(crate::touch::grow(ui.ctx(), r.width()), 0.0));
+        let resp = ui.interact(grab, id.with(("divider", i)), egui::Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
         if resp.double_clicked() {
             *shares = even(n);
         } else if resp.dragged() {

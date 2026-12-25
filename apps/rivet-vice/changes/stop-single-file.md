@@ -1,2 +1,0 @@
-- Stop now ends unpacking a single compressed file (.gz, .xz, .bz2, .zst, .lz).
-- Extract Selected leaves out a path that climbs out of the archive (`../name`).
