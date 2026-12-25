@@ -30,6 +30,7 @@ and names the crate behind each part of an app's window.
 - [App actions](app-actions.md): the earlier design for letting AI work inside a running app, superseded in part by app tools
 - [Copy](copy.md): one source for every app's public words, and the command that writes the rest from it
 - [Memory](memory.md): what every app does about memory, from returning freed memory to the thumbnail cache
+- [Performance](performance.md): startup, idle and frame times on a small laptop, what was slow and what is left
 - [Launch tests on stock distros](testing.md): installing and opening Rivet on clean distributions, outside pull-request CI
 - [User guide backlog](guide-backlog.md): the full explanations cut from the apps, waiting to become user docs
 
