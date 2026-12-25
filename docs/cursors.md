@@ -134,7 +134,7 @@ Rivet Shell's default orange, or the color `--accent` names.
 `~/.local/share/icons`, and `softcore install --system` in `/usr/share/icons` (`/usr/local/share` isn't
 where Xcursor looks). `softcore uninstall` takes them away. On Arch, a Softcore release with
 `rivet-cursors` makes a second package from the same build, `rivet-cursors`, with the program and the
-three themes in `/usr/share/icons` (`utilities/lib/arch.sh`).
+four themes in `/usr/share/icons` (`utilities/lib/arch.sh`).
 
 What Softcore starts gets `XCURSOR_THEME` and `XCURSOR_SIZE` for the theme in use when it's installed
 as one: `Rivet-Retro` while Retro is the style, a plugin's folder, or an Xcursor theme chosen by name.

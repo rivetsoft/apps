@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1
+
+Beige selections you can read, so you can scribble with confidence.
+
+- In Aged Beige, whatever is chosen, held in or lit in the accent (tabs, sidebar items, list choices, menu items, toggle buttons) now draws its text and symbols in the selection's own color, so it stays readable on the accent.
+- In Aged Beige, the chosen part of a segmented switch is held in and filled in the accent, so it stands out from the others.
+
 ## 0.5.0
 
 Scribble on your screenshots in Aged Beige, with buttons that glow back.

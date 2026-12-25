@@ -15,6 +15,8 @@ A vault is any folder of `.md` files, so there's nothing to import and nothing l
 
 ![Rivet Notes in live mode, with Peek open](../../docs/screenshots/notes-live-wide.png)
 
+![A chart code block drawn as bars by the Bar Charts example plugin](../../docs/screenshots/notes-chart-wide.png)
+
 ## Features
 
 - **Live mode**: write Markdown, see it rendered on every line but the one you're on. Or

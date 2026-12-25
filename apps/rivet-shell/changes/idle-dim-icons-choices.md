@@ -1,3 +1,0 @@
-- The screen no longer stays dimmed, or off, when the idle settings change while you're away.
-- Softcore's choices in Settings start with a capital, like the rest.
-- With Dynamic icons on, GTK windows that are already open pick up the new colors.

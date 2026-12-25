@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.15.1
+
+Emoji in your file names now show up in color. Name your folders accordingly.
+
+- Esc in the Properties window's name field puts the name back. Press it again to close the window.
+- In Aged Beige, whatever is chosen, held in or lit in the accent (tabs, sidebar items, list choices, menu items, toggle buttons) now draws its text and symbols in the selection's own color, so it stays readable on the accent.
+- In Aged Beige, the chosen part of a segmented switch is held in and filled in the accent, so it stands out from the others.
+- In Glass, the location bar shows a focus ring while you type a path.
+- In a narrow window, search no longer runs under the toolbar buttons: Search Subfolders becomes an icon.
+- Emoji in file names show in color when a color emoji font, such as Noto Color Emoji, is installed.
+- In the Retro style, a long page description in Preferences wraps onto a second line instead of running off the page's title.
+- In Preferences, the System page's longer statuses, as in German, are shown whole, going under the setting's name when the row is too narrow.
+- A long search hint in Preferences, such as the French one in Aged Beige, is no longer cut off.
+- In Aged Beige dark, a selected file's icon sits in a small sunken well, so it stands out from the selection.
+
 ## 0.15.0
 
 Plugins, PDF previews and six more languages. Also two new styles, one of them very beige.
