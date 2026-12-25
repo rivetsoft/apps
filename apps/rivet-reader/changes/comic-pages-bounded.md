@@ -1,2 +1,0 @@
-- A comic book page that unpacks to more than 64 MB is refused, not read whole into memory.
-- Links and pipes inside a comic book archive are no longer followed or read as pages.

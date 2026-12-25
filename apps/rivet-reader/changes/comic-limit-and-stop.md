@@ -1,2 +1,0 @@
-- A comic book that unpacks to more than 10 GB or 100,000 files isn't opened until you say so.
-- Stop, under “Opening…”, gives up on a document that is still opening.
