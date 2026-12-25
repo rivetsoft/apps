@@ -17,6 +17,7 @@
 #   apps/rivet-cli     the rivet command (new, dev, check, shot, bundle, release; docs/cli.md)
 #   apps/rivet-calc    Rivet Calc (standard, scientific and programmer calculator; held back)
 #   apps/rivet-gauge   Rivet Gauge (system monitor and process manager; held back)
+#   apps/rivet-diskjockey Rivet Disk Jockey (looks after your drives, and writes images to USB sticks)
 #   apps/rivetctl      rivetctl (installs, updates and builds the apps from the terminal; MCP)
 #   apps/riveting      Riveting (the window on your Rivets; held back)
 #   apps/softcore      Softcore (the scrolling-tiling Wayland compositor; settings in its crates/)

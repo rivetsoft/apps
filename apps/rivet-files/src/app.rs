@@ -68,6 +68,8 @@ enum Action {
     SelectAll,
     CopyLocation,
     Unmount(Mount),
+    /// A drive's device, shown in Rivet Disk Jockey.
+    OpenInDiskJockey(String),
     CloseTab(usize),
     NewTab,
     /// Another Rivet Files window (its own copy of the program), in the current folder.
@@ -1225,6 +1227,12 @@ impl RivetApp {
         FOUND.get_or_init(|| launch::rivet_program("rivet-longshot")).as_deref()
     }
 
+    /// Rivet Disk Jockey, which looks after drives, when it is installed. Looked for once.
+    pub(crate) fn rivet_diskjockey() -> Option<&'static Path> {
+        static FOUND: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+        FOUND.get_or_init(|| launch::rivet_program("rivet-diskjockey")).as_deref()
+    }
+
     /// Rivet Edit, the code editor, when it is installed. Looked for once.
     pub(crate) fn rivet_edit() -> Option<&'static Path> {
         static FOUND: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
@@ -1607,6 +1615,13 @@ impl RivetApp {
                             ctx.request_repaint();
                         });
                         self.unmounting = Some((m, rx));
+                    }
+                }
+                Action::OpenInDiskJockey(device) => {
+                    if let Some(program) = Self::rivet_diskjockey()
+                        && let Err(e) = launch::spawn(program, &[device])
+                    {
+                        self.message(t!("error-open-diskjockey-title"), &e);
                     }
                 }
                 Action::CloseTab(i) => self.close_tab(i, ctx),

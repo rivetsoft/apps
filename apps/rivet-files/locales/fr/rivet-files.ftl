@@ -55,6 +55,7 @@ new-file-name = Document sans titre
 error-open-title = Impossible d’ouvrir
 error-open-file-title = Impossible d’ouvrir le fichier
 error-open-edit-title = Impossible d’ouvrir Rivet Edit
+error-open-diskjockey-title = Impossible d’ouvrir Rivet Disk Jockey
 error-open-longshot-title = Impossible d’ouvrir Rivet Long Shot
 error-terminal-title = Impossible d’ouvrir un terminal
 error-eject-title = Impossible d’éjecter
@@ -98,6 +99,7 @@ menu-open = Ouvrir
 menu-rename-bookmark = Renommer…
 menu-remove-bookmark = Retirer
 menu-unmount = Démonter
+menu-open-in-diskjockey = Ouvrir dans Rivet Disk Jockey
 
 ## Sorting, in the View menu and the column headers’ menu.
 

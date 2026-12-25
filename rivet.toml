@@ -73,7 +73,7 @@ builtin = "crates/rivet-install/catalog.json"
 order = [
   "files", "notes", "edit", "terminal", "ftp", "snip", "color", "vice", "cinema", "calendar",
   "longshot", "reader", "greeter", "mail", "contacts", "bookmarks", "riveting", "recap", "calc",
-  "gauge", "fetch", "icons", "cursors", "rivetctl", "cli", "shell", "softcore", "manager",
+  "gauge", "diskjockey", "fetch", "icons", "cursors", "rivetctl", "cli", "shell", "softcore", "manager",
 ]
 # The oldest Rivet Manager and rivetctl that can read it at all. Raise it for a change older
 # ones would get wrong; they keep the catalog they have and ask to be updated.
