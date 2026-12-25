@@ -1767,6 +1767,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "gaugectl"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "ratatui",
+ "rivet-meter",
+]
+
+[[package]]
 name = "gbm"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4736,6 +4745,7 @@ dependencies = [
  "rivet-xdg",
  "serde_json",
  "smithay-client-toolkit 0.20.0",
+ "softcore-settings",
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-misc",

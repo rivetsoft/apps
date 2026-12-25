@@ -216,7 +216,7 @@ class App:
     def __init__(self, dirname):
         self.dir = os.path.join(ROOT, "apps", dirname)
         self.dirname = dirname
-        self.id = {"rivet-files": "files", "rivetctl": "rivetctl", "riveting": "riveting", "softcore": "softcore", "rivet-fetch": "fetch", "rivet-cli": "cli"}.get(dirname, dirname.removeprefix("rivet-"))
+        self.id = {"rivet-files": "files", "rivetctl": "rivetctl", "gaugectl": "gaugectl", "riveting": "riveting", "softcore": "softcore", "rivet-fetch": "fetch", "rivet-cli": "cli"}.get(dirname, dirname.removeprefix("rivet-"))
         self.id = next((i for i, d in CRATES.items() if d == dirname), self.id)
         cargo = read(os.path.join(self.dir, "Cargo.toml"))
         bins = re.findall(r'\[\[bin\]\]\s*name\s*=\s*"([^"]+)"', cargo)

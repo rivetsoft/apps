@@ -116,6 +116,7 @@ fn output(mut cmd: Command, cancel: &AtomicBool) -> Result<String, String> {
 /// Everything in `archive`: files and folders, every folder a file is in included, sorted by
 /// path.
 pub fn list(archive: &Path, cancel: &AtomicBool) -> Result<Vec<Entry>, String> {
+    let archive = &crate::whole_path(archive);
     let mut entries = match tool_for(archive)? {
         Tool::Single => vec![Entry { path: stem(archive), ..Default::default() }],
         Tool::Tar => {
@@ -307,11 +308,18 @@ pub fn extract_some(archive: &Path, paths: &[String], into: &Path, cancel: &Atom
     // A path inside another one picked comes along with it.
     let inside = |p: &String| paths.iter().any(|q| p.len() > q.len() && p.starts_with(q.as_str()) && p.as_bytes()[q.len()] == b'/');
     let mut picked: Vec<String> = Vec::new();
-    for p in paths.iter().filter(|p| !inside(p)) {
+    // Only what is in the archive's own tree: a path that climbs out of it (`../name`) would
+    // be looked for beside the scratch folder, where the person's own files are.
+    let climbs = |p: &String| p.starts_with('/') || p.split('/').any(|part| part == "..");
+    for p in paths.iter().filter(|p| !inside(p) && !climbs(p)) {
         if !picked.contains(p) {
             picked.push(p.clone());
         }
     }
+    if picked.is_empty() {
+        return Ok(Vec::new());
+    }
+    let archive = &crate::whole_path(archive);
     let tmp = scratch_in(into);
     std::fs::create_dir_all(&tmp).map_err(|e| t!("cant-write-here", error = e.to_string()))?;
     let result = take_out(archive, &picked, &tmp, cancel).and_then(|()| {

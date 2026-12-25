@@ -216,12 +216,30 @@ pub fn parse(json: &str) -> Result<Vec<Release>, String> {
                             url: s(x, "browser_download_url"),
                             size: x.get("size").and_then(Value::as_u64).unwrap_or(0),
                         })
+                        .filter(|a| file_name(&a.name) && web_address(&a.url))
                         .collect()
                 })
                 .unwrap_or_default(),
         })
         .filter(|r| !r.tag.is_empty())
         .collect())
+}
+
+/// A download's name is used as a file's name in the cache folder, so it has to be one: no
+/// folders in it, and not hidden. GitHub's are; a list from anywhere else is held to it too.
+fn file_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 255 && !name.starts_with('.') && !name.starts_with('-') && !name.bytes().any(|b| b == b'/' || b == b'\\' || b.is_ascii_control())
+}
+
+/// A download comes from the web: never a file on this computer, or anything else curl reads.
+fn web_address(url: &str) -> bool {
+    url.starts_with("https://") || url.starts_with("http://")
+}
+
+/// What curl's `--proto-redir` is given for an address: an https one is never sent on to plain
+/// http (a stand-in server in a test is http to begin with).
+pub(crate) fn redirects(url: &str) -> &'static str {
+    if url.starts_with("https://") { "=https" } else { "=https,http" }
 }
 
 fn cache_file() -> PathBuf {
@@ -368,6 +386,10 @@ fn get(url: &str, etag: Option<&str>) -> Result<Answer, String> {
     let mut cmd = Command::new("curl");
     cmd.args([
         "-sSL",
+        "--proto",
+        "=https,http",
+        "--proto-redir",
+        redirects(url),
         "--connect-timeout",
         "15",
         "--max-time",
@@ -559,6 +581,32 @@ pub fn day(published: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A download's name becomes a file's name in the cache folder and its address goes to
+    /// curl, so a list that names a path or a file on this computer loses that download.
+    #[test]
+    fn downloads_are_plain_file_names_from_the_web() {
+        let asset = |name: &str, url: &str| serde_json::json!({ "name": name, "browser_download_url": url, "size": 10 });
+        let web = "https://github.com/rivetsoft/apps/releases/download/rivet-notes-v0.4.2/x";
+        let list = serde_json::json!([{ "tag_name": "rivet-notes-v0.4.2", "name": "Rivet Notes 0.4.2", "assets": [
+            asset("rivet-notes-0.4.2-x86_64-linux.tar.gz", web),
+            asset("rivet-notes-0.4.2-x86_64-linux.tar.gz.sha256", "http://127.0.0.1:8000/x"),
+            asset("../../.config/autostart/x.desktop", web),
+            asset("rivet-notes-0.4.2-/../../../.bashrc-x86_64-linux.tar.gz", web),
+            asset("/etc/passwd", web),
+            asset(".hidden", web),
+            asset("-o", web),
+            asset("", web),
+            asset("a\nb", web),
+            asset("passwd.tar.gz", "file:///etc/passwd"),
+            asset("x.tar.gz", "ftp://example.com/x.tar.gz"),
+            asset("y.tar.gz", "-K/tmp/curlrc"),
+        ] }]);
+        let got = parse(&list.to_string()).unwrap();
+        let names: Vec<&str> = got[0].assets.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["rivet-notes-0.4.2-x86_64-linux.tar.gz", "rivet-notes-0.4.2-x86_64-linux.tar.gz.sha256"]);
+        assert_eq!((redirects(web), redirects("http://127.0.0.1:8000/x")), ("=https", "=https,http"));
+    }
 
     #[test]
     fn edge_builds_say_their_commit_and_day() {
