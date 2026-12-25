@@ -2810,6 +2810,7 @@ set-printers-printing-needs-cups = 未安装负责打印的 CUPS
 set-printers-install-the-cups-package = 要添加打印机，请安装 cups 软件包。
 set-printers-cups-isnt-running = 负责打印的 CUPS 未在运行
 set-printers-install-cups-then-start-it = 如果缺少 cups 软件包，请先安装，然后启动它。
+set-printers-advanced-has-the-command = 切换到“高级”可查看启动它的命令。
 set-printers-start-cups = 启动 CUPS
 set-printers-no-printers-yet = 还没有打印机。请在下方添加。
 set-printers-find-printers = 查找打印机

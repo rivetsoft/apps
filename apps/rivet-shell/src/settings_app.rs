@@ -725,7 +725,7 @@ impl eframe::App for SettingsApp {
                         Page::Vpn => self.vpn_page(ui),
                         Page::Sound => self.sound_page(ui),
                         Page::User => self.user_page(ui, accent),
-                        Page::Accounts => self.accounts.show(ui, &section),
+                        Page::Accounts => self.accounts.show(ui, &section, !self.s.settings_simple),
                         Page::BurrowBubble => self.burrow_page(ui),
                         Page::Profiles => self.profiles_page(ui),
                         Page::Panel => self.panel_page(ui),
