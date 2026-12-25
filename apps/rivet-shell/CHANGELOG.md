@@ -57,6 +57,7 @@ A Start Menu for people who'd rather click, a power dialog with second thoughts 
 - It reads plain text, Markdown, code, OpenDocument and Office files, and PDFs when Rivet Reader's PDF engine is installed. Hidden folders, anything a `.gitignore` leaves out, and keys, keyrings and browser profiles are never read, and nothing it reads leaves the computer.
 - The index is built in the background at the lowest priority, waits while the computer runs on its battery or is busy, and stays under 256 MB. The Files card on Settings' Launcher page has the switch, folders to add or leave out, and Rebuild Index.
 - **Reopen windows when you log in.** Under Softcore, the Softcore page has a Session card with the choice: ask first, always, or off.
+- Settings: the Keys cards change Softcore's keys. Press Change and then the new keys; Settings says when Softcore already uses them, and Reset puts back the ones Softcore starts with.
 
 ## 0.13.0
 
