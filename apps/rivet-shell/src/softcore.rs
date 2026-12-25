@@ -19,8 +19,15 @@ use serde_json::Value;
 /// What a setting holds, which decides the control drawn for it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
-    Int { min: i64, max: i64 },
-    Float { min: f64, max: f64, step: f64 },
+    Int {
+        min: i64,
+        max: i64,
+    },
+    Float {
+        min: f64,
+        max: f64,
+        step: f64,
+    },
     Bool,
     /// `#rrggbb`.
     Color,
@@ -180,6 +187,16 @@ pub fn ask(args: &[&str]) -> Result<String, String> {
     Err(said.strip_prefix("softcore settings:").unwrap_or(said).trim().to_string())
 }
 
+/// Whether Softcore has the screens locked (`softcore msg lock-state`). False when it can't
+/// be asked.
+pub fn locked() -> bool {
+    ask(&["msg", "-j", "lock-state"]).is_ok_and(|said| lock_state_says_locked(&said))
+}
+
+fn lock_state_says_locked(said: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(said).is_ok_and(|v| v["locked"] == true)
+}
+
 /// Everything the page shows. Runs Softcore twice: call it from a thread.
 pub fn read() -> Result<State, String> {
     let (settings, file) = parse_table(&ask(&["settings", "describe"])?)?;
@@ -211,6 +228,11 @@ const SAMPLE_LAYERS: &str = r#"[{"layer":"background","namespace":"rivet-shell-w
 /// why when it won't do.
 pub fn set(key: &str, value: &str) -> Result<(), String> {
     ask(&["settings", "set", key, value]).map(|_| ())
+}
+
+/// One line of the file, as it's written there (None when it isn't set).
+pub fn get(key: &str) -> Option<String> {
+    ask(&["settings", "get", key]).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
 }
 
 /// Take a line out of the file: a setting goes back to its default, a binding goes.
@@ -282,16 +304,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn softcore_says_when_the_screens_are_locked() {
+        assert!(lock_state_says_locked("{\"lock_screen\":true,\"locked\":true}\n"));
+        assert!(!lock_state_says_locked("{\"lock_screen\":false,\"locked\":false}\n"));
+        assert!(!lock_state_says_locked(""));
+    }
+
+    #[test]
     fn a_cards_settings_fall_into_parts() {
         let set = |key: &str| Setting { key: key.into(), group: String::new(), label: String::new(), help: String::new(), default: String::new(), kind: Kind::Text, optional: false };
         let keys = |list: &[&str]| {
             let all: Vec<Setting> = list.iter().map(|k| set(k)).collect();
             parts(&all.iter().collect::<Vec<_>>()).iter().map(|p| p.iter().map(|s| s.key.clone()).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>()
         };
-        assert_eq!(
-            keys(&["gaps", "gaps_out", "border", "radius", "border_active", "shadows", "shadow_size", "xwayland", "blur", "blur_strength"]),
-            ["gaps gaps_out", "border border_active", "shadows shadow_size", "blur blur_strength", "radius xwayland"]
-        );
+        assert_eq!(keys(&["gaps", "gaps_out", "border", "radius", "border_active", "shadows", "shadow_size", "xwayland", "blur", "blur_strength"]), ["gaps gaps_out", "border border_active", "shadows shadow_size", "blur blur_strength", "radius xwayland"]);
         // Starting with ones that stand alone: they stay first.
         assert_eq!(keys(&["theme", "accent", "screenshot_dir", "background", "screenshot_edit"]), ["theme accent background", "screenshot_dir screenshot_edit"]);
         assert_eq!(keys(&["scroll", "tab_bar"]), ["scroll tab_bar"]);

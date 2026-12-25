@@ -73,6 +73,41 @@ pub(crate) fn plain_file(path: &Path) -> bool {
     std::fs::metadata(path).is_ok_and(|m| m.is_file())
 }
 
+/// How long ffprobe may take to say what a file is.
+const PROBE_TIME: Duration = Duration::from_secs(10);
+/// How long ffmpeg may take over one frame, and the most that frame may be as a PNG.
+const FRAME_TIME: Duration = Duration::from_secs(20);
+const FRAME_BYTES: u64 = 64 << 20;
+
+/// What a program wrote to its output, when it finished well within `limit` and wrote no more
+/// than `most` bytes. One that runs on, or writes more, is ended: the file it was given may be
+/// built to keep it busy for good or to fill memory.
+pub(crate) fn output_within(mut cmd: Command, limit: Duration, most: u64) -> Option<Vec<u8>> {
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let out = child.stdout.take()?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = out.take(most + 1).read_to_end(&mut bytes);
+        let _ = tx.send(bytes);
+    });
+    let began = Instant::now();
+    // The reader is done when the program closes its output, or has written too much.
+    let bytes = rx.recv_timeout(limit).ok().filter(|b| b.len() as u64 <= most);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break Some(s),
+            Ok(None) if bytes.is_some() && began.elapsed() < limit => std::thread::sleep(Duration::from_millis(10)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    bytes.filter(|_| status.is_some_and(|s| s.success()))
+}
+
 /// Build the preview (slow: call from a background thread).
 pub fn load(path: &Path, mime: &str, size: u64) -> Preview {
     load_px(path, mime, size, PREVIEW_PX)
@@ -215,13 +250,9 @@ fn media_preview(path: &Path, video: bool, px: u32) -> Preview {
         p.note = Some(if video { t!("needs-ffmpeg-video").into() } else { t!("needs-ffmpeg-details").into() });
         return p;
     }
-    let out = Command::new("ffprobe")
-        .args(["-v", "error", "-show_entries", "format=duration,bit_rate:format_tags=title,artist,album:stream=codec_type,codec_name,width,height,avg_frame_rate,sample_rate,channels", "-of", "default=noprint_wrappers=1"])
-        .arg(path)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output();
-    let text = out.map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+    let mut probe = Command::new("ffprobe");
+    probe.args(["-v", "error", "-show_entries", "format=duration,bit_rate:format_tags=title,artist,album:stream=codec_type,codec_name,width,height,avg_frame_rate,sample_rate,channels", "-of", "default=noprint_wrappers=1"]).arg(path);
+    let text = output_within(probe, PROBE_TIME, 1 << 20).map(|o| String::from_utf8_lossy(&o).to_string()).unwrap_or_default();
     let duration = probe_value(&text, "duration").and_then(|d| d.parse::<f64>().ok());
     p.duration = duration;
     let tag = |k: &str| probe_value(&text, &format!("TAG:{k}")).map(str::to_string);
@@ -263,15 +294,10 @@ fn media_preview(path: &Path, video: bool, px: u32) -> Preview {
 
 /// One frame as a picture, scaled to at most `px` wide (ffmpeg keeps the shape and rotation).
 pub fn frame_at(path: &Path, secs: f64, px: u32) -> Option<egui::ColorImage> {
-    let out = Command::new("ffmpeg")
-        .args(["-v", "error", "-nostdin", "-ss", &format!("{secs:.2}"), "-i"])
-        .arg(path)
-        .args(["-frames:v", "1", "-vf", &format!("scale='min({px},iw)':-2"), "-f", "image2pipe", "-vcodec", "png", "-"])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    let img = image::load_from_memory(&out.stdout).ok()?;
+    let mut ffmpeg = Command::new("ffmpeg");
+    ffmpeg.args(["-v", "error", "-nostdin", "-ss", &format!("{secs:.2}"), "-i"]).arg(path).args(["-frames:v", "1", "-vf", &format!("scale='min({px},iw)':-2"), "-f", "image2pipe", "-vcodec", "png", "-"]);
+    let out = output_within(ffmpeg, FRAME_TIME, FRAME_BYTES)?;
+    let img = image::load_from_memory(&out).ok()?;
     let rgba = img.to_rgba8();
     Some(egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()))
 }
@@ -351,6 +377,24 @@ impl Drop for Player {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A program that never ends, or never stops writing, is ended; one that fails gives
+    /// nothing; one that finishes gives what it wrote.
+    #[test]
+    fn programs_are_held_to_a_time_and_a_size() {
+        let sh = |script: &str| {
+            let mut c = Command::new("sh");
+            c.args(["-c", script]);
+            c
+        };
+        let began = Instant::now();
+        assert_eq!(output_within(sh("printf hello"), Duration::from_secs(20), 1000).as_deref(), Some(&b"hello"[..]));
+        assert_eq!(output_within(sh("printf hello; exit 3"), Duration::from_secs(20), 1000), None);
+        assert_eq!(output_within(sh("exec sleep 600"), Duration::from_millis(300), 1000), None);
+        assert_eq!(output_within(sh("while :; do echo more; done"), Duration::from_secs(600), 1000), None);
+        assert_eq!(output_within(sh("printf hello; exec sleep 600"), Duration::from_millis(300), 1000), None);
+        assert!(began.elapsed() < Duration::from_secs(15), "{:?}", began.elapsed());
+    }
 
     #[test]
     fn kinds() {

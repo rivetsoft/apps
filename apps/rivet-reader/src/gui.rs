@@ -215,6 +215,8 @@ pub struct DocsApp {
     doc: Option<Doc>,
     /// A document being opened.
     opening: Option<(DocId, PathBuf)>,
+    /// A comic book that unpacks to more than the limit, waiting on the person's answer.
+    past_limit: Option<PathBuf>,
     /// Why the last one didn't open.
     failed: Option<Failed>,
     password: Option<Password>,
@@ -278,9 +280,11 @@ pub struct DocsApp {
 impl DocsApp {
     pub fn new(cc: &eframe::CreationContext, start: Option<PathBuf>, screenshot: Option<PathBuf>) -> DocsApp {
         let ctx = cc.egui_ctx.clone();
-        let worker = Worker::start(move || ctx.request_repaint());
-        let (tx, rx) = channel();
         let live = screenshot.is_none();
+        // Documents are read in a helper process, so one that breaks its reader costs only
+        // itself. Checks draw in this one, where what they draw is the same every time.
+        let worker = if live { Worker::start_apart(move || ctx.request_repaint()) } else { Worker::start(move || ctx.request_repaint()) };
+        let (tx, rx) = channel();
         let settings = if live { Settings::load() } else { Settings::default() };
         let mut app = DocsApp {
             ctx: cc.egui_ctx.clone(),
@@ -293,6 +297,7 @@ impl DocsApp {
             next_id: 1,
             doc: None,
             opening: None,
+            past_limit: None,
             failed: None,
             password: None,
             zoom: Zoom::Width,
@@ -411,19 +416,33 @@ impl DocsApp {
     // ---- opening
 
     fn open(&mut self, path: PathBuf, password: Option<String>) {
+        self.open_with(path, password, false);
+    }
+
+    /// Stop opening the document that is on its way, and leave the window empty.
+    fn stop_opening(&mut self) {
+        if let Some((id, _)) = self.opening.take() {
+            self.worker.send(Request::Close { doc: id });
+        }
+    }
+
+    /// `past_limit`: the person was asked about a comic book that unpacks to a great deal.
+    fn open_with(&mut self, path: PathBuf, password: Option<String>, past_limit: bool) {
         self.remember();
         let id = self.next_id;
         self.next_id += 1;
         if let Some(d) = self.doc.take() {
             self.worker.send(Request::Close { doc: d.id });
         }
+        // One still on its way is given up: its unpacking stops, and it is closed if it opens.
+        self.stop_opening();
         self.clear_pictures();
         self.failed = None;
         self.find = Find { open: self.find.open, ..Find::default() };
         self.selection = None;
         self.history.clear();
         self.opening = Some((id, path.clone()));
-        self.worker.send(Request::Open { doc: id, path, password });
+        self.worker.send(Request::Open { doc: id, path, password, past_limit });
     }
 
     fn clear_pictures(&mut self) {
@@ -444,6 +463,10 @@ impl DocsApp {
             Ok(o) => o,
             Err(OpenError::NeedsPassword { wrong }) => {
                 self.password = Some(Password { path, text: String::new(), wrong });
+                return;
+            }
+            Err(OpenError::TooBig) => {
+                self.past_limit = Some(path);
                 return;
             }
             Err(OpenError::NoPdfium(_)) => {
@@ -566,6 +589,12 @@ impl DocsApp {
         while let Some(reply) = self.worker.try_recv() {
             match reply {
                 Reply::Opened { doc, result } => self.opened(doc, result),
+                Reply::Lost { doc, why } => {
+                    if let Some(d) = self.doc.take_if(|d| d.id == doc) {
+                        self.clear_pictures();
+                        self.failed = Some(Failed { title: t!("failed-title", name = d.name()), line: why });
+                    }
+                }
                 Reply::Rendered { job, bitmap } => {
                     let key = (job.page, job.width, job.height, job.clip, job.thumb);
                     self.asked.remove(&key);
@@ -812,7 +841,7 @@ impl DocsApp {
     fn shortcuts(&mut self, ctx: &egui::Context) {
         // While a panel, a dialog or Preferences has the keyboard, only Preferences, the menu
         // bar, full screen and Quit work.
-        let busy = self.quick.is_some() || self.password.is_some() || self.properties || self.prefs.open;
+        let busy = self.quick.is_some() || self.password.is_some() || self.past_limit.is_some() || self.properties || self.prefs.open;
         if !busy && self.find.open && self.find.query.is_empty() && ctx.input_mut(|i| take(i, Modifiers::NONE, Key::Escape)) {
             // Esc in an empty find box closes it; with something typed, the box clears it first.
             self.find.open = false;
@@ -1309,8 +1338,11 @@ impl DocsApp {
         let Some(d) = &self.doc else {
             if let Some((_, p)) = &self.opening {
                 let title = t!("opening", name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
-                empty::page(ui, None, &title, "", "");
+                let stop = empty::page(ui, None, &title, "", t!("opening-stop"));
                 widgets::paint_spinner(ui, Pos2::new(rect.center().x, rect.top() + rect.height() * empty::TOP - 24.0), true);
+                if stop {
+                    self.stop_opening();
+                }
                 return;
             }
             let ctx = ui.ctx().clone();
@@ -1677,6 +1709,18 @@ impl DocsApp {
         }
     }
 
+    /// The question asked when a comic book unpacks to more than the limit: open it, or not.
+    fn past_limit_window(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.past_limit.take() else { return };
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let (title, line, yes) = rivet_doc::past_limit_question(&name);
+        match dialog::confirm(ctx, "docs-past-limit", &Question::new(&title, &yes).line(&line)) {
+            Some(Answer::Yes) => self.open_with(path, None, true),
+            Some(Answer::No) => {}
+            None => self.past_limit = Some(path),
+        }
+    }
+
     fn properties_window(&mut self, ctx: &egui::Context) {
         if !self.properties {
             return;
@@ -1887,6 +1931,7 @@ impl eframe::App for DocsApp {
             self.lines.toast(&ctx, "reader");
         }
         self.password_window(&ctx);
+        self.past_limit_window(&ctx);
         self.properties_window(&ctx);
         self.prefs_window(&ctx);
         self.quick_panel(&ctx);

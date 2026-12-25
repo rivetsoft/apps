@@ -1,0 +1,4 @@
+- With a screen reader, the window is called by its title, right-click menus read as menus with menu items, and Shift+F10 puts the keyboard on the menu's first item.
+- With a screen reader, the sidebar's and Peek's edges are called Sidebar width and Peek width and say their width as a whole percent.
+- With a screen reader, Show places, Show the folder tree and the other on-or-off buttons read as toggles when off as well as on.
+- Changing contrast, motion or text size in Shell Settings no longer flashes "Desktop colors changed".

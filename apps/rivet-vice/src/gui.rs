@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use eframe::egui::{self, Color32, Key, Pos2, Rect, Sense, Vec2};
-use rivet_archive::{Entry, Format};
+use rivet_archive::{Entry, Format, Limit};
 use rivet_i18n::{fmt, t};
 use rivet_look::a11y::{self, Access, Role};
 use rivet_look::builtin_icons::BuiltinColors;
@@ -49,6 +49,8 @@ enum Msg {
     Listed(PathBuf, Result<Vec<Entry>, String>),
     /// Work finished: what to say, and something made to point at.
     Said(Line, Option<PathBuf>),
+    /// This archive unpacks to more than the limit: where it was going, and which part of it.
+    OverLimit(PathBuf, PathBuf, Option<Vec<String>>),
     /// A new archive was made: open it.
     Made(PathBuf),
     /// Things were put into the archive: read it again, and say what was added.
@@ -123,6 +125,8 @@ pub struct ViceApp {
     shown: Option<PathBuf>,
     chooser: Chooser<Ask>,
     making: Option<Making>,
+    /// An extraction stopped at the limit, waiting on the person: where to, and which part.
+    past_limit: Option<(PathBuf, Option<Vec<String>>)>,
     /// Quick Actions (Ctrl+Shift+P), while it's open.
     quick: Option<rivet_look::quick::QuickPanel>,
     /// Listening for files dropped on the window (Wayland) has been started.
@@ -262,6 +266,7 @@ impl ViceApp {
             shown: None,
             chooser: Chooser::default(),
             making: None,
+            past_limit: None,
             quick: None,
             drops: false,
             tx,
@@ -297,6 +302,7 @@ impl ViceApp {
                     app.selected = ["Trip/Photos/harbor.jpg", "Trip/Photos/low tide.jpg"].into_iter().map(String::from).collect();
                 }
                 "done" => app.say(&cc.egui_ctx, Line::done(t!("said-extracted", place = "~/Documents/Trip")), Some(PathBuf::from("/home/sam/Documents/Trip"))),
+                "past-limit" => app.past_limit = Some((PathBuf::from("/home/sam/Documents"), None)),
                 "find" => {
                     app.finding = true;
                     app.find = "pdf".into();
@@ -410,20 +416,39 @@ impl ViceApp {
     }
 
     fn extract(&mut self, into: PathBuf, only_selected: bool) {
+        let some = only_selected.then(|| self.selected.iter().cloned().collect());
+        self.extract_within(into, some, Limit::USUAL);
+    }
+
+    /// Extract all of the archive, or `some` of it, held to `limit`: over it, nothing is left
+    /// and the person is asked whether to go on.
+    fn extract_within(&mut self, into: PathBuf, some: Option<Vec<String>>, limit: Limit) {
         let Some(archive) = self.archive.clone() else { return };
         let name = self.archive_name();
-        if only_selected {
-            let paths: Vec<String> = self.selected.iter().cloned().collect();
+        if let Some(paths) = some {
             let count = paths.len();
-            self.work(t!("work-extracting-from", name = name.as_str()), move |stop| match rivet_archive::extract_some(&archive, &paths, &into, stop) {
+            self.work(t!("work-extracting-from", name = name.as_str()), move |stop| match rivet_archive::extract_some_within(&archive, &paths, &into, limit, stop) {
                 Ok(_) => Msg::Said(Line::done(t!("said-extracted-some", count = count, place = tidy_path(&into))), Some(into)),
+                Err(e) if e == rivet_archive::OVER_LIMIT => Msg::OverLimit(archive, into, Some(paths)),
                 Err(e) => Msg::Said(trouble(t!("error-extract"), &e), None),
             });
         } else {
-            self.work(t!("work-extracting", name = name.as_str()), move |stop| match rivet_archive::extract(&archive, &into, stop, &rivet_archive::free_name) {
+            self.work(t!("work-extracting", name = name.as_str()), move |stop| match rivet_archive::extract_within(&archive, &into, limit, stop, &rivet_archive::free_name) {
                 Ok(made) => Msg::Said(Line::done(t!("said-extracted", place = tidy_path(&made))), Some(made)),
+                Err(e) if e == rivet_archive::OVER_LIMIT => Msg::OverLimit(archive, into, None),
                 Err(e) => Msg::Said(trouble(t!("error-extract"), &e), None),
             });
+        }
+    }
+
+    /// The question asked when an archive unpacks to more than the limit: go on, or leave it.
+    fn past_limit_window(&mut self, ctx: &egui::Context) {
+        let Some((into, some)) = self.past_limit.take() else { return };
+        let (title, line, yes) = rivet_archive::past_limit_question(&self.archive_name());
+        match dialog::confirm(ctx, "vice-past-limit", &Question::new(&title, &yes).line(&line)) {
+            Some(Answer::Yes) if self.live() => self.extract_within(into, some, Limit::NONE),
+            Some(Answer::No) => {}
+            _ => self.past_limit = Some((into, some)),
         }
     }
 
@@ -498,6 +523,12 @@ impl ViceApp {
                     self.busy = None;
                     self.say(ctx, line, show);
                 }
+                Msg::OverLimit(archive, into, some) => {
+                    self.busy = None;
+                    if self.archive.as_ref() == Some(&archive) {
+                        self.past_limit = Some((into, some));
+                    }
+                }
                 Msg::Made(archive) => {
                     self.busy = None;
                     self.open(archive.clone());
@@ -530,7 +561,7 @@ impl ViceApp {
             (t!("drop-open").to_string(), t!("drop-open-line").to_string())
         };
         let dropped = rivet_kit::wldrop::show(ctx, area, &title, &hint);
-        if !dropped.is_empty() && self.busy.is_none() && self.making.is_none() {
+        if !dropped.is_empty() && self.busy.is_none() && self.making.is_none() && self.past_limit.is_none() {
             match dropped.as_slice() {
                 _ if self.addable() => self.add(dropped),
                 [one] if rivet_archive::is_archive(one) => self.open(one.clone()),
@@ -571,7 +602,7 @@ impl ViceApp {
     /// The keys: Quit, Preferences, the menu bar and Keyboard Shortcuts always; the rest while
     /// no question or Preferences is up, the list's only while no text field has the keyboard.
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        let asking = self.making.is_some() || self.prefs.open || self.quick.is_some();
+        let asking = self.making.is_some() || self.past_limit.is_some() || self.prefs.open || self.quick.is_some();
         if !asking && self.finding && ctx.input(|i| i.key_pressed(Key::Escape)) {
             self.close_find();
             return;
@@ -1219,6 +1250,7 @@ impl eframe::App for ViceApp {
         let area = egui::CentralPanel::default().frame(list).show(ui, |ui| self.list(ui)).response.rect;
         self.drops(&ctx, area);
         self.making_window(&ctx);
+        self.past_limit_window(&ctx);
         self.prefs_window(&ctx);
         self.quick_actions(&ctx);
         if let Some(shot) = self.shot.as_mut() {

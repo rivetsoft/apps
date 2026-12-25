@@ -81,6 +81,7 @@ card-allow-updates = Permitir atualizações
 card-keep-version = Manter esta versão
 card-remove = Remover…
 card-more = Mais para { $app }
+card-action = { $action }, { $app }
 card-icon = Ícone do { $app }
 
 ## An app's card: the tag after its name, when its version isn't from the channel the person picked.
@@ -450,3 +451,30 @@ settings-build-hint = Demora mais que baixar e precisa do Rust, de um compilador
 settings-build-files = Os arquivos de compilação ocupam { $size }
 settings-build-remove = Remover
 tray-building = Compilando { $app }…
+
+## System updates.
+
+view-system = Sistema
+system-update = Atualizar agora
+system-check-again = Verificar de novo
+system-restart = Reiniciar agora
+system-updated = O sistema está atualizado.
+system-looking = Procurando atualizações do sistema…
+system-on-checked = { $system }, verificado { $ago }
+system-check-failed = Não foi possível procurar atualizações do sistema: { $error }.
+system-flatpak-check-failed = Não foi possível procurar atualizações do Flatpak: { $error }
+settings-system = Atualizações do sistema
+settings-system-other = { $updater } atualiza este sistema.
+settings-system-open = Abrir { $updater }
+settings-system-open-failed = Não foi possível abrir { $updater }: { $error }
+settings-system-on = Atualizar o sistema pelo Rivet Manager
+settings-system-mixtape = Uma só atualização cobre os pacotes do sistema, o desktop Rivet e os aplicativos Flatpak.
+settings-system-through = As atualizações passam pelo { $program }, e os aplicativos Flatpak são atualizados junto.
+settings-system-needs-packagekit = Precisa do PackageKit, que não está instalado aqui.
+settings-system-image = Este sistema é atualizado como uma imagem inteira, então o Rivet Manager deixa as atualizações com ele.
+settings-system-live = Uma sessão live não é atualizada. As atualizações do sistema começam depois que ele for instalado.
+tray-system-ready = Há atualizações do sistema prontas: { $summary }
+tray-system-update = Atualizar o sistema…
+notify-system = Há atualizações do sistema prontas
+notify-system-update = Atualizar
+help-system = Abre a janela na visualização Sistema

@@ -60,7 +60,7 @@ impl From<OpenError> for CoverError {
         match e {
             OpenError::NeedsPassword { .. } => CoverError::Locked,
             OpenError::NoPdfium(_) => CoverError::NoPdfium,
-            OpenError::Failed(_) => CoverError::Failed,
+            OpenError::Failed(_) | OpenError::TooBig => CoverError::Failed,
         }
     }
 }

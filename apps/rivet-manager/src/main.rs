@@ -15,7 +15,7 @@ use rivet_i18n::t;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 /// `rivet-manager --help`: each command with what it does, lined up after it.
 fn help() -> String {
@@ -23,6 +23,7 @@ fn help() -> String {
         ("rivet-manager", t!("help-open")),
         ("rivet-manager --tray", t!("help-tray")),
         ("rivet-manager check", t!("help-check")),
+        ("rivet-manager --system", t!("help-system")),
         ("rivet-manager list", t!("help-list")),
         ("rivet-manager install APP...", t!("help-install")),
         ("rivet-manager update", t!("help-update")),
@@ -67,6 +68,8 @@ const WINDOW_PATH: &str = "/io/github/ulinaaron/RivetManager";
 struct Raise(
     Arc<AtomicBool>,
     Arc<std::sync::Mutex<Option<eframe::egui::Context>>>,
+    /// The System view was asked for (1), or the system's update (2).
+    Arc<AtomicU8>,
 );
 
 #[zbus::interface(name = "io.github.ulinaaron.RivetManager1")]
@@ -78,6 +81,13 @@ impl Raise {
         {
             ctx.request_repaint();
         }
+    }
+
+    /// Come forward on the System view, and start its update when `update` says so (the
+    /// password window still asks).
+    fn show_system(&self, update: bool) {
+        self.2.store(if update { 2 } else { 1 }, Ordering::Relaxed);
+        self.show();
     }
 }
 
@@ -371,6 +381,7 @@ fn main() -> ExitCode {
     if screenshot.is_none() && !matches!(args.first().map(String::as_str), Some("-h" | "--help" | "help" | "-V" | "--version" | "version")) {
         take_over();
     }
+    let goto = Arc::new(AtomicU8::new(0));
     match args.first().map(String::as_str) {
         Some("-h" | "--help" | "help") => {
             println!("{}", help());
@@ -393,6 +404,9 @@ fn main() -> ExitCode {
             };
         }
         Some("--tray" | "tray") => return tray::run(),
+        // The window on its System view; --system-update also starts the update.
+        Some("--system") => goto.store(1, Ordering::Relaxed),
+        Some("--system-update") => goto.store(2, Ordering::Relaxed),
         Some("check") => return cli_check(),
         Some("list") => return cli_list(),
         Some("install") => {
@@ -436,14 +450,14 @@ fn main() -> ExitCode {
             Some([w.parse().ok()?, h.parse().ok()?])
         });
         rivet_kit::headless::run(size.unwrap_or([1000.0, 720.0]), move |cc| {
-            Box::new(gui::ManagerApp::new(cc, screenshot, raise))
+            Box::new(gui::ManagerApp::new(cc, screenshot, raise, goto))
         });
         return ExitCode::SUCCESS;
     }
     // One window: a second start brings the first forward instead.
     let ctx_slot: Arc<std::sync::Mutex<Option<eframe::egui::Context>>> = Arc::default();
     let _bus = zbus::blocking::connection::Builder::session()
-        .and_then(|b| b.serve_at(WINDOW_PATH, Raise(raise.clone(), ctx_slot.clone())))
+        .and_then(|b| b.serve_at(WINDOW_PATH, Raise(raise.clone(), ctx_slot.clone(), goto.clone())))
         .and_then(|b| b.build())
         .ok()
         .and_then(|conn| {
@@ -458,13 +472,10 @@ fn main() -> ExitCode {
             }
         });
     if let Some(Err(conn)) = &_bus {
-        let _ = conn.call_method(
-            Some(WINDOW_NAME),
-            WINDOW_PATH,
-            Some("io.github.ulinaaron.RivetManager1"),
-            "Show",
-            &(),
-        );
+        let _ = match goto.load(Ordering::Relaxed) {
+            0 => conn.call_method(Some(WINDOW_NAME), WINDOW_PATH, Some("io.github.ulinaaron.RivetManager1"), "Show", &()),
+            n => conn.call_method(Some(WINDOW_NAME), WINDOW_PATH, Some("io.github.ulinaaron.RivetManager1"), "ShowSystem", &(n == 2)),
+        };
         println!("{}", t!("cli-already-open"));
         return ExitCode::SUCCESS;
     }
@@ -491,7 +502,7 @@ fn main() -> ExitCode {
             if let Ok(mut c) = ctx_slot.lock() {
                 *c = Some(cc.egui_ctx.clone());
             }
-            let app: Box<dyn eframe::App> = Box::new(gui::ManagerApp::new(cc, None, raise));
+            let app: Box<dyn eframe::App> = Box::new(gui::ManagerApp::new(cc, None, raise, goto));
             Ok(if glass { rivet_kit::glass::clear(app) } else { app })
         }),
     ) {

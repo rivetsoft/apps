@@ -120,7 +120,9 @@ pub fn pack(dir: &Path, out_dir: &Path) -> Result<Packed> {
     let itself = archive.strip_prefix(&dir).ok().map(Path::to_path_buf);
     check_tree(&dir, &dir, itself.as_deref())?;
     let parent = dir.parent().ok_or("a plugin's folder can't be /")?;
-    let tmp = archive.with_extension("gz.part");
+    // Written inside the plugin's folder, the part would change the folder under tar ("file
+    // changed as we read it"), so it's made in the temporary folder and copied in after.
+    let tmp = if itself.is_some() { std::env::temp_dir().join(format!("rivet-pack-{}-{name}.part", std::process::id())) } else { archive.with_extension("gz.part") };
     let made = write_archive(parent, &id, itself.as_deref(), &tmp);
     if let Err(e) = made {
         let _ = std::fs::remove_file(&tmp);
@@ -131,7 +133,11 @@ pub fn pack(dir: &Path, out_dir: &Path) -> Result<Packed> {
         let _ = std::fs::remove_file(&tmp);
         return Err(format!("the archive is {} MB; the shell takes at most 32 MB", bytes.div_ceil(1 << 20)));
     }
-    std::fs::rename(&tmp, &archive).map_err(|e| format!("couldn't write {}: {e}", archive.display()))?;
+    let placed = if itself.is_some() { std::fs::copy(&tmp, &archive).map(|_| ()).and_then(|()| std::fs::remove_file(&tmp)) } else { std::fs::rename(&tmp, &archive) };
+    if let Err(e) = placed {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("couldn't write {}: {e}", archive.display()));
+    }
     let sha256 = sha256(&archive)?;
     let sidecar = archive.with_file_name(format!("{name}.sha256"));
     std::fs::write(&sidecar, format!("{sha256}  {name}\n")).map_err(|e| format!("couldn't write {}: {e}", sidecar.display()))?;

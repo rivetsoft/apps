@@ -25,6 +25,7 @@ error-kept-at = se mantiene en { $version }, así que no se instaló nada
 error-newer-installed = mientras tanto se instaló { $version }, que es más reciente, así que no se instaló nada
 error-needs-client = { $app } necesita { $program } { $version } o posterior para instalarse: actualiza primero { $program } y vuelve a intentarlo
 error-not-this-apps-release = esa versión no es de esta app
+error-yanked = { $app } { $version } se retiró por un problema. Elige una versión más reciente.
 error-no-download = { $release } no tiene descarga para este equipo ({ $os } { $arch }), así que no se instaló nada
 error-no-checksum = { $release } no tiene suma de comprobación para verificar la descarga, así que no se instaló nada
 error-no-installer = la descarga no trae instalador (install.sh)
@@ -49,6 +50,8 @@ error-server-refused = el servidor rechazó la descarga ({ $code }), así que no
 error-bad-checksum-file = la suma de comprobación publicada no es válida, así que no se instaló nada
 error-run-sha256sum = no se pudo ejecutar sha256sum: { $error }
 error-checksum-mismatch = la descarga no coincide con su suma de comprobación, así que no se instaló nada. Puede que se dañara por el camino: vuelve a intentarlo
+error-signature-missing = { $app } { $version } no está firmada, así que no se instaló nada. Si acaba de salir, vuelve a intentarlo en unos minutos
+error-signature-bad = la firma de la descarga no era válida, así que no se instaló nada
 error-install = no se pudo instalar: { $error }
 error-start-installer = no se pudo iniciar su instalador: { $error }
 error-installer-timeout = su instalador no terminó en 5 minutos
@@ -341,3 +344,40 @@ build-failed-above = { $app } no se compiló desde { $reference } ({ $commit });
 build-doesnt-start = se compiló, pero { $path } no se inicia
 build-wrong-version = se compiló, pero el programa dice que es la { $got } en lugar de la { $want }
 build-needs-newer-rust = compilar desde el código necesita Rust { $version } o posterior: actualízalo y vuelve a intentarlo
+
+## System updates.
+
+system-summary-size = { $count ->
+    [one] 1 actualización, { $size } por descargar
+   *[other] { $count } actualizaciones, { $size } por descargar
+}
+system-summary = { $count ->
+    [one] 1 actualización
+   *[other] { $count } actualizaciones
+}
+system-up-to-date = El sistema está al día.
+system-step-keyring = Actualizando primero el llavero…
+system-step-packages = Actualizando el sistema…
+system-step-flatpak = Actualizando las aplicaciones Flatpak…
+system-reboot-ahead-kernel = Esta actualización trae un kernel nuevo. Reinicia cuando termine.
+system-reboot-ahead-core = Esta actualización cambia partes centrales del sistema. Reinicia cuando termine.
+system-reboot-kernel = Reinicia para usar el kernel nuevo.
+system-reboot-core = Reinicia para terminar la actualización.
+system-snapshots = { $program } guarda instantáneas aquí. Si esta actualización sale mal, vuelve a una anterior a ella.
+system-pacnew = { $count ->
+    [one] Un archivo de configuración que cambiaste tiene al lado una versión nueva para combinar: { $files }
+   *[other] { $count } archivos de configuración que cambiaste tienen al lado versiones nuevas para combinar: { $files }
+}
+system-locked-by = { $program } está usando el gestor de paquetes. Inténtalo de nuevo cuando termine.
+system-lock-stale = Un gestor de paquetes dejó su bloqueo atrás. Si no se está instalando nada, ejecuta { $command } en una terminal y vuelve a intentarlo.
+system-declined = No se dio la contraseña, así que no se actualizó nada.
+system-cant-ask = { $program } no puede pedir tu contraseña aquí. Ejecuta { $command } en una terminal.
+system-failed = La actualización se detuvo: { $detail }. Ejecuta { $command } en una terminal para terminarla.
+system-failed-plain = La actualización se detuvo. Ejecuta { $command } en una terminal para ver por qué.
+system-flatpak-failed = Las aplicaciones Flatpak no se actualizaron: { $detail }
+system-restart-failed = No se pudo reiniciar desde aquí. Ejecuta { $command } en una terminal.
+system-missing-program = { $program } no está instalado
+system-no-repos = pacman no tiene ningún repositorio
+system-download-failed = no se pudo descargar la lista de paquetes de { $repo }
+system-run = no se pudo ejecutar { $program }: { $error }
+system-run-failed = { $program } no dijo por qué

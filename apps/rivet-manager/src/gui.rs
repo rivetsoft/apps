@@ -36,6 +36,7 @@ mod building;
 mod cloud;
 mod plugins;
 mod intro;
+mod system;
 
 /// What a key, a menu row or Quick Actions can ask for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -75,15 +76,20 @@ pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum View {
     Apps,
+    /// The system's own updates: on Rivet Mixtape, or where the person turned them on.
+    System,
     Plugins,
     Doctor,
     Cloud,
     Settings,
 }
 
-/// The views, in the toolbar's switch and the View menu.
-fn views() -> [(View, &'static str); 5] {
-    [(View::Apps, t!("view-apps")), (View::Plugins, t!("view-plugins")), (View::Doctor, t!("view-doctor")), (View::Cloud, t!("view-cloud")), (View::Settings, t!("view-settings"))]
+/// The views, in the toolbar's switch and the View menu; System only where Rivet Manager
+/// updates the system.
+fn views(system: bool) -> Vec<(View, &'static str)> {
+    let mut all = vec![(View::Apps, t!("view-apps")), (View::System, t!("view-system")), (View::Plugins, t!("view-plugins")), (View::Doctor, t!("view-doctor")), (View::Cloud, t!("view-cloud")), (View::Settings, t!("view-settings"))];
+    all.retain(|(v, _)| *v != View::System || system);
+    all
 }
 
 /// Which apps the Apps view shows.
@@ -125,8 +131,13 @@ const CARD_SPACE: f32 = 12.0;
 /// How tall a card's insides are when its description keeps `lines` lines: the same for every
 /// card, whatever it says.
 fn card_height(lines: usize) -> f32 {
-    let text = NAME_H + LINE_GAP + DESC_ROW * lines as f32 + LINE_GAP + META_H;
-    text.max(CARD_ICON) + 14.0 + ACTION_H
+    let text = tall(NAME_H) + LINE_GAP + tall(DESC_ROW) * lines as f32 + LINE_GAP + tall(META_H);
+    text.max(CARD_ICON) + 14.0 + tall(ACTION_H)
+}
+
+/// A line's height at the desktop's text size: a card's lines grow with their text.
+fn tall(h: f32) -> f32 {
+    (h * fonts::scale()).round()
 }
 
 /// A version as a card shows it: `0.6.0`, or an edge build by its day, `Dec 17 build`.
@@ -326,6 +337,9 @@ pub struct ManagerApp {
     doctor_rx: Option<Receiver<Report>>,
     cloud: cloud::CloudPage,
     plugins: plugins::PluginsPage,
+    system: system::SystemPage,
+    /// Another `rivet-manager` asked for the System view (1), or for the update to start (2).
+    goto: Arc<std::sync::atomic::AtomicU8>,
     accounts: rivet_accounts::ui::page::Page,
     /// The introduction's step, while it shows.
     intro: Option<usize>,
@@ -341,7 +355,7 @@ pub struct ManagerApp {
 }
 
 impl ManagerApp {
-    pub fn new(cc: &eframe::CreationContext, screenshot: Option<PathBuf>, raise: Arc<AtomicBool>) -> ManagerApp {
+    pub fn new(cc: &eframe::CreationContext, screenshot: Option<PathBuf>, raise: Arc<AtomicBool>, goto: Arc<std::sync::atomic::AtomicU8>) -> ManagerApp {
         let mut s = Settings::load();
         let demo = screenshot.is_some();
         if demo {
@@ -356,6 +370,7 @@ impl ManagerApp {
             Ok("doctor") => View::Doctor,
             Ok("cloud") => View::Cloud,
             Ok("plugins") => View::Plugins,
+            Ok("system") => View::System,
             _ => View::Apps,
         };
         let mut app = ManagerApp {
@@ -388,6 +403,9 @@ impl ManagerApp {
             doctor_rx: None,
             cloud: if demo { cloud::CloudPage::sample() } else { cloud::CloudPage::new(&cc.egui_ctx) },
             plugins: if demo { plugins::PluginsPage::sample() } else { plugins::PluginsPage::new() },
+            // Checks: RIVET_MANAGER_SYSTEM names the System view's scene (gui/system.rs).
+            system: if demo { system::SystemPage::sample(&cc.egui_ctx) } else { system::SystemPage::new(&cc.egui_ctx) },
+            goto,
             // Checks: RIVET_MANAGER_ACCOUNTS=add opens Add Account on the Online Accounts page.
             accounts: if demo { rivet_accounts::ui::page::Page::sample_named(&std::env::var("RIVET_MANAGER_ACCOUNTS").unwrap_or_default()) } else { Default::default() },
             // Checks: RIVET_MANAGER_INTRO names the step shown, from 1.
@@ -828,7 +846,7 @@ impl ManagerApp {
             self.item(m, &keys::QUIT, true);
         });
         m.menu(t!("menu-view"), |m| {
-            for (view, label) in views() {
+            for (view, label) in views(self.system.shown()) {
                 if m.radio(label, "", self.view == view) {
                     self.view = view;
                     self.leave_intro();
@@ -891,7 +909,7 @@ impl ManagerApp {
             self.brand(ui, w >= BRAND_NAME_FROM);
             ui.add_space(toolbar::GROUP_GAP + 8.0);
             let mut view = self.view;
-            let views = views();
+            let views = views(self.system.shown());
             if w >= VIEWS_FROM {
                 ui.scope_builder(rivet_look::a11y::area(Role::TabList, t!("view-switch")), |ui| widgets::segmented(ui, &mut view, &views));
             } else {
@@ -1480,6 +1498,7 @@ impl ManagerApp {
                             });
                         });
                     });
+                    self.system.settings_card(ui);
                     if crate::catalog::builds_here() {
                         prefs::card(ui, t!("settings-source"), |ui| {
                             ui.checkbox(&mut self.s.build_from_source, t!("settings-build-source"));
@@ -1515,7 +1534,7 @@ impl ManagerApp {
                     hint(ui, t!("settings-others-left"));
                 }),
                 SettingsPage::Accounts => {
-                    self.accounts.show(ui, &|ui, title, body| prefs::card(ui, title, |ui| body(ui)));
+                    self.accounts.show(ui, &|ui, title, body| prefs::card(ui, title, |ui| body(ui)), true);
                 }
                 SettingsPage::Tools => {
                     prefs::tools(ui, "Rivet Manager", "", &rivet_install::tools::tools(), &mut self.s.ai);
@@ -1785,14 +1804,14 @@ fn draw_card_body(ui: &mut egui::Ui, rect: Rect, lines: usize, c: &CardView, acc
 
     // The "…" button is a toolbar button, taller than the name's line: it reaches up and right
     // into the card's padding, so it ends where the description starts.
-    let more_r = Rect::from_min_size(egui::pos2(rect.right() + MORE_OUT - toolbar::BUTTON.x, rect.top() + NAME_H + LINE_GAP - toolbar::BUTTON.y), toolbar::BUTTON);
+    let more_r = Rect::from_min_size(egui::pos2(rect.right() + MORE_OUT - toolbar::BUTTON.x, rect.top() + tall(NAME_H) + LINE_GAP - toolbar::BUTTON.y), toolbar::BUTTON);
     if c.more {
         let r = place(ui, more_r, Layout::right_to_left(Align::Center), |ui| widgets::quiet(ui, |ui| toolbar::icon_menu_button(ui, rivet_look::glyphs::Glyph::More, "…", &t!("card-more", app = c.title.as_str()), true, |ui| more(ui)).rect));
         out.parts.push(r);
     }
 
     // The name, and its tag after it.
-    let name_r = Rect::from_min_max(egui::pos2(x, rect.top()), egui::pos2(more_r.left() - 4.0, rect.top() + NAME_H));
+    let name_r = Rect::from_min_max(egui::pos2(x, rect.top()), egui::pos2(more_r.left() - 4.0, rect.top() + tall(NAME_H)));
     let tag_w = c.tag.map_or(0.0, |(t, _)| width_of(ui, t, 12.0) + 24.0);
     place(ui, name_r, Layout::left_to_right(Align::Center), |ui| {
         let r = ui
@@ -1808,7 +1827,7 @@ fn draw_card_body(ui: &mut egui::Ui, rect: Rect, lines: usize, c: &CardView, acc
     });
 
     // The description, in the lines every card keeps for it.
-    let desc_r = Rect::from_min_size(egui::pos2(x, name_r.bottom() + LINE_GAP), Vec2::new(rect.right() - x, DESC_ROW * lines as f32));
+    let desc_r = Rect::from_min_size(egui::pos2(x, name_r.bottom() + LINE_GAP), Vec2::new(rect.right() - x, tall(DESC_ROW) * lines as f32));
     place(ui, desc_r, Layout::top_down(Align::Min), |ui| {
         let mut job = egui::text::LayoutJob::single_section(c.blurb.clone(), egui::TextFormat::simple(fonts::ui_font(12.5), v.text_color()));
         job.wrap.max_rows = lines;
@@ -1822,7 +1841,7 @@ fn draw_card_body(ui: &mut egui::Ui, rect: Rect, lines: usize, c: &CardView, acc
 
     // The status line. When it can't hold both ends, news the button already gives goes first,
     // then the version's "Installed".
-    let meta_r = Rect::from_min_size(egui::pos2(x, desc_r.bottom() + LINE_GAP), Vec2::new(rect.right() - x, META_H));
+    let meta_r = Rect::from_min_size(egui::pos2(x, desc_r.bottom() + LINE_GAP), Vec2::new(rect.right() - x, tall(META_H)));
     let full = |what: &str, ver: &str| width_of(ui, &format!("{what} · {ver}"), 12.0);
     let tight = c.version.as_ref().is_some_and(|(what, ver, _)| width_of(ui, &c.left.0, 12.0) + 12.0 + full(what, ver) > meta_r.width());
     let left = if tight && c.news { "" } else { c.left.0.as_str() };
@@ -1854,7 +1873,7 @@ fn draw_card_body(ui: &mut egui::Ui, rect: Rect, lines: usize, c: &CardView, acc
     });
 
     // The row of actions.
-    let action_r = Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - ACTION_H), rect.right_bottom());
+    let action_r = Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - tall(ACTION_H)), rect.right_bottom());
     let n = c.slots.len().max(1) as f32;
     let each = (action_r.width() - ACTION_GAP * (n - 1.0)) / n;
     let is_button = |s: &Slot| matches!(s, Slot::Button(..) | Slot::Danger(_));
@@ -1867,7 +1886,7 @@ fn draw_card_body(ui: &mut egui::Ui, rect: Rect, lines: usize, c: &CardView, acc
     let mut left = action_r.right() - used;
     for (k, slot) in c.slots.iter().enumerate() {
         let w = if is_button(slot) { button_w } else { other_w };
-        let r = Rect::from_min_size(egui::pos2(left, action_r.top()), Vec2::new(w, ACTION_H));
+        let r = Rect::from_min_size(egui::pos2(left, action_r.top()), Vec2::new(w, tall(ACTION_H)));
         left += w + ACTION_GAP;
         // A danger button fills its place by stretching in a justified row.
         let layout = match slot {
@@ -1878,10 +1897,11 @@ fn draw_card_body(ui: &mut egui::Ui, rect: Rect, lines: usize, c: &CardView, acc
             Slot::Button(label, enabled) => {
                 let b = ui.add_enabled(*enabled, egui::Button::new(label.as_str()).corner_radius(r_button()).truncate().min_size(r.size()));
                 let b = if width_of(ui, label, 14.0) + 16.0 > r.width() { b.on_hover_text(label) } else { b };
+                let b = b.role(Role::Button, t!("card-action", action = label.as_str(), app = c.title.as_str()));
                 (b.clicked(), b.rect)
             }
             Slot::Danger(label) => {
-                let b = widgets::danger_button(ui, label);
+                let b = widgets::danger_button(ui, label).role(Role::Button, t!("card-action", action = label.as_str(), app = c.title.as_str()));
                 (b.clicked(), b.rect)
             }
             Slot::Text(text) => (false, ui.add(egui::Label::new(small(text, weak)).truncate()).rect),
@@ -1972,6 +1992,23 @@ impl eframe::App for ManagerApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
         self.poll();
+        self.system.poll();
+        match self.goto.load(Ordering::Relaxed) {
+            0 => {}
+            // The tray or a notification asked for the System view, once it's known to be there.
+            n if self.system.shown() => {
+                self.goto.store(0, Ordering::Relaxed);
+                self.leave_intro();
+                self.view = View::System;
+                if n == 2 {
+                    self.system.update();
+                }
+            }
+            _ => {}
+        }
+        if self.view == View::System && !self.system.shown() {
+            self.view = View::Apps;
+        }
         if self.view == View::Doctor && self.loaded && self.doctor.is_none() && self.doctor_rx.is_none() {
             self.run_doctor();
         }
@@ -2015,6 +2052,7 @@ impl eframe::App for ManagerApp {
                     View::Apps => self.apps_view(ui),
                     View::Doctor => self.doctor_view(ui),
                     View::Cloud => self.cloud.show(ui),
+                    View::System => self.system.show(ui),
                     View::Plugins => self.plugins.show(ui),
                     View::Settings => self.settings_view(ui),
                 }
