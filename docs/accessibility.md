@@ -237,7 +237,7 @@ Fingers work across the desktop, with no setting to turn on.
 - **Softcore** gives each finger to the app under it, or clicks for an app that doesn't take
   touch, keeps three fingers for the strip, the workspaces and the overview, and one finger
   in from the top or bottom edge for the overview and the launcher. A pen gets pressure,
-  tilt, its buttons and its eraser through tablet-v2. Its manual's "Fingers and pens" has
+  tilt, its buttons and its eraser through tablet-v2. Its manual's "Touch and pens" has
   the settings, and which display a touchscreen or a tablet lies over.
 - **Rivet's apps** get fingers from winit through eframe: a tap, a long press for the
   right-click menu, a drag to scroll, and two fingers to zoom where an app zooms. The

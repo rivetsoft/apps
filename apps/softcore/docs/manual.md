@@ -555,7 +555,7 @@ Softcore starts one after a moment (`rivet-shell msg lock`, else `rivet-shell lo
 `SOFTCORE_LOCK_SCREEN` names another command), and again every few seconds while there is
 none.
 
-## Fingers and pens
+## Touch and pens
 
 Three fingers on a touchpad move the strip. Sideways, the columns follow them; up and down,
 the workspaces do, since they're stacked that way. Four fingers up open the overview, and
@@ -576,13 +576,13 @@ pixel. `touch_gestures=off` leaves all of them to the apps. An app that doesn't 
 gets the finger as the pointer: a tap is a left click and a drag holds the button down, so
 title bars, the overview and older programs work by touch too (`touch_clicks=off` stops it).
 
-One finger swiped in from the top edge of a touchscreen opens the overview, and closes it
-again; one swiped up from the bottom edge opens the launcher (it runs `rivet-shell msg
-launcher`, or what `SOFTCORE_LAUNCHER` names). The finger has to land within 12 pixels of
-the edge and go 48 in. A tap on the edge is still a tap on what is there, and a finger that
+A swipe in from the top edge of a touchscreen opens the overview, and closes it
+again; a swipe up from the bottom edge opens the launcher (it runs `rivet-shell msg
+launcher`, or what `SOFTCORE_LAUNCHER` names). The touch has to land within 12 pixels of
+the edge and go 48 in. A tap on the edge is still a tap on what is there, and a touch that
 goes along the edge is a drag for it. `touch_edge_top` and `touch_edge_bottom` take
-`overview`, `launcher` or `nothing`, and `touch_gestures=off` turns both off with the three
-fingers. On the lock screen, edges do nothing.
+`overview`, `launcher` or `nothing`, and `touch_gestures=off` turns both off with the
+three-finger swipes. On the lock screen, edges do nothing.
 
 A pen moves the pointer and gives the app under it pressure, tilt and its buttons through
 tablet-v2, and its other end as an eraser. An app that doesn't take pens gets clicks
@@ -606,7 +606,7 @@ the edges and the touchscreen's display are on the Softcore page under Gestures,
 tablet's display and the pen's buttons under Pen.
 
 With `--headless`, where there is no touchscreen, `softcore msg debug touch NAME down SLOT
-X Y`, `move SLOT X Y`, `up SLOT` and `cancel` put fingers on one called NAME, and `debug pen
+X Y`, `move SLOT X Y`, `up SLOT` and `cancel` simulate touches on one called NAME, and `debug pen
 NAME in X Y` (`eraser X Y` for its other end), `move X Y [PRESSURE]`, `down`, `up`, `button
 1|2 press|release` and `out` work a pen on a tablet called NAME. X, Y and the pressure go
 from 0 to 1 across the device, so they land on the display the settings give it.

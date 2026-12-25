@@ -1,4 +1,4 @@
-- **Edge swipes on touchscreens.** One finger down from the top edge opens the overview, and one up from the bottom edge opens the launcher. `touch_edge_top` and `touch_edge_bottom` change what each does or turn it off, and a tap on the edge is still a tap.
-- **Pen buttons you can set.** `pen_button_1` and `pen_button_2` pick what a pen's buttons click as in apps that don't take pens: right, middle, back, forward or nothing. Apps that take pens still get the pen itself, with pressure, tilt and the eraser.
-- `touch_output` and `pen_output` put every touchscreen or tablet over the display you name, without a line for each device. A finger at the far edge of a touchscreen now lands on the display's last pixel instead of just past it.
-- `softcore msg debug touch` and `debug pen` put fingers and a pen on a headless Softcore, for checks.
+- **Edge swipes on touchscreens.** Swiping down from the top edge opens the overview, and swiping up from the bottom edge opens the launcher. `touch_edge_top` and `touch_edge_bottom` change what each does or turn it off, and a tap on the edge is still a tap. Not yet checked on hardware.
+- **Pen buttons you can set.** `pen_button_1` and `pen_button_2` pick what a pen's buttons click as in apps that don't take pens: right, middle, back, forward or nothing. Apps that take pens still get the pen itself, with pressure, tilt and the eraser. Not yet checked on hardware.
+- `touch_output` and `pen_output` put every touchscreen or tablet over the display you name, without a line for each device. A touch at the far edge of a touchscreen now lands on the display's last pixel instead of just past it.
+- `softcore msg debug touch` and `debug pen` simulate touches and a pen with `--headless`, for checks.
