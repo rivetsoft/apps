@@ -1713,3 +1713,29 @@ app's switch until you set its own, and the app's switch is off until you turn i
   Rivet's computer won't start with a shared folder that is marked, or that holds a marked
   folder a few levels down, and Riveting's Computer section names the folder
   (`computer_view.rs`). Turn AI on for it, or share another folder.
+
+### Finding files from the launcher
+
+Type words in Rivet Shell's launcher and files that have them show under Files, below the apps:
+first the ones with the words in their name, then the ones with the words inside, newest first,
+each with the words around the first match. Every word typed has to be in the file, in its name
+or its text; capitals don't matter. Enter opens the file, Ctrl+Enter opens the folder it's in,
+and a right-click (or the menu key) has both (`launcher.rs`, "Show in Files").
+
+- What's looked in: Documents, Desktop and Downloads, Rivet Notes' vaults, and folders added in
+  Settings, Launcher, Files ("Also look in"). "Leave out" takes a folder and everything under it
+  out. Hidden files and folders, links, and whatever a `.gitignore` or `.ignore` file in those
+  folders leaves out are skipped.
+- What's read: plain text, Markdown and code, OpenDocument (`.odt`, `.ods`, `.odp`) and Office
+  (`.docx`, `.xlsx`, `.pptx`) files, and PDFs when Rivet Reader is installed (its PDF engine does
+  the reading). Pictures, music, video and archives are found by name. The first 256 kB of a
+  file's text is kept.
+- What's never read, whatever folder is added: `.ssh`, `.gnupg`, keyrings and password stores,
+  browser and mail profiles, cloud logins, Flatpak apps' data, and files that are keys or password
+  databases by their names (`rivet_search::never`, `secret_name`). Nothing read is sent anywhere.
+- Why results can lag: the index is built in the background at the lowest priority. It pauses on
+  battery and while the computer is busy (the Files card says which), and takes a file a second
+  or two after it's saved. Rebuild Index starts it from nothing, for when results look wrong.
+- The index is kept in the cache folder and stops growing at 256 MB; past that, new files are
+  found by name only, and the card says so. Deleting the cache folder is safe: it's built again.
+- Where there's no inotify (FreeBSD), changes are picked up by a walk every ten minutes.
