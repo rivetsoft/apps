@@ -1,1 +1,0 @@
-- A GitHub token set for checking releases (`GITHUB_TOKEN`) goes to curl on its input, never on its command line, where other users of the computer could read it. rivetctl does the same.
