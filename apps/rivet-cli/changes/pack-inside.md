@@ -1,0 +1,1 @@
+- `rivet plugin pack` run inside the plugin's own folder no longer fails now and then with "file changed as we read it".
