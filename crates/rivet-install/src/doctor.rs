@@ -1467,7 +1467,7 @@ const APP_LIBS: &[(&str, &[&str])] = &[
 ];
 
 /// Apps that need no system library to build and load none to run.
-const NO_LIBS: &[&str] = &["fetch", "icons", "cursors", "rivetctl", "cli"];
+const NO_LIBS: &[&str] = &["fetch", "icons", "cursors", "rivetctl", "gaugectl", "cli"];
 
 /// Something a build from source needs from this computer.
 #[derive(Clone, Debug, PartialEq, Eq)]
