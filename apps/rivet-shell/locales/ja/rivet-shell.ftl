@@ -2826,6 +2826,7 @@ find-title-bars-words = 装飾 ウィンドウ ボタン 閉じる 最小化 最
 section-windows = ウィンドウ
 section-keyboard-and-touchpad = キーボードとタッチパッド
 set-softcore-page-a-softcore-setting = Softcore の設定です。クリックすると Softcore のページで表示します。
+set-softcore-page-see-setting = Softcore のページで { $setting } を表示
 
 ## What rivet-shell prints on the command line
 cli-no-own-path = このプログラムが見つかりません: { $error }

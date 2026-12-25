@@ -3028,6 +3028,8 @@ find-title-bars-words = decorations window buttons close minimize maximize traff
 section-windows = Windows
 section-keyboard-and-touchpad = Keyboard and touchpad
 set-softcore-page-a-softcore-setting = A Softcore setting. Click to see it on the Softcore page.
+# What a screen reader calls Softcore's mark beside a setting. $setting is the setting's name.
+set-softcore-page-see-setting = See { $setting } on the Softcore page
 
 ## What rivet-shell prints on the command line
 # $error is the system's own message, in English.

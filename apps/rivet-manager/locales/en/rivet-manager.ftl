@@ -106,6 +106,8 @@ card-keep-version = Keep This Version
 card-remove = Remove…
 # The "…" button's tooltip. $app is the app's name.
 card-more = More for { $app }
+# What a screen reader calls a card's button: its words, then the app, as in "Open, Rivet Files".
+card-action = { $action }, { $app }
 # For screen readers: the app's icon. $app is its name.
 card-icon = { $app } icon
 
