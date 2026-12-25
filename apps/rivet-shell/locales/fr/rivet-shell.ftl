@@ -367,7 +367,7 @@ config-unfold = Dépliage
 config-soft-focus = Mise au point douce
 config-grow = Agrandissement
 config-menu = Menu
-config-large-grid = Grande grille
+config-dialog = Dialogue
 config-row = Ligne
 config-pills = Pastilles
 config-dots = Points
@@ -632,6 +632,35 @@ power-ui-log-out = Se déconnecter
 power-ui-restart = Redémarrer
 power-ui-shut-down = Éteindre
 power-ui-up-hours = Allumé depuis { $hours } h { $minutes } min
+power-ui-lock-hint = Vos applications restent ouvertes, sous mot de passe.
+power-ui-suspend-hint = L’ordinateur dort jusqu’à ce que vous le réveilliez.
+power-ui-log-out-hint = Ferme vos applications et votre session.
+power-ui-restart-hint = Ferme vos applications et relance l’ordinateur.
+power-ui-shut-down-hint = Ferme vos applications et éteint l’ordinateur.
+
+## The power dialog
+
+power-dialog-question = Que voulez-vous que l’ordinateur fasse ?
+power-dialog-turn-off = Éteindre l’ordinateur
+power-dialog-shutting-down-in =
+    { $seconds ->
+        [one] Extinction dans { $seconds } seconde
+       *[other] Extinction dans { $seconds } secondes
+    }
+power-dialog-restarting-in =
+    { $seconds ->
+        [one] Redémarrage dans { $seconds } seconde
+       *[other] Redémarrage dans { $seconds } secondes
+    }
+power-dialog-unsaved = Le travail non enregistré des applications ouvertes peut être perdu.
+power-dialog-cancel = Annuler
+power-dialog-shut-down-now = Éteindre maintenant
+power-dialog-restart-now = Redémarrer maintenant
+power-dialog-key-lock = V
+power-dialog-key-suspend = M
+power-dialog-key-log-out = D
+power-dialog-key-restart = R
+power-dialog-key-shut-down = E
 
 ## Profiles
 
@@ -1569,7 +1598,8 @@ set-item-opts-scroll-to-switch = Faire défiler pour changer
 set-item-opts-one-workspace-per-step = Un espace de travail par cran
 set-item-opts-menu-layout = Disposition du menu
 set-item-opts-a-list-under-the-item = Une liste sous l’élément.
-set-item-opts-large-tiles-in-the-middle-of-the-screen-with-you = De grandes tuiles au milieu de l’écran, avec votre nom et la durée de fonctionnement de l’ordinateur.
+set-item-opts-a-dialog-in-the-middle-of-the-screen = Un dialogue au milieu de l’écran, avec votre nom et une ligne sur chaque action.
+set-item-opts-restart-and-shut-down-count-down = Se déconnecter demande d’abord. Redémarrer et Éteindre comptent 30 secondes.
 set-item-opts-a-compact-row-of-symbols-under-the-item = Une rangée compacte de symboles sous l’élément.
 set-item-opts-ask-before-leaving = Demander avant de quitter
 set-item-opts-log-out-restart-and-shut-down-need-a-second-clic = Se déconnecter, Redémarrer et Éteindre demandent un second clic

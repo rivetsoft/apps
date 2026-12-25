@@ -367,7 +367,7 @@ config-unfold = Despliegue
 config-soft-focus = Enfoque suave
 config-grow = Crecer
 config-menu = Menú
-config-large-grid = Cuadrícula grande
+config-dialog = Diálogo
 config-row = Fila
 config-pills = Píldoras
 config-dots = Puntos
@@ -632,6 +632,35 @@ power-ui-log-out = Cerrar sesión
 power-ui-restart = Reiniciar
 power-ui-shut-down = Apagar
 power-ui-up-hours = Encendido { $hours } h { $minutes } min
+power-ui-lock-hint = Tus aplicaciones siguen abiertas tras tu contraseña.
+power-ui-suspend-hint = El equipo duerme hasta que lo despiertes.
+power-ui-log-out-hint = Cierra tus aplicaciones y tu sesión.
+power-ui-restart-hint = Cierra tus aplicaciones y vuelve a encender el equipo.
+power-ui-shut-down-hint = Cierra tus aplicaciones y apaga el equipo.
+
+## The power dialog
+
+power-dialog-question = ¿Qué quieres que haga el equipo?
+power-dialog-turn-off = Apagar el equipo
+power-dialog-shutting-down-in =
+    { $seconds ->
+        [one] Se apagará en { $seconds } segundo
+       *[other] Se apagará en { $seconds } segundos
+    }
+power-dialog-restarting-in =
+    { $seconds ->
+        [one] Se reiniciará en { $seconds } segundo
+       *[other] Se reiniciará en { $seconds } segundos
+    }
+power-dialog-unsaved = Puede perderse el trabajo sin guardar de las aplicaciones abiertas.
+power-dialog-cancel = Cancelar
+power-dialog-shut-down-now = Apagar ahora
+power-dialog-restart-now = Reiniciar ahora
+power-dialog-key-lock = B
+power-dialog-key-suspend = S
+power-dialog-key-log-out = C
+power-dialog-key-restart = R
+power-dialog-key-shut-down = A
 
 ## Profiles
 
@@ -1569,7 +1598,8 @@ set-item-opts-scroll-to-switch = Desplazar para cambiar
 set-item-opts-one-workspace-per-step = Un espacio de trabajo por paso
 set-item-opts-menu-layout = Diseño del menú
 set-item-opts-a-list-under-the-item = Una lista bajo el elemento.
-set-item-opts-large-tiles-in-the-middle-of-the-screen-with-you = Mosaicos grandes en el centro de la pantalla, con tu nombre y el tiempo de actividad del equipo.
+set-item-opts-a-dialog-in-the-middle-of-the-screen = Un diálogo en el centro de la pantalla, con tu nombre y una línea sobre cada acción.
+set-item-opts-restart-and-shut-down-count-down = Cerrar sesión pregunta antes. Reiniciar y Apagar cuentan 30 segundos.
 set-item-opts-a-compact-row-of-symbols-under-the-item = Una fila compacta de símbolos bajo el elemento.
 set-item-opts-ask-before-leaving = Preguntar antes de salir
 set-item-opts-log-out-restart-and-shut-down-need-a-second-clic = Cerrar sesión, reiniciar y apagar necesitan un segundo clic

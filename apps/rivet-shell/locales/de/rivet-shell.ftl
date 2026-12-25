@@ -367,7 +367,7 @@ config-unfold = Entfalten
 config-soft-focus = Weicher Fokus
 config-grow = Wachsen
 config-menu = Menü
-config-large-grid = Großes Raster
+config-dialog = Dialog
 config-row = Zeile
 config-pills = Pillen
 config-dots = Punkte
@@ -632,6 +632,35 @@ power-ui-log-out = Abmelden
 power-ui-restart = Neu starten
 power-ui-shut-down = Ausschalten
 power-ui-up-hours = Läuft seit { $hours } Std. { $minutes } Min.
+power-ui-lock-hint = Deine Apps bleiben hinter deinem Passwort geöffnet.
+power-ui-suspend-hint = Der Computer schläft, bis du ihn weckst.
+power-ui-log-out-hint = Schließt deine Apps und meldet dich ab.
+power-ui-restart-hint = Schließt deine Apps und startet den Computer neu.
+power-ui-shut-down-hint = Schließt deine Apps und schaltet den Computer aus.
+
+## The power dialog
+
+power-dialog-question = Was soll der Computer tun?
+power-dialog-turn-off = Computer ausschalten
+power-dialog-shutting-down-in =
+    { $seconds ->
+        [one] Schaltet sich in { $seconds } Sekunde aus
+       *[other] Schaltet sich in { $seconds } Sekunden aus
+    }
+power-dialog-restarting-in =
+    { $seconds ->
+        [one] Startet in { $seconds } Sekunde neu
+       *[other] Startet in { $seconds } Sekunden neu
+    }
+power-dialog-unsaved = Ungespeicherte Arbeit in geöffneten Apps kann verloren gehen.
+power-dialog-cancel = Abbrechen
+power-dialog-shut-down-now = Jetzt ausschalten
+power-dialog-restart-now = Jetzt neu starten
+power-dialog-key-lock = S
+power-dialog-key-suspend = B
+power-dialog-key-log-out = A
+power-dialog-key-restart = N
+power-dialog-key-shut-down = U
 
 ## Profiles
 
@@ -1569,7 +1598,8 @@ set-item-opts-scroll-to-switch = Scrollen zum Wechseln
 set-item-opts-one-workspace-per-step = Eine Arbeitsfläche pro Schritt
 set-item-opts-menu-layout = Menülayout
 set-item-opts-a-list-under-the-item = Eine Liste unter dem Element.
-set-item-opts-large-tiles-in-the-middle-of-the-screen-with-you = Große Kacheln in der Mitte des Bildschirms, mit deinem Namen und der Laufzeit des Computers.
+set-item-opts-a-dialog-in-the-middle-of-the-screen = Ein Dialog in der Mitte des Bildschirms, mit deinem Namen und einer Zeile zu jeder Aktion.
+set-item-opts-restart-and-shut-down-count-down = Abmelden fragt vorher. Neu starten und Ausschalten zählen 30 Sekunden herunter.
 set-item-opts-a-compact-row-of-symbols-under-the-item = Eine kompakte Reihe von Symbolen unter dem Element.
 set-item-opts-ask-before-leaving = Vor dem Verlassen fragen
 set-item-opts-log-out-restart-and-shut-down-need-a-second-clic = Abmelden, Neu starten und Ausschalten brauchen einen zweiten Klick

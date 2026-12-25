@@ -6,7 +6,7 @@
 //! RIVET_SHELL_POPUP=battery (RIVET_SHELL_BATTERY, RIVET_SHELL_PROFILES: see demo_power), RIVET_SHELL_EDGE=bottom, RIVET_SHELL_ACCENT=rrggbb, RIVET_SHELL_CARDS=1|screenshot (notification cards),
 //! RIVET_SHELL_OSD=1|caps (the volume or Caps Lock display), RIVET_SHELL_POPUP=sound, RIVET_SHELL_QUERY=text (typed into the launcher),
 //! RIVET_SHELL_WS=pills|dots|numbers (the workspaces item's style), RIVET_SHELL_LEVELS=both|icon|text
-//! (RIVET_SHELL_POWER=menu|grid|row: the power menu's style); RIVET_SHELL_POPUP=media with
+//! (RIVET_SHELL_POWER=dialog|menu|row: the power menu's style; with the dialog, RIVET_SHELL_CONFIRM=logout|restart|shutdown and RIVET_SHELL_SEL=N); RIVET_SHELL_POPUP=media with
 //! RIVET_SHELL_PLAYERS=2 (a second player) and RIVET_SHELL_PAUSED=1
 //! (what volume, brightness and battery show); RIVET_SHELL_POPUP=ai also puts
 //! the AI item on the panel (RIVET_SHELL_AI_PINS=claude:5-hour,codex:Weekly pins limits), and
@@ -559,7 +559,9 @@ impl ShotApp {
             // RIVET_SHELL_SEL=N selects an entry; RIVET_SHELL_APP_MENU=1 opens its menu.
             Ok("launcher") => Some(Popup { kind: PopupKind::Launcher { query, sel: std::env::var("RIVET_SHELL_SEL").ok().and_then(|v| v.parse().ok()).unwrap_or(0) }, anchor_x: 0.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             Ok("calendar") => Some(Popup { kind: PopupKind::Calendar { month: 0, day: None }, anchor_x: 550.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
-            Ok("power") => Some(Popup { kind: PopupKind::Power { confirm: None }, anchor_x: 1080.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            // RIVET_SHELL_CONFIRM=logout|restart|shutdown: the dialog asking about it, six seconds
+            // into its countdown; RIVET_SHELL_SEL=N: where the keyboard is.
+            Ok("power") => Some(Popup { kind: PopupKind::Power { confirm: std::env::var("RIVET_SHELL_CONFIRM").ok().and_then(|c| crate::power_ui::actions().into_iter().find(|a| a.key == c)).map(|a| a.power), sel: std::env::var("RIVET_SHELL_SEL").ok().and_then(|v| v.parse().ok()).unwrap_or(0), since: std::time::Instant::now().checked_sub(Duration::from_millis(5500)) }, anchor_x: 1080.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             Ok("control") => Some(Popup { kind: PopupKind::Control { drag: None }, anchor_x: 1050.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             Ok("network") => Some(Popup { kind: PopupKind::Network { ask: std::env::var("RIVET_SHELL_ASK").ok().map(|a| (a, "secret".into())) }, anchor_x: 1000.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             Ok("bluetooth") => Some(Popup { kind: PopupKind::Bluetooth, anchor_x: 1000.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),

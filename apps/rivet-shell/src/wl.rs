@@ -664,7 +664,9 @@ impl Shell {
                 layer.set_anchor(Anchor::all());
                 layer.set_exclusive_zone(-1);
                 layer.set_size(0, 0);
-                let kb = if self.popup.as_ref().is_some_and(Popup::wants_keyboard) { KeyboardInteractivity::Exclusive } else { KeyboardInteractivity::OnDemand };
+                // The power dialog is worked with the arrows and a letter for each action.
+                let dialog = matches!(self.popup.as_ref().map(|p| &p.kind), Some(PopupKind::Power { .. })) && crate::power_ui::centred(&self.s);
+                let kb = if dialog || self.popup.as_ref().is_some_and(Popup::wants_keyboard) { KeyboardInteractivity::Exclusive } else { KeyboardInteractivity::OnDemand };
                 layer.set_keyboard_interactivity(kb);
             }
         }
@@ -1383,7 +1385,7 @@ impl Shell {
                     ("control-center" | "control" | "quick-settings", _) => self.open_popup(Popup::at(PopupKind::Control { drag: None }, right, "")),
                     ("notifications" | "notification-center", _) => self.open_popup(Popup::at(PopupKind::Notifications, right, "")),
                     ("calendar", _) => self.open_popup(Popup::at(PopupKind::Calendar { month: 0, day: None }, f32::NAN, "")),
-                    ("power", _) => self.open_popup(Popup::at(PopupKind::Power { confirm: None }, right, "")),
+                    ("power", _) => self.open_popup(Popup::at(PopupKind::power(None), right, "")),
                     ("network" | "wifi", _) => self.open_popup(Popup::at(PopupKind::Network { ask: None }, right, "")),
                     ("bluetooth", _) => self.open_popup(Popup::at(PopupKind::Bluetooth, right, "")),
                     ("ai", _) => self.open_popup(Popup::at(PopupKind::Ai, right, "")),
