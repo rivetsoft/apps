@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- A plugin's formatter now runs in the plugin sandbox: it reads the file's folder and your own tools, and can't reach the rest of your home or the network.
+- A plugin's program can no longer reach the session bus, Wayland or other programs' sockets from inside the sandbox.
+- The Plugins page in Preferences has a Get Plugins tab: the plugins in the list for Rivet Edit, each with what it may see and change, to install or update without leaving the app. What you install stays off until you turn it on.
+
 ## 0.7.0
 
 Plugins can finish your words now, and the emoji in your code comments came out in color.
