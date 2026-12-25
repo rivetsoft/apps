@@ -104,11 +104,6 @@ pub fn rivet_rows(m: &Model) -> Vec<MenuItem> {
     if manager().is_some() {
         rows.push(row(MANAGER, "Rivet Manager…"));
     }
-    let slots = slot_rows(m);
-    if !slots.is_empty() {
-        rows.push(sep(-34));
-        rows.extend(slots);
-    }
     let name = app_name(m);
     if m.status.focus_pid.is_some() && !name.is_empty() {
         rows.push(sep(-31));
@@ -130,6 +125,12 @@ pub fn rivet_rows(m: &Model) -> Vec<MenuItem> {
             _ => continue,
         };
         rows.push(row(id, label));
+    }
+    // Plugins' entries last, below all of the shell's own.
+    let slots = slot_rows(m);
+    if !slots.is_empty() {
+        rows.push(sep(-34));
+        rows.extend(slots);
     }
     rows
 }

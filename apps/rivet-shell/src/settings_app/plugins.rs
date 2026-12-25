@@ -366,6 +366,23 @@ impl SettingsApp {
                                 by.push(t!("set-plugins-version", version = m.version.as_str()));
                             }
                             hint(ui, &by.join(" · "));
+                            if !m.permissions.is_empty() {
+                                let names: Vec<&str> = m
+                                    .permissions
+                                    .iter()
+                                    .filter_map(|p| match p.as_str() {
+                                        "apps" => Some(t!("set-plugins-permission-apps")),
+                                        "launch" => Some(t!("set-plugins-permission-launch")),
+                                        "pins" => Some(t!("set-plugins-permission-pins")),
+                                        "recent" => Some(t!("set-plugins-permission-recent")),
+                                        "user" => Some(t!("set-plugins-permission-user")),
+                                        "power" => Some(t!("set-plugins-permission-power")),
+                                        "keys" => Some(t!("set-plugins-permission-keys")),
+                                        _ => None,
+                                    })
+                                    .collect();
+                                hint(ui, &t!("set-plugins-asks-for", list = names.join(", ")));
+                            }
                             if let Some(app) = needs {
                                 hint(ui, &t!("set-plugins-needs", app = app));
                             }

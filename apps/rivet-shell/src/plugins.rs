@@ -68,6 +68,9 @@ pub const API: u32 = 2;
 pub const API_MIN: u32 = 1;
 
 /// The shell's menus a plugin can put entries in (`slots`), with what each entry's event says.
+/// The longest a plugin's entry in a menu (or its submenu's name) may be, in characters.
+pub const SLOT_LABEL: usize = 60;
+
 pub const SLOT_MENUS: &[(&str, &str)] = &[("rivet", "The app menu item's Rivet menu; `under` makes a submenu"), ("power", "The power menu, in its List style"), ("app", "An app's right-click menu in the launcher, the dock and plugins' popups; told the `app`")];
 
 /// The shell's events: name, what it is, and what comes with it. Plugins that list one in
@@ -780,7 +783,9 @@ pub fn take(item: &mut Item, text: &str, fresh: bool) -> Asks {
                 .take(40)
                 .map(|r| {
                     let list = |k: &str| r.get(k).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).take(500).map(crate::plugin_view::cut).collect::<Vec<_>>());
-                    Slot { menu: f(r, "menu"), under: f(r, "under"), id: f(r, "id"), label: f(r, "label"), icon: f(r, "icon"), only: list("only"), except: list("except").unwrap_or_default() }
+                    // A menu entry's words fit a menu row.
+                    let short = |k: &str| f(r, k).chars().take(SLOT_LABEL).collect::<String>();
+                    Slot { menu: f(r, "menu"), under: short("under"), id: f(r, "id"), label: short("label"), icon: f(r, "icon"), only: list("only"), except: list("except").unwrap_or_default() }
                 })
                 .filter(|s| !s.id.is_empty() && !s.label.is_empty() && SLOT_MENUS.iter().any(|(m, _)| *m == s.menu))
                 .collect();

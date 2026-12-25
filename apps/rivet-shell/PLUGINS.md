@@ -217,7 +217,8 @@ newer Rivet Shell; so is one whose `shell_api=` or `api=` isn't a number. An API
 plugin's answers to calls are dropped.
 
 `permissions=` is shared with the apps too: each reads its own names in it and passes over the
-other's. The shell's are `apps`, `launch`, `pins`, `recent`, `user`, `power` and `keys`.
+other's. The shell's are `apps`, `launch`, `pins`, `recent`, `user`, `power` and `keys`, and
+Settings, Plugins shows them under the plugin before it's turned on.
 
 What a plugin prints is read a line at a time, and a line may be at most 1 MB (a poll plugin's
 whole answer too): a longer one is skipped. In a popup or a menu entry, a text is cut at 500
@@ -293,8 +294,9 @@ the plugin is told `{"event":"popup","open":true}`.
 | --- | --- |
 | `app` | An app's right-click menu in the launcher, the dock and other plugins' popups. `only` and `except` (lists of desktop ids) choose the apps it shows for |
 
-A plugin's entries show with its name after them, `Shut Down (Weather)`, so none passes for the
-shell's own; only the plugins that come with the shell go without.
+A plugin's entries come after the shell's own and show with its name after them,
+`Shut Down (Weather)`, so none passes for the shell's; only the plugins that come with the shell
+go without. A label (and `under`) is cut at 60 characters.
 | `rivet` | The Rivet menu of the panel's App Menu item; entries with the same `under` make a submenu |
 | `power` | The power menu, in its List style |
 
