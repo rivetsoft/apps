@@ -139,6 +139,23 @@ pub struct Entry {
     pub trash_origin: Option<(PathBuf, String)>,
 }
 
+/// The type of a pipe, socket or device, which is none of a file, a folder or a link.
+fn special_kind(meta: &std::fs::Metadata) -> Option<&'static str> {
+    use std::os::unix::fs::FileTypeExt;
+    let kind = meta.file_type();
+    if kind.is_fifo() {
+        Some("inode/fifo")
+    } else if kind.is_socket() {
+        Some("inode/socket")
+    } else if kind.is_char_device() {
+        Some("inode/chardevice")
+    } else if kind.is_block_device() {
+        Some("inode/blockdevice")
+    } else {
+        None
+    }
+}
+
 impl Entry {
     pub fn from_path(path: PathBuf, db: &MimeDb) -> Option<Entry> {
         let lmeta = std::fs::symlink_metadata(&path).ok()?;
@@ -152,6 +169,10 @@ impl Entry {
         let executable = !is_dir && mode & 0o111 != 0;
         let mime = if broken_link {
             "inode/symlink".to_string()
+        } else if let Some(kind) = special_kind(&meta) {
+            // Not a file with bytes of its own: its name says nothing about it, and nothing
+            // may open it to look (a pipe never finishes opening).
+            kind.to_string()
         } else if !is_dir && meta.len() == 0 {
             // Empty file: nothing to sniff, so don't open it — the name decides.
             db.guess_by_name(&path).unwrap_or_else(|| "application/x-zerosize".into())
@@ -627,6 +648,23 @@ mod tests {
         assert_eq!(t.anchor, Some(2));
         std::fs::remove_dir_all(&dir).unwrap();
     }
+    /// A pipe named like a picture is a pipe, so nothing tries to draw or preview it.
+    #[test]
+    fn a_pipe_is_not_what_its_name_says() {
+        let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("rivet-files-pipe-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let pipe = std::ffi::CString::new(dir.join("photo.png").to_string_lossy().as_bytes()).unwrap();
+        // SAFETY: mkfifo(3) with a path that ends in a zero byte.
+        assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) }, 0);
+        let db = crate::mime::MimeDb::load();
+        let e = super::Entry::from_path(dir.join("photo.png"), &db).unwrap();
+        assert_eq!((e.mime.as_str(), e.is_dir), ("inode/fifo", false));
+        assert!(!rivet_media::thumbs::thumbnailable(&e.mime));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn mime_guess() {
         // The database is read from XDG_DATA_DIRS, which other tests change.

@@ -74,7 +74,10 @@ fn replace(path: &Path, bytes: &[u8]) -> Result<(), String> {
             _ => crate::t!("error-save-turned", error = e.to_string()),
         }
     };
-    std::fs::write(&tmp, bytes).map_err(fail)?;
+    // Made new, never opened: a link left under that name (it can come in an archive, beside
+    // the picture) would be written through, into whatever file it points at.
+    let _ = std::fs::remove_file(&tmp);
+    std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp).and_then(|mut f| std::io::Write::write_all(&mut f, bytes)).map_err(fail)?;
     if let Ok(meta) = std::fs::metadata(path) {
         let _ = std::fs::set_permissions(&tmp, meta.permissions());
     }
@@ -333,6 +336,26 @@ mod tests {
         save(&p, Orient::NONE, Orient::NONE.turned_right(), false).unwrap();
         assert_eq!(image::image_dimensions(&p).unwrap(), (2, 6));
         assert_eq!(how(&dir.join("x.gif"), false), How::No);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A link planted where the new file is written first (hidden, beside the picture) is
+    /// replaced, not followed: the file it points at keeps its own bytes.
+    #[test]
+    fn a_planted_link_is_not_written_through() {
+        let dir = std::env::temp_dir().join(format!("rivet-longshot-planted-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("pictures")).unwrap();
+        let mine = dir.join("mine.txt");
+        std::fs::write(&mine, "keep me").unwrap();
+        let p = dir.join("pictures/photo.jpg");
+        std::fs::write(&p, jpeg()).unwrap();
+        std::os::unix::fs::symlink(&mine, dir.join("pictures/.photo.jpg.rivet-longshot-saving")).unwrap();
+        save(&p, Orient::NONE, Orient::NONE.turned_right(), false).unwrap();
+        assert_eq!(std::fs::read_to_string(&mine).unwrap(), "keep me");
+        assert!(p.symlink_metadata().unwrap().file_type().is_file());
+        assert_eq!(orientation(&std::fs::read(&p).unwrap()), 6);
+        assert!(!dir.join("pictures/.photo.jpg.rivet-longshot-saving").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

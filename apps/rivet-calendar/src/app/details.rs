@@ -113,7 +113,7 @@ pub fn answers_line(people: &[Person]) -> String {
 }
 
 fn open(url: &str, checking: bool) {
-    if !checking {
+    if !checking && rivet_html::opens_outside(url) {
         let _ = rivet_xdg::launch::open_url(url);
     }
 }
