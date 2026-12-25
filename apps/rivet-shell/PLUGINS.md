@@ -201,16 +201,27 @@ In the environment (poll plugins, hooks) each comes as `RIVET_` and its name in 
 A plugin written for this shell says so in its `plugin.conf`:
 
 ```ini
-api=2
+shell_api=2
 mode=stream
+# what it may ask the shell for (see Calls)
+permissions=apps,launch,recent
 # where turning it on puts its item: the start or the end of the first panel
 place=start
 ```
 
-A plugin without `api=` is API 1 and is spoken to exactly as above. One that asks for an API
-newer than the shell's isn't run, and Settings, Plugins says it needs a newer Rivet Shell. An
-API 2 plugin's `start` event carries `"api":2`, the shell's own. Everything below is for
-stream plugins; a poll plugin's answers to calls are dropped.
+`shell_api=` is the shell's own plugin API, apart from `api=`, which is the apps' (a plugin for
+both says each). A plugin without `shell_api=` is API 1 and is spoken to exactly as above. One
+that asks for a newer API than the shell's isn't run, and Settings, Plugins says it needs a
+newer Rivet Shell; so is one whose `shell_api=` or `api=` isn't a number. An API 2 plugin's
+`start` event carries `"api":2`, the shell's own. Everything below is for stream plugins; a poll
+plugin's answers to calls are dropped.
+
+`permissions=` is shared with the apps too: each reads its own names in it and passes over the
+other's. The shell's are `apps`, `launch`, `pins`, `recent`, `user`, `power` and `keys`.
+
+What a plugin prints is read a line at a time, and a line may be at most 1 MB (a poll plugin's
+whole answer too): a longer one is skipped. In a popup or a menu entry, a text is cut at 500
+characters.
 
 ### Its own popup
 
@@ -281,6 +292,9 @@ the plugin is told `{"event":"popup","open":true}`.
 | `menu` | Where |
 | --- | --- |
 | `app` | An app's right-click menu in the launcher, the dock and other plugins' popups. `only` and `except` (lists of desktop ids) choose the apps it shows for |
+
+A plugin's entries show with its name after them, `Shut Down (Weather)`, so none passes for the
+shell's own; only the plugins that come with the shell go without.
 | `rivet` | The Rivet menu of the panel's App Menu item; entries with the same `under` make a submenu |
 | `power` | The power menu, in its List style |
 
@@ -291,20 +305,21 @@ Each list replaces the one before; `"slots":[]` takes them all away. At most 40.
 A stream plugin asks the shell for something with a line of its own:
 `{"call":"recent","id":7}`. The answer comes on its input, with the same `id` as `reply`:
 `{"reply":7,"call":"recent","files":[…],"apps":[…]}`. Every call is answered, with `error` when
-it can't be done (`no-such-call` for a call this shell doesn't have). A plugin has at most 32
-calls waiting for their answers; while it does, more are dropped unanswered, so read your input.
+it can't be done: `no-such-call` for a call this shell doesn't have, `not-permitted` for one its
+`permissions=` doesn't allow. A plugin has at most 32 calls waiting for their answers; more are
+answered `busy`, and once it has as many `busy` answers unread too, dropped. Read your input.
 
-| Call | With | Answer |
-| --- | --- | --- |
-| `apps` | | `apps`: each app's `id`, `name`, `icon`, `categories` and `hidden` (left out of the launcher) |
-| `launch` | `app` (a desktop id), or `path` (a document or folder, opened in its app; never a program, script or `.desktop` file) | |
-| `pins` | | `pins`: the dock's pinned apps, in order |
-| `pin`, `unpin` | `app` | Pinned to the dock, or taken off it |
-| `recent` | | `files` (`path`, `name`, `icon`) from the desktop's history and `apps` started from the shell, newest first |
-| `user` | | `name`, `login`, `avatar` (a picture's path, or empty) |
-| `power` | `action`: `lock` or `suspend` | As the power menu does it, with its checks; `not-offered` where it isn't offered. Logging out, restarting and shutting down are refused (`ask-the-person`): they're the person's to choose, with a `power` node |
-| `open`, `close` | | Opens or closes the plugin's popup |
-| `key` | `keys`: `Super`, or empty | On Softcore, tapping Super on its own opens the plugin's popup (empty: no longer). `not-softcore` elsewhere; Softcore keeps a Super binding someone else set |
+| Call | Permission | With | Answer |
+| --- | --- | --- | --- |
+| `apps` | `apps` | | `apps`: each app's `id`, `name`, `icon`, `categories` and `hidden` (left out of the launcher) |
+| `launch` | `launch` | `app` (a desktop id), or `path` (a document or folder, opened in its app; never a program, script or `.desktop` file) | |
+| `pins` | `pins` | | `pins`: the dock's pinned apps, in order |
+| `pin`, `unpin` | `pins` | `app` | Pinned to the dock, or taken off it |
+| `recent` | `recent` | | `files` (`path`, `name`, `icon`) from the desktop's history and `apps` started from the shell, newest first |
+| `user` | `user` | | `name`, `login`, `avatar` (a picture's path, or empty) |
+| `power` | `power` | `action`: `lock`, `suspend`, `logout`, `restart`, `shutdown` | Lock and suspend happen at once. Logging out, restarting and shutting down open the power menu asking the person, always (`"asked":true`): the plugin never ends the session itself. `not-offered` where the power menu doesn't offer it, with its checks |
+| `open`, `close` | | | Opens or closes the plugin's popup |
+| `key` | `keys` | `keys`: `Super`, or empty | On Softcore, tapping Super on its own opens the plugin's popup (empty: no longer). `not-softcore` elsewhere, `bad-id` for a plugin whose folder's name isn't small letters, digits, `-` and `_`. Softcore keeps a Super binding someone else set |
 
 `rivet-shell msg plugin ID [open|close|toggle]` does the same from a terminal or a key binding
 (`toggle` when left out).

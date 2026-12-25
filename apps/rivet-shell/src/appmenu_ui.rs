@@ -137,7 +137,9 @@ pub fn rivet_rows(m: &Model) -> Vec<MenuItem> {
 /// Every plugin's entries for the Rivet menu, in order: the plugin, the submenu it goes under
 /// (empty: none), its label, and its id.
 fn slots(m: &Model) -> Vec<(String, String, String, String)> {
-    m.extra.plugins.iter().filter(|(_, it)| !it.failed).flat_map(|(pid, it)| it.slots.iter().filter(|s| s.menu == "rivet").map(move |s| (pid.clone(), s.under.clone(), s.label.clone(), s.id.clone()))).collect()
+    // A plugin's own entries, and its own submenu, are named with it (`Item::slot_label`).
+    let under = |it: &crate::plugins::Item, u: &str| if it.official || u.is_empty() { u.to_string() } else { t!("plugin-slot-from", label = u, plugin = it.name.as_str()).to_string() };
+    m.extra.plugins.iter().filter(|(_, it)| !it.failed).flat_map(|(pid, it)| it.slots.iter().filter(|s| s.menu == "rivet").map(move |s| (pid.clone(), under(it, &s.under), it.slot_label(s), s.id.clone()))).collect()
 }
 
 /// Plugins' entries as rows: each where it was given, those with the same `under` gathered in

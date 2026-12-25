@@ -1,6 +1,7 @@
 //! The shell's services a plugin can call (Shell plugin API 2). A stream plugin writes a line
 //! with `call` (and an `id` of its own to match the answer by); the shell answers on its input
-//! with `{"reply":ID,"call":NAME,…}`. Every call is answered, with `"error"` when it can't be done.
+//! with `{"reply":ID,"call":NAME,…}`. Every call is answered, with `"error"` when it can't be done,
+//! `"not-permitted"` when its plugin.conf's `permissions=` doesn't allow it (`needs`).
 //!
 //! | Call | With | Answer |
 //! | --- | --- | --- |
@@ -10,7 +11,7 @@
 //! | `pin`, `unpin` | `app`: pinned to the dock, or taken off it | |
 //! | `recent` | | `files` (`path`, `name`, `icon`), newest first; `apps`, the apps started from the shell, newest first |
 //! | `user` | | `name`, `login`, `avatar` (a picture's path, or empty) |
-//! | `power` | `action`: `lock` or `suspend` | refused with `"not-offered"` where the power menu doesn't offer it; `logout`, `restart` and `shutdown` with `"ask-the-person"` (a popup's `power` node asks) |
+//! | `power` | `action`: `lock`, `suspend`, `logout`, `restart`, `shutdown` | refused with `"not-offered"` where the power menu doesn't offer it; the last three open the power menu asking the person (`asked`) |
 //! | `open`, `close` | | the plugin's popup (or menu) opened from its item, or closed |
 //! | `key` | `keys`: `Super` (empty: none) | a key that opens the plugin's popup, on Softcore; `"not-softcore"` elsewhere |
 
@@ -34,12 +35,29 @@ fn err(why: &str) -> Value {
     json!({ "error": why })
 }
 
-/// The answer to one call from plugin `pid`.
-pub fn answer(pid: &str, call: &Value, s: &crate::config::Settings, apps: &[rivet_xdg::launch::DesktopApp], comp: Compositor) -> Answer {
+/// The permission a call needs (`permissions=` in its plugin.conf), or None for one it may always
+/// make: its own popup's opening and closing.
+pub fn needs(call: &str) -> Option<&'static str> {
+    match call {
+        "apps" => Some("apps"),
+        "launch" => Some("launch"),
+        "pins" | "pin" | "unpin" => Some("pins"),
+        "recent" => Some("recent"),
+        "user" => Some("user"),
+        "power" => Some("power"),
+        "key" => Some("keys"),
+        _ => None,
+    }
+}
+
+/// The answer to one call from plugin `pid`, which may make the calls its `perms` allow.
+pub fn answer(pid: &str, perms: &[String], call: &Value, s: &crate::config::Settings, apps: &[rivet_xdg::launch::DesktopApp], comp: Compositor) -> Answer {
     let name = call.get("call").and_then(Value::as_str).unwrap_or("");
     let arg = |k: &str| call.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let mut a = Answer::default();
+    let allowed = needs(name).is_none_or(|p| perms.iter().any(|x| x == p));
     a.reply = match name {
+        _ if !allowed => err("not-permitted"),
         "apps" => {
             let hidden = crate::launcher::hidden(s, apps);
             let list: Vec<Value> = apps.iter().map(|x| json!({"id": x.id.trim_end_matches(".desktop"), "name": x.name, "icon": x.icon, "categories": x.categories, "hidden": hidden.contains(&x.id.as_str())})).collect();
@@ -79,13 +97,17 @@ pub fn answer(pid: &str, call: &Value, s: &crate::config::Settings, apps: &[rive
             let avatar = crate::lock::avatar_path(&login).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
             json!({ "name": crate::sys::user_name(), "login": login, "avatar": avatar })
         }
-        // Only what ends nothing: logging out, restarting and shutting down are the person's to
-        // choose, with a popup's power buttons, where the shell asks for the second click.
+        // What ends the session is the person's to choose: the power menu opens asking them,
+        // whatever their own clicks are set to ask.
         "power" => match crate::plugin_view::power_named(&arg("action")) {
-            Some(p) if !matches!(p, crate::sys::Power::Lock | crate::sys::Power::Suspend) => err("ask-the-person"),
             Some(p) if crate::power_ui::offered(s).iter().any(|o| o.0 == p) => {
-                a.acts.push(Act::Power(p));
-                json!({})
+                if crate::power_ui::actions().iter().any(|x| x.0 == p && x.3) {
+                    a.acts.push(Act::Open(crate::ui::Popup::at(crate::ui::PopupKind::Power { confirm: Some(p) }, f32::NAN, "")));
+                    json!({ "asked": true })
+                } else {
+                    a.acts.push(Act::Power(p));
+                    json!({})
+                }
             }
             Some(_) => err("not-offered"),
             None => err("no-such-action"),
@@ -98,6 +120,9 @@ pub fn answer(pid: &str, call: &Value, s: &crate::config::Settings, apps: &[rive
             let keys = arg("keys");
             if comp != Compositor::Softcore {
                 err("not-softcore")
+            } else if !rivet_ext::manifest::valid_id(pid) {
+                // Its id goes into a command Softcore runs: only plain ids get one.
+                err("bad-id")
             } else if !matches!(keys.as_str(), "" | "Super") {
                 err("unsupported-keys")
             } else {
@@ -195,6 +220,10 @@ mod tests {
     use crate::sys::Power;
     use rivet_xdg::launch::DesktopApp;
 
+    fn all() -> Vec<String> {
+        rivet_ext::manifest::SHELL_PERMISSIONS.iter().map(|p| p.to_string()).collect()
+    }
+
     fn app(id: &str) -> DesktopApp {
         DesktopApp { id: format!("{id}.desktop"), name: id.to_uppercase(), exec: id.into(), icon: String::new(), mimes: Vec::new(), categories: Vec::new(), terminal: false }
     }
@@ -203,25 +232,44 @@ mod tests {
     fn answers_calls_with_their_id() {
         let s = crate::config::Settings::default();
         let apps = [app("rivet-files"), app("firefox")];
-        let a = answer("start-menu", &json!({"call":"apps","id":7}), &s, &apps, Compositor::Niri);
+        let a = answer("start-menu", &all(), &json!({"call":"apps","id":7}), &s, &apps, Compositor::Niri);
         assert_eq!(a.reply["reply"], 7);
         assert_eq!(a.reply["call"], "apps");
         assert_eq!(a.reply["apps"][0]["id"], "rivet-files");
-        let a = answer("p", &json!({"call":"launch","app":"firefox"}), &s, &apps, Compositor::Niri);
+        let a = answer("p", &all(), &json!({"call":"launch","app":"firefox"}), &s, &apps, Compositor::Niri);
         assert_eq!(a.acts, [Act::Launch("firefox.desktop".into())]);
-        let a = answer("p", &json!({"call":"launch","app":"nope"}), &s, &apps, Compositor::Niri);
+        let a = answer("p", &all(), &json!({"call":"launch","app":"nope"}), &s, &apps, Compositor::Niri);
         assert_eq!(a.reply["error"], "no-such-app");
         assert!(a.acts.is_empty());
-        assert_eq!(answer("p", &json!({"call":"pin","app":"firefox"}), &s, &apps, Compositor::Niri).acts, [Act::Pin("firefox".into())]);
-        assert_eq!(answer("p", &json!({"call":"power","action":"lock"}), &s, &apps, Compositor::Niri).acts, [Act::Power(Power::Lock)]);
-        for ends in ["logout", "restart", "shutdown"] {
-            let a = answer("p", &json!({"call":"power","action":ends}), &s, &apps, Compositor::Niri);
-            assert_eq!((a.reply["error"].as_str(), a.acts.len()), (Some("ask-the-person"), 0), "{ends}");
+        assert_eq!(answer("p", &all(), &json!({"call":"pin","app":"firefox"}), &s, &apps, Compositor::Niri).acts, [Act::Pin("firefox".into())]);
+        assert_eq!(answer("p", &all(), &json!({"call":"power","action":"lock"}), &s, &apps, Compositor::Niri).acts, [Act::Power(Power::Lock)]);
+        // What ends the session opens the power menu asking, even with its own asking off.
+        let s2 = crate::config::Settings { power_confirm: false, ..Default::default() };
+        for (ends, p) in [("logout", Power::LogOut), ("restart", Power::Restart), ("shutdown", Power::ShutDown)] {
+            let a = answer("p", &all(), &json!({"call":"power","action":ends}), &s2, &apps, Compositor::Niri);
+            assert_eq!(a.reply["asked"], true, "{ends}");
+            assert!(matches!(a.acts.as_slice(), [Act::Open(pop)] if pop.kind == crate::ui::PopupKind::Power { confirm: Some(p) }), "{ends}");
         }
-        assert_eq!(answer("p", &json!({"call":"power","action":"fly"}), &s, &apps, Compositor::Niri).reply["error"], "no-such-action");
-        assert_eq!(answer("p", &json!({"call":"key","keys":"Super"}), &s, &apps, Compositor::Niri).reply["error"], "not-softcore");
-        assert_eq!(answer("p", &json!({"call":"open"}), &s, &apps, Compositor::Niri).popup, Some(true));
-        assert_eq!(answer("p", &json!({"call":"what"}), &s, &apps, Compositor::Niri).reply["error"], "no-such-call");
+        assert_eq!(answer("p", &all(), &json!({"call":"power","action":"fly"}), &s, &apps, Compositor::Niri).reply["error"], "no-such-action");
+        assert_eq!(answer("p", &all(), &json!({"call":"key","keys":"Super"}), &s, &apps, Compositor::Niri).reply["error"], "not-softcore");
+        assert_eq!(answer("p", &all(), &json!({"call":"open"}), &s, &apps, Compositor::Niri).popup, Some(true));
+        assert_eq!(answer("p", &all(), &json!({"call":"what"}), &s, &apps, Compositor::Niri).reply["error"], "no-such-call");
+    }
+
+    #[test]
+    fn a_call_needs_its_permission() {
+        let s = crate::config::Settings::default();
+        let apps = [app("firefox")];
+        let some = vec!["apps".to_string()];
+        assert!(answer("p", &some, &json!({"call":"apps"}), &s, &apps, Compositor::Niri).reply.get("error").is_none());
+        for call in ["launch", "pins", "pin", "unpin", "recent", "user", "power", "key"] {
+            let a = answer("p", &some, &json!({"call":call,"app":"firefox","action":"lock","keys":"Super"}), &s, &apps, Compositor::Softcore);
+            assert_eq!((a.reply["error"].as_str(), a.acts.len()), (Some("not-permitted"), 0), "{call}");
+        }
+        // Its own popup needs none.
+        assert_eq!(answer("p", &[], &json!({"call":"open"}), &s, &apps, Compositor::Niri).popup, Some(true));
+        // Only a plain id gets a key: it goes into a command.
+        assert_eq!(answer("x; rm -rf ~", &all(), &json!({"call":"key","keys":"Super"}), &s, &apps, Compositor::Softcore).reply["error"], "bad-id");
     }
 
     #[test]
@@ -233,7 +281,7 @@ mod tests {
         let launcher = dir.join("evil.desktop");
         std::fs::write(&doc, "hi").unwrap();
         std::fs::write(&launcher, "[Desktop Entry]").unwrap();
-        let open = |p: &std::path::Path| answer("p", &json!({"call":"launch","path":p.to_string_lossy()}), &s, &[], Compositor::Niri);
+        let open = |p: &std::path::Path| answer("p", &all(), &json!({"call":"launch","path":p.to_string_lossy()}), &s, &[], Compositor::Niri);
         assert!(open(&doc).reply.get("error").is_none());
         assert!(open(&dir).reply.get("error").is_none());
         assert_eq!(open(&launcher).reply["error"], "nothing-to-launch");

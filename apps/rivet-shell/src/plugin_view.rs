@@ -117,8 +117,16 @@ pub enum Node {
     Power(Vec<Power>),
 }
 
+/// The longest a text in a view may be, in characters; the rest is cut.
+pub const LONGEST: usize = 500;
+
+/// A text, cut to `LONGEST`.
+pub fn cut(t: &str) -> String {
+    t.chars().take(LONGEST).collect()
+}
+
 fn s(v: &Value, k: &str) -> String {
-    v.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string()
+    cut(v.get(k).and_then(|x| x.as_str()).unwrap_or(""))
 }
 
 fn b(v: &Value, k: &str) -> bool {
@@ -126,7 +134,7 @@ fn b(v: &Value, k: &str) -> bool {
 }
 
 fn strings(v: &Value, k: &str) -> Vec<String> {
-    v.get(k).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).take(2000).map(String::from).collect()).unwrap_or_default()
+    v.get(k).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).take(2000).map(cut).collect()).unwrap_or_default()
 }
 
 /// A power action by its name in the settings file.
@@ -1232,6 +1240,16 @@ mod tests {
 
     fn app(id: &str, name: &str, cats: &[&str]) -> DesktopApp {
         DesktopApp { id: format!("{id}.desktop"), name: name.into(), categories: cats.iter().map(|c| c.to_string()).collect(), exec: String::new(), icon: String::new(), mimes: Vec::new(), terminal: false }
+    }
+
+    #[test]
+    fn long_texts_are_cut() {
+        let long = "é".repeat(LONGEST * 4);
+        let v = serde_json::json!({"title": long, "body": [{"kind":"text","text": long}, {"kind":"apps","id":"a","apps":[long]}]});
+        let view = parse(&v).unwrap();
+        assert_eq!(view.title.chars().count(), LONGEST);
+        assert!(matches!(&view.body[0], Node::Text { text, .. } if text.chars().count() == LONGEST));
+        assert!(matches!(&view.body[1], Node::Apps { apps: Some(a), .. } if a[0].chars().count() == LONGEST));
     }
 
     #[test]

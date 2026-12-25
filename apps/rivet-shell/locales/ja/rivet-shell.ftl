@@ -2858,3 +2858,4 @@ view-category-settings = 設定
 view-category-system = システム
 view-category-other = その他
 set-plugins-needs-a-newer-rivet-shell = より新しい Rivet Shell が必要です
+plugin-slot-from = { $label }（{ $plugin }）

@@ -1629,8 +1629,11 @@ impl Shell {
 
     /// Answer the calls plugins made (API 2: `plugin_calls`).
     fn plugin_calls(&mut self) {
-        for (pid, call) in self.plugins.take_calls() {
-            let a = crate::plugin_calls::answer(&pid, &call, &self.s, &self.apps, self.comp);
+        let calls = self.plugins.take_calls();
+        let items = if calls.is_empty() { Default::default() } else { self.plugins.get() };
+        for (pid, call) in calls {
+            let perms = crate::plugins::item(&items, &pid).map(|it| it.permissions.clone()).unwrap_or_default();
+            let a = crate::plugin_calls::answer(&pid, &perms, &call, &self.s, &self.apps, self.comp);
             if call.get("call").and_then(|c| c.as_str()) == Some("key") && a.reply.get("error").is_none() {
                 let on = call.get("keys").and_then(|k| k.as_str()).is_some_and(|k| !k.is_empty());
                 self.plugin_keys.retain(|p| p != &pid);
@@ -1656,7 +1659,7 @@ impl Shell {
         for pid in off {
             self.plugin_keys.retain(|p| p != &pid);
             let call = serde_json::json!({"call": "key", "keys": ""});
-            let _ = crate::plugin_calls::answer(&pid, &call, &self.s, &self.apps, self.comp);
+            let _ = crate::plugin_calls::answer(&pid, &["keys".to_string()], &call, &self.s, &self.apps, self.comp);
         }
     }
 

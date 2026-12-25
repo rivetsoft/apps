@@ -2854,3 +2854,4 @@ view-category-settings = 设置
 view-category-system = 系统
 view-category-other = 其他
 set-plugins-needs-a-newer-rivet-shell = 需要更新版本的 Rivet Shell
+plugin-slot-from = { $label }（{ $plugin }）

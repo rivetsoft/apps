@@ -2923,3 +2923,4 @@ view-category-settings = Paramètres
 view-category-system = Système
 view-category-other = Autres
 set-plugins-needs-a-newer-rivet-shell = Nécessite un Rivet Shell plus récent
+plugin-slot-from = { $label } ({ $plugin })

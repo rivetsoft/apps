@@ -49,11 +49,12 @@
 //! left, middle, right), `scroll` (direction: up, down), `menu` (id: the row clicked),
 //! `launch` (id: its launcher entry chosen; query: what was typed, for an entry with `query`).
 //!
-//! API 2 (`api=2` in plugin.conf): a `popup` of its own drawn from a tree of nodes
+//! API 2 (`shell_api=2` in plugin.conf): a `popup` of its own drawn from a tree of nodes
 //! (`plugin_view`), `slots` in the shell's menus (`SLOT_MENUS`), and calls to the shell's
 //! services (a line with `call`, answered on its input as `{"reply":ID,…}`: `plugin_calls`).
 //! An older plugin is spoken to as before; one written for a newer API than the shell's isn't run.
 
+use rivet_i18n::t;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -62,7 +63,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// The plugin API the shell speaks, newest and oldest: a plugin's `api=` within them runs.
+/// The plugin API the shell speaks, newest and oldest: a plugin's `shell_api=` within them runs.
 pub const API: u32 = 2;
 pub const API_MIN: u32 = 1;
 
@@ -136,8 +137,11 @@ pub struct Manifest {
     pub keyword: String,
     /// The program it needs (an app's), and that app's name.
     pub requires: Option<Requires>,
-    /// The plugin API it's written for (1 when it doesn't say).
+    /// The shell's plugin API it's written for: `shell_api=` (1 when it doesn't say; one that
+    /// isn't a number is too new, as an `api=` that isn't one is for the apps).
     pub api: u32,
+    /// What it may ask the shell for (`permissions=`, the shell's names in it: `SHELL_PERMISSIONS`).
+    pub permissions: Vec<String>,
     /// Where its item goes when it's turned on and no panel has it yet: `start` or `end` of the
     /// first panel (empty: nowhere until the person adds it).
     pub place: String,
@@ -208,6 +212,7 @@ fn env_of(values: &Values, id: &str) -> Vec<(String, String)> {
 impl Manifest {
     pub fn parse(id: &str, dir: &Path, official: bool, text: &str) -> Option<Manifest> {
         let mut m = Manifest { id: id.to_string(), dir: dir.to_path_buf(), name: id.to_string(), interval: 30, official, api: 1, ..Default::default() };
+        let mut bad_api = false;
         for line in text.lines() {
             let line = line.trim();
             if line.starts_with('#') {
@@ -226,7 +231,17 @@ impl Manifest {
                 "keyword" => m.keyword = v.trim_start_matches('@').to_lowercase().chars().filter(|c| c.is_alphanumeric() || *c == '-').collect(),
                 "events" => m.events = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
                 "requires" => m.requires = Requires::parse(v),
-                "api" => m.api = v.parse::<u32>().unwrap_or(1).max(1),
+                "shell_api" => m.api = v.parse::<u32>().unwrap_or(u32::MAX).max(1),
+                // The apps' API: its number is theirs, but one that isn't a number is no plugin
+                // anyone can run, here or there.
+                "api" => bad_api |= v.parse::<u32>().is_err(),
+                "permissions" => {
+                    for p in v.split(',').map(str::trim) {
+                        if rivet_ext::manifest::SHELL_PERMISSIONS.contains(&p) && !m.permissions.iter().any(|x| x == p) {
+                            m.permissions.push(p.to_string());
+                        }
+                    }
+                }
                 "place" => m.place = if matches!(v, "start" | "end") { v.to_string() } else { String::new() },
                 k => {
                     if let Some(key) = k.strip_prefix("setting.").filter(|x| !x.is_empty() && x.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')) {
@@ -251,6 +266,9 @@ impl Manifest {
                     *field = crate::I18N.get(&msg).unwrap_or_default().to_string();
                 }
             }
+        }
+        if bad_api {
+            m.api = u32::MAX;
         }
         (!m.exec.is_empty()).then_some(m)
     }
@@ -649,6 +667,18 @@ pub struct Item {
     pub popup: Option<crate::plugin_view::View>,
     /// API 2: its entries in the shell's menus.
     pub slots: Vec<Slot>,
+    /// What it may ask the shell for (from its plugin.conf).
+    pub permissions: Vec<String>,
+    /// It comes with the shell: its entries in the shell's menus need no name after them.
+    pub official: bool,
+}
+
+impl Item {
+    /// What one of its entries reads as in the shell's menus: a plugin's own after its name, so
+    /// its "Shut Down" never passes for the shell's.
+    pub fn slot_label(&self, s: &Slot) -> String {
+        if self.official { s.label.clone() } else { t!("plugin-slot-from", label = s.label.as_str(), plugin = self.name.as_str()).to_string() }
+    }
 }
 
 /// The plugins' items, by plugin id.
@@ -667,7 +697,7 @@ pub fn slots_in(items: &Items, menu: &str, more: &[(&str, &str)]) -> Vec<(String
         for s in it.slots.iter().filter(|s| s.menu == menu && app.is_none_or(|a| s.for_app(a))) {
             let mut d = vec![("menu", menu), ("id", s.id.as_str())];
             d.extend_from_slice(more);
-            out.push((pid.clone(), s.label.clone(), Event::new("slot", &d)));
+            out.push((pid.clone(), it.slot_label(s), Event::new("slot", &d)));
         }
     }
     out
@@ -744,12 +774,12 @@ pub fn take(item: &mut Item, text: &str, fresh: bool) -> Asks {
             None => {}
         }
         if let Some(rows) = v.get("slots").and_then(|x| x.as_array()) {
-            let f = |r: &serde_json::Value, k: &str| r.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+            let f = |r: &serde_json::Value, k: &str| crate::plugin_view::cut(r.get(k).and_then(|x| x.as_str()).unwrap_or(""));
             item.slots = rows
                 .iter()
                 .take(40)
                 .map(|r| {
-                    let list = |k: &str| r.get(k).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).take(500).map(String::from).collect::<Vec<_>>());
+                    let list = |k: &str| r.get(k).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).take(500).map(crate::plugin_view::cut).collect::<Vec<_>>());
                     Slot { menu: f(r, "menu"), under: f(r, "under"), id: f(r, "id"), label: f(r, "label"), icon: f(r, "icon"), only: list("only"), except: list("except").unwrap_or_default() }
                 })
                 .filter(|s| !s.id.is_empty() && !s.label.is_empty() && SLOT_MENUS.iter().any(|(m, _)| *m == s.menu))
@@ -878,8 +908,8 @@ impl Plugins {
             }
             let (tx, rx) = mpsc::channel();
             let retired = Arc::new(AtomicBool::new(false));
-            let shared = Shared { id: m.id.clone(), items: self.items.clone(), calls: self.calls.clone(), generation: self.generation.clone(), wake: self.wake.clone(), retired: retired.clone(), owed: Arc::new(AtomicUsize::new(0)) };
-            shared.update(|it| (it.name, it.keyword, it.api) = (m.name.clone(), m.keyword.clone(), m.api.min(API)));
+            let shared = Shared { id: m.id.clone(), items: self.items.clone(), calls: self.calls.clone(), generation: self.generation.clone(), wake: self.wake.clone(), retired: retired.clone(), owed: Arc::new(AtomicUsize::new(0)), tx: tx.clone() };
+            shared.update(|it| (it.name, it.keyword, it.api, it.permissions, it.official) = (m.name.clone(), m.keyword.clone(), m.api.min(API), m.permissions.clone(), m.official));
             let (man, set) = (m.clone(), env_of(values, &m.id));
             let theirs = set.clone();
             std::thread::spawn(move || if man.stream { stream(man, theirs, rx, shared) } else { poll(man, theirs, rx, shared) });
@@ -926,12 +956,15 @@ struct Shared {
     generation: Arc<AtomicU64>,
     wake: Arc<dyn Fn() + Send + Sync>,
     retired: Arc<AtomicBool>,
-    /// Its calls taken but not yet answered on its input: one that doesn't read its answers
-    /// can't make the shell keep more than `MOST_OWED` of them.
+    /// Its calls taken (and `busy` answers) not yet written to its input: one that doesn't read
+    /// them can't make the shell keep more than twice `MOST_OWED`.
     owed: Arc<AtomicUsize>,
+    /// Its input, for a `busy` answer.
+    tx: Sender<Tell>,
 }
 
-/// The most calls a plugin may have waiting for their answers; more are dropped.
+/// The most calls a plugin may have waiting for their answers; more are answered `busy`, and
+/// past twice as many, while it still reads none of it, dropped.
 const MOST_OWED: usize = 32;
 
 impl Shared {
@@ -970,11 +1003,16 @@ impl Shared {
         {
             let api = self.items.lock().ok().and_then(|i| item(&i, &self.id).map(|it| it.api)).unwrap_or(1);
             if api >= 2 && !self.retired.load(Ordering::Relaxed) {
-                if self.owed.load(Ordering::Relaxed) < MOST_OWED
+                let owed = self.owed.load(Ordering::Relaxed);
+                if owed < MOST_OWED
                     && let Ok(mut c) = self.calls.lock()
                 {
                     self.owed.fetch_add(1, Ordering::Relaxed);
                     c.push((self.id.clone(), v));
+                } else if owed < 2 * MOST_OWED {
+                    self.owed.fetch_add(1, Ordering::Relaxed);
+                    let busy = serde_json::json!({"reply": v.get("id").cloned().unwrap_or(serde_json::Value::Null), "call": v.get("call").cloned().unwrap_or_default(), "error": "busy"});
+                    let _ = self.tx.send(Tell::Line(busy.to_string()));
                 }
                 (self.wake)();
             }
@@ -1403,16 +1441,47 @@ requires=rivet-ftp|Rivet FTP
     }
 
     #[test]
+    fn its_shell_api_and_permissions_are_read() {
+        let m = |t: &str| Manifest::parse("p", Path::new("/x"), false, &format!("exec=./p\n{t}")).unwrap();
+        assert_eq!((m("").api, m("").too_new()), (1, false));
+        assert_eq!((m("shell_api=2").api, m("shell_api=2").too_new()), (2, false));
+        assert!(m("shell_api=9").too_new());
+        // A number that isn't one is refused here as it is by the apps (rivet-ext).
+        assert!(m("shell_api=abc").too_new());
+        assert!(m("api=abc\nshell_api=2").too_new());
+        // The apps' api= is theirs: an API 3 plugin for the apps still runs here.
+        assert!(!m("api=3\nshell_api=2").too_new());
+        assert!(!m("api=3").too_new());
+        assert_eq!(m("permissions=apps, network,launch,apps,root").permissions, ["apps", "launch"]);
+        let ext = rivet_ext::Manifest::parse("p", Path::new("/x"), "name=P\nprogram=./p\npermissions=read,apps,launch");
+        assert!(ext.dropped.is_empty(), "{:?}", ext.dropped);
+    }
+
+    #[test]
+    fn a_plugins_own_entries_carry_its_name() {
+        let slot = Slot { menu: "power".into(), id: "x".into(), label: "Shut Down".into(), ..Default::default() };
+        let theirs = Item { name: "Weather".into(), ..Default::default() };
+        assert!(theirs.slot_label(&slot).contains("Weather"));
+        assert_ne!(theirs.slot_label(&slot), "Shut Down");
+        assert_eq!(Item { official: true, ..theirs }.slot_label(&slot), "Shut Down");
+    }
+
+    #[test]
     fn a_plugin_that_doesnt_read_its_answers_has_few_calls_kept() {
         let items = Arc::new(Mutex::new(vec![("p".to_string(), Item { api: 2, ..Default::default() })]));
         let calls = Arc::new(Mutex::new(Vec::new()));
-        let sh = Shared { id: "p".into(), items, calls: calls.clone(), generation: Arc::new(AtomicU64::new(0)), wake: Arc::new(|| {}), retired: Arc::new(AtomicBool::new(false)), owed: Arc::new(AtomicUsize::new(0)) };
-        for _ in 0..100 {
-            sh.said("P", r#"{"call":"apps"}"#, false);
+        let (tx, rx) = mpsc::channel();
+        let sh = Shared { id: "p".into(), items, calls: calls.clone(), generation: Arc::new(AtomicU64::new(0)), wake: Arc::new(|| {}), retired: Arc::new(AtomicBool::new(false)), owed: Arc::new(AtomicUsize::new(0)), tx };
+        for k in 0..100 {
+            sh.said("P", &format!(r#"{{"call":"apps","id":{k}}}"#), false);
         }
         assert_eq!(calls.lock().unwrap().len(), MOST_OWED);
+        // The next ones are told it's busy, as long as those answers are few; the rest are dropped.
+        let busy: Vec<String> = rx.try_iter().filter_map(|t| if let Tell::Line(l) = t { Some(l) } else { None }).collect();
+        assert_eq!(busy.len(), MOST_OWED);
+        assert_eq!(busy[0], r#"{"call":"apps","error":"busy","reply":32}"#);
         // Each answer written frees a place.
-        sh.owed.fetch_sub(1, Ordering::Relaxed);
+        sh.owed.store(MOST_OWED - 1, Ordering::Relaxed);
         sh.said("P", r#"{"call":"apps"}"#, false);
         assert_eq!(calls.lock().unwrap().len(), MOST_OWED + 1);
     }
