@@ -1,2 +1,0 @@
-- With high contrast on, backgrounds are plain black or white and the accent is darkened or lightened until it reads against them, in every style.
-- Follows the text size on Rivet Shell's Accessibility page, on top of its own.

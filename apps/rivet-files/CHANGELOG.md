@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.16.0
+
+- With a screen reader, the zoom buttons in the status bar read as Zoom in and Zoom out, and the new tab button as New tab, instead of "plus" and "minus".
+- With a screen reader, toolbar buttons that do something once (Back, Reload, Home) read as plain buttons, and the view or panel that is on reads as pressed.
+- With high contrast on, backgrounds are plain black or white and the accent is darkened or lightened until it reads against them, in every style.
+- Follows the text size on Rivet Shell's Accessibility page, on top of its own.
+- **Window buttons that match.** With the app's own title bar, the bar now follows your title bar height, and its buttons look and sit like Softcore's.
+- With a screen reader, the window is called by its title, right-click menus read as menus with menu items, and Shift+F10 puts the keyboard on the menu's first item.
+- With a screen reader, the sidebar's and Peek's edges are called Sidebar width and Peek width and say their width as a whole percent.
+- With a screen reader, Show places, Show the folder tree and the other on-or-off buttons read as toggles when off as well as on.
+- Changing contrast, motion or text size in Shell Settings no longer flashes "Desktop colors changed".
+- A pipe, socket or device is shown as what it is, whatever its name: one named like a picture or a video no longer stalls thumbnails or the preview.
+- Stopping an Extract now ends unpacking a single compressed file (.gz, .xz, .bz2, .zst, .lz) too.
+- A video, a sound file or a HEIC, AVIF or JPEG XL picture that keeps its helper program busy without end no longer holds up the preview: the helper is ended after 10 to 30 seconds.
+- Extract Here stops an archive that unpacks to more than 10 GB or 100,000 files and leaves nothing of it; Files asks before extracting it anyway.
+- The Plugins page in Preferences has a Get Plugins tab: the plugins in the list for Rivet Files, each with what it may see and change, to install or update without leaving the app. What you install stays off until you turn it on.
+
 ## 0.15.1
 
 Emoji in your file names now show up in color. Name your folders accordingly.

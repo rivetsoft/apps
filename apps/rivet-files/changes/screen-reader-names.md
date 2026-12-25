@@ -1,2 +1,0 @@
-- With a screen reader, the zoom buttons in the status bar read as Zoom in and Zoom out, and the new tab button as New tab, instead of "plus" and "minus".
-- With a screen reader, toolbar buttons that do something once (Back, Reload, Home) read as plain buttons, and the view or panel that is on reads as pressed.
