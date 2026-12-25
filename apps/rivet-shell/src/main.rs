@@ -31,6 +31,7 @@ mod displays;
 mod config;
 mod conn;
 mod dock_ui;
+mod find;
 mod glyph;
 mod greeter;
 mod guard;
@@ -351,6 +352,8 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        // The file indexer, started by the shell as a helper (src/find.rs).
+        Some(find::WORD) => rivet_search::serve(&args[1..]),
         Some("settings") => settings_window(screenshot),
         Some("greeter") => greeter::run(&args[1..]),
         Some("lock") => match screenshot {

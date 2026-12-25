@@ -4,7 +4,7 @@
 //!
 //! Hooks: RIVET_SHELL_POPUP=launcher|calendar|power|control|notifications|dock-menu|downloads|trash|auth (the password dialog), RIVET_SHELL_THEME=light|dark,
 //! RIVET_SHELL_POPUP=battery (RIVET_SHELL_BATTERY, RIVET_SHELL_PROFILES: see demo_power), RIVET_SHELL_EDGE=bottom, RIVET_SHELL_ACCENT=rrggbb, RIVET_SHELL_CARDS=1|screenshot (notification cards),
-//! RIVET_SHELL_OSD=1|caps (the volume or Caps Lock display), RIVET_SHELL_POPUP=sound, RIVET_SHELL_QUERY=text (typed into the launcher),
+//! RIVET_SHELL_OSD=1|caps (the volume or Caps Lock display), RIVET_SHELL_POPUP=sound, RIVET_SHELL_QUERY=text (typed into the launcher), RIVET_SHELL_FILES=1 (files it found),
 //! RIVET_SHELL_WS=pills|dots|numbers (the workspaces item's style), RIVET_SHELL_LEVELS=both|icon|text
 //! (RIVET_SHELL_POWER=dialog|menu|row: the power menu's style; with the dialog, RIVET_SHELL_CONFIRM=logout|restart|shutdown and RIVET_SHELL_SEL=N); RIVET_SHELL_POPUP=media with
 //! RIVET_SHELL_PLAYERS=2 (a second player) and RIVET_SHELL_PAUSED=1
@@ -710,6 +710,8 @@ impl ShotApp {
             } else {
                 (clip_on || query_clip).then(crate::clip::sample)
             },
+            // RIVET_SHELL_FILES=1: files the launcher's words found (with RIVET_SHELL_QUERY=budget).
+            files: std::env::var("RIVET_SHELL_FILES").is_ok().then(|| std::sync::Arc::new(crate::find::sample(&std::env::var("RIVET_SHELL_QUERY").unwrap_or_default()))),
             can_edit: true,
             // RIVET_SHELL_PLUGIN=1: a plugin's item on the first panel (RIVET_SHELL_POPUP=plugin: its menu).
             // RIVET_SHELL_PLUGIN_SAYS=file: the "disk" item is what that file's lines say (a real

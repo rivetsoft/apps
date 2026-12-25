@@ -73,6 +73,12 @@ fn app_dirs() -> Vec<PathBuf> {
 }
 
 fn parse_desktop(path: &Path, id: String) -> Option<DesktopApp> {
+    parse_entry(path, id, false)
+}
+
+/// `out_of_menus`: an entry kept out of menus (`NoDisplay`) counts too; one that is `Hidden`,
+/// which stands for no app at all, never does.
+fn parse_entry(path: &Path, id: String, out_of_menus: bool) -> Option<DesktopApp> {
     let text = std::fs::read_to_string(path).ok()?;
     let mut in_entry = false;
     let (mut name, mut exec, mut icon, mut mimes, mut categories) = (None, None, String::new(), Vec::new(), Vec::new());
@@ -95,7 +101,8 @@ fn parse_desktop(path: &Path, id: String) -> Option<DesktopApp> {
             "Icon" => icon = v.trim().to_string(),
             "MimeType" => mimes = v.split(';').filter(|s| !s.is_empty()).map(|s| s.to_string()).collect(),
             "Categories" => categories = v.split(';').filter(|s| !s.is_empty()).map(|s| s.to_string()).collect(),
-            "NoDisplay" | "Hidden" => hidden |= v.trim() == "true",
+            "NoDisplay" => hidden |= !out_of_menus && v.trim() == "true",
+            "Hidden" => hidden |= v.trim() == "true",
             "Terminal" => terminal = v.trim() == "true",
             "Type" => is_app = v.trim() == "Application",
             _ => {}
@@ -143,6 +150,44 @@ pub fn all_apps() -> Vec<DesktopApp> {
 /// windows are still on screen.
 pub fn window_icon_name(app_id: &str) -> Option<String> {
     window_icon_in(&app_dirs(), app_id)
+}
+
+/// The desktop entry a window with this app id belongs to, to start its app again: the entry
+/// named for it, else one whose `StartupWMClass` it is. Entries kept out of menus count.
+pub fn window_app(app_id: &str) -> Option<DesktopApp> {
+    if places::in_flatpak() {
+        return None;
+    }
+    window_app_in(&app_dirs(), app_id)
+}
+
+fn window_app_in(dirs: &[PathBuf], app_id: &str) -> Option<DesktopApp> {
+    if app_id.is_empty() || app_id.contains('/') {
+        return None;
+    }
+    let file = format!("{app_id}.desktop");
+    if let Some(app) = dirs.iter().find_map(|d| parse_entry(&d.join(&file), file.clone(), true)) {
+        return Some(app);
+    }
+    let class = |p: &Path| {
+        let text = std::fs::read_to_string(p).ok()?;
+        text.lines().map(str::trim).skip_while(|l| *l != "[Desktop Entry]").skip(1).take_while(|l| !l.starts_with('[')).filter_map(|l| l.split_once('=')).find(|(k, _)| k.trim() == "StartupWMClass").map(|(_, v)| v.trim().to_string())
+    };
+    let mut by_class = None;
+    for e in dirs.iter().filter_map(|d| std::fs::read_dir(d).ok()).flat_map(|d| d.flatten()) {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !name.ends_with(".desktop") {
+            continue;
+        }
+        if name.eq_ignore_ascii_case(&file) {
+            if let Some(app) = parse_entry(&e.path(), name, true) {
+                return Some(app);
+            }
+        } else if by_class.is_none() && class(&e.path()).is_some_and(|c| c.eq_ignore_ascii_case(app_id)) {
+            by_class = parse_entry(&e.path(), name, true);
+        }
+    }
+    by_class
 }
 
 fn window_icon_in(dirs: &[PathBuf], app_id: &str) -> Option<String> {
@@ -416,6 +461,19 @@ pub fn spawn(program: &Path, args: &[String]) -> Result<(), String> {
     let mut argv = vec![program.to_string_lossy().to_string()];
     argv.extend(args.iter().cloned());
     spawn_detached(&argv, None)
+}
+
+/// A file the desktop would run, or show as a page with scripts of its own, when opened by
+/// its name: one that came from someone else (a mail attachment, a file linked from a note)
+/// is not handed to [`open_url`].
+pub fn runs_when_opened(name: &str) -> bool {
+    const RUN: &[&str] = &[
+        "desktop", "sh", "bash", "zsh", "fish", "csh", "ksh", "py", "pyc", "pl", "rb", "php", "js", "mjs", "lua", "jar", "appimage", "run", "bin", "elf", "out", "exe", "msi", "bat", "cmd", "com", "scr", "ps1", "vbs", "lnk",
+        "url", "deb", "rpm", "flatpakref", "flatpakrepo", "snap", "html", "htm", "xhtml", "mht", "mhtml", "svg", "svgz",
+    ];
+    let name = name.trim().to_lowercase();
+    // Without an ending the desktop looks inside the file to decide, so it could be anything.
+    name.rsplit_once('.').is_none_or(|(_, end)| end.is_empty() || RUN.contains(&end))
 }
 
 /// Open a web address or folder with the desktop's default handler.

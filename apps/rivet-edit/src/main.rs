@@ -173,6 +173,17 @@ fn main() -> ExitCode {
             start.files.push(p);
         }
     }
+    // The desktop is putting the last session back, and nothing was asked for: the folder and
+    // the files that were open then.
+    if screenshot.is_none()
+        && !new_window
+        && start.folder.is_none()
+        && start.files.is_empty()
+        && let Some(kept) = rivet_xdg::session::restore(settings::PROGRAM)
+    {
+        start.folder = kept.iter().find_map(|l| l.strip_prefix("folder ")).map(PathBuf::from).filter(|p| p.is_dir());
+        start.files = kept.iter().filter_map(|l| l.strip_prefix("file ")).map(PathBuf::from).filter(|p| p.is_file()).collect();
+    }
     if screenshot.is_some() {
         rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         if start.folder.is_none() && start.files.is_empty() && std::env::var_os("RIVET_EDIT_EMPTY").is_none() {

@@ -1574,6 +1574,8 @@ enum Want {
     VpnFile,
     /// A file to send to a Bluetooth device (its address).
     BtFile(String),
+    /// A folder for the launcher to find files in, or (true) to leave out.
+    FindFolder(bool),
     /// A folder for a plugin's setting: the plugin and the key.
     PluginFolder(String, String),
     /// Where to export a profile, and a profile to import.
@@ -1595,6 +1597,12 @@ impl SettingsApp {
             Want::NetFile(which) => self.net.chose(which, &p),
             Want::VpnFile => self.import_vpn(ctx, p),
             Want::BtFile(mac) => self.conn.send_file(mac, p),
+            Want::FindFolder(out) => {
+                let (list, dir) = (if out { &mut self.s.find_excluded } else { &mut self.s.find_folders }, p.to_string_lossy().into_owned());
+                if !list.contains(&dir) {
+                    list.push(dir);
+                }
+            }
             Want::PluginFolder(id, key) => self.s.set_plugin(&id, &key, &p.to_string_lossy()),
             Want::ExportProfile => self.export_profile(ctx, p),
             Want::ImportProfile => self.import_profile(ctx, p),

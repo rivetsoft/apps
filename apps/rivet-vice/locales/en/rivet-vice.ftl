@@ -16,6 +16,8 @@ help-open-files = Open ready to compress them
 help-extract-here = Extract each archive beside itself, with no window
 # Keep FOLDER.
 help-extract-to = Extract each archive into FOLDER, with no window
+# Indented under the two extract commands. Keep --no-limit out of the words.
+help-no-limit = With either, extract an archive however large it unpacks
 # Two lines.
 help-compress =
     Make one archive of the files, beside the first of
@@ -41,6 +43,8 @@ error-no-tool = the tool that makes { $kind } archives isn't installed
 # $path is what was named.
 error-no-file = { $path }: there is no such file
 error-extract-to = --extract-to takes a folder
+# $path is the archive, $size a size such as 10 GB, $files a number. Keep --no-limit.
+error-past-limit = { $path }: it unpacks to more than { $size } or { $files } files, so it wasn't extracted. Add --no-limit to extract it anyway.
 # Keep the kinds as they are.
 error-format = --format takes zip, tar.gz, tar.xz, tar.zst or 7z
 

@@ -236,7 +236,7 @@ The plain settings: `gaps`, `gaps_out`, `border`, `radius`, `border_active`,
 `xkb_variant`, `xkb_options`, `repeat_delay`, `repeat_rate`, `sticky_keys`, `slow_keys`,
 `slow_keys_delay`, `bounce_keys`, `bounce_keys_delay`, `tap_to_click`, `lid_off_when_docked`,
 `natural_scroll`, `cursor_theme`, `cursor_size`, `screenshot_dir`, `screenshot_edit`, `gestures`,
-`gesture_up_down`, `gesture_speed`, `touch_gestures`, `touch_clicks`, `zoom_follows`, `zoom_step`, `zoom_max`. `softcore settings` says what each is.
+`gesture_up_down`, `gesture_speed`, `touch_gestures`, `touch_clicks`, `zoom_follows`, `zoom_step`, `zoom_max`, `session_restore`. `softcore settings` says what each is.
 
 A binding's value is an action, named as niri names them (`focus-column-left`,
 `move-column-to-workspace 3`, `set-column-width +10%`, `set-window-height 60%`, …), with `allow-when-locked` before it
@@ -1074,6 +1074,7 @@ softcore msg action close-window --id 4
 softcore msg screenshot shot.png
 softcore msg zoom set 2        # also: zoom in, out, off, toggle; plain zoom says where it is
 softcore msg event-stream       # a line whenever workspaces, windows or the focus change
+softcore msg session            # the last session's windows; also: session save, restore, forget
 ```
 
 The socket is `$SOFTCORE_SOCKET`, set for everything Softcore starts. A request is one line, a
@@ -1335,6 +1336,63 @@ of its windows shows. `softcore msg windows` says which are frozen (`is_frozen`)
 wakes every app as it leaves, and a Softcore started after one that crashed wakes what that
 one left frozen.
 
+## Your windows after a login
+
+Softcore writes down which windows are open and where each stands: its app, its display, its
+workspace, its column and row with the column's width and tabs, or where it floats and at
+what size. It does so every three minutes and as it leaves (a logout, a shutdown, the leave
+key), in `~/.local/state/softcore/session`. Windows that went in the three seconds before it
+was told to leave still count, since a shutdown ends the apps and Softcore together.
+
+The next time Softcore starts, `session_restore` says what becomes of them:
+
+```
+session_restore=ask      # a notification asks: Restore, or Not Now (the default)
+session_restore=always   # the apps start again without asking
+session_restore=off      # nothing is written down or put back
+```
+
+In Rivet Shell's Settings it is **Reopen windows when you log in**, on the Softcore page's
+Session card.
+
+- **The apps start again**, each once for every program it was: a browser with three windows
+  is started once, two terminals twice. An app is started through its desktop entry (the one
+  named for its app id, else one whose `StartupWMClass` it is), and one without an entry by
+  the command line it had. Apps the settings' `spawn=` lines or autostart have opened already
+  aren't started a second time.
+- **Each new window goes back** to the place of the kept window it matches: one of its app
+  with the same title when there is one, else the next of its app in the order they were
+  opened. Workspaces come back in the order they had, columns in theirs, tabs as tabs, a
+  floating window where it floated. A display that isn't connected hands its windows to the
+  one that is. The window that had the focus has it again. A kept place wins over a window
+  rule's `output=`, `workspace=` and `width=`; a rule's scratchpad still gets its window.
+- **It gives up** a minute after the apps are started: a window that hasn't opened by then
+  opens like any other when it does. The windows are then written down as they are, so an app
+  that showed nothing, or crashed as it started, isn't in the next session and is never
+  started twice. If Softcore itself stops while the apps are starting, the next login asks,
+  even with `always`.
+- **The question waits** for Rivet Shell (or whatever shows notifications) to start, and stays
+  until it is answered. Windows opened meanwhile already take their kept places. After five
+  minutes unanswered they stop doing so; Restore still starts what is missing.
+
+What a window had in it is the app's to bring back. Softcore starts the apps with
+`RIVET_SESSION_RESTORE=1`, and Rivet's apps that keep what they had open
+(`rivet_xdg::session`) open it again: Rivet Files its tabs' folders, Rivet Edit its folder and
+files. Browsers and editors with a session of their own do as they are set to.
+
+```sh
+softcore msg session            # the file, the setting, and the windows still waited for
+softcore msg session save       # write the windows down now
+softcore msg session restore    # start the kept apps, as Restore does
+softcore msg session forget     # stop waiting for windows, as Not Now does
+```
+
+A Softcore in a window of another desktop, or with `--headless`, keeps no session unless
+`SOFTCORE_SESSION` names a file for it. X11 programs are started through their desktop
+entries only, since their windows all come through one program. Windows put away in a named
+scratchpad go back by that scratchpad's rule. xdg-session-management, by which an app would
+ask for its own windows' places, isn't offered yet (see below).
+
 ## Sandboxed apps
 
 Recent versions of Flatpak, and other sandboxes that support it, give each app a Wayland
@@ -1385,6 +1443,9 @@ fails when a new global isn't on one side or the other.
   they took up text-input v3) and wlr-export-dmabuf (replaced by screencopy and
   ext-image-copy-capture) aren't offered. A window carried by the pointer can't be
   taken to a workspace out of view, or let go of as a floating window.
+- xdg-session-management: windows go back by app id, title and order, not by an id the app
+  keeps. An app that opens its windows in another order than it had them, with other titles,
+  can have two of them change places. Full screen isn't put back.
 - Round corners for windows shown in HDR or another color space: they keep square corners.
   With `border=0` every window is square.
 
@@ -1392,6 +1453,7 @@ fails when a new global isn't on one side or the other.
 
 ```sh
 cargo test -p softcore -p softcore-settings   # the layout's rules and slides, the settings file both ways, the bindings
+cargo test -p softcore --test session_restore -- --ignored   # a session kept, Softcore started again, the windows back in their columns
 softcore --headless --size 1600x900 --spawn rivet-terminal &
 softcore --headless --size 1280x800,1024x768 &  # two displays side by side, for moves between them
 SOFTCORE_SOFTWARE=1 softcore --headless &      # drawn in software, as where there is no GPU

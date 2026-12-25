@@ -1,0 +1,1 @@
+- **Reopen windows when you log in.** Under Softcore, the Softcore page has a Session card with the choice: ask first, always, or off.

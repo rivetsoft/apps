@@ -316,7 +316,11 @@ struct Told {
     media: Part,
 }
 
-const RESYNC: Duration = Duration::from_secs(10);
+const RESYNC: Duration = Duration::from_secs(60);
+/// How often to look whether the slow readings (the network, Bluetooth, VPNs, the power mode)
+/// could have changed, and how often to take them even when nothing says so.
+const SLOW_LOOK: Duration = Duration::from_secs(10);
+const SLOW_RESYNC: Duration = Duration::from_secs(60);
 /// The readings that are only files (processor, memory, battery) are taken this often.
 const TICK: Duration = Duration::from_millis(900);
 /// At least this long between readings that events ask for (a window's title can change many
@@ -456,6 +460,9 @@ pub fn start(compositor: Compositor, wake: impl Fn() + Send + 'static) -> Live {
             let mut media_from = (0u32, 0u32);
             let mut s = Status::default();
             let mut all = false;
+            // What the slow readings stood on when they were last taken, when that was, and
+            // whether to take them once more (what follows a change settles a little later).
+            let (mut marks, mut slow_read_at, mut settling): (Option<String>, _, _) = (None, long_ago, false);
             loop {
                 let began = Instant::now();
                 let forced = l.force.swap(false, Ordering::Relaxed);
@@ -527,11 +534,21 @@ pub fn start(compositor: Compositor, wake: impl Fn() + Send + 'static) -> Live {
                         wake();
                     }
                 };
-                if all || slow_at.elapsed() >= Duration::from_secs(10) {
+                // The slow readings each start a program or two (nmcli, bluetoothctl), so they're
+                // taken when the kernel's files say something changed, and now and then.
+                let look = all || slow_at.elapsed() >= SLOW_LOOK;
+                let now_marks = if look { slow_marks() } else { None };
+                let changed = look && (now_marks.is_none() || now_marks != marks);
+                if look {
+                    slow_at = Instant::now();
+                }
+                if all || changed || (look && (settling || slow_read_at.elapsed() >= SLOW_RESYNC)) {
                     // The quick readings show first; the slow tools (Bluetooth waits up to 2 s)
                     // follow.
                     publish(next.clone(), &mut s);
-                    slow_at = Instant::now();
+                    settling = changed;
+                    marks = now_marks;
+                    slow_read_at = Instant::now();
                     next.net = network();
                     next.wifi_on = wifi_radio();
                     next.bluetooth = bluetooth();
@@ -845,6 +862,36 @@ pub fn percent_decode(s: &str) -> String {
         }
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+/// What the slow readings depend on, from files that cost nothing to read: the network
+/// interfaces and which are up, the radios' switches, Bluetooth's adapters and connections,
+/// and the power mode. None where there are no such files, and the readings are always taken.
+fn slow_marks() -> Option<String> {
+    #[cfg(target_os = "freebsd")]
+    return None;
+    #[cfg(not(target_os = "freebsd"))]
+    {
+        let mut marks = String::new();
+        let mut list = |dir: &str, files: &[&str]| {
+            let mut names: Vec<_> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+            names.sort();
+            for n in names {
+                marks.push_str(&n);
+                for f in files {
+                    marks.push('=');
+                    marks.push_str(&read(&format!("{dir}/{n}/{f}")).unwrap_or_default());
+                }
+                marks.push(';');
+            }
+            marks.push('|');
+        };
+        list("/sys/class/net", &["operstate"]);
+        list("/sys/class/rfkill", &["soft", "hard"]);
+        list("/sys/class/bluetooth", &[]);
+        marks.push_str(&read("/sys/firmware/acpi/platform_profile").unwrap_or_default());
+        Some(marks)
+    }
 }
 
 pub fn wifi_radio() -> Option<bool> {
@@ -1176,7 +1223,7 @@ pub fn watch_lock_keys(f: impl Fn(bool, bool) + Send + 'static) {
             }
             let mut listed = Instant::now();
             loop {
-                std::thread::sleep(Duration::from_millis(120));
+                std::thread::sleep(Duration::from_millis(250));
                 if listed.elapsed() >= Duration::from_secs(5) {
                     listed = Instant::now();
                     (caps, num) = (lights("::capslock"), lights("::numlock"));

@@ -352,6 +352,16 @@ pub fn extract_some_within(archive: &Path, paths: &[String], into: &Path, limit:
     result
 }
 
+/// A path in an archive as the pattern unzip takes for it alone: its wildcards mean themselves,
+/// and one that starts with a dash (`-d`, `-x`) is never read as an option.
+fn unzip_pattern(path: &str) -> String {
+    let mut plain: String = path.chars().flat_map(|c| if "*?[]\\".contains(c) { vec!['\\', c] } else { vec![c] }).collect();
+    if plain.starts_with('-') {
+        plain.insert(0, '\\');
+    }
+    plain
+}
+
 /// Run the tool that takes `paths` out of `archive` into the empty folder `into`.
 fn take_out(archive: &Path, paths: &[String], into: &Path, limit: Limit, cancel: &AtomicBool) -> Result<(), String> {
     let mut cmd;
@@ -371,7 +381,7 @@ fn take_out(archive: &Path, paths: &[String], into: &Path, limit: Limit, cancel:
             cmd.args(["-q", "-o"]).arg(archive);
             // unzip takes patterns: a folder is itself and everything under it.
             for p in paths {
-                let plain: String = p.chars().flat_map(|c| if "*?[]\\".contains(c) { vec!['\\', c] } else { vec![c] }).collect();
+                let plain = unzip_pattern(p);
                 cmd.arg(&plain).arg(format!("{plain}/*"));
             }
             cmd.arg("-d").arg(into);
@@ -427,6 +437,16 @@ mod tests {
         assert!(l[0].dir && !l[1].dir);
         assert_eq!((l[1].path.as_str(), l[1].size), ("Folder/a = b.txt", 5));
         assert_eq!(l[1].modified, stamp("2026-11-24", "00:10:22"));
+    }
+
+    #[test]
+    fn unzip_takes_names_as_they_are() {
+        assert_eq!(unzip_pattern("Folder/a.txt"), "Folder/a.txt");
+        assert_eq!(unzip_pattern("what? [1]*.txt"), "what\\? \\[1\\]\\*.txt");
+        // A name that is an option of unzip's.
+        assert_eq!(unzip_pattern("-d"), "\\-d");
+        assert_eq!(unzip_pattern("-x/inside"), "\\-x/inside");
+        assert_eq!(unzip_pattern("a-b"), "a-b");
     }
 
     #[test]
