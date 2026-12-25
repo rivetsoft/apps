@@ -2,6 +2,8 @@
 
 ## 0.11.0
 
+Now updates the whole system on Rivet Mixtape, and got harder to fool on every system.
+
 - **Harder to fool.** Adding Softcore to the login screen hands its script straight to the password prompt, so nothing can swap it while you type. A catalog older than the one Rivet Manager already has is turned away, the catalog it keeps is checked against its signature every time it's read, and a download has to be a plain file from a web address.
 - In the tour, Enter presses the button the keyboard is on, so Skip and Back do what they say instead of going to the next step.
 - At a bigger text size, app cards grow to fit their names and descriptions instead of cutting them off.

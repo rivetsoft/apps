@@ -2,6 +2,8 @@
 
 ## 0.3.2
 
+A coworker's broken PDF now takes down a helper program, not your window.
+
 - A comic book page that unpacks to more than 64 MB is refused, not read whole into memory.
 - Links and pipes inside a comic book archive are no longer followed or read as pages.
 - A comic book that unpacks to more than 10 GB or 100,000 files isn't opened until you say so.

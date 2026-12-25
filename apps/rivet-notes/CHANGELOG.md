@@ -2,6 +2,8 @@
 
 ## 0.11.0
 
+Get plugins without leaving your notes, and AI tools that stay inside your vaults.
+
 - AI tools reach only notes (Markdown files) inside the vault a call names: a path with `..`, or a file that isn't a note, is refused.
 - The question before an AI tool's change lists every argument, each cut on its own when long, so a long one can't push another out of view.
 - AI tools work only in vaults you have opened in Rivet Notes. A folder that isn't one is no longer read or written, and a new vault is opened in Notes first.

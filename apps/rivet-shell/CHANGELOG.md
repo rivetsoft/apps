@@ -2,6 +2,8 @@
 
 ## 0.14.0
 
+A Start Menu for people who'd rather click, a power dialog with second thoughts built in, an on-screen keyboard and a new Accessibility page.
+
 - `rivet-shell msg zoom in|out|off|toggle` zooms the screen: Softcore's magnifier, or Hyprland's zoom. Other compositors have none, and nothing happens.
 - With a screen reader, lists, sliders and fields in Settings read with the label beside them, and the Copy buttons next to commands read as buttons.
 - With a screen reader, the previews in Settings are skipped like pictures, instead of reading as a second panel full of buttons.

@@ -2,6 +2,8 @@
 
 ## 0.16.0
 
+Get plugins right from Preferences, and an archive of more than 100,000 files asks before it moves in.
+
 - With a screen reader, the zoom buttons in the status bar read as Zoom in and Zoom out, and the new tab button as New tab, instead of "plus" and "minus".
 - With a screen reader, toolbar buttons that do something once (Back, Reload, Home) read as plain buttons, and the view or panel that is on reads as pressed.
 - With high contrast on, backgrounds are plain black or white and the accent is darkened or lightened until it reads against them, in every style.

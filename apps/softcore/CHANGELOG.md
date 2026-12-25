@@ -2,6 +2,8 @@
 
 ## 0.10.0
 
+A magnifier, sticky, slow and bounce keys, and a lock screen that always gets your password, not some menu left open.
+
 - **A magnifier.** Mod+Alt+8 turns zoom on and off, and Mod+Alt+= and Mod+Alt+- zoom in and out. The view follows the pointer, pushed along as it nears the edge, and jumps to a window as it takes the focus. The new Zoom settings have `zoom_follows`, `zoom_step` and `zoom_max`, and `softcore msg zoom in|out|off|toggle|set N` drives it from a script.
 - **Sticky, slow and bounce keys.** In the Keyboard settings, `sticky_keys` makes Shift, Ctrl, Alt and Super pressed alone apply to the next key (twice to keep one on), `slow_keys` counts a key only once it's held for `slow_keys_delay`, and `bounce_keys` ignores a key pressed again within `bounce_keys_delay` of letting it go.
 - Rivet's High contrast and Reduce motion switches reach other apps through Softcore's portal, as its contrast and reduced-motion settings, and Reduce motion stops Softcore's slides, springs and window effects.
