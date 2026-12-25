@@ -378,6 +378,16 @@ pub fn no_curl(e: std::io::Error) -> String {
     }
 }
 
+/// The header a token goes to GitHub in, for curl to read from its standard input (`-H @-`):
+/// a command line can be read by every user of the computer. A token, when there is one, lifts
+/// the limit from 60 checks an hour to 5000. It only ever goes to GitHub itself.
+fn token_header(url: &str, token: Option<&str>) -> Option<String> {
+    let t = token?.trim();
+    let whole = !t.is_empty() && !t.contains(['\n', '\r']);
+    (whole && url.starts_with("https://api.github.com/"))
+        .then(|| format!("Authorization: Bearer {t}\n"))
+}
+
 /// Ask the API for one page. With `etag`, an unchanged list comes back as 304 and empty.
 fn get(url: &str, etag: Option<&str>) -> Result<Answer, String> {
     let dir = crate::paths::cache();
@@ -408,23 +418,31 @@ fn get(url: &str, etag: Option<&str>) -> Result<Answer, String> {
     if let Some(t) = etag {
         cmd.arg("-H").arg(format!("If-None-Match: {t}"));
     }
-    // A token, when there is one, lifts the limit from 60 checks an hour to 5000. It only ever
-    // goes to GitHub itself.
-    if url.starts_with("https://api.github.com/")
-        && let Some(t) = ["RIVET_WELCOME_GITHUB_TOKEN", "GITHUB_TOKEN"]
-            .iter()
-            .find_map(|k| std::env::var(k).ok().filter(|t| !t.trim().is_empty()))
-    {
-        cmd.arg("-H")
-            .arg(format!("Authorization: Bearer {}", t.trim()));
+    let token = ["RIVET_WELCOME_GITHUB_TOKEN", "GITHUB_TOKEN"]
+        .iter()
+        .find_map(|k| std::env::var(k).ok().filter(|t| !t.trim().is_empty()));
+    let header = token_header(url, token.as_deref());
+    if header.is_some() {
+        cmd.args(["-H", "@-"]);
     }
-    let out = cmd
+    let mut child = cmd
         .arg("-o")
         .arg(&body_file)
         .arg(url)
-        .stdin(Stdio::null())
-        .output()
+        .stdin(if header.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(no_curl)?;
+    if let (Some(h), Some(mut input)) = (header, child.stdin.take()) {
+        use std::io::Write;
+        let _ = input.write_all(h.as_bytes());
+    }
+    let out = child.wait_with_output().map_err(no_curl)?;
     let body = std::fs::read_to_string(&body_file).unwrap_or_default();
     let _ = std::fs::remove_file(&body_file);
     if !out.status.success() {
@@ -717,5 +735,24 @@ mod tests {
                 .unwrap_err()
                 .contains("rate limit")
         );
+    }
+
+    #[test]
+    fn a_token_goes_to_github_alone_and_on_one_line() {
+        let api = "https://api.github.com/repos/rivetsoft/apps/releases";
+        assert_eq!(
+            token_header(api, Some(" sample-not-a-token\n")).as_deref(),
+            Some("Authorization: Bearer sample-not-a-token\n")
+        );
+        assert_eq!(token_header(api, None), None);
+        assert_eq!(token_header(api, Some("  ")), None);
+        assert_eq!(token_header(api, Some("a\nX-Other: b")), None, "never a second header");
+        for elsewhere in [
+            "http://api.github.com/repos",
+            "https://api.github.com.example.org/repos",
+            "http://127.0.0.1:8080/repos",
+        ] {
+            assert_eq!(token_header(elsewhere, Some("sample-not-a-token")), None, "{elsewhere}");
+        }
     }
 }

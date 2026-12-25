@@ -277,7 +277,7 @@ pub(super) fn rows(ui: &mut egui::Ui, id: &str, keys: &[&str], accent: Color32) 
             let now = state.values.get(&s.key).cloned().unwrap_or_default();
             ui.horizontal(|ui| {
                 ui.label(&s.label);
-                if mark(ui).clicked() {
+                if mark(ui, &s.label).clicked() {
                     go = Some(s.key.clone());
                 }
             });
@@ -316,19 +316,19 @@ pub(super) fn offers(ui: &egui::Ui, keys: &[&str]) -> bool {
 }
 
 /// Softcore's mark beside a control of the Shell's that sets Softcore's `key`, which goes to
-/// it on the Softcore page.
-pub(super) fn trace_mark(ui: &mut egui::Ui, key: &str) {
-    if mark(ui).clicked() {
+/// it on the Softcore page. Nothing when Softcore isn't the compositor.
+pub(super) fn trace_mark(ui: &mut egui::Ui, key: &str, label: &str) {
+    if available() && mark(ui, label).clicked() {
         ui.ctx().data_mut(|d| d.insert_temp(go_id(), key.to_string()));
     }
 }
 
 /// Softcore's mark beside a setting that is Softcore's: its columns, small and quiet, which go
-/// to the setting on the Softcore page.
-fn mark(ui: &mut egui::Ui) -> egui::Response {
+/// to the setting on the Softcore page. A screen reader hears which setting, `label`.
+fn mark(ui: &mut egui::Ui, label: &str) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(egui::Vec2::splat(18.0), egui::Sense::click());
     let tip = t!("set-softcore-page-a-softcore-setting");
-    let resp = resp.role(Role::Link, tip).on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand);
+    let resp = resp.role(Role::Link, t!("set-softcore-page-see-setting", setting = label)).on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand);
     let v = ui.visuals();
     let col = if resp.hovered() || resp.has_focus() { v.selection.bg_fill } else { v.weak_text_color() };
     if resp.hovered() {

@@ -199,14 +199,18 @@ impl SettingsApp {
             super::controls::switch(ui, &mut self.s.ask_passwords, t!("set-idle-lock-ask-for-the-password-when-an-app-needs-administr"));
             hint(ui, t!("set-idle-lock-if-another-password-prompt-is-already-running-it"));
         });
-        if simple {
+        let cmd = "rivet-shell msg lock";
+        let has_keys = super::shortcuts::any(&[cmd]);
+        if simple && !has_keys {
             return;
         }
         section(ui, "Keys", &mut |ui| {
-            hint(ui, t!("set-idle-lock-bind-this-in-your-compositors-settings"));
+            super::shortcuts::lead(ui, &[cmd], t!("set-idle-lock-bind-this-in-your-compositors-settings"));
             ui.add_space(6.0);
-            super::controls::command(ui, t!("set-idle-lock-lock-the-screen"), "rivet-shell msg lock");
-            hint(ui, t!("set-idle-lock-loginctl-lock-session-does-the-same-while-the-sh"));
+            super::shortcuts::row(ui, simple, t!("set-idle-lock-lock-the-screen"), cmd);
+            if !has_keys {
+                hint(ui, t!("set-idle-lock-loginctl-lock-session-does-the-same-while-the-sh"));
+            }
         });
     }
 }

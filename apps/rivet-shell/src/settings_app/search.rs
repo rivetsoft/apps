@@ -62,10 +62,13 @@ pub const INDEX: &[Entry] = &[
     // Network, Bluetooth, Sound
     e(Page::Network, "Wi-Fi", "Wi-Fi", "wifi wireless network internet join connect password ssid forget"),
     e(Page::Network, "Wired", "Wired connection", "ethernet cable lan network address ip speed connect disconnect"),
+    e(Page::Network, "Wi-Fi", "Join another network", "hidden enterprise wpa2 wpa3 peap ttls tls certificate eduroam username"),
+    e(Page::Network, "Wi-Fi", "Network details", "ipv4 ipv6 dhcp manual static address gateway dns proxy metered automatic share qr code"),
+    e(Page::Network, "Hotspot", "Hotspot", "share internet connection tether access point wifi qr code"),
     e(Page::Bluetooth, "Bluetooth", "Bluetooth", "wireless turn on off adapter"),
-    e(Page::Bluetooth, "My devices", "Paired devices", "bluetooth headphones keyboard mouse connect disconnect forget"),
-    e(Page::Bluetooth, "Devices nearby", "Pair a device", "bluetooth new discover scan look"),
-    e(Page::Vpn, "Connections", "VPN connections", "wireguard openvpn networkmanager connect disconnect private tunnel"),
+    e(Page::Bluetooth, "My devices", "Paired devices", "bluetooth headphones keyboard mouse connect disconnect forget battery trust sound profile send file"),
+    e(Page::Bluetooth, "Devices nearby", "Pair a device", "bluetooth new discover scan look pin passkey code"),
+    e(Page::Vpn, "Connections", "VPN connections", "wireguard openvpn networkmanager connect disconnect private tunnel import conf ovpn file forget"),
     e(Page::Vpn, "Tailscale", "Tailscale", "vpn tailnet exit node connect"),
     e(Page::Vpn, "ZeroTier", "ZeroTier networks", "vpn join leave network id"),
     adv(Page::Vpn, "Quick settings", "The VPN in quick settings", "block toggle tile switch which"),
@@ -102,6 +105,8 @@ pub const INDEX: &[Entry] = &[
     e(Page::Appearance, "Icons", "Icon theme", "icons apps tray papirus adwaita breeze system installed set"),
     e(Page::Appearance, "Dynamic icons", "Icons drawn in your colors", "icons tiles shape squircle circle finish glass ink ring folders files colors wallpaper accent theme dynamic"),
     e(Page::Applications, "Terminals and editors", "Terminals and editors in the theme's colors", "applications apps kitty ghostty alacritty foot zed btop terminal editor colour scheme match wallpaper"),
+    e(Page::Applications, "Other apps", "Discord and btop in the theme's colors", "applications apps discord betterdiscord vencord vesktop equibop btop chat system monitor colour scheme match wallpaper"),
+    e(Page::Applications, "Apps built with Qt", "Apps built with Qt in the theme's colors", "applications apps qt qt6ct qt5ct kde vlc keepassxc colour scheme match wallpaper"),
     e(Page::Applications, "Browser colors", "Browsers in the theme's color", "applications apps chromium chrome brave edge helium web browser theme colour match wallpaper"),
     e(Page::Appearance, "Color use", "Secondary and tertiary colors", "other colourful colorful palette how much accent only some a lot"),
     e(Page::Appearance, "Text", "Font", "typeface family text lettering"),
@@ -147,7 +152,7 @@ pub const INDEX: &[Entry] = &[
     item("volume", "Volume in the panel", "sound audio speaker icon percent scroll mute"),
     item("brightness", "Brightness in the panel", "screen backlight icon percent scroll"),
     item("battery", "Battery in the panel", "power charge icon percent hide charged full"),
-    item("power", "Power menu layout", "style shut down shutdown restart reboot log out lock suspend menu grid row confirm ask"),
+    item("power", "Power menu layout", "style shut down shutdown restart reboot log out lock suspend menu dialog row confirm ask countdown"),
     item("dock", "Dock in the panel", "pinned apps taskbar launcher favorites favourites open running panel item"),
     item("tray", "System tray", "status icons notifier appindicator tray recolor recolour monochrome passive idle"),
     // Dock
@@ -184,7 +189,7 @@ pub const INDEX: &[Entry] = &[
     e(Page::Idle, "Lock screen", "Lock screen buttons", "lock screen suspend restart shut down power buttons"),
     e(Page::Idle, "Passwords", "Ask for the password for administrator rights", "polkit authentication agent prompt pkexec sudo root admin authorize"),
     e(Page::Widgets, "On the desktop", "Widgets side", "left right"),
-    e(Page::User, "You", "Your picture", "avatar face photo profile user account name lock login"),
+    e(Page::User, "You", "Your picture", "avatar face photo profile system user account name lock login"),
     e(Page::User, "Weather", "Weather place and units", "city town location celsius fahrenheit forecast"),
     e(Page::Accounts, "", "Online Accounts", "accounts google gmail microsoft outlook icloud yahoo fastmail aol sign in app password mail calendar contacts"),
     e(Page::Accounts, "", "Your own Google or Microsoft app", "client id secret oauth own app sign in"),
@@ -413,12 +418,18 @@ mod tests {
         }
         assert!(finds("accounts", Page::Accounts));
         assert!(finds("user", Page::User));
+        // Pages and cards that were renamed are still found by their old names.
+        assert!(finds("system user", Page::User));
+        for q in ["applications", "discord", "qt apps"] {
+            assert!(finds(q, Page::Applications), "{q} finds App Colors");
+        }
+        assert!(finds("setup", Page::Profiles));
     }
 
     #[test]
     fn sections_exist() {
         // Every card an entry points to is one a page draws (checked against the source).
-        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs"), include_str!("printers_page.rs"), include_str!("default_apps.rs"), include_str!("window_look.rs"), include_str!("cursor_pick.rs"), include_str!("dynamic_icons.rs"), include_str!("night.rs"), include_str!("desktop_page.rs"), include_str!("title_bars.rs"), include_str!("access_page.rs")].concat();
+        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs"), include_str!("net_more.rs"), include_str!("printers_page.rs"), include_str!("default_apps.rs"), include_str!("window_look.rs"), include_str!("cursor_pick.rs"), include_str!("dynamic_icons.rs"), include_str!("night.rs"), include_str!("desktop_page.rs"), include_str!("title_bars.rs"), include_str!("access_page.rs")].concat();
         for en in INDEX.iter().filter(|e| !e.section.is_empty()) {
             assert!(src.contains(&format!("section(ui, \"{}\"", en.section)), "no card titled {}", en.section);
         }

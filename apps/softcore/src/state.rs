@@ -106,6 +106,13 @@ pub struct Win {
 pub struct Lock {
     pub locked: bool,
     pub surfaces: Vec<(Output, LockSurface)>,
+    /// The lock screen's lock, while its program is still there: no other program takes the
+    /// lock over until it has gone.
+    pub holder: Option<smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1::ExtSessionLockV1>,
+    /// Since when the screens have been locked with no lock screen, and when Softcore last
+    /// started one itself.
+    pub orphaned: Option<Instant>,
+    pub called: Option<Instant>,
 }
 
 pub struct State {
@@ -156,6 +163,9 @@ pub struct State {
     pub cursors: Cursors,
     /// Keys held down that started a binding: their release isn't the client's either.
     pub suppressed_keys: Vec<u32>,
+    /// Super pressed with nothing else held, by its key code, until another key or a button
+    /// goes down: let go, it runs a binding of Super alone (`bind.Super=`).
+    pub super_tap: Option<u32>,
     /// The keyboard layout in use is a virtual keyboard's, not the settings'.
     pub borrowed_keymap: bool,
     /// A panel or launcher that took the keyboard when clicked or opened.
@@ -401,6 +411,7 @@ impl State {
             cursor_status: CursorImageStatus::default_named(),
             cursors,
             suppressed_keys: Vec::new(),
+            super_tap: None,
             borrowed_keymap: false,
             layer_focus: None,
             lock: Lock::default(),
@@ -723,7 +734,9 @@ impl State {
         let floating = rule.floating.or_else(|| Self::wants_floating(&window).then_some(true));
         self.wins.insert(id, Win { window, foreign, output: None, windowed: false, deco: Default::default(), tab: None, shown: if self.config.animations { 0.0 } else { 1.0 }, picture: None, before: None, focused_at: self.start.elapsed(), rule: rule.clone(), bar: None, appear: None, bell_at: None });
         let effect = crate::effects::chosen(self, &rule, crate::effects::Moment::Open);
-        if effect != crate::config::WindowEffect::Default && let Some(w) = self.wins.get_mut(&id) {
+        if effect != crate::config::WindowEffect::Default
+            && let Some(w) = self.wins.get_mut(&id)
+        {
             w.appear = Some(crate::effects::Playing::new(effect, id));
         }
         // Another program's window doesn't take the focus, or the whole display, from a window
@@ -865,6 +878,57 @@ impl State {
         self.wins.get(&id).and_then(|w| w.window.toplevel()).map(|t| t.wl_surface().clone())
     }
 
+    /// The screens lock: from here on nothing but lock surfaces is drawn, and nothing of the
+    /// session keeps the keyboard, the pointer or a finger. An open menu, a drag or a window
+    /// being moved would otherwise hold them, and what's typed for the lock screen would go
+    /// to the menu's app.
+    pub fn lock_session(&mut self) {
+        self.lock.locked = true;
+        crate::switcher::cancel(self);
+        self.lock.surfaces.clear();
+        let roots: Vec<WlSurface> = self.wins.values().filter_map(|w| w.window.toplevel().map(|t| t.wl_surface().clone())).chain(self.outputs.iter().flat_map(|o| layer_map_for_output(o).layers().map(|l| l.wl_surface().clone()).collect::<Vec<_>>())).collect();
+        for root in roots {
+            for (popup, _) in smithay::desktop::PopupManager::popups_for_surface(&root) {
+                let _ = smithay::desktop::PopupManager::dismiss_popup(&root, &popup);
+            }
+        }
+        if let Some(touch) = self.seat.get_touch() {
+            touch.unset_grab(self);
+        }
+        // Nor an app's own pointer picture: the lock screen sets its own.
+        self.cursor_status = CursorImageStatus::default_named();
+        self.update_focus();
+        self.update_pointer_focus();
+        self.queue_redraw();
+    }
+
+    /// Whether the program that locked the screens is still there.
+    pub fn lock_screen_alive(&self) -> bool {
+        use smithay::reexports::wayland_server::Resource as _;
+        self.lock.holder.as_ref().is_some_and(|l| l.is_alive())
+    }
+
+    /// Now and then: the screens are locked and the lock screen has gone (it crashed, or was
+    /// killed before it drew anything), so they are black with nowhere to give the password.
+    /// Rivet Shell starts its own again; when nothing has after a moment, Softcore starts one:
+    /// through the shell, which knows the person's lock program, else Rivet Shell's directly.
+    /// Again every few seconds while there is still none.
+    pub fn watch_lock(&mut self) {
+        if !self.lock.locked || self.lock_screen_alive() {
+            self.lock.orphaned = None;
+            return;
+        }
+        let now = Instant::now();
+        let since = *self.lock.orphaned.get_or_insert(now);
+        if now.duration_since(since) < Duration::from_secs(1) || self.lock.called.is_some_and(|t| now.duration_since(t) < Duration::from_secs(6)) {
+            return;
+        }
+        self.lock.called = Some(now);
+        let command = std::env::var("SOFTCORE_LOCK_SCREEN").ok().filter(|c| !c.trim().is_empty()).unwrap_or_else(|| "rivet-shell msg lock 2>/dev/null || exec rivet-shell lock".into());
+        tracing::warn!("the screens are locked with no lock screen; starting one ({command})");
+        self.spawn(&command);
+    }
+
     pub fn update_focus(&mut self) {
         if self.layer_focus.as_ref().is_some_and(|l| !l.alive() || l.cached_state().keyboard_interactivity == KeyboardInteractivity::None) {
             self.layer_focus = None;
@@ -875,9 +939,12 @@ impl State {
         }
         let target = self.focus_target();
         let Some(keyboard) = self.seat.get_keyboard() else { return };
-        // An open menu holds the keyboard until it closes.
+        // An open menu holds the keyboard until it closes, but never over the lock screen.
         if keyboard.is_grabbed() {
-            return;
+            if !self.lock.locked {
+                return;
+            }
+            keyboard.unset_grab(self);
         }
         if keyboard.current_focus() != target {
             keyboard.set_focus(self, target, SERIAL_COUNTER.next_serial());
@@ -900,7 +967,11 @@ impl State {
         }
         let Some(pointer) = self.seat.get_pointer() else { return };
         if pointer.is_grabbed() {
-            return;
+            if !self.lock.locked {
+                return;
+            }
+            let time = self.start.elapsed().as_millis() as u32;
+            pointer.unset_grab(self, SERIAL_COUNTER.next_serial(), smithay::backend::input::InputTime::from_millis(time));
         }
         let under = self.surface_under(self.pointer_pos);
         if pointer.current_focus() != under.as_ref().map(|(s, _)| s.clone()) {

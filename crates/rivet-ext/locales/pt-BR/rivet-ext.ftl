@@ -71,3 +71,21 @@ cant-place = não foi possível colocar o plugin em { $path }: { $error }
 cant-copy = não foi possível copiar { $path }: { $error }
 cant-remove = não foi possível remover { $path }: { $error }
 not-here = nenhum plugin chamado { $id } está instalado
+
+## Get Plugins, the second tab of the Plugins page: the plugins in the list for this app
+
+get-plugins = Obter plugins
+get-for = Plugins para o { $app }
+getting-list = Obtendo a lista de plugins…
+none-listed = Ainda não há plugins para o { $app } na lista
+try-again = Tentar novamente
+install = Instalar
+installing = Instalando…
+update-to = Atualizar para { $version }
+is-installed = Instalado
+tag-official = Oficial
+get-by = Versão { $version } por { $author }
+get-also-for = Também para { $apps }
+get-source = Código-fonte
+couldnt-install = Não foi possível instalar { $name }: { $why }
+get-foot = Um plugin instalado fica desligado até você ligá-lo em Instalados.

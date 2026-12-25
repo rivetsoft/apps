@@ -14,6 +14,8 @@
 //! - `build`: building from source instead, at a release's tag, and which apps are.
 //! - `session`: a compositor's entry on the login screen, the one step that asks for root.
 //! - `doctor`: what the installed apps do without here, and the command that installs it.
+//! - `system`: the system's own updates (pacman, PackageKit, pkg and Flatpak), where they're
+//!   Rivet Manager's job or the person turned them on.
 //!
 //! - `paths`: its folders, `~/.config/rivet-manager` and `~/.cache/rivet-manager`, moved from
 //!   Rivet Welcome's once, so a computer that already has Rivet Welcome is read as it is.
@@ -34,7 +36,9 @@ pub mod plugins;
 pub use rivet_ext;
 pub mod releases;
 pub mod session;
+pub mod signed;
 pub mod state;
+pub mod system;
 pub mod tools;
 
 use std::sync::OnceLock;

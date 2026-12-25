@@ -81,6 +81,7 @@ card-allow-updates = Updates erlauben
 card-keep-version = Diese Version behalten
 card-remove = Entfernen …
 card-more = Mehr zu { $app }
+card-action = { $action }, { $app }
 card-icon = Symbol von { $app }
 
 ## An app's card: the tag after its name, when its version isn't from the channel the person picked.
@@ -450,3 +451,30 @@ settings-build-hint = Dauert länger als Herunterladen und braucht Rust, einen C
 settings-build-files = Bau-Dateien belegen { $size }
 settings-build-remove = Entfernen
 tray-building = { $app } wird gebaut…
+
+## System updates.
+
+view-system = System
+system-update = Jetzt aktualisieren
+system-check-again = Erneut prüfen
+system-restart = Jetzt neu starten
+system-updated = Das System ist aktualisiert.
+system-looking = Suche nach System-Updates…
+system-on-checked = { $system }, geprüft { $ago }
+system-check-failed = Nach System-Updates konnte nicht gesucht werden: { $error }.
+system-flatpak-check-failed = Nach Flatpak-Updates konnte nicht gesucht werden: { $error }
+settings-system = System-Updates
+settings-system-other = { $updater } aktualisiert dieses System.
+settings-system-open = { $updater } öffnen
+settings-system-open-failed = { $updater } konnte nicht geöffnet werden: { $error }
+settings-system-on = Das System mit Rivet Manager aktualisieren
+settings-system-mixtape = Ein Update deckt die Pakete des Systems, den Rivet-Desktop und Flatpak-Apps ab.
+settings-system-through = Updates laufen über { $program }, und Flatpak-Apps werden mit aktualisiert.
+settings-system-needs-packagekit = Braucht PackageKit, das hier nicht installiert ist.
+settings-system-image = Dieses System wird als ganzes Abbild aktualisiert, also überlässt Rivet Manager ihm die Updates.
+settings-system-live = Eine Live-Sitzung wird nicht aktualisiert. System-Updates beginnen, sobald sie installiert ist.
+tray-system-ready = System-Updates sind bereit: { $summary }
+tray-system-update = System aktualisieren…
+notify-system = System-Updates sind bereit
+notify-system-update = Aktualisieren
+help-system = Öffnet das Fenster in der Ansicht System

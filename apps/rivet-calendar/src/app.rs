@@ -1749,6 +1749,9 @@ impl eframe::App for CalendarApp {
         });
         self.prefs_window(&ctx);
         self.details_window(&ctx);
+        if details::LINK_REFUSED.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            self.fail(t!("link-refused").into());
+        }
         self.editor_window(&ctx);
         self.calendar_window(&ctx);
         self.trash_window(&ctx);

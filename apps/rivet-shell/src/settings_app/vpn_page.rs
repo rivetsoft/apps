@@ -33,7 +33,9 @@ pub(super) struct State {
 
 impl State {
     pub(super) fn new(demo: bool) -> State {
-        let shared = Shared { vpns: if demo { vpn::demo() } else { Vpns::default() }, read: demo, ..Default::default() };
+        // Checks: RIVET_SHELL_SHOW=vpn-empty is a computer with NetworkManager and no VPN yet.
+        let empty = demo && std::env::var("RIVET_SHELL_SHOW").as_deref() == Ok("vpn-empty");
+        let shared = Shared { vpns: if empty { Vpns { network: true, ..Default::default() } } else if demo { vpn::demo() } else { Vpns::default() }, read: demo, ..Default::default() };
         State { demo, shared: Arc::new(Mutex::new(shared)), read_at: -10.0, join: String::new() }
     }
 
@@ -79,7 +81,7 @@ impl State {
 }
 
 /// One VPN: its name, its line, and Connect or Disconnect when it can be switched from here.
-fn vpn_row(ui: &mut egui::Ui, v: &Vpn, busy: &Option<String>, labels: (&str, &str)) -> Option<bool> {
+fn vpn_row(ui: &mut egui::Ui, v: &Vpn, busy: &Option<String>, labels: (&str, &str), more: &mut dyn FnMut(&mut egui::Ui)) -> Option<bool> {
     let working = busy.as_deref() == Some(v.key().as_str());
     let detail = if working { if v.on { t!("set-vpn-page-disconnecting") } else { t!("set-vpn-page-connecting") } } else { v.detail.as_str() };
     let mut want = None;
@@ -92,6 +94,7 @@ fn vpn_row(ui: &mut egui::Ui, v: &Vpn, busy: &Option<String>, labels: (&str, &st
         if controls::button_if(ui, busy.is_none(), icon, label).clicked() {
             want = Some(!v.on);
         }
+        more(ui);
     });
     want
 }
@@ -103,6 +106,11 @@ fn trouble(ui: &mut egui::Ui, error: &str) {
 }
 
 impl SettingsApp {
+    /// The file picker chose a WireGuard or OpenVPN file.
+    pub(super) fn import_vpn(&mut self, ctx: &egui::Context, path: std::path::PathBuf) {
+        self.vpn.run(ctx, "import", move || crate::netcfg::import_vpn(&path));
+    }
+
     pub(super) fn vpn_page(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.vpn.tend(&ctx);
@@ -126,22 +134,49 @@ impl SettingsApp {
         let tailscale = of(Kind::Tailscale).next();
         let mut switch: Option<(String, bool)> = None;
 
-        if all.list.is_empty() && !all.zerotier {
+        if all.list.is_empty() && !all.zerotier && !all.network {
             section(ui, "Connections", &mut |ui| quiet(ui, t!("set-vpn-page-no-vpns-yet-add-a-wireguard-or-openvpn-connectio")));
             return;
         }
-        if of(Kind::Network).next().is_some() {
+        let can_ask = !self.file_picker.busy();
+        let (mut import, mut forget): (bool, Option<Vpn>) = (false, None);
+        if all.network {
             section(ui, "Connections", &mut |ui| {
+                if of(Kind::Network).next().is_none() {
+                    quiet(ui, t!("set-vpn-page-none-yet-import-a-wireguard-or-openvpn-file"));
+                }
                 for v in of(Kind::Network) {
-                    if let Some(on) = vpn_row(ui, v, &busy, (t!("set-vpn-page-connect"), t!("set-vpn-page-disconnect"))) {
+                    let more = &mut |ui: &mut egui::Ui| {
+                        if v.switch && !v.on && controls::button_if(ui, busy.is_none(), controls::Icon::Trash, t!("set-vpn-page-forget")).on_hover_text(t!("set-vpn-page-removes-the-connection-from-this-computer")).clicked() {
+                            forget = Some(v.clone());
+                        }
+                    };
+                    if let Some(on) = vpn_row(ui, v, &busy, (t!("set-vpn-page-connect"), t!("set-vpn-page-disconnect")), more) {
                         switch = Some((v.key(), on));
                     }
                 }
+                ui.add_space(6.0);
+                import = controls::button_if(ui, busy.is_none() && can_ask, controls::Icon::Plus, t!("set-vpn-page-import-a-file")).on_hover_text(if all.openvpn { t!("set-vpn-page-a-wireguard-conf-or-openvpn-ovpn-file") } else { t!("set-vpn-page-a-wireguard-conf-file") }).clicked();
+                if !all.openvpn {
+                    hint(ui, t!("net-install-networkmanager-openvpn-to-import-ovpn-files"));
+                }
             });
+        }
+        if import && self.shot.is_none() {
+            let mut exts = vec!["conf"];
+            if all.openvpn {
+                exts.push("ovpn");
+            }
+            let filter = rivet_xdg::portal::Filter::new(t!("set-vpn-page-vpn-files")).exts(&exts);
+            self.file_picker.ask(super::Want::VpnFile, rivet_xdg::portal::Ask::open(t!("set-vpn-page-import-a-file")).filter(filter));
+        }
+        if let Some(v) = forget {
+            let key = v.key();
+            self.vpn.run(&ctx, &key, move || crate::netcfg::forget(&v.id));
         }
         if let Some(v) = tailscale {
             section(ui, "Tailscale", &mut |ui| {
-                if let Some(on) = vpn_row(ui, v, &busy, (t!("set-vpn-page-connect"), t!("set-vpn-page-disconnect"))) {
+                if let Some(on) = vpn_row(ui, v, &busy, (t!("set-vpn-page-connect"), t!("set-vpn-page-disconnect")), &mut |_| {}) {
                     switch = Some((v.key(), on));
                 }
                 if all.tailscale_signed_out {
@@ -193,7 +228,7 @@ impl SettingsApp {
                 }
                 let joined: Vec<&Vpn> = of(Kind::ZeroTier).collect();
                 for v in &joined {
-                    if let Some(on) = vpn_row(ui, v, &busy, (t!("set-vpn-page-join"), t!("set-vpn-page-leave"))) {
+                    if let Some(on) = vpn_row(ui, v, &busy, (t!("set-vpn-page-join"), t!("set-vpn-page-leave")), &mut |_| {}) {
                         switch = Some((v.key(), on));
                     }
                 }

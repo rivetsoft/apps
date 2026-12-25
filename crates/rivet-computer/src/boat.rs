@@ -754,9 +754,11 @@ impl Provider for Boat {
         let dir = format!("$HOME/.cache/rivet-computer/pipes/{}", random_hex(8));
         // The pipe is opened for reading and writing, so the program never sees its input end
         // between two writes, and the process id left beside it is the program's own. A folder
-        // left by a program that a stop of the computer ended is cleared away first.
+        // left by a program that a stop of the computer ended is cleared away first, but never
+        // this program's own: started again, it keeps its pipe, so a line written as Boat ended
+        // its command waits there for it and the write doesn't fail and close the line.
         let script = format!(
-            r#"d="{dir}"; cd "$HOME" && for o in "${{d%/*}}"/*; do kill -0 "$(cat "$o/pid" 2>/dev/null)" 2>/dev/null || rm -rf "$o"; done; mkdir -p "$d" && chmod 700 "$d" && {{ [ -p "$d/in" ] || mkfifo -m 600 "$d/in"; }} && echo $$ > "$d/pid" && exec 3<>"$d/in" && exec {program} <&3 3<&- 2>/dev/null"#
+            r#"d="{dir}"; cd "$HOME" && for o in "${{d%/*}}"/*; do [ "$o" = "$d" ] || kill -0 "$(cat "$o/pid" 2>/dev/null)" 2>/dev/null || rm -rf "$o"; done; mkdir -p "$d" && chmod 700 "$d" && {{ [ -p "$d/in" ] || mkfifo -m 600 "$d/in"; }} && echo $$ > "$d/pid" && exec 3<>"$d/in" && exec {program} <&3 3<&- 2>/dev/null"#
         );
         let start = json!({ "command": script, "user": USER, "timeoutSeconds": self.stream, "stream": true, "env": vars });
         let line = Arc::new(Line { base: self.base.clone(), key: self.key.clone(), id: id.to_string(), dir, start, ttl: self.ttl, seconds: self.stream, closed: AtomicBool::new(false), curl: Mutex::new(None) });
@@ -1643,9 +1645,17 @@ done
         let id = b.create(&spec("i1.ada", Image::Plain)).unwrap().id;
         let dir = followed(&fake, "again");
         let Piped { mut input, mut output, stop } = b.pipe(&id, &["view"], &[]).unwrap();
-        greeted(&mut output);
+        // A second is short on a busy machine, so a greeting may be cut off by the limit: only
+        // its first line is waited for.
+        let hello = |output: &mut dyn Read| {
+            let mut read = Vec::new();
+            while !read.ends_with(b"hello\n") {
+                read.extend(take(output, 1));
+            }
+        };
+        hello(&mut output);
         let first = pid(&dir);
-        greeted(&mut output);
+        hello(&mut output);
         assert!(until(|| !alive(&first)), "Boat ended the first at its time limit");
         assert_ne!(pid(&dir), first, "and the program was started again");
         assert!(fake.requests().contains(&format!("PATCH /sandboxes/{id}")), "being followed moves Boat's own auto-stop back");
@@ -1654,6 +1664,11 @@ done
         let mut heard = Vec::new();
         while !heard.ends_with(b"heard still here\n") {
             heard.extend(take(&mut output, 1));
+            // A line the program had read when Boat ended it went with it, so the next is told.
+            if heard.ends_with(b"hello\n") {
+                writeln!(input, "still here").unwrap();
+                input.flush().unwrap();
+            }
         }
         drop(input);
         drop(stop);

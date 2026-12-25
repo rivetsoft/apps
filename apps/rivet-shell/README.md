@@ -80,7 +80,7 @@ Rivet Manager, or download it from the [releases page](https://rivetsoft.org/rel
   changes Softcore's settings file a line at a time and leaves what you wrote there alone.
 - **Import / Export**: your panels, dock, widgets, launcher, look, wallpaper and plugins as one file to
   back up or import on another computer, or saved to and pulled down from Burrow Bubble (Settings,
-  Import / Export). You see what a profile changes before applying it, and Undo puts your setup back.
+  Import / Export). You see what a saved setup changes before applying it, and Undo puts your setup back.
   Screens, network and idle times stay with each computer ([what goes in](../../docs/shell-profiles.md)).
 
 <table>

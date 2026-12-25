@@ -255,6 +255,8 @@ pub struct Shell {
     viz: crate::viz::VizLive,
     plugins: crate::plugins::Plugins,
     plugins_gen: u64,
+    /// Plugins that asked for a key of Softcore's (`key`), to take back once they're off.
+    plugin_keys: Vec<String>,
     /// The lock screen was up at the last look (for the lock and unlock events).
     was_locked: bool,
     radio_gen: u64,
@@ -497,6 +499,7 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
         viz,
         plugins,
         plugins_gen: 0,
+        plugin_keys: Vec::new(),
         was_locked: false,
         radio_gen: 0,
         ai,
@@ -704,7 +707,9 @@ impl Shell {
                 layer.set_anchor(Anchor::all());
                 layer.set_exclusive_zone(-1);
                 layer.set_size(0, 0);
-                let kb = if self.popup.as_ref().is_some_and(Popup::wants_keyboard) { KeyboardInteractivity::Exclusive } else { KeyboardInteractivity::OnDemand };
+                // The power dialog is worked with the arrows and a letter for each action.
+                let dialog = matches!(self.popup.as_ref().map(|p| &p.kind), Some(PopupKind::Power { .. })) && crate::power_ui::centred(&self.s);
+                let kb = if dialog || self.popup.as_ref().is_some_and(Popup::wants_keyboard) { KeyboardInteractivity::Exclusive } else { KeyboardInteractivity::OnDemand };
                 layer.set_keyboard_interactivity(kb);
             }
         }
@@ -1185,6 +1190,10 @@ impl Shell {
             return;
         }
         self.close_popup();
+        // A plugin's own popup: the plugin is told it opened, to start on its first page.
+        if let PopupKind::PluginView { id, .. } = &p.kind {
+            self.plugins.send(id, crate::plugins::Event::new("popup", &[("open", "true")]));
+        }
         // The calendar: plugins that give events are told the days it shows, for theirs.
         if let PopupKind::Calendar { month, .. } = &p.kind {
             let (from, to) = ui::calendar_span(*month);
@@ -1423,7 +1432,19 @@ impl Shell {
                     ("control-center" | "control" | "quick-settings", _) => self.open_popup(Popup::at(PopupKind::Control { drag: None }, right, "")),
                     ("notifications" | "notification-center", _) => self.open_popup(Popup::at(PopupKind::Notifications, right, "")),
                     ("calendar", _) => self.open_popup(Popup::at(PopupKind::Calendar { month: 0, day: None }, f32::NAN, "")),
-                    ("power", _) => self.open_popup(Popup::at(PopupKind::Power { confirm: None }, right, "")),
+                    ("power", _) => self.open_popup(Popup::at(PopupKind::power(None), right, "")),
+                    // A plugin's popup (or menu), from its item: open, close or the other (the default).
+                    ("plugin", a) => {
+                        let (id, what) = a.split_once(' ').map(|(i, w)| (i, w.trim())).unwrap_or((a, "toggle"));
+                        let open = self.plugin_open().as_deref() == Some(id);
+                        match what {
+                            "close" if open => self.close_popup(),
+                            "open" if open => {}
+                            "open" | "toggle" if !open => self.open_plugin(id),
+                            "toggle" => self.close_popup(),
+                            _ => {}
+                        }
+                    }
                     ("network" | "wifi", _) => self.open_popup(Popup::at(PopupKind::Network { ask: None }, right, "")),
                     ("bluetooth", _) => self.open_popup(Popup::at(PopupKind::Bluetooth, right, "")),
                     ("ai", _) => self.open_popup(Popup::at(PopupKind::Ai, right, "")),
@@ -1637,8 +1658,71 @@ impl Shell {
         }
     }
 
+    /// The plugin whose popup or menu is open, if one is.
+    fn plugin_open(&self) -> Option<String> {
+        match self.popup.as_ref().map(|p| &p.kind) {
+            Some(PopupKind::PluginView { id, .. } | PopupKind::Plugin { id }) => Some(id.clone()),
+            _ => None,
+        }
+    }
+
+    /// Open a plugin's popup (or its menu), from its item on the first panel that has it.
+    fn open_plugin(&mut self, id: &str) {
+        let items = self.plugins.get();
+        let Some(it) = crate::plugins::item(&items, id) else { return };
+        let kind = if it.popup.is_some() {
+            PopupKind::PluginView { id: id.to_string(), st: Default::default() }
+        } else if !it.menu.is_empty() {
+            PopupKind::Plugin { id: id.to_string() }
+        } else {
+            return;
+        };
+        let mut p = Popup::at(kind, f32::NAN, "");
+        if let Some((idx, from, attach, at)) = crate::launcher::home_for(&self.s, "", &format!("plugin:{id}")) {
+            (p.from, p.attach, p.panel, p.anchor_x) = (Some(from), attach.then_some(idx), Some(idx), at);
+        }
+        self.open_popup(p);
+    }
+
+    /// Answer the calls plugins made (API 2: `plugin_calls`).
+    fn plugin_calls(&mut self) {
+        let calls = self.plugins.take_calls();
+        let items = if calls.is_empty() { Default::default() } else { self.plugins.get() };
+        for (pid, call) in calls {
+            let perms = crate::plugins::item(&items, &pid).map(|it| it.permissions.clone()).unwrap_or_default();
+            let a = crate::plugin_calls::answer(&pid, &perms, &call, &self.s, &self.apps, self.comp);
+            if call.get("call").and_then(|c| c.as_str()) == Some("key") && a.reply.get("error").is_none() {
+                let on = call.get("keys").and_then(|k| k.as_str()).is_some_and(|k| !k.is_empty());
+                self.plugin_keys.retain(|p| p != &pid);
+                if on {
+                    self.plugin_keys.push(pid.clone());
+                }
+            }
+            self.plugins.reply(&pid, a.reply.to_string());
+            match a.popup {
+                Some(true) if self.plugin_open().as_deref() != Some(pid.as_str()) => self.open_plugin(&pid),
+                Some(false) if self.plugin_open().as_deref() == Some(pid.as_str()) => self.close_popup(),
+                _ => {}
+            }
+            for act in a.acts {
+                self.act(act);
+            }
+        }
+    }
+
+    /// Plugins turned off give back the key they asked Softcore for.
+    fn drop_plugin_keys(&mut self, on: &[String]) {
+        let off: Vec<String> = self.plugin_keys.iter().filter(|p| !on.contains(p)).cloned().collect();
+        for pid in off {
+            self.plugin_keys.retain(|p| p != &pid);
+            let call = serde_json::json!({"call": "key", "keys": ""});
+            let _ = crate::plugin_calls::answer(&pid, &["keys".to_string()], &call, &self.s, &self.apps, self.comp);
+        }
+    }
+
     /// The status thread read something new: draw again only the surfaces that show it.
     fn status_changed(&mut self) {
+        self.plugin_calls();
         let pg = self.plugins.generation();
         if pg != self.plugins_gen {
             self.plugins_gen = pg;
@@ -1826,6 +1910,7 @@ impl Shell {
         let panels_changed = old.panels != s.panels;
         if old.plugins != s.plugins || old.plugin_set != s.plugin_set {
             self.plugins.sync(&s.plugins, &s.plugin_set);
+            self.drop_plugin_keys(&s.plugins);
             // A plugin's icon colour is among them.
             self.redraw_kinds(&[Kind::Panel]);
         }
@@ -2739,6 +2824,7 @@ impl Shell {
     fn act(&mut self, a: Act) {
         match a {
             Act::Launch(id) => {
+                crate::plugin_calls::record_launch(&id);
                 if let Some(app) = ui::find_app(&self.apps, &id).cloned()
                     && let Err(e) = rivet_xdg::launch::launch_app(&app, &[])
                 {

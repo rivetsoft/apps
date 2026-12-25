@@ -25,3 +25,7 @@ cant-write-here = 无法写入此处：{ $error }
 program-wont-start = 无法启动 { $program }：{ $error }
 program-cant-read = { $program } 无法读取该文件
 single-file = 此文件只包含一项内容：请全部解压
+
+past-limit-title = 仍要解压 { $name } 吗？
+past-limit-line = 解压后会超过 { $size } 或 { $files } 个文件。请确认有足够的空间。
+past-limit-yes = 仍要解压

@@ -845,6 +845,10 @@ peek-space-used = Space used
 # $free and $total are sizes.
 peek-free-of = { $free } free of { $total }
 peek-resize = Resize the preview
+# What a screen reader calls the edge that makes the sidebar wider or narrower; it says the width as a percent after it.
+sidebar-width = Sidebar width
+# The same for Peek's edge.
+peek-width = Peek width
 peek-resize-tip = Drag to resize the preview · double-click to reset
 peek-open-folder = Open folder
 # The main button. $app is the app's name; when it doesn't fit, the button says Open.

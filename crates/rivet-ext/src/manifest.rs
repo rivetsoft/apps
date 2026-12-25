@@ -373,6 +373,10 @@ pub struct Manifest {
     pub dropped: Vec<String>,
 }
 
+/// Rivet Shell's permissions (its plugin API 2), which share `permissions=` with the apps': each
+/// reads its own names and passes over the other's.
+pub const SHELL_PERMISSIONS: &[&str] = &["apps", "launch", "pins", "recent", "user", "power", "keys"];
+
 /// A plugin's id, as its folder is named: small letters, digits, `-` and `_`.
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_')
@@ -452,6 +456,7 @@ impl Manifest {
                         match Permission::parse(p) {
                             Some(p) if !m.permissions.contains(&p) => m.permissions.push(p),
                             Some(_) => {}
+                            None if SHELL_PERMISSIONS.contains(&p) => {}
                             None => m.dropped.push(format!("permissions: {p} isn't a permission")),
                         }
                     }

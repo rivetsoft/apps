@@ -1,0 +1,2 @@
+- The Power item's settings show a small preview of each menu layout, so you can see where the dialog, the list and the row open before you pick one.
+- The line under Ask before leaving wraps instead of running off the edge.

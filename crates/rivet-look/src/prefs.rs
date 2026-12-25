@@ -221,9 +221,10 @@ pub fn layout_with(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize
                     // Modern's words stop short of the control.
                     let retro = crate::theme::retro();
                     let (left, right) = (ui.max_rect().left(), ui.max_rect().right());
-                    // A sticker too narrow for its words and the control: the control gets a row
+                    // A title too narrow for its words and the control: the control gets a row
                     // of its own above it.
-                    if retro && left + retro_title_width(ui, tab) + w + 24.0 > right {
+                    let words = if retro { retro_title_width(ui, tab) } else { ui.painter().layout_no_wrap(tab.label.to_string(), ui_font(21.0), Color32::WHITE).size().x + 16.0 };
+                    if left + words + w + 24.0 > right {
                         let (row, _) = ui.allocate_exact_size(Vec2::new(right - left, 40.0), Sense::hover());
                         let at = Rect::from_min_max(Pos2::new(right - w - 24.0, row.top()), Pos2::new(right - 24.0, row.bottom() - 8.0));
                         ui.scope_builder(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| draw(ui));

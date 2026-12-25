@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use crate::{archive_ext, free_name, has, run, scratch_in, seven_zip, stem};
+use crate::{Limit, archive_ext, free_name, has, scratch_in, seven_zip, stem};
 
 /// One file or folder in an archive.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -301,6 +301,11 @@ fn ls_date(month: &str, day: &str, last: &str, now: i64) -> i64 {
 /// written over: as [`extract`](crate::extract) does, each one whose name is taken there gets a
 /// number after it, and the folders around it are shared. Returns where each one went.
 pub fn extract_some(archive: &Path, paths: &[String], into: &Path, cancel: &AtomicBool) -> Result<Vec<PathBuf>, String> {
+    extract_some_within(archive, paths, into, Limit::NONE, cancel)
+}
+
+/// [`extract_some`], held to a limit as [`extract_within`](crate::extract_within) is.
+pub fn extract_some_within(archive: &Path, paths: &[String], into: &Path, limit: Limit, cancel: &AtomicBool) -> Result<Vec<PathBuf>, String> {
     if paths.is_empty() {
         return Ok(Vec::new());
     }
@@ -320,9 +325,15 @@ pub fn extract_some(archive: &Path, paths: &[String], into: &Path, cancel: &Atom
         return Ok(Vec::new());
     }
     let archive = &crate::whole_path(archive);
+    if limit != Limit::NONE
+        && let Ok(entries) = list(archive, cancel)
+        && limit.passed_by(&entries, Some(&picked))
+    {
+        return Err(crate::OVER_LIMIT.into());
+    }
     let tmp = scratch_in(into);
     std::fs::create_dir_all(&tmp).map_err(|e| t!("cant-write-here", error = e.to_string()))?;
-    let result = take_out(archive, &picked, &tmp, cancel).and_then(|()| {
+    let result = take_out(archive, &picked, &tmp, limit, cancel).and_then(|()| {
         let mut made = Vec::new();
         for p in &picked {
             let src = tmp.join(p);
@@ -342,7 +353,7 @@ pub fn extract_some(archive: &Path, paths: &[String], into: &Path, cancel: &Atom
 }
 
 /// Run the tool that takes `paths` out of `archive` into the empty folder `into`.
-fn take_out(archive: &Path, paths: &[String], into: &Path, cancel: &AtomicBool) -> Result<(), String> {
+fn take_out(archive: &Path, paths: &[String], into: &Path, limit: Limit, cancel: &AtomicBool) -> Result<(), String> {
     let mut cmd;
     match tool_for(archive)? {
         Tool::Single => return Err(t!("single-file").into()),
@@ -370,7 +381,7 @@ fn take_out(archive: &Path, paths: &[String], into: &Path, cancel: &AtomicBool) 
             cmd.arg("-xf").arg(archive).arg("-C").arg(into).arg("--").args(paths);
         }
     }
-    run(cmd, cancel)
+    crate::run_within(cmd, cancel, Some((into, limit)))
 }
 
 #[cfg(test)]

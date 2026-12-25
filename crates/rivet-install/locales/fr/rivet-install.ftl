@@ -25,6 +25,7 @@ error-kept-at = elle est gardée en { $version }, donc rien n’a été install�
 error-newer-installed = { $version }, plus récente, a été installée entre-temps, donc rien n’a été installé
 error-needs-client = { $app } a besoin de { $program } { $version } ou plus récent pour s’installer : mettez d’abord { $program } à jour, puis réessayez
 error-not-this-apps-release = cette version n’appartient pas à cette app
+error-yanked = { $app } { $version } a été retirée à cause d’un problème. Choisissez une version plus récente.
 error-no-download = { $release } n’a pas de téléchargement pour cet ordinateur ({ $os } { $arch }), donc rien n’a été installé
 error-no-checksum = { $release } n’a pas de somme de contrôle pour vérifier le téléchargement, donc rien n’a été installé
 error-no-installer = le téléchargement ne contient pas d’installateur (install.sh)
@@ -49,6 +50,8 @@ error-server-refused = le serveur a refusé le téléchargement ({ $code }), don
 error-bad-checksum-file = la somme de contrôle publiée avec n’est pas valide, donc rien n’a été installé
 error-run-sha256sum = impossible d’exécuter sha256sum : { $error }
 error-checksum-mismatch = le téléchargement ne correspond pas à sa somme de contrôle, donc rien n’a été installé. Il a peut-être été abîmé en route : réessayez
+error-signature-missing = { $app } { $version } n’est pas signée, donc rien n’a été installé. Si elle vient de sortir, réessayez dans quelques minutes
+error-signature-bad = la signature du téléchargement n’était pas valide, donc rien n’a été installé
 error-install = impossible de l’installer : { $error }
 error-start-installer = impossible de lancer son installateur : { $error }
 error-installer-timeout = son installateur n’a pas fini en 5 minutes
@@ -341,3 +344,40 @@ build-failed-above = { $app } n'a pas pu être compilée depuis { $reference } (
 build-doesnt-start = la compilation a réussi, mais { $path } ne démarre pas
 build-wrong-version = la compilation a réussi, mais le programme indique { $got } au lieu de { $want }
 build-needs-newer-rust = compiler depuis les sources demande Rust { $version } ou plus récent : mettez-le à jour, puis réessayez
+
+## System updates.
+
+system-summary-size = { $count ->
+    [one] 1 mise à jour, { $size } à télécharger
+   *[other] { $count } mises à jour, { $size } à télécharger
+}
+system-summary = { $count ->
+    [one] 1 mise à jour
+   *[other] { $count } mises à jour
+}
+system-up-to-date = Le système est à jour.
+system-step-keyring = Mise à jour du trousseau de clés d'abord…
+system-step-packages = Mise à jour du système…
+system-step-flatpak = Mise à jour des applications Flatpak…
+system-reboot-ahead-kernel = Cette mise à jour apporte un nouveau noyau. Redémarrez quand elle est terminée.
+system-reboot-ahead-core = Cette mise à jour change des éléments centraux du système. Redémarrez quand elle est terminée.
+system-reboot-kernel = Redémarrez pour utiliser le nouveau noyau.
+system-reboot-core = Redémarrez pour terminer la mise à jour.
+system-snapshots = { $program } garde des instantanés ici. Si cette mise à jour se passe mal, revenez à l'un d'avant.
+system-pacnew = { $count ->
+    [one] Un fichier de réglages que vous avez modifié a une nouvelle version à côté de lui, à fusionner : { $files }
+   *[other] { $count } fichiers de réglages que vous avez modifiés ont de nouvelles versions à côté d'eux, à fusionner : { $files }
+}
+system-locked-by = { $program } utilise le gestionnaire de paquets. Réessayez quand il a terminé.
+system-lock-stale = Un gestionnaire de paquets a laissé son verrou. Si rien ne s'installe, exécutez { $command } dans un terminal, puis réessayez.
+system-declined = Le mot de passe n'a pas été donné, donc rien n'a été mis à jour.
+system-cant-ask = { $program } ne peut pas demander votre mot de passe ici. Exécutez { $command } dans un terminal.
+system-failed = La mise à jour s'est arrêtée : { $detail }. Exécutez { $command } dans un terminal pour la terminer.
+system-failed-plain = La mise à jour s'est arrêtée. Exécutez { $command } dans un terminal pour voir pourquoi.
+system-flatpak-failed = Les applications Flatpak n'ont pas été mises à jour : { $detail }
+system-restart-failed = Impossible de redémarrer d'ici. Exécutez { $command } dans un terminal.
+system-missing-program = { $program } n'est pas installé
+system-no-repos = pacman ne liste aucun dépôt
+system-download-failed = impossible de télécharger la liste des paquets de { $repo }
+system-run = impossible d'exécuter { $program } : { $error }
+system-run-failed = { $program } n'a pas dit pourquoi
