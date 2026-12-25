@@ -6,7 +6,7 @@ Get plugins without leaving your notes, and AI tools that stay inside your vault
 
 - AI tools reach only notes (Markdown files) inside the vault a call names: a path with `..`, or a file that isn't a note, is refused.
 - The question before an AI tool's change lists every argument, each cut on its own when long, so a long one can't push another out of view.
-- AI tools work only in vaults you have opened in Rivet Notes. A folder that isn't one is no longer read or written, and a new vault is opened in Notes first.
+- AI tools work only in vaults you have opened in Rivet Notes. A folder that isn't one is no longer read or written.
 - The Plugins page in Preferences has a Get Plugins tab: the plugins in the list for Rivet Notes, each with what it may see and change, to install or update without leaving the app. What you install stays off until you turn it on.
 - A link in a note to a file opens only when the file is inside the vault and opening it can't run it. A link to another app's own kind of address (`zotero:`, `obsidian:`) asks first, with a box to always open that kind. Web, mail, phone and map links open as before.
 

@@ -8,7 +8,7 @@ A coworker's broken PDF now takes down a helper program, not your window.
 - Links and pipes inside a comic book archive are no longer followed or read as pages.
 - A comic book that unpacks to more than 10 GB or 100,000 files isn't opened until you say so.
 - Stop, under “Opening…”, gives up on a document that is still opening.
-- Documents are read in a helper program of Reader's own, held to a memory limit. A file that breaks its reader, or keeps it more than a minute over one page, closes with a plain line, and the window stays up.
+- Documents are read in a helper program of Reader's own, held to a memory limit. A file that breaks its reader, or keeps it more than a minute on one page, shows a short message instead, and the window stays up.
 
 ## 0.3.1
 

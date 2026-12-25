@@ -15,8 +15,8 @@ Get plugins right from Preferences, your tabs come back after a login, and an ar
 - Changing contrast, motion or text size in Shell Settings no longer flashes "Desktop colors changed".
 - A pipe, socket or device is shown as what it is, whatever its name: one named like a picture or a video no longer stalls thumbnails or the preview.
 - Stopping an Extract now ends unpacking a single compressed file (.gz, .xz, .bz2, .zst, .lz) too.
-- A video, a sound file or a HEIC, AVIF or JPEG XL picture that keeps its helper program busy without end no longer holds up the preview: the helper is ended after 10 to 30 seconds.
-- Extract Here stops an archive that unpacks to more than 10 GB or 100,000 files and leaves nothing of it; Files asks before extracting it anyway.
+- A video, a sound file or a HEIC, AVIF or JPEG XL picture that keeps its helper program busy forever no longer holds up the preview: the helper is ended after 10 to 30 seconds.
+- Extract Here stops an archive that unpacks to more than 10 GB or 100,000 files and removes what it had unpacked; Files asks before extracting it anyway.
 - The Plugins page in Preferences has a Get Plugins tab: the plugins in the list for Rivet Files, each with what it may see and change, to install or update without leaving the app. What you install stays off until you turn it on.
 - A Rivet Files window left open no longer wakes the processor 33 times a second to look for clipboard work.
 - Scrolling a big folder takes about a sixth less processor time: icons are looked up, not searched for.
