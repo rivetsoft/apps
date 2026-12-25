@@ -104,6 +104,8 @@ jobs:
       # rules in rivet.toml's [copy] (docs/copy.md). check-app all runs check-copy too.
       - name: check-copy's rules find what they're for
         run: python3 utilities/lib/rivet-copy-test.py
+      - name: Release pruning and yanking pick what they should
+        run: python3 utilities/lib/release-cleanup-test.py
       - name: Icons are on the grid
         run: python3 utilities/lib/check-icons.py
 
