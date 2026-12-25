@@ -78,9 +78,18 @@ pub fn accounts_face(login: &str) -> PathBuf {
     PathBuf::from(format!("/var/lib/AccountsService/icons/{login}"))
 }
 
+/// A picture's file, opened only when it's an ordinary file of a sensible size, and without
+/// waiting: the login screen opens what each person left as its own user, and a pipe in a
+/// picture's place would never answer.
+fn open_picture(path: &Path) -> Option<std::io::BufReader<std::fs::File>> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let f = std::fs::File::options().read(true).custom_flags(libc::O_NONBLOCK).open(path).ok()?;
+    f.metadata().is_ok_and(|m| m.is_file() && m.len() <= 256 * 1024 * 1024).then(|| std::io::BufReader::new(f))
+}
+
 /// The first of these pictures that opens, cut square.
 pub fn avatar(paths: &[PathBuf]) -> Option<eframe::egui::ColorImage> {
-    let img = paths.iter().filter(|p| p.is_file()).find_map(|p| image::ImageReader::open(p).ok()?.with_guessed_format().ok()?.decode().ok())?;
+    let img = paths.iter().find_map(|p| image::ImageReader::new(open_picture(p)?).with_guessed_format().ok()?.decode().ok())?;
     let side = img.width().min(img.height());
     let sq = img.crop_imm((img.width() - side) / 2, (img.height() - side) / 2, side, side).resize_exact(192, 192, image::imageops::FilterType::Triangle).to_rgba8();
     Some(eframe::egui::ColorImage::from_rgba_unmultiplied([192, 192], sq.as_raw()))
@@ -88,7 +97,7 @@ pub fn avatar(paths: &[PathBuf]) -> Option<eframe::egui::ColorImage> {
 
 /// The wallpaper for a screen of this size (BGRA), blurred when asked.
 pub fn background(path: &Path, w: u32, h: u32, blur: bool) -> Option<Vec<u8>> {
-    let img = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?.decode().ok()?.into_rgba8();
+    let img = image::ImageReader::new(open_picture(path)?).with_guessed_format().ok()?.decode().ok()?.into_rgba8();
     let (iw, ih) = (img.width(), img.height());
     let px = rivet_kit::scale::cover_bgra(img.into_raw(), iw, ih, w, h)?;
     if !blur {
@@ -126,6 +135,25 @@ pub fn demo_wallpaper(dir: &Path) -> Option<PathBuf> {
     let p = dir.join("demo-wallpaper.png");
     img.save(&p).ok()?;
     Some(p)
+}
+
+#[cfg(test)]
+mod pictures {
+    use super::*;
+
+    /// A pipe where a picture should be is passed over at once, and the next picture is used.
+    #[test]
+    fn a_pipe_is_not_waited_on() {
+        let dir = std::env::temp_dir().join(format!("rivet-lockscreen-pipe-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let pipe = dir.join("face");
+        let c = std::ffi::CString::new(pipe.to_str().unwrap()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o644) }, 0);
+        let real = demo_wallpaper(&dir).unwrap();
+        assert!(background(&pipe, 64, 40, false).is_none());
+        assert!(avatar(&[pipe, real]).is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(test)]
