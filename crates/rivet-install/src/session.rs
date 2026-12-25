@@ -366,6 +366,35 @@ pub fn running() -> Vec<(String, PathBuf)> {
         .collect()
 }
 
+/// The program that runs a script as root the way `ask` says, and its arguments: a shell that
+/// reads the script from its standard input. None when nothing here can ask for a password.
+fn root_shell(ask: Ask) -> Option<(&'static str, &'static [&'static str])> {
+    match ask {
+        Ask::None => Some(("/bin/sh", &["-s"])),
+        Ask::Terminal => Some(("sudo", &["/bin/sh", "-s"])),
+        Ask::Window if !on_path("pkexec") => None,
+        Ask::Window => Some(("pkexec", &["/bin/sh", "-s"])),
+    }
+}
+
+/// Runs `script` as root: the program that did (None when nothing can ask), and how it went.
+/// The script goes to the shell on its standard input, never as a file's name: the copy kept in
+/// the person's own folder can be rewritten by anything running as them while the password is
+/// being asked for, and root would run whatever was there by then. sudo and polkit ask through
+/// the terminal or the desktop, so standard input is free for it.
+fn as_root(script: &str, ask: Ask) -> Option<(&'static str, std::io::Result<std::process::Output>)> {
+    let (program, args) = root_shell(ask)?;
+    let run = || {
+        let mut child = Command::new(program).args(args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn()?;
+        if let Some(mut stdin) = child.stdin.take() {
+            // A shell that never started (the password wasn't given) has closed its end.
+            let _ = std::io::Write::write_all(&mut stdin, script.as_bytes());
+        }
+        child.wait_with_output()
+    };
+    Some((program, run()))
+}
+
 /// Keep the script, run it as root the way `ask` says, and check the result under `root`.
 fn run(script: &str, name: &str, ask: Ask, root: &Path, adding: bool) -> Result<(), Refusal> {
     let dir = script_dir();
@@ -373,23 +402,11 @@ fn run(script: &str, name: &str, ask: Ask, root: &Path, adding: bool) -> Result<
     std::fs::create_dir_all(&dir)
         .and_then(|()| std::fs::write(&file, script))
         .map_err(|e| Refusal::Failed(t!("session-write", path = file.display().to_string(), error = e.to_string())))?;
-    let path = file.display().to_string();
-    let by_hand = format!("sudo sh {path}");
-    let (program, args): (&str, Vec<String>) = match ask {
-        Ask::None => ("sh", vec![path]),
-        Ask::Terminal => ("sudo", vec!["sh".into(), path]),
-        Ask::Window if !on_path("pkexec") => return Err(Refusal::CantAsk(by_hand)),
-        Ask::Window => ("pkexec", vec!["/bin/sh".into(), path]),
+    let by_hand = format!("sudo sh {}", file.display());
+    let Some((program, out)) = as_root(script, ask) else {
+        return Err(Refusal::CantAsk(by_hand));
     };
-    let mut cmd = Command::new(program);
-    cmd.args(&args).stdout(Stdio::null()).stderr(Stdio::piped());
-    // sudo asks in this terminal, so it keeps it.
-    if ask != Ask::Terminal {
-        cmd.stdin(Stdio::null());
-    }
-    let out = cmd
-        .output()
-        .map_err(|e| Refusal::Failed(t!("session-run", program = program, error = e.to_string())))?;
+    let out = out.map_err(|e| Refusal::Failed(t!("session-run", program = program, error = e.to_string())))?;
     let said = String::from_utf8_lossy(&out.stderr);
     let last = said
         .lines()
@@ -649,6 +666,28 @@ mod tests {
         sh(&remove_script(&root));
         assert_eq!(status_in(&root), Status::Missing);
         assert!(!root.join(LAUNCHER).exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Root runs the script this program holds, handed over on standard input. The copy kept in
+    /// the person's folder is only for running by hand: nothing that changes it is run as root.
+    #[test]
+    fn root_is_never_given_a_file_to_run() {
+        for ask in [Ask::None, Ask::Terminal, Ask::Window] {
+            let Some((_, args)) = root_shell(ask) else { continue };
+            assert_eq!(args.last(), Some(&"-s"), "{ask:?}");
+            assert!(args.iter().all(|a| *a == "/bin/sh" || *a == "-s"), "{ask:?}: {args:?}");
+        }
+        let root = temp("stdin");
+        let (program, out) = as_root(&add_script(&root), Ask::None).unwrap();
+        assert_eq!(program, "/bin/sh");
+        assert!(out.unwrap().status.success());
+        assert_eq!(status_in(&root), Status::Listed);
+        // A script that fails says why, as before.
+        let (_, out) = as_root("echo 'no room' >&2\nexit 3\n", Ask::None).unwrap();
+        let out = out.unwrap();
+        assert_eq!(out.status.code(), Some(3));
+        assert_eq!(String::from_utf8_lossy(&out.stderr).trim(), "no room");
         let _ = std::fs::remove_dir_all(&root);
     }
 

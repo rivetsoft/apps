@@ -216,6 +216,7 @@ catalog-answered = l’adresse du catalogue a répondu { $status }
 catalog-not-text = le catalogue n’est pas du texte
 catalog-sig-unfetched = la signature du catalogue n’a pas pu être téléchargée (réponse { $status })
 catalog-sig-bad = la signature du catalogue n’était pas valide, il n’a donc pas été utilisé
+catalog-older = le catalogue proposé date du { $made }, avant celui conservé ici ({ $kept }), il n’a donc pas été utilisé
 catalog-cant-keep = impossible de conserver le catalogue dans { $path }
 catalog-newer = le catalogue est dans un format plus récent ({ $format }) que celui que lit { $program } ({ $reads })
 catalog-garbled = le catalogue était incompréhensible ({ $detail })

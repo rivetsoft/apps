@@ -135,7 +135,7 @@ fn get(url: &str, cond: Option<(&Option<String>, &Option<String>)>, max: usize, 
     let id = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let (head, body) = (dir.join(format!("head-{}-{id}.part", std::process::id())), dir.join(format!("body-{}-{id}.part", std::process::id())));
     let mut cmd = Command::new("curl");
-    cmd.args(["-sSL", "--proto", "=https,http", "--connect-timeout", "15", "--max-time", "30", "--max-filesize"]).arg(max.to_string()).arg("-A").arg(crate::agent()).arg("-D").arg(&head).arg("-o").arg(&body);
+    cmd.args(["-sSL", "--proto", "=https,http", "--proto-redir", crate::releases::redirects(url), "--connect-timeout", "15", "--max-time", "30", "--max-filesize"]).arg(max.to_string()).arg("-A").arg(crate::agent()).arg("-D").arg(&head).arg("-o").arg(&body);
     if let Some((etag, modified)) = cond {
         if let Some(t) = etag {
             cmd.arg("-H").arg(format!("If-None-Match: {t}"));
@@ -195,6 +195,26 @@ pub fn key(b64: &str) -> Option<[u8; 32]> {
     base64::engine::general_purpose::STANDARD.decode(b64.trim()).ok()?.try_into().ok()
 }
 
+/// A catalog's `generated` as CI writes it, `2026-12-22T07:00:00Z`: such times sort as text.
+fn stamp(s: &str) -> Option<&str> {
+    let b = s.as_bytes();
+    let shape = b.len() == 20
+        && b.iter().enumerate().all(|(i, c)| match i {
+            4 | 7 => *c == b'-',
+            10 => *c == b'T',
+            13 | 16 => *c == b':',
+            19 => *c == b'Z',
+            _ => c.is_ascii_digit(),
+        });
+    shape.then_some(s)
+}
+
+/// Whether a catalog made at `made` is older than the one kept, made at `kept`. Only said of two
+/// times CI wrote; a catalog made by hand, with another word there or none, is taken.
+fn older(made: &str, kept: &str) -> bool {
+    matches!((stamp(made), stamp(kept)), (Some(m), Some(k)) if m < k)
+}
+
 fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
@@ -244,6 +264,14 @@ impl Feed {
             return None;
         }
         let text = std::fs::read_to_string(self.dir.join("catalog.json")).ok()?;
+        // The signature kept beside it is checked again each time: state.json's word alone would
+        // let anything written into the cache folder pass for a signed catalog.
+        if !self.keys.is_empty() {
+            let sig = std::fs::read_to_string(self.dir.join("catalog.json.sig")).ok()?;
+            if !signed_by(text.as_bytes(), &sig, &self.keys) {
+                return None;
+            }
+        }
         self.parse(&text).ok().filter(|c| c.needs_client.is_none())
     }
 
@@ -259,7 +287,9 @@ impl Feed {
             st = State { url: self.url.clone(), ..State::default() };
         }
         st.checked = now;
-        let cond = have.then_some((&st.etag, &st.modified));
+        // Only when the one kept can be used: a cache that was damaged is fetched whole again,
+        // rather than left as it is by a 304.
+        let cond = (have && self.load().is_some()).then_some((&st.etag, &st.modified));
         let a = match get(&self.url, cond, MAX_CATALOG, &self.dir) {
             Ok(a) => a,
             Err(e) => return Err(self.failed(st, e)),
@@ -318,13 +348,26 @@ impl Feed {
             st.write(&self.dir);
             return Ok(Outcome::NeedsClient(Some(v.to_string())));
         }
+        // An older catalog than the one kept is a replay: its signature is as good as it ever
+        // was, but it could bring back a hold that was lifted, or lift one made since.
+        if let Some(kept) = self.load().and_then(|k| k.generated)
+            && let Some(made) = &c.generated
+            && older(made, &kept)
+        {
+            return Err(self.failed(st, t!("catalog-older", made = made.as_str(), kept = kept.as_str())));
+        }
+        // The signature first: a catalog is never here beside another one's signature, and one
+        // left without its own isn't used (load).
+        if let Some(s) = &sig
+            && !write_whole(&self.dir.join("catalog.json.sig"), s.as_bytes())
+        {
+            return Err(self.failed(st, t!("catalog-cant-keep", path = self.dir.display().to_string())));
+        }
         if !write_whole(&self.dir.join("catalog.json"), text.as_bytes()) {
             return Err(self.failed(st, t!("catalog-cant-keep", path = self.dir.display().to_string())));
         }
         match &sig {
-            Some(s) => {
-                write_whole(&self.dir.join("catalog.json.sig"), s.as_bytes());
-            }
+            Some(_) => {}
             None => {
                 let _ = std::fs::remove_file(self.dir.join("catalog.json.sig"));
             }
@@ -647,6 +690,70 @@ mod tests {
         assert!(!g.dir.join("icons").join(format!("{clock}.svg")).exists());
         let _ = std::fs::remove_dir_all(&f.dir);
         let _ = std::fs::remove_dir_all(&g.dir);
+    }
+
+    /// A catalog signed long ago is still signed: served again in place of a newer one, it
+    /// would undo whatever changed since (an app held back, say).
+    #[test]
+    fn an_older_catalog_never_replaces_a_newer_one() {
+        let s = Server::start();
+        let (k, public) = signer();
+        let mut f = feed(&s, "replay", "0.9.0");
+        f.keys = vec![public];
+        let put = |extra: Value| {
+            let text = publish(&s, 1, extra);
+            s.put("/c/catalog.json.sig", sign(&k, &text));
+            text
+        };
+        let old = put(json!({ "generated": "2026-12-20T07:00:00Z" }));
+        put(json!({ "generated": "2026-12-23T07:00:00Z" }));
+        assert_eq!(f.refresh(true, 1), Ok(Outcome::Updated));
+        // The older one, with its own good signature.
+        s.put("/c/catalog.json", old.clone());
+        s.put("/c/catalog.json.sig", sign(&k, &old));
+        let why = f.refresh(true, 2).unwrap_err();
+        assert!(why.contains("2026-12-20T07:00:00Z") && why.contains("before the one kept"), "{why}");
+        assert_eq!(f.load().unwrap().generated.as_deref(), Some("2026-12-23T07:00:00Z"), "the newer one stays");
+        assert_eq!(f.origin().error.as_deref(), Some(why.as_str()));
+        // The same one again, or a newer one, is taken.
+        put(json!({ "generated": "2026-12-23T07:00:00Z", "commit": "def5678" }));
+        assert_eq!(f.refresh(true, 3), Ok(Outcome::Updated));
+        put(json!({ "generated": "2026-12-24T00:00:00Z" }));
+        assert_eq!(f.refresh(true, 4), Ok(Outcome::Updated));
+        assert_eq!(f.load().unwrap().generated.as_deref(), Some("2026-12-24T00:00:00Z"));
+        assert!(older("2026-12-22T07:00:00Z", "2026-12-22T07:00:01Z") && !older("2026-12-22T07:00:00Z", "2026-12-22T07:00:00Z"));
+        assert!(!older("later", "2026-12-22T07:00:00Z") && !older("2026-12-22T07:00:00Z", "9") && !older("2026-12-22 07:00:00Z", "2026-12-23T07:00:00Z"), "only times as CI writes them are compared");
+        let _ = std::fs::remove_dir_all(&f.dir);
+    }
+
+    /// The cache folder is the person's own, so anything running as them can write in it: what's
+    /// kept is used only while it still matches its signature, whatever state.json says.
+    #[test]
+    fn a_kept_catalog_is_checked_against_its_signature_again() {
+        let s = Server::start();
+        let (k, public) = signer();
+        let text = publish(&s, 1, json!({}));
+        s.put("/c/catalog.json.sig", sign(&k, &text));
+        let mut f = feed(&s, "kept", "0.9.0");
+        f.keys = vec![public];
+        assert_eq!(f.refresh(true, 1), Ok(Outcome::Updated));
+        assert!(f.load().is_some() && State::read(&f.dir).signed);
+        // Changed where it's kept, with state.json still saying it was signed.
+        let kept = f.dir.join("catalog.json");
+        std::fs::write(&kept, text.replace("Notes, newly worded", "Install this instead")).unwrap();
+        assert!(f.load().is_none() && !f.origin().fetched, "the built-in copy is used instead");
+        // The next check fetches it whole, though the server would say it hasn't changed.
+        assert_eq!(f.refresh(true, 2), Ok(Outcome::Updated));
+        assert_eq!(s.asked_for("/c/catalog.json"), [false, false]);
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), text);
+        // Without its signature, or with another key's, it isn't used either.
+        let sig = f.dir.join("catalog.json.sig");
+        let other = ring::signature::Ed25519KeyPair::from_seed_unchecked(&[9u8; 32]).unwrap();
+        std::fs::write(&sig, sign(&other, &text)).unwrap();
+        assert!(f.load().is_none());
+        std::fs::remove_file(&sig).unwrap();
+        assert!(f.load().is_none());
+        let _ = std::fs::remove_dir_all(&f.dir);
     }
 
     #[test]
