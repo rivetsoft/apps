@@ -108,10 +108,7 @@ fn header_pod() -> Vec<u8> {
     pod(Value::Object(spa::pod::Object {
         type_: spa::utils::SpaTypes::ObjectParamMeta.as_raw(),
         id: spa::param::ParamType::Meta.as_raw(),
-        properties: vec![
-            prop(spa::sys::SPA_PARAM_META_type, Value::Id(spa::utils::Id(spa::sys::SPA_META_Header))),
-            prop(spa::sys::SPA_PARAM_META_size, Value::Int(std::mem::size_of::<spa::sys::spa_meta_header>() as i32)),
-        ],
+        properties: vec![prop(spa::sys::SPA_PARAM_META_type, Value::Id(spa::utils::Id(spa::sys::SPA_META_Header))), prop(spa::sys::SPA_PARAM_META_size, Value::Int(std::mem::size_of::<spa::sys::spa_meta_header>() as i32))],
     }))
 }
 
@@ -148,6 +145,11 @@ unsafe fn fill(raw: *mut pw::sys::pw_buffer, rgba: &[u8], stride: u32, alpha: bo
         h.seq = seq;
     }
     true
+}
+
+/// What the stream asks of its reader once a format is agreed: the buffers, and a header on each.
+fn agreed_params(size: (u32, u32)) -> [Vec<u8>; 2] {
+    [buffers_pod(size), header_pod()]
 }
 
 /// The buffers frames are copied into: plain shared memory, one block, whole frames.
@@ -234,7 +236,7 @@ pub fn start(state: &mut State, source: Source, cursor: bool, owner: UnixStream)
                 s.size = Some(size);
                 s.alpha = info.format() == spa::param::video::VideoFormat::RGBA;
                 drop(s);
-                let (buffers, header) = (buffers_pod(size), header_pod());
+                let [buffers, header] = agreed_params(size);
                 if let (Some(b), Some(h)) = (Pod::from_bytes(&buffers), Pod::from_bytes(&header)) {
                     let _ = stream.update_params(&mut [b, h]);
                 }
@@ -407,4 +409,76 @@ pub fn after_draw(state: &mut State, renderer: &mut GlesRenderer) {
         TimeoutAction::Drop
     });
     state.casts.wake = timer.ok().map(|t| (t, due));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use spa::pod::Value;
+    use spa::pod::deserialize::PodDeserializer;
+
+    fn object(bytes: &[u8]) -> spa::pod::Object {
+        match PodDeserializer::deserialize_any_from(bytes).expect("a pod").1 {
+            Value::Object(o) => o,
+            other => panic!("not an object: {other:?}"),
+        }
+    }
+
+    fn header_asked(params: &[Vec<u8>]) -> bool {
+        params.iter().map(|p| object(p)).any(|o| {
+            o.type_ == spa::utils::SpaTypes::ObjectParamMeta.as_raw()
+                && o.properties.iter().any(|p| p.key == spa::sys::SPA_PARAM_META_type && matches!(p.value, Value::Id(spa::utils::Id(id)) if id == spa::sys::SPA_META_Header))
+                && o.properties.iter().any(|p| p.key == spa::sys::SPA_PARAM_META_size && matches!(p.value, Value::Int(n) if n as usize == std::mem::size_of::<spa::sys::spa_meta_header>()))
+        })
+    }
+
+    #[test]
+    fn every_buffer_is_asked_to_carry_a_header() {
+        assert!(header_asked(&agreed_params((640, 400))));
+    }
+
+    /// A buffer as PipeWire hands one out: one block of memory and a header.
+    struct Fake {
+        chunk: spa::sys::spa_chunk,
+        data: spa::sys::spa_data,
+        header: spa::sys::spa_meta_header,
+        meta: spa::sys::spa_meta,
+        buffer: spa::sys::spa_buffer,
+        pw: pw::sys::pw_buffer,
+    }
+
+    impl Fake {
+        fn new(pixels: &mut [u8]) -> Box<Fake> {
+            // SAFETY: plain C structs, for which all zeroes is a valid value.
+            let mut f: Box<Fake> = Box::new(unsafe { std::mem::zeroed() });
+            f.data.type_ = spa::sys::SPA_DATA_MemPtr;
+            f.data.maxsize = pixels.len() as u32;
+            f.data.data = pixels.as_mut_ptr().cast();
+            f.data.chunk = &mut f.chunk;
+            f.meta = spa::sys::spa_meta { type_: spa::sys::SPA_META_Header, size: std::mem::size_of::<spa::sys::spa_meta_header>() as u32, data: (&mut f.header as *mut spa::sys::spa_meta_header).cast() };
+            f.buffer = spa::sys::spa_buffer { n_metas: 1, n_datas: 1, metas: &mut f.meta, datas: &mut f.data };
+            f.pw.buffer = &mut f.buffer;
+            f
+        }
+    }
+
+    #[test]
+    fn each_frame_has_its_own_time_and_number() {
+        let (w, h) = (4u32, 2u32);
+        let rgba = vec![7u8; (w * h * 4) as usize];
+        let mut pixels = vec![0u8; rgba.len()];
+        let mut f = Fake::new(&mut pixels);
+        let mut seen = Vec::new();
+        for seq in 0..3 {
+            assert!(unsafe { fill(&mut f.pw, &rgba, w * 4, false, seq) });
+            seen.push((f.header.pts, f.header.seq));
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(seen.iter().map(|s| s.1).collect::<Vec<_>>(), [0, 1, 2]);
+        assert!(seen[0].0 > 0, "a frame's time is the monotonic clock's, never zero");
+        assert!(seen.windows(2).all(|p| p[1].0 > p[0].0), "times must move forward: {seen:?}");
+        assert_eq!((f.chunk.size, f.chunk.stride), (rgba.len() as u32, (w * 4) as i32));
+        drop(f);
+        assert_eq!(pixels, rgba);
+    }
 }
