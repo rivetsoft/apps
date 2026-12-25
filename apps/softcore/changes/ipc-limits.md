@@ -1,2 +1,0 @@
-- A program that opens Softcore's socket and sends nothing, or never finishes its request, no longer holds up the screen: a request has a quarter of a second and 64 KB.
-- A sandboxed app (a Flatpak) in the background can no longer bring its own window forward and take the keyboard: it gets an activation token only while it has the keyboard.

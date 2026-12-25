@@ -1,1 +1,0 @@
-- **Window buttons you can read.** The float, maximize, restore and close buttons on title bars are now drawn sharp, stand out on light and dark bars, and sit level with the same room around them. Traffic lights have a rim that shows on pale bars, and more even spacing from the corner.

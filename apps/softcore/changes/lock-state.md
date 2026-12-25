@@ -1,3 +1,0 @@
-- **A lock screen that goes is started again.** If the lock screen's program dies while the screens are locked, Softcore starts one after a moment (`rivet-shell msg lock`, else `rivet-shell lock`), so the screens aren't left black with nowhere to type the password.
-- **Shared windows go black while locked.** A window being shared or copied shows black while the screens are locked, and comes back when they unlock.
-- **`softcore msg lock-state`** says whether the screens are locked and whether the lock screen is there.

@@ -1,1 +1,0 @@
-- **A magnifier.** Mod+Alt+8 turns zoom on and off, and Mod+Alt+= and Mod+Alt+- zoom in and out. The view follows the pointer, pushed along as it nears the edge, and jumps to a window as it takes the focus. The new Zoom settings have `zoom_follows`, `zoom_step` and `zoom_max`, and `softcore msg zoom in|out|off|toggle|set N` drives it from a script.

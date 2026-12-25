@@ -1,1 +1,0 @@
-- Rivet's High contrast and Reduce motion switches reach other apps through Softcore's portal, as its contrast and reduced-motion settings, and Reduce motion stops Softcore's slides, springs and window effects.

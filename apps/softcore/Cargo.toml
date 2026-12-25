@@ -1,6 +1,6 @@
 [package]
 name = "softcore"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 rust-version = "1.88"
 description = "A scrolling compositor: windows in columns on a strip you scroll through"
