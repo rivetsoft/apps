@@ -713,8 +713,12 @@ mod tests {
     /// One frame of the screen in each layout with `keys` pressed: the acts, what has the
     /// keyboard, and the screen reader's tree.
     fn frame(ctx: &egui::Context, layout: Layout, keys: &[egui::Key]) -> (Vec<LockAct>, Option<egui::Id>, egui::accesskit::TreeUpdate) {
-        let look = crate::look::Look { power: true, ..Default::default() };
         let events = keys.iter().map(|k| egui::Event::Key { key: *k, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }).collect();
+        frame_with(ctx, layout, events)
+    }
+
+    fn frame_with(ctx: &egui::Context, layout: Layout, events: Vec<egui::Event>) -> (Vec<LockAct>, Option<egui::Id>, egui::accesskit::TreeUpdate) {
+        let look = crate::look::Look { power: true, ..Default::default() };
         let raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))), events, ..Default::default() };
         let mut acts = Vec::new();
         let mut out = ctx.run_ui(raw, |ui| {
@@ -866,6 +870,27 @@ mod tests {
             assert_ne!(focus, Some(password_id()), "{layout:?}");
             let (pressed, _, _) = frame(&ctx, layout, &[egui::Key::Enter]);
             assert!(!pressed.is_empty(), "{layout:?}");
+        }
+    }
+
+    #[test]
+    fn a_finger_taps_the_buttons() {
+        use rivet_look::touch::{Fingers, known};
+        for layout in [Layout::Widgets, Layout::Sidebar, Layout::Sticker, Layout::Poster, Layout::Desk] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            frame_with(&ctx, layout, vec![known()]);
+            frame_with(&ctx, layout, Vec::new());
+            for act in [LockAct::ShutDown, LockAct::Next] {
+                let id = if matches!(act, LockAct::Next) { egui::Id::unique(("lock-media", act as u8)) } else { egui::Id::unique(("lock-power", act as u8)) };
+                let at = ctx.read_response(id).map(|r| r.rect.center()).unwrap_or_else(|| panic!("{layout:?}: no {act:?} button"));
+                let (mut fingers, mut events) = (Fingers::default(), Vec::new());
+                fingers.down(3, at, egui::Modifiers::NONE, &mut events);
+                let (down, _, _) = frame_with(&ctx, layout, std::mem::take(&mut events));
+                fingers.up(3, None, egui::Modifiers::NONE, &mut events);
+                let (up, _, _) = frame_with(&ctx, layout, events);
+                assert_eq!([down, up].concat(), [act], "{layout:?}: a tap on {act:?}");
+            }
         }
     }
 }

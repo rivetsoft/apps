@@ -148,6 +148,9 @@ pub struct State {
     pub pen_clicks: Vec<u32>,
     /// The pens `softcore msg debug pen` has brought near, by their tablet's name.
     pub debug_pens: Vec<(String, smithay::backend::input::TabletToolDescriptor)>,
+    /// The tablets' pads (pads.rs), and each tablet's device group.
+    pub pads: Vec<crate::pads::Pad>,
+    pub tablet_groups: Vec<(String, smithay::input::tablet::TabletDescriptor)>,
 
     pub config: Config,
     pub layout: Layout,
@@ -402,6 +405,8 @@ impl State {
             chord: None,
             swipe: None,
             pad_swipe: false,
+            pads: Vec::new(),
+            tablet_groups: Vec::new(),
             touches: Default::default(),
             pen_clicks: Vec::new(),
             debug_pens: Vec::new(),

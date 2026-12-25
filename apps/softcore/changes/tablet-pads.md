@@ -1,0 +1,1 @@
+- **Tablet pads.** The buttons, rings and strips on a drawing tablet go to the app with the keyboard through tablet-v2, matched to their tablet and with the mode each group is in. `softcore msg debug pad` simulates one with `--headless`. Not yet checked on hardware.
