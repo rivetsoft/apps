@@ -938,11 +938,12 @@ mod tests {
     /// What a bar draws, as text to compare.
     fn drawn(style: Style, hover: Option<Button>) -> String {
         let ctx = egui::Context::default();
-        let out = ctx.run_ui(Default::default(), |ui| {
+        let mut out = ctx.run_ui(Default::default(), |ui| {
             let p = ui.ctx().layer_painter(egui::LayerId::background());
             let s = State { title: "Files", active: true, hover, over_buttons: hover.is_some(), pressed: false, maximized: false, floating: false, icon: None, minimize_is: Button::Minimize, fill: None, ink: None };
             paint(&p, Rect::from_min_size(Pos2::ZERO, Vec2::new(480.0, 34.0)), &Bar::of(style), &s);
         });
+        out.textures_delta.clear();
         format!("{:?}", out.shapes)
     }
 
