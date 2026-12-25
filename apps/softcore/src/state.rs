@@ -156,6 +156,9 @@ pub struct State {
     pub cursors: Cursors,
     /// Keys held down that started a binding: their release isn't the client's either.
     pub suppressed_keys: Vec<u32>,
+    /// Super pressed with nothing else held, by its key code, until another key or a button
+    /// goes down: let go, it runs a binding of Super alone (`bind.Super=`).
+    pub super_tap: Option<u32>,
     /// The keyboard layout in use is a virtual keyboard's, not the settings'.
     pub borrowed_keymap: bool,
     /// A panel or launcher that took the keyboard when clicked or opened.
@@ -401,6 +404,7 @@ impl State {
             cursor_status: CursorImageStatus::default_named(),
             cursors,
             suppressed_keys: Vec::new(),
+            super_tap: None,
             borrowed_keymap: false,
             layer_focus: None,
             lock: Lock::default(),

@@ -1,0 +1,1 @@
+- `bind.Super=` runs an action when Super is tapped on its own, so Super still works with other keys. Rivet Shell's Start Menu uses it.
