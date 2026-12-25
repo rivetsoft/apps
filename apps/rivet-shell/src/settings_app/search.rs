@@ -102,6 +102,8 @@ pub const INDEX: &[Entry] = &[
     e(Page::Appearance, "Icons", "Icon theme", "icons apps tray papirus adwaita breeze system installed set"),
     e(Page::Appearance, "Dynamic icons", "Icons drawn in your colors", "icons tiles shape squircle circle finish glass ink ring folders files colors wallpaper accent theme dynamic"),
     e(Page::Applications, "Terminals and editors", "Terminals and editors in the theme's colors", "applications apps kitty ghostty alacritty foot zed btop terminal editor colour scheme match wallpaper"),
+    e(Page::Applications, "Other apps", "Discord and btop in the theme's colors", "applications apps discord betterdiscord vencord vesktop equibop btop chat system monitor colour scheme match wallpaper"),
+    e(Page::Applications, "Apps built with Qt", "Apps built with Qt in the theme's colors", "applications apps qt qt6ct qt5ct kde vlc keepassxc colour scheme match wallpaper"),
     e(Page::Applications, "Browser colors", "Browsers in the theme's color", "applications apps chromium chrome brave edge helium web browser theme colour match wallpaper"),
     e(Page::Appearance, "Color use", "Secondary and tertiary colors", "other colourful colorful palette how much accent only some a lot"),
     e(Page::Appearance, "Text", "Font", "typeface family text lettering"),
@@ -147,7 +149,7 @@ pub const INDEX: &[Entry] = &[
     item("volume", "Volume in the panel", "sound audio speaker icon percent scroll mute"),
     item("brightness", "Brightness in the panel", "screen backlight icon percent scroll"),
     item("battery", "Battery in the panel", "power charge icon percent hide charged full"),
-    item("power", "Power menu layout", "style shut down shutdown restart reboot log out lock suspend menu grid row confirm ask"),
+    item("power", "Power menu layout", "style shut down shutdown restart reboot log out lock suspend menu dialog row confirm ask countdown"),
     item("dock", "Dock in the panel", "pinned apps taskbar launcher favorites favourites open running panel item"),
     item("tray", "System tray", "status icons notifier appindicator tray recolor recolour monochrome passive idle"),
     // Dock
@@ -184,7 +186,7 @@ pub const INDEX: &[Entry] = &[
     e(Page::Idle, "Lock screen", "Lock screen buttons", "lock screen suspend restart shut down power buttons"),
     e(Page::Idle, "Passwords", "Ask for the password for administrator rights", "polkit authentication agent prompt pkexec sudo root admin authorize"),
     e(Page::Widgets, "On the desktop", "Widgets side", "left right"),
-    e(Page::User, "You", "Your picture", "avatar face photo profile user account name lock login"),
+    e(Page::User, "You", "Your picture", "avatar face photo profile system user account name lock login"),
     e(Page::User, "Weather", "Weather place and units", "city town location celsius fahrenheit forecast"),
     e(Page::Accounts, "", "Online Accounts", "accounts google gmail microsoft outlook icloud yahoo fastmail aol sign in app password mail calendar contacts"),
     e(Page::Accounts, "", "Your own Google or Microsoft app", "client id secret oauth own app sign in"),
@@ -413,6 +415,12 @@ mod tests {
         }
         assert!(finds("accounts", Page::Accounts));
         assert!(finds("user", Page::User));
+        // Pages and cards that were renamed are still found by their old names.
+        assert!(finds("system user", Page::User));
+        for q in ["applications", "discord", "qt apps"] {
+            assert!(finds(q, Page::Applications), "{q} finds App Colors");
+        }
+        assert!(finds("setup", Page::Profiles));
     }
 
     #[test]

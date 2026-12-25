@@ -367,7 +367,7 @@ config-unfold = Dépliage
 config-soft-focus = Mise au point douce
 config-grow = Agrandissement
 config-menu = Menu
-config-large-grid = Grande grille
+config-dialog = Dialogue
 config-row = Ligne
 config-pills = Pastilles
 config-dots = Points
@@ -632,16 +632,45 @@ power-ui-log-out = Se déconnecter
 power-ui-restart = Redémarrer
 power-ui-shut-down = Éteindre
 power-ui-up-hours = Allumé depuis { $hours } h { $minutes } min
+power-ui-lock-hint = Vos applications restent ouvertes, sous mot de passe.
+power-ui-suspend-hint = L’ordinateur dort jusqu’à ce que vous le réveilliez.
+power-ui-log-out-hint = Ferme vos applications et votre session.
+power-ui-restart-hint = Ferme vos applications et relance l’ordinateur.
+power-ui-shut-down-hint = Ferme vos applications et éteint l’ordinateur.
+
+## The power dialog
+
+power-dialog-question = Que voulez-vous que l’ordinateur fasse ?
+power-dialog-turn-off = Éteindre l’ordinateur
+power-dialog-shutting-down-in =
+    { $seconds ->
+        [one] Extinction dans { $seconds } seconde
+       *[other] Extinction dans { $seconds } secondes
+    }
+power-dialog-restarting-in =
+    { $seconds ->
+        [one] Redémarrage dans { $seconds } seconde
+       *[other] Redémarrage dans { $seconds } secondes
+    }
+power-dialog-unsaved = Le travail non enregistré des applications ouvertes peut être perdu.
+power-dialog-cancel = Annuler
+power-dialog-shut-down-now = Éteindre maintenant
+power-dialog-restart-now = Redémarrer maintenant
+power-dialog-key-lock = V
+power-dialog-key-suspend = M
+power-dialog-key-log-out = D
+power-dialog-key-restart = R
+power-dialog-key-shut-down = E
 
 ## Profiles
 
-profile-this-isnt-a-rivet-shell-profile = Ce n’est pas un profil Rivet Shell.
-profile-this-profile-is-from-a-newer-rivet-shell-update = Ce profil vient d’une version plus récente de Rivet Shell. Mettez Rivet Shell à jour pour l’utiliser.
-profile-this-profiles-settings-are-too-long = Les réglages de ce profil sont trop longs.
-profile-this-file-is-too-big-to-be-a-rivet-shell-profile = Ce fichier est trop gros pour être un profil Rivet Shell.
+profile-this-isnt-a-rivet-shell-profile = Ce n’est pas un fichier de configuration Rivet Shell.
+profile-this-profile-is-from-a-newer-rivet-shell-update = Cette configuration vient d’un Rivet Shell plus récent. Mettez Rivet Shell à jour pour l’utiliser.
+profile-this-profiles-settings-are-too-long = Les réglages de cette configuration sont trop longs.
+profile-this-file-is-too-big-to-be-a-rivet-shell-profile = Ce fichier est trop gros pour être une configuration Rivet Shell.
 profile-couldnt-open-the-file = Impossible d’ouvrir le fichier : { $why }
-profile-couldnt-save = Impossible d’enregistrer le profil : { $why }
-profile-couldnt-save-pictures = Impossible d’enregistrer les images du profil : { $why }
+profile-couldnt-save = Impossible d’enregistrer la configuration : { $why }
+profile-couldnt-save-pictures = Impossible d’enregistrer les images de la configuration : { $why }
 profile-couldnt-keep-a-copy = Impossible de garder une copie de votre configuration actuelle, donc rien n’a changé : { $why }
 profile-this-computer = Cet ordinateur
 
@@ -1574,7 +1603,8 @@ set-item-opts-scroll-to-switch = Faire défiler pour changer
 set-item-opts-one-workspace-per-step = Un espace de travail par cran
 set-item-opts-menu-layout = Disposition du menu
 set-item-opts-a-list-under-the-item = Une liste sous l’élément.
-set-item-opts-large-tiles-in-the-middle-of-the-screen-with-you = De grandes tuiles au milieu de l’écran, avec votre nom et la durée de fonctionnement de l’ordinateur.
+set-item-opts-a-dialog-in-the-middle-of-the-screen = Un dialogue au milieu de l’écran, avec votre nom et une ligne sur chaque action.
+set-item-opts-restart-and-shut-down-count-down = Se déconnecter demande d’abord. Redémarrer et Éteindre comptent 30 secondes.
 set-item-opts-a-compact-row-of-symbols-under-the-item = Une rangée compacte de symboles sous l’élément.
 set-item-opts-ask-before-leaving = Demander avant de quitter
 set-item-opts-log-out-restart-and-shut-down-need-a-second-clic = Se déconnecter, Redémarrer et Éteindre demandent un second clic
@@ -1706,7 +1736,7 @@ set-look-opts-radius-pt = { $n } pt
 set-nav-your-picture-and-the-place-the-weather-is-for = Votre image, et le lieu de la météo
 set-nav-accounts-every-rivet-app-can-use = Les comptes que toutes les apps Rivet peuvent utiliser
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Votre propre serveur, et ce que les apps y synchronisent
-set-nav-your-setup-as-a-profile-export-it-import-one-or = Votre configuration en profil : exportez-la, importez-en une ou gardez-la sur Burrow Bubble
+set-nav-your-setup-as-a-profile-export-it-import-one-or = Votre configuration, enregistrée dans un fichier : exportez-la, importez-en une ou gardez-la sur Burrow Bubble
 set-nav-the-desktop-picture-and-how-a-new-one-appears = L’image du bureau et la façon dont une nouvelle apparaît
 set-nav-colors-text-and-the-look-of-panels-and-windows = Les couleurs, le texte et l’aspect des panneaux et des fenêtres
 set-nav-other-apps-that-take-the-themes-colors = D’autres apps qui prennent les couleurs du thème
@@ -1908,7 +1938,7 @@ set-plugins-getting-the-plugins-other-people-have-shared = Récupération des pl
 set-plugins-try-again = Réessayer
 set-plugins-plugins-other-people-share-will-be-listed-here = Les plugins partagés par d’autres apparaîtront ici.
 set-plugins-a-plugin-can-do-anything-you-can-so-turn-on-only = Un plugin peut faire tout ce que vous pouvez faire : n’activez que ceux en qui vous avez confiance.
-set-plugins-no-plugins-yet-put-one-in-your-plugins-folder-an = Aucun plugin pour l’instant. Placez-en un dans votre dossier de plugins et il apparaîtra ici.
+set-plugins-no-plugins-yet-put-one-in-your-plugins-folder-an = Aucun plugin pour l’instant. Trouvez-en avec Obtenir des plugins.
 set-plugins-working = En cours…
 set-plugins-remove = Retirer…
 set-plugins-on-a-panel = Sur un panneau
@@ -1943,27 +1973,28 @@ set-presets-changed-in-advanced-pick-one-to-use-it-instead = Modifié dans Avanc
 set-profiles-page-studio = Studio
 set-profiles-page-laptop = Ordinateur portable
 set-profiles-page-living-room = Salon
-set-profiles-page-reading-the-servers-profiles = Lecture des profils du serveur…
+set-profiles-page-reading-the-servers-profiles = Lecture des configurations du serveur…
 set-profiles-page-exporting = Exportation…
 set-profiles-page-opening = Ouverture…
 set-profiles-page-looking-for-burrow-bubble = Recherche de Burrow Bubble…
-set-profiles-page-profile-name = Nom du profil
+set-profiles-page-profile-name = Nom de la configuration
 set-profiles-page-export = Exporter…
 set-profiles-page-import = Importer…
 set-profiles-page-screens-network-and-idle-times-stay-with-each-co = Les écrans, le réseau et les délais d’inactivité restent propres à chaque ordinateur.
-set-profiles-page-export-profile = Exporter le profil
-set-profiles-page-import-profile = Importer un profil
+set-profiles-page-export-profile = Exporter la configuration
+set-profiles-page-import-profile = Importer une configuration
 set-profiles-page-undo = Annuler
 set-profiles-page-its-the-same-as-your-setup-now = Identique à votre configuration actuelle.
 set-profiles-page-its-wallpaper-didnt-come-with-it-so-yours-stays = Son fond d’écran n’a pas suivi, le vôtre est donc conservé.
 set-profiles-page-apply = Appliquer
 set-profiles-page-cancel = Annuler
 set-profiles-page-your-setup-now-is-kept-so-you-can-undo-this = Votre configuration actuelle est conservée, vous pourrez donc revenir en arrière.
-set-profiles-page-pair-this-computer-on-the-burrow-bubble-page-to = Associez cet ordinateur sur la page Burrow Bubble pour garder vos profils sur votre serveur.
+set-profiles-page-pair-this-computer-on-the-burrow-bubble-page-to = Associez cet ordinateur pour garder vos configurations sur votre serveur.
+set-profiles-page-open-burrow-bubble = Ouvrir Burrow Bubble
 set-profiles-page-save-to-burrow-bubble = Enregistrer dans Burrow Bubble
 set-profiles-page-reading = Lecture…
-set-profiles-page-no-profiles-on-the-server-yet = Aucun profil sur le serveur pour l’instant.
-set-profiles-page-delete-profile = Supprimer le profil
+set-profiles-page-no-profiles-on-the-server-yet = Aucune configuration sur le serveur pour l’instant.
+set-profiles-page-delete-profile = Supprimer la configuration
 set-profiles-page-keep-it = Le garder
 set-profiles-page-delete = Supprimer
 set-profiles-page-preview = Aperçu
@@ -1972,7 +2003,7 @@ set-profiles-page-downloading = Téléchargement…
 set-profiles-page-deleting = Suppression…
 set-profiles-page-applied-but-style = { $name } appliqué, mais impossible de changer le style : { $e }
 set-profiles-page-put-back = Configuration d’avant { $name } rétablie.
-set-profiles-page-rivet-shell-profiles = Profils Rivet Shell
+set-profiles-page-rivet-shell-profiles = Configurations Rivet Shell
 set-profiles-page-puts-back-from-before = Rétablit votre configuration d’avant l’application de { $name } le { $day }.
 set-profiles-page-settings-change = { $n ->
     [one] { $n } réglage change
@@ -2460,6 +2491,10 @@ find-icon-theme = Thème d’icônes
 find-icon-theme-words = icônes apps zone de notification papirus adwaita breeze système installé jeu
 find-terminals-and-editors-in-the-theme-s-colors = Terminaux et éditeurs aux couleurs du thème
 find-terminals-and-editors-in-the-theme-s-colors-words = applications apps kitty ghostty alacritty foot zed btop terminal éditeur jeu de couleurs assortir fond d’écran
+find-discord-and-btop-in-the-theme-s-colors = Discord et btop aux couleurs du thème
+find-discord-and-btop-in-the-theme-s-colors-words = applications apps discord betterdiscord vencord vesktop equibop btop chat moniteur système couleurs fond écran
+find-apps-built-with-qt-in-the-theme-s-colors = Apps conçues avec Qt aux couleurs du thème
+find-apps-built-with-qt-in-the-theme-s-colors-words = applications apps qt qt6ct qt5ct kde vlc keepassxc couleurs fond écran
 find-browsers-in-the-theme-s-color = Navigateurs à la couleur du thème
 find-browsers-in-the-theme-s-color-words = applications apps chromium chrome brave edge helium web navigateur thème couleur assortir fond d’écran
 find-secondary-and-tertiary-colors = Couleurs secondaire et tertiaire

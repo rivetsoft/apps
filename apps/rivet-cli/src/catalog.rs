@@ -70,6 +70,8 @@ struct App {
     os: Vec<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     min_client: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    signed_from: Option<String>,
     icons: Icons,
 }
 
@@ -158,6 +160,7 @@ pub fn build(ws: &Workspace, stamp: Option<(String, String)>) -> Result<(String,
             bin_was: r.old_program.clone(),
             os: m.runs_on.clone(),
             min_client: r.min_client.clone(),
+            signed_from: r.signed_from.clone(),
             icons: Icons { retro, modern },
         });
     }

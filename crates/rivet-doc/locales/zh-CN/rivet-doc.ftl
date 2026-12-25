@@ -13,3 +13,7 @@ error-no-pictures = 里面没有图片。
 error-no-page = 没有这一页。
 error-read = 无法读取（{ $error }）。
 error-picture = 无法读取图片（{ $error }）。
+
+error-helper-start = Reader 中读取文档的部分无法启动（{ $error }）。
+error-helper-stopped = 读取它时，Reader 的文档读取器停止了。文件可能已损坏。
+error-helper-slow = 有一页读取超过一分钟，Reader 已放弃。
