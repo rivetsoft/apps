@@ -1,2 +1,0 @@
-- `rivet-vice --extract-here` and `--extract-to` leave an archive that unpacks to more than 10 GB or 100,000 files, and say so. `--no-limit` extracts it anyway.
-- Adding to an archive lays the files out in a folder only you can look in, and a zip entry named like one of unzip's options (`-d`, `-x`) extracts as itself.
