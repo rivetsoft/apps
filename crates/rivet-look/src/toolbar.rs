@@ -120,6 +120,15 @@ pub fn icon_button<'a>(ui: &mut egui::Ui, icon: impl Into<Icon<'a>>, fallback: &
         ui.painter().set(under, egui::Shape::Vec(vec![egui::Shape::rect_filled(r, r_sm(), fill), egui::Shape::rect_stroke(r, r_sm(), stroke, StrokeKind::Inside)]));
     }
     paint_glyph(ui, icon, resp.rect, fg, enabled, selected);
+    // A screen reader hears "pressed" on the view or panel that is on, and a plain button
+    // otherwise: Back and Reload are never toggles, and a flat button's tile is its only mark.
+    ui.ctx().accesskit_node_builder(resp.id, |n| {
+        if selected {
+            n.set_toggled(egui::accesskit::Toggled::True);
+        } else {
+            n.clear_toggled();
+        }
+    });
     resp.tip(tip)
 }
 
