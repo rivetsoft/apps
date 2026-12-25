@@ -156,7 +156,7 @@ fail-corrupt = Das komprimierte Abbild ist beschädigt.
 fail-packed = Entpacke diese Datei zuerst und wähle dann das Abbild darin.
 fail-image-on-target = Das Abbild liegt auf dem Laufwerk, das du beschreiben willst.
 fail-io = Das Laufwerk antwortet nicht mehr. Vielleicht wurde es abgezogen, oder es fällt aus.
-fail-changed = Das Abbild hat sich beim Schreiben verändert. Lade es erneut herunter und schreib es noch einmal.
+fail-changed = Das Abbild hat sich beim Schreiben verändert. Prüfe, ob der Download fertig ist, und schreib es dann noch einmal.
 fail-stopped = Ohne Angabe von Gründen beendet.
 
 ## Why a drive is never erased

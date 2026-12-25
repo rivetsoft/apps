@@ -149,8 +149,8 @@ fail-cancelled = 未完成即已停止。
 fail-corrupt = 压缩映像已损坏。
 fail-packed = 请先解压此文件，再选择里面的映像。
 fail-image-on-target = 映像就在你要写入的磁盘上。
-fail-io = 磁盘停止响应。它可能已被拔出，或即将故障。
-fail-changed = 写入期间映像发生了变化。请重新下载后再写入一次。
+fail-io = 磁盘停止响应。它可能已被拔出，也可能即将故障。
+fail-changed = 写入期间映像发生了变化。请确认它已下载完成，然后重新写入。
 fail-stopped = 已停止，原因不明。
 
 ## Why a drive is never erased
