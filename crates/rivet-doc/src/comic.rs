@@ -40,7 +40,7 @@ fn dimensions(head: &[u8]) -> Option<[f32; 2]> {
     r.into_dimensions().ok().map(|(w, h)| [w as f32, h as f32])
 }
 
-pub fn open(path: &Path) -> Result<Comic, OpenError> {
+pub fn open(path: &Path, limit: rivet_archive::Limit, stop: &AtomicBool) -> Result<Comic, OpenError> {
     let zipped = File::open(path).ok().and_then(|f| zip::ZipArchive::new(f).ok());
     let mut comic = match zipped {
         Some(mut z) => {
@@ -59,9 +59,9 @@ pub fn open(path: &Path) -> Result<Comic, OpenError> {
         None => {
             let dir = crate::scratch_dir("comic");
             std::fs::create_dir_all(&dir).map_err(|e| OpenError::Failed(rivet_i18n::t!("error-no-room", error = e.to_string())))?;
-            let made = rivet_archive::extract(path, &dir, &AtomicBool::new(false), &rivet_archive::free_name).map_err(|e| {
+            let made = rivet_archive::extract_within(path, &dir, limit, stop, &rivet_archive::free_name).map_err(|e| {
                 let _ = std::fs::remove_dir_all(&dir);
-                OpenError::Failed(rivet_i18n::t!("error-unpack", error = e.to_string()))
+                if e == rivet_archive::OVER_LIMIT { OpenError::TooBig } else { OpenError::Failed(rivet_i18n::t!("error-unpack", error = e.to_string())) }
             })?;
             let made = if made.is_dir() { made } else { dir.clone() };
             let mut pages = Vec::new();
@@ -209,6 +209,28 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    /// A comic book that unpacks to more than its limit says so, for the person to be asked;
+    /// one being unpacked stops when told to. Neither leaves its pages in the cache.
+    #[test]
+    fn a_comic_over_its_limit_asks_and_stopping_ends_it() {
+        if !rivet_archive::has("tar") {
+            return;
+        }
+        let base = std::env::temp_dir().join(format!("rivet-doc-big-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("pages")).unwrap();
+        RgbaImage::new(20, 40).save(base.join("pages/page 1.png")).unwrap();
+        std::fs::write(base.join("pages/page 2.png"), vec![0u8; 3 << 20]).unwrap();
+        let comic = base.join("Story.cbt");
+        assert!(std::process::Command::new("tar").arg("-czf").arg(&comic).args(["page 1.png", "page 2.png"]).current_dir(base.join("pages")).output().unwrap().status.success());
+        let small = rivet_archive::Limit { bytes: 1 << 20, files: 100 };
+        assert!(matches!(open(&comic, small, &AtomicBool::new(false)), Err(OpenError::TooBig)));
+        assert!(matches!(open(&comic, rivet_archive::Limit::NONE, &AtomicBool::new(true)), Err(OpenError::Failed(_))));
+        let c = open(&comic, rivet_archive::Limit::USUAL, &AtomicBool::new(false)).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(c.pages.len(), 2);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     /// A comic that is a tar holding a link to a folder elsewhere and a pipe named like a
     /// page: neither is a page, and opening it ends.
     #[test]
@@ -230,7 +252,7 @@ mod tests {
         let comic = base.join("Story.cbt");
         let packed = std::process::Command::new("tar").arg("-cf").arg(&comic).args(["page 1.png", "page 2.png", "page 3.png", "more"]).current_dir(base.join("pages")).output().unwrap();
         assert!(packed.status.success());
-        let c = open(&comic).unwrap_or_else(|e| panic!("{e:?}"));
+        let c = open(&comic, rivet_archive::Limit::USUAL, &AtomicBool::new(false)).unwrap_or_else(|e| panic!("{e:?}"));
         assert_eq!(c.pages, ["page 1.png"]);
         drop(c);
         let _ = std::fs::remove_dir_all(&base);
@@ -260,7 +282,7 @@ mod tests {
             eprintln!("no 7-Zip or bsdtar to make a .cb7 with");
             return;
         }
-        let mut doc = open(&comic).unwrap_or_else(|e| panic!("{e:?}"));
+        let mut doc = open(&comic, rivet_archive::Limit::USUAL, &AtomicBool::new(false)).unwrap_or_else(|e| panic!("{e:?}"));
         assert_eq!(doc.page_count(), 2);
         assert_eq!(doc.page_sizes(), [[20.0, 40.0], [30.0, 40.0]]);
         drop(doc);
