@@ -1,1 +1,0 @@
-- **A safer shared folder.** The login screen reads only ordinary files a person owns from `/var/lib/rivet-greeter`, of a sensible size: a link, a pipe or a huge file left there no longer stalls or stops it for everyone. `rivet-greeter sync` refuses to write through a link someone else left under your name, and `sudo rivet-greeter --setup` clears those.
