@@ -237,6 +237,9 @@ pub struct RivetApp {
     unmounting: Option<(Mount, std::sync::mpsc::Receiver<Unmounted>)>,
     tabs: Vec<Tab>,
     active: usize,
+    /// The tabs' folders and which is in front, as last kept for the desktop to put back after
+    /// a login (`keep_session`), as a number that changes when they do.
+    session_kept: u64,
     clipboard: Option<(Vec<PathBuf>, bool)>,
     /// The text that went with our last file copy (to tell, on X11, whether a paste is ours).
     clipboard_text: String,
@@ -546,6 +549,7 @@ impl RivetApp {
     pub fn new(cc: &eframe::CreationContext<'_>, settings: Settings, start: Option<PathBuf>, screenshot: Option<PathBuf>, demo: Option<PathBuf>) -> Self {
         // In screenshot mode nothing personal is shown: no bookmarks, no drive names.
         let private = screenshot.is_some();
+        let asked = start.is_some();
         let ctx = cc.egui_ctx.clone();
         let system_icon_theme = icons::detect_system_theme();
         let mime = Arc::new(MimeDb::load());
@@ -580,6 +584,7 @@ impl RivetApp {
             }),
             tabs: vec![tab],
             active: 0,
+            session_kept: 0,
             clipboard: None,
             clipboard_text: String::new(),
             wl_started: false,
@@ -698,6 +703,11 @@ impl RivetApp {
             dirty_settings: false,
         };
         app.apply_visuals(&ctx);
+        // The desktop is putting the last session back, and no folder was asked for: the
+        // folders that were open then, each in its tab.
+        if !asked && app.screenshot.is_none() && !crate::picker::active() && !crate::measuring() {
+            app.restore_session();
+        }
         // Convert & Resize needs ffmpeg: find out in the background (starting ffmpeg takes about
         // a fifth of a second, which the window shouldn't wait for). Its menu items only show
         // once ffmpeg is known to be there.
@@ -1261,6 +1271,45 @@ impl RivetApp {
         if let Err(e) = launch::spawn(view, &args) {
             self.message(t!("error-open-longshot-title"), &e);
         }
+    }
+
+    /// Open the folders the last session's window had in its tabs, when the desktop started
+    /// this one to put that session back (`rivet_xdg::session`).
+    fn restore_session(&mut self) {
+        let Some(kept) = rivet_xdg::session::restore(crate::crash::APP.state) else { return };
+        let dirs: Vec<PathBuf> = kept.iter().filter_map(|l| l.strip_prefix("tab ")).map(PathBuf::from).filter(|p| p.is_dir()).collect();
+        let Some((first, rest)) = dirs.split_first() else { return };
+        let mut tab = Tab::new(Location::Dir(first.clone()));
+        tab.reload(&self.mime, &self.s);
+        self.tabs = vec![tab];
+        self.active = 0;
+        for d in rest {
+            self.new_tab(Location::Dir(d.clone()));
+        }
+        let front = kept.iter().find_map(|l| l.strip_prefix("front ")?.parse::<usize>().ok()).unwrap_or(0);
+        self.active = front.min(self.tabs.len() - 1);
+    }
+
+    /// Keep the tabs' folders, and which is in front, for the desktop to put back after a
+    /// login. Written only when they change.
+    fn keep_session(&mut self) {
+        use std::hash::{Hash, Hasher};
+        if self.screenshot.is_some() || crate::picker::active() || crate::measuring() {
+            return;
+        }
+        let dirs = || self.tabs.iter().enumerate().filter_map(|(i, t)| t.loc.dir().map(|d| (i, d)));
+        let front = dirs().position(|(i, _)| i == self.active).unwrap_or(0);
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        front.hash(&mut h);
+        dirs().for_each(|(_, d)| d.hash(&mut h));
+        let now = h.finish();
+        if now == self.session_kept {
+            return;
+        }
+        let mut lines: Vec<String> = dirs().map(|(_, d)| format!("tab {}", d.display())).collect();
+        lines.push(format!("front {front}"));
+        self.session_kept = now;
+        let _ = rivet_xdg::session::save(crate::crash::APP.state, &lines);
     }
 
     fn new_tab(&mut self, loc: Location) {
@@ -2571,6 +2620,7 @@ impl eframe::App for RivetApp {
     /// Runs every frame and also while the window is hidden, so a new matugen/GTK
     /// scheme is picked up even when the file manager is in the background.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.keep_session();
         self.plugins_tick(ctx);
         self.unmount_done();
         if let (Some(secs), Some(t)) = (crate::MEASURE_SECS.get(), crate::STARTED.get()) {

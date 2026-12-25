@@ -3,7 +3,7 @@
 //! applications, Open With and terminals (`launch`), and the default app for each role, such as
 //! the web browser or the terminal (`defaults`), the program that marks pictures up (`edit`), and
 //! the marker on folders kept from AI (`ai`), an app's `key=value` settings file (`settings`), one
-//! copy of an app per session (`instance`), the computer's processor, memory, uptime and processes (`system`), whether this copy is installed or a build (`install`), and sizes and paths as they're shown (`text`).
+//! copy of an app per session (`instance`), what an app had open for the desktop to put back after a login (`session`), the computer's processor, memory, uptime and processes (`system`), whether this copy is installed or a build (`install`), and sizes and paths as they're shown (`text`).
 
 rivet_i18n::catalog!("rivet-xdg");
 
@@ -18,6 +18,7 @@ pub mod launch;
 pub mod mime;
 pub mod order;
 pub mod places;
+pub mod session;
 pub mod settings;
 pub mod system;
 pub mod text;

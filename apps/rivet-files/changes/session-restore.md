@@ -1,0 +1,1 @@
+- **Tabs come back after a login.** When Softcore reopens your windows, Rivet Files opens the folders its tabs had, with the same tab in front.

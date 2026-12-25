@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::{Bind, BorderStyle, DEFAULT_BINDS, InputRule, LayerRule, ModKey, Options, OutputRule, ScratchpadRule, Scroll, SpringStrength, Sweep, Theme, WindowEffect, Wobbly, TitleBars, WindowLayout, WindowRule, WorkspaceRule, parse_bind, parse_color};
+use crate::{Bind, BorderStyle, SessionRestore, DEFAULT_BINDS, InputRule, LayerRule, ModKey, Options, OutputRule, ScratchpadRule, Scroll, SpringStrength, Sweep, Theme, WindowEffect, Wobbly, TitleBars, WindowLayout, WindowRule, WorkspaceRule, parse_bind, parse_color};
 
 /// The page of a settings window a key belongs on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,10 +17,11 @@ pub enum Group {
     Pointer,
     Gestures,
     Zoom,
+    Session,
 }
 
 impl Group {
-    pub const ALL: [Group; 8] = [Group::Windows, Group::Columns, Group::Look, Group::Motion, Group::Keyboard, Group::Pointer, Group::Gestures, Group::Zoom];
+    pub const ALL: [Group; 9] = [Group::Windows, Group::Columns, Group::Look, Group::Motion, Group::Keyboard, Group::Pointer, Group::Gestures, Group::Zoom, Group::Session];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -32,6 +33,7 @@ impl Group {
             Group::Pointer => "Pointer",
             Group::Gestures => "Gestures",
             Group::Zoom => "Zoom",
+            Group::Session => "Session",
         }
     }
 }
@@ -174,6 +176,7 @@ pub const SETTINGS: &[Setting] = &[
     s("zoom_follows", Group::Zoom, "Zoom follows", "pointer: the view moves when the pointer nears its edge. focus: it jumps to a window as it takes the focus. both: whichever moved last.", Kind::Choice(&["both", "pointer", "focus"]), "both"),
     s("zoom_step", Group::Zoom, "Zoom step", "How much each zoom in or out adds to the size, where 1 is the usual size.", Kind::Float { min: 0.1, max: 2.0, step: 0.1 }, "0.5"),
     s("zoom_max", Group::Zoom, "Maximum zoom", "How many times larger the screen can get.", Kind::Float { min: 1.5, max: 20.0, step: 0.5 }, "8"),
+    s("session_restore", Group::Session, "Reopen windows when you log in", "The apps that were open when you logged out start again, each window back in its place. ask: a notification asks first. always: without asking.", Kind::Choice(SessionRestore::NAMES), "ask"),
 ];
 
 pub fn setting(key: &str) -> Option<&'static Setting> {
@@ -252,6 +255,8 @@ pub struct Config {
     pub inactive_opacity: f32,
     pub shadows: bool,
     pub xwayland: bool,
+    /// Whether last session's windows are opened again, each where it was.
+    pub session_restore: SessionRestore,
     /// Pause apps none of whose windows has been in sight for `freeze_after` seconds.
     pub freeze_background: bool,
     pub freeze_after: u32,
@@ -367,6 +372,7 @@ impl Default for Config {
             inactive_opacity: 1.0,
             shadows: true,
             xwayland: true,
+            session_restore: SessionRestore::Ask,
             freeze_background: false,
             freeze_after: 120,
             shadow_size: 28,
@@ -629,6 +635,7 @@ impl Config {
             "inactive_opacity" => self.inactive_opacity = v.parse().unwrap_or(1.0),
             "shadows" => self.shadows = boolean(),
             "xwayland" => self.xwayland = boolean(),
+            "session_restore" => self.session_restore = SessionRestore::parse(v).unwrap_or_default(),
             "freeze_background" => self.freeze_background = boolean(),
             "freeze_after" => self.freeze_after = int().unwrap_or(120).max(10) as u32,
             "shadow_size" => self.shadow_size = int().unwrap_or(28),

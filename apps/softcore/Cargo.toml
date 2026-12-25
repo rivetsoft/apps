@@ -42,7 +42,9 @@ smithay-drm-extras = { git = "https://github.com/rivetsoft/smithay.git", rev = "
 # fonts from rivet-look, egui painted in memory by rivet-kit.
 rivet-look = { path = "../../crates/rivet-look" }
 rivet-kit = { path = "../../crates/rivet-kit" }
-rivet-xdg = { path = "../../crates/rivet-xdg" }
+rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
+# The words of the question about the last session's windows, in the person's language (locales/).
+rivet-i18n = { path = "../../crates/rivet-i18n" }
 rivet-cursor = { path = "../../crates/rivet-cursor" }
 eframe = { version = "0.37.0", default-features = false, features = ["default_fonts", "wayland"] }
 
