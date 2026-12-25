@@ -13,11 +13,14 @@ and `rivetctl system-update` (`apps/rivetctl/src/system.rs`) as its two faces.
 | Arch and its family, without the Rivet desktop | off | PackageKit with its pacman backend only; then Flatpak |
 | Other Linux | off | PackageKit only; then Flatpak |
 | Image-based Linux (Silverblue, Bazzite) | off, and can't be turned on | nothing: the image updates as a whole |
+| A live session from an Arch ISO | off, and can't be turned on | nothing |
 | FreeBSD | off | pkg |
 
 Rivet Mixtape is told by what it is, since its installed system calls itself CachyOS: an Arch-family
 system (`ID` or `ID_LIKE` in os-release) whose `/etc/pacman.conf` has the `[rivet]` repository and
-which has `rivet-desktop` installed, or the live session, whose os-release `NAME` is Rivet Mixtape.
+which has `rivet-desktop` installed. `rivet-desktop` depends on `rivet-manager`, so a Mixtape has
+it. A live session (`/run/archiso`) is never updated: it's gone at the next start, and an update
+would only fill its memory.
 
 Where it's off, Settings, Updates names the updater found (GNOME Software, Discover, Pamac, COSMIC
 Store, Update Manager, Software Updater, AppCenter, dnfdragora, Yum Extender, Octopi, OctoPkg; the
@@ -105,6 +108,6 @@ nothing is run as root. `RIVET_MANAGER_VIEW=system` with `RIVET_MANAGER_SYSTEM=m
 - PackageKit is spoken to through `pkcon`, so a system with the service but not the command
   (Debian's `packagekit-tools`) can't turn updates on. Its D-Bus interface would lift that and
   give sizes.
-- Rivet Mixtape doesn't install Rivet Manager yet (`rivet-desktop` leaves it out), so there the
-  System view arrives once the image or the package adds it.
+- Softcore doesn't start the session's autostart entries, so on a Rivet desktop the tray starts
+  from Softcore's settings (`spawn=rivet-manager --tray`, which Rivet Mixtape gives new accounts).
 - pkg's path is checked against stand-ins only, not on a FreeBSD machine.

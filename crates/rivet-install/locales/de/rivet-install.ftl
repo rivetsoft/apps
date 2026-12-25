@@ -25,6 +25,7 @@ error-kept-at = es wird auf { $version } gehalten, daher wurde nichts installier
 error-newer-installed = in der Zwischenzeit wurde das neuere { $version } installiert, daher wurde nichts installiert
 error-needs-client = { $app } braucht { $program } { $version } oder neuer zum Installieren: aktualisiere zuerst { $program } und versuch es dann noch einmal
 error-not-this-apps-release = diese Veröffentlichung gehört nicht zu dieser App
+error-yanked = { $app } { $version } wurde wegen eines Problems zurückgezogen. Wähle eine neuere Version.
 error-no-download = { $release } hat keinen Download für diesen Computer ({ $os } { $arch }), daher wurde nichts installiert
 error-no-checksum = { $release } hat keine Prüfsumme, mit der der Download geprüft werden kann, daher wurde nichts installiert
 error-no-installer = im Download ist kein Installationsprogramm (install.sh)

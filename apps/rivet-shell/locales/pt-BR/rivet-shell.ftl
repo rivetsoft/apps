@@ -2927,6 +2927,7 @@ find-title-bars-words = decorações janela botões fechar minimizar maximizar s
 section-windows = Janelas
 section-keyboard-and-touchpad = Teclado e touchpad
 set-softcore-page-a-softcore-setting = Uma configuração do Softcore. Clique para vê-la na página do Softcore.
+set-softcore-page-see-setting = Ver { $setting } na página do Softcore
 
 ## What rivet-shell prints on the command line
 cli-no-own-path = este programa não foi encontrado: { $error }
@@ -3004,6 +3005,7 @@ set-printers-printing-needs-cups = O CUPS, que cuida da impressão, não está i
 set-printers-install-the-cups-package = Instale o pacote cups para adicionar impressoras.
 set-printers-cups-isnt-running = O CUPS, que cuida da impressão, não está em execução
 set-printers-install-cups-then-start-it = Instale o pacote cups se faltar e depois inicie-o.
+set-printers-advanced-has-the-command = Mude para Avançado para ver o comando que o inicia.
 set-printers-start-cups = Iniciar o CUPS
 set-printers-no-printers-yet = Nenhuma impressora ainda. Adicione uma abaixo.
 set-printers-find-printers = Procurar impressoras
@@ -3047,6 +3049,49 @@ find-reduce-motion-words = acessibilidade animações movimento enjoo parado des
 section-zoom = Zoom
 section-typing = Digitação
 set-access-zoom-keys = Super+Alt+8 liga ou desliga; Super+Alt+= e Super+Alt+- aproximam e afastam.
+
+## The Start Menu, and plugins' own popups
+
+plugin-start-menu-name = Menu Iniciar
+plugin-start-menu-description = Seus apps, apps fixados, arquivos recentes e botões de energia em um só menu
+start-menu-start = Iniciar
+start-menu-search-hint = Pesquisar apps e arquivos
+start-menu-pinned = Fixados
+start-menu-all-apps = Todos os Apps
+start-menu-pins-go-here = Os apps fixados aparecem aqui. Clique com o botão direito em um app para fixá-lo.
+start-menu-recent = Recentes
+start-menu-recent-files-show-up-here = Os arquivos que você abrir aparecem aqui.
+start-menu-back = Voltar
+start-menu-by-category = Categorias
+start-menu-a-to-z = De A a Z
+start-menu-pin-to-start = Fixar no Iniciar
+start-menu-unpin-from-start = Desafixar do Iniciar
+view-type-to-search = Digite para pesquisar
+view-apps = Apps
+view-other-results = Outros resultados
+view-drag-or-ctrl-arrows-to-move = Arraste, ou pressione Ctrl e uma seta, para movê-lo
+view-category-accessories = Acessórios
+view-category-development = Desenvolvimento
+view-category-education = Educação
+view-category-games = Jogos
+view-category-graphics = Gráficos
+view-category-internet = Internet
+view-category-office = Escritório
+view-category-science = Ciência
+view-category-sound-and-video = Som e vídeo
+view-category-settings = Configurações
+view-category-system = Sistema
+view-category-other = Outros
+set-plugins-needs-a-newer-rivet-shell = Precisa de um Rivet Shell mais novo
+plugin-slot-from = { $label } ({ $plugin })
+set-plugins-asks-for = Pede: { $list }
+set-plugins-permission-apps = seus apps
+set-plugins-permission-launch = abrir apps e arquivos
+set-plugins-permission-pins = os apps fixados no dock
+set-plugins-permission-recent = os arquivos recentes
+set-plugins-permission-user = seu nome e sua foto
+set-plugins-permission-power = bloquear e os botões de energia
+set-plugins-permission-keys = a tecla Super
 osk-name = Teclado na tela
 osk-keys = Teclas
 osk-shift = Shift

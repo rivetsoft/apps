@@ -4,8 +4,10 @@
 //! - A menu open when the screens lock is closed, and what's typed goes to the lock screen,
 //!   not to the menu's app; a menu opened while locked gets nothing either.
 //! - Nothing of the session is on a display while locked, one plugged in after included.
+//! - A window being copied (as a shared window is) is black while locked, and back after.
 //! - A second lock screen is refused while the first is there. One that dies leaves the
-//!   screens locked, and the next takes over and can unlock.
+//!   screens locked, Softcore starts a lock screen itself, and the next takes over and can
+//!   unlock. `softcore msg lock-state` says which of these it is.
 //!
 //! Not run by default (it starts a compositor). Run it with:
 //!
@@ -22,6 +24,9 @@ use serde_json::Value;
 use wayland_client::globals::{GlobalList, GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{wl_buffer, wl_compositor, wl_keyboard, wl_output, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum, delegate_noop};
+use wayland_protocols::ext::foreign_toplevel_list::v1::client::{ext_foreign_toplevel_handle_v1, ext_foreign_toplevel_list_v1};
+use wayland_protocols::ext::image_capture_source::v1::client::{ext_foreign_toplevel_image_capture_source_manager_v1, ext_image_capture_source_v1};
+use wayland_protocols::ext::image_copy_capture::v1::client::{ext_image_copy_capture_frame_v1, ext_image_copy_capture_manager_v1, ext_image_copy_capture_session_v1};
 use wayland_protocols::ext::session_lock::v1::client::{ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1};
 use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base};
 use wayland_protocols_wlr::screencopy::v1::client::{zwlr_screencopy_frame_v1, zwlr_screencopy_manager_v1};
@@ -54,6 +59,8 @@ fn start() -> Softcore {
         .args(["--headless", "--size", "320x240"])
         .env("XDG_RUNTIME_DIR", &runtime)
         .env("SOFTCORE_CONFIG", &settings)
+        // What Softcore starts when the lock screen has gone: here, only a mark that it did.
+        .env("SOFTCORE_LOCK_SCREEN", format!("touch '{}'", runtime.join("lock-screen-started").display()))
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("DISPLAY")
         .env_remove("SOFTCORE_SOCKET")
@@ -82,6 +89,12 @@ impl Softcore {
         let mut line = String::new();
         BufReader::new(s).read_line(&mut line).unwrap();
         serde_json::from_str(&line).unwrap()
+    }
+
+    /// What `softcore msg lock-state` says: locked, and with a lock screen.
+    fn lock_state(&self) -> (bool, bool) {
+        let said = self.msg(&["lock-state"]);
+        (said["ok"]["locked"] == true, said["ok"]["lock_screen"] == true)
     }
 
     /// A key pressed and let go on the keyboard, by its evdev code.
@@ -123,6 +136,9 @@ struct App {
     finished: bool,
     lock_configured: Option<(u32, u32, u32)>,
     frame: Frame,
+    toplevels: Vec<ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1>,
+    window_size: Option<(u32, u32)>,
+    window_done: bool,
 }
 
 #[derive(Default)]
@@ -278,6 +294,35 @@ impl Client {
         map(&file, len).chunks(stride as usize).flat_map(|r| r[..w as usize * 4].to_vec()).collect()
     }
 
+    /// What the first window shows to a program copying it, as a shared window is copied.
+    fn copy_window(&mut self) -> Vec<u8> {
+        let qh = self.queue.handle();
+        let _list: ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1 = self.globals.bind(&qh, 1..=1, ()).unwrap();
+        let sources: ext_foreign_toplevel_image_capture_source_manager_v1::ExtForeignToplevelImageCaptureSourceManagerV1 = self.globals.bind(&qh, 1..=1, ()).unwrap();
+        let copier: ext_image_copy_capture_manager_v1::ExtImageCopyCaptureManagerV1 = self.globals.bind(&qh, 1..=1, ()).unwrap();
+        self.app.toplevels.clear();
+        self.until("the list of windows", |a| !a.toplevels.is_empty());
+        let source = sources.create_source(&self.app.toplevels[0], &qh, ());
+        (self.app.window_size, self.app.window_done) = (None, false);
+        let session = copier.create_session(&source, ext_image_copy_capture_manager_v1::Options::empty(), &qh, ());
+        self.until("the window's size", |a| a.window_done);
+        let (w, h) = self.app.window_size.expect("no size for the window");
+        let len = (w * h * 4) as usize;
+        let file = memfd(len);
+        let pool = self.shm.create_pool(file.as_fd(), len as i32, &qh, ());
+        let buffer = pool.create_buffer(0, w as i32, h as i32, w as i32 * 4, wl_shm::Format::Xrgb8888, &qh, ());
+        self.app.frame = Frame::default();
+        let frame = session.create_frame(&qh, ());
+        frame.attach_buffer(&buffer);
+        frame.damage_buffer(0, 0, w as i32, h as i32);
+        frame.capture();
+        self.until("the copy of the window", |a| a.frame.ready || a.frame.failed);
+        assert!(self.app.frame.ready, "the copy of the window failed");
+        frame.destroy();
+        session.destroy();
+        map(&file, len).to_vec()
+    }
+
     /// Every display there is now, the first one included.
     fn outputs(&mut self) -> Vec<wl_output::WlOutput> {
         self.roundtrip();
@@ -309,6 +354,8 @@ fn the_lock_screen_has_the_keyboard_and_the_displays() {
     assert_eq!(app.app.keys, [31], "the open menu isn't typed into");
     let mut watcher = sc.connect();
     assert!(has(&watcher.copy(&watcher.output.clone()), RED), "the window isn't on the display");
+    assert!(has(&watcher.copy_window(), RED), "the window can't be copied before locking");
+    assert_eq!(sc.lock_state(), (false, false));
 
     let mut locker = sc.connect();
     let lock = locker.lock();
@@ -332,7 +379,10 @@ fn the_lock_screen_has_the_keyboard_and_the_displays() {
     assert!(app.app.popups_done > before, "a menu opened while locked wasn't closed");
     assert_eq!((app.app.keys.as_slice(), locker.app.keys.as_slice()), (&[][..], &[32, 33][..]));
 
-    // Only the lock screen is on the display, and nothing of the session on one plugged in now.
+    // Only the lock screen is on the display, a window being copied is black, and nothing of
+    // the session is on a display plugged in now.
+    assert_eq!(sc.lock_state(), (true, true));
+    assert!(!has(&watcher.copy_window(), RED), "a window is still copied while locked");
     let shown = watcher.copy(&watcher.output.clone());
     assert!(has(&shown, GREEN) && !has(&shown, RED), "the window shows through the lock");
     assert!(sc.msg(&["debug", "plug", "HEADLESS-2", "200x100"]).get("error").is_none());
@@ -356,11 +406,20 @@ fn the_lock_screen_has_the_keyboard_and_the_displays() {
     drop(lock);
     drop(locker);
     std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(sc.lock_state(), (true, false));
     sc.tap(35);
     app.settle();
     assert!(app.app.keys.is_empty(), "the session got the keyboard when the lock screen died");
     for o in &outputs {
         assert!(!has(&watcher.copy(o), RED), "the session shows once the lock screen died");
+    }
+
+    // With no lock screen, Softcore starts one itself after a moment.
+    let started = sc.runtime.join("lock-screen-started");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !started.exists() {
+        assert!(Instant::now() < deadline, "Softcore didn't start a lock screen when the first one died");
+        std::thread::sleep(Duration::from_millis(100));
     }
 
     // The next lock screen takes over, and unlocks: the window is back, with the keyboard.
@@ -374,6 +433,8 @@ fn the_lock_screen_has_the_keyboard_and_the_displays() {
     app.settle();
     assert_eq!(app.app.keys, [36], "the window isn't typed into after unlocking");
     assert!(has(&watcher.copy(&watcher.output.clone()), RED), "the window isn't back after unlocking");
+    assert!(has(&watcher.copy_window(), RED), "the window isn't copied again after unlocking");
+    assert_eq!(sc.lock_state(), (false, false));
     let _ = (app.conn.flush(), next.conn.flush());
 }
 
@@ -455,6 +516,42 @@ impl Dispatch<zwlr_screencopy_frame_v1::ZwlrScreencopyFrameV1, ()> for App {
     }
 }
 
+impl Dispatch<ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1, ()> for App {
+    fn event(app: &mut Self, _: &ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1, event: ext_foreign_toplevel_list_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        if let ext_foreign_toplevel_list_v1::Event::Toplevel { toplevel } = event {
+            app.toplevels.push(toplevel);
+        }
+    }
+
+    wayland_client::event_created_child!(App, ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1, [
+        ext_foreign_toplevel_list_v1::EVT_TOPLEVEL_OPCODE => (ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1, ()),
+    ]);
+}
+
+impl Dispatch<ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1, ()> for App {
+    fn event(app: &mut Self, _: &ext_image_copy_capture_session_v1::ExtImageCopyCaptureSessionV1, event: ext_image_copy_capture_session_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            ext_image_copy_capture_session_v1::Event::BufferSize { width, height } => app.window_size = Some((width, height)),
+            ext_image_copy_capture_session_v1::Event::Done => app.window_done = true,
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1, ()> for App {
+    fn event(app: &mut Self, _: &ext_image_copy_capture_frame_v1::ExtImageCopyCaptureFrameV1, event: ext_image_copy_capture_frame_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        match event {
+            ext_image_copy_capture_frame_v1::Event::Ready => app.frame.ready = true,
+            ext_image_copy_capture_frame_v1::Event::Failed { .. } => app.frame.failed = true,
+            _ => {}
+        }
+    }
+}
+
+delegate_noop!(App: ignore ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1);
+delegate_noop!(App: ignore ext_foreign_toplevel_image_capture_source_manager_v1::ExtForeignToplevelImageCaptureSourceManagerV1);
+delegate_noop!(App: ignore ext_image_capture_source_v1::ExtImageCaptureSourceV1);
+delegate_noop!(App: ignore ext_image_copy_capture_manager_v1::ExtImageCopyCaptureManagerV1);
 delegate_noop!(App: ignore wl_compositor::WlCompositor);
 delegate_noop!(App: ignore wl_surface::WlSurface);
 delegate_noop!(App: ignore wl_shm::WlShm);

@@ -45,7 +45,8 @@ pub fn show(ui: &mut egui::Ui, at: &mut usize, textures: &mut std::collections::
     *at = (*at).min(STEPS.len() - 1);
     let step = &STEPS[*at];
     let last = *at + 1 == STEPS.len();
-    let (next, back, skip) = ui.ctx().input_mut(|i| (i.consume_key(egui::Modifiers::NONE, Key::Enter) || i.consume_key(egui::Modifiers::NONE, Key::ArrowRight), i.consume_key(egui::Modifiers::NONE, Key::ArrowLeft), i.consume_key(egui::Modifiers::NONE, Key::Escape)));
+    let focused = ui.ctx().memory(|m| m.focused().is_some());
+    let (next, back, skip) = ui.ctx().input_mut(|i| ((!focused && i.consume_key(egui::Modifiers::NONE, Key::Enter)) || i.consume_key(egui::Modifiers::NONE, Key::ArrowRight), i.consume_key(egui::Modifiers::NONE, Key::ArrowLeft), i.consume_key(egui::Modifiers::NONE, Key::Escape)));
     let mut done = None;
     let mut forward = false;
     let w = ui.available_width().min(620.0);

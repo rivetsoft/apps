@@ -109,6 +109,10 @@ pub struct Lock {
     /// The lock screen's lock, while its program is still there: no other program takes the
     /// lock over until it has gone.
     pub holder: Option<smithay::reexports::wayland_protocols::ext::session_lock::v1::server::ext_session_lock_v1::ExtSessionLockV1>,
+    /// Since when the screens have been locked with no lock screen, and when Softcore last
+    /// started one itself.
+    pub orphaned: Option<Instant>,
+    pub called: Option<Instant>,
 }
 
 pub struct State {
@@ -159,6 +163,9 @@ pub struct State {
     pub cursors: Cursors,
     /// Keys held down that started a binding: their release isn't the client's either.
     pub suppressed_keys: Vec<u32>,
+    /// Super pressed with nothing else held, by its key code, until another key or a button
+    /// goes down: let go, it runs a binding of Super alone (`bind.Super=`).
+    pub super_tap: Option<u32>,
     /// The keyboard layout in use is a virtual keyboard's, not the settings'.
     pub borrowed_keymap: bool,
     /// A panel or launcher that took the keyboard when clicked or opened.
@@ -404,6 +411,7 @@ impl State {
             cursor_status: CursorImageStatus::default_named(),
             cursors,
             suppressed_keys: Vec::new(),
+            super_tap: None,
             borrowed_keymap: false,
             layer_focus: None,
             lock: Lock::default(),
@@ -892,6 +900,33 @@ impl State {
         self.update_focus();
         self.update_pointer_focus();
         self.queue_redraw();
+    }
+
+    /// Whether the program that locked the screens is still there.
+    pub fn lock_screen_alive(&self) -> bool {
+        use smithay::reexports::wayland_server::Resource as _;
+        self.lock.holder.as_ref().is_some_and(|l| l.is_alive())
+    }
+
+    /// Now and then: the screens are locked and the lock screen has gone (it crashed, or was
+    /// killed before it drew anything), so they are black with nowhere to give the password.
+    /// Rivet Shell starts its own again; when nothing has after a moment, Softcore starts one:
+    /// through the shell, which knows the person's lock program, else Rivet Shell's directly.
+    /// Again every few seconds while there is still none.
+    pub fn watch_lock(&mut self) {
+        if !self.lock.locked || self.lock_screen_alive() {
+            self.lock.orphaned = None;
+            return;
+        }
+        let now = Instant::now();
+        let since = *self.lock.orphaned.get_or_insert(now);
+        if now.duration_since(since) < Duration::from_secs(1) || self.lock.called.is_some_and(|t| now.duration_since(t) < Duration::from_secs(6)) {
+            return;
+        }
+        self.lock.called = Some(now);
+        let command = std::env::var("SOFTCORE_LOCK_SCREEN").ok().filter(|c| !c.trim().is_empty()).unwrap_or_else(|| "rivet-shell msg lock 2>/dev/null || exec rivet-shell lock".into());
+        tracing::warn!("the screens are locked with no lock screen; starting one ({command})");
+        self.spawn(&command);
     }
 
     pub fn update_focus(&mut self) {

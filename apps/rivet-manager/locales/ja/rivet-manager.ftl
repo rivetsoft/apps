@@ -78,6 +78,7 @@ card-allow-updates = アップデートを許可
 card-keep-version = このバージョンを維持
 card-remove = 削除…
 card-more = { $app }のその他の操作
+card-action = { $action }、{ $app }
 card-icon = { $app }のアイコン
 
 ## An app's card: the tag after its name, when its version isn't from the channel the person picked.
@@ -459,6 +460,7 @@ settings-system-mixtape = 1回のアップデートで、システムのパッ�
 settings-system-through = アップデートは{ $program }を通して行われ、Flatpakアプリも一緒に更新されます。
 settings-system-needs-packagekit = PackageKitが必要ですが、ここにはインストールされていません。
 settings-system-image = このシステムはイメージ全体で更新されるため、Rivet Managerはアップデートをシステムに任せます。
+settings-system-live = ライブセッションは更新されません。システムのアップデートはインストール後に始まります。
 tray-system-ready = システムのアップデートがあります：{ $summary }
 tray-system-update = システムをアップデート…
 notify-system = システムのアップデートがあります

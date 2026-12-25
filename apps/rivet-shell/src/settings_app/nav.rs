@@ -222,7 +222,7 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
         let left = ui.max_rect().left() + ((ui.available_width() - wide) / 2.0).max(0.0);
         // In a narrow window the heading would run under the Simple and Advanced switch at the
         // top right, so it starts below it.
-        let below_switch = if left + wide > ui.max_rect().right() - super::VIEW_W - 32.0 { 44.0 } else { 0.0 };
+        let below_switch = if left + wide > ui.max_rect().right() - super::VIEW_W * rivet_look::fonts::scale() - 32.0 { 44.0 } else { 0.0 };
         if retro {
             ui.add_space(24.0 + below_switch);
             let (band, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 132.0), Sense::hover());

@@ -217,6 +217,7 @@ move-up = Monter
 move-down = Descendre
 remove = Retirer
 loading = Chargement
+picked = { $choice }, sélectionné
 font-hint = Saisissez un nom de police…
 font-none = Aucune police correspondante
 toolbar-remove = Retirer de la barre d’outils

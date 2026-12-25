@@ -6,7 +6,7 @@ use eframe::egui::{self, Color32};
 use rivet_i18n::t;
 use rivet_look::a11y::{Desktop, TEXT_SIZES};
 
-use super::panel_editor::segmented;
+use super::panel_editor::segmented_rows;
 use super::{SettingsApp, controls, hint, section, softcore_page};
 
 /// Softcore's zoom and typing settings, shown here when the running Softcore has them.
@@ -36,7 +36,7 @@ impl SettingsApp {
                 let mut pct = a.text_percent();
                 let labels: Vec<(u32, String)> = TEXT_SIZES.iter().map(|p| (*p, format!("{p}%"))).collect();
                 let choices: Vec<(u32, &str)> = labels.iter().map(|(p, l)| (*p, l.as_str())).collect();
-                segmented(ui, &mut pct, &choices);
+                segmented_rows(ui, &mut pct, &choices, ui.available_width());
                 if pct != a.text_percent() {
                     a.text_scale = pct as f32 / 100.0;
                 }
@@ -75,7 +75,7 @@ impl SettingsApp {
                 ui.label(t!("set-access-osk-size"));
                 let labels: Vec<(u32, String)> = crate::osk::SIZES.iter().map(|p| (*p, format!("{p}%"))).collect();
                 let choices: Vec<(u32, &str)> = labels.iter().map(|(p, l)| (*p, l.as_str())).collect();
-                segmented(ui, &mut s.osk_size, &choices);
+                segmented_rows(ui, &mut s.osk_size, &choices, ui.available_width());
                 ui.end_row();
             });
             ui.add_space(6.0);
@@ -86,7 +86,7 @@ impl SettingsApp {
                     ui.label(t!("set-access-osk-dwell-time"));
                     let labels: Vec<(u32, String)> = crate::osk::DWELLS.iter().map(|ms| (*ms, t!("set-access-osk-seconds", seconds = format!("{}", *ms as f32 / 1000.0)))).collect();
                     let choices: Vec<(u32, &str)> = labels.iter().map(|(p, l)| (*p, l.as_str())).collect();
-                    segmented(ui, &mut s.osk_dwell_ms, &choices);
+                    segmented_rows(ui, &mut s.osk_dwell_ms, &choices, ui.available_width());
                     ui.end_row();
                 });
             }
