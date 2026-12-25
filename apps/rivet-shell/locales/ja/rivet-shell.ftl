@@ -2738,3 +2738,24 @@ cli-greeter-no-folder = { $path }を作成できませんでした（{ $error }�
 cli-greeter-made = { $path }を作成しました。各ユーザーのRivet Shellは、壁紙と外観をここに保存します。
 cli-greeter-config = ログイン画面を使うには、{ $file }でgreetdの既定のセッションを設定します:
 cli-greeter-after = その後、壁紙を変更するか（またはRivet Shellを再起動して）自分の壁紙を保存し、greetdを再起動してください。
+
+## Accessibility page
+settings-accessibility = アクセシビリティ
+set-nav-contrast-text-size-and-motion = コントラスト、文字サイズ、動き
+section-seeing = 見やすさ
+section-motion = 動き
+set-access-high-contrast = ハイコントラスト
+set-access-high-contrast-hint = 無地の背景、最大の濃さの文字、すべてのコントロールに枠線。
+set-access-text-size = 文字サイズ
+set-access-text-size-hint = 各アプリのサイズに加えて、Rivet アプリの文字を大きくします。
+set-access-reduce-motion = 視差効果を減らす
+set-access-reduce-motion-hint = パネル、ポップアップ、ウインドウがスライド・フェード・バウンドせずにすぐ表示・消去されます。
+find-high-contrast = ハイコントラスト
+find-high-contrast-words = アクセシビリティ コントラスト 視覚 弱視 読みやすい 枠 黒 白 強い
+find-larger-text = 大きな文字
+find-larger-text-words = アクセシビリティ 文字 サイズ フォント 拡大 大きく ズーム 視覚
+find-reduce-motion = 視差効果を減らす
+find-reduce-motion-words = アクセシビリティ アニメーション 動き 酔い 静止 スライド フェード バウンド
+section-zoom = ズーム
+section-typing = 入力
+set-access-zoom-keys = Super+Alt+8 でオン・オフ、Super+Alt+= と Super+Alt+- で拡大・縮小します。

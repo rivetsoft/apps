@@ -305,6 +305,16 @@ pub(super) fn rows(ui: &mut egui::Ui, id: &str, keys: &[&str], accent: Color32) 
     true
 }
 
+/// Whether the running Softcore has any of `keys`, so a card of them is worth drawing.
+pub(super) fn offers(ui: &egui::Ui, keys: &[&str]) -> bool {
+    if !available() {
+        return false;
+    }
+    let mut page = PAGE.lock().unwrap_or_else(|e| e.into_inner());
+    page.poll(ui.ctx());
+    matches!(&page.state, Some(Ok(state)) if keys.iter().any(|k| state.settings.iter().any(|s| s.key == *k)))
+}
+
 /// Softcore's mark beside a control of the Shell's that sets Softcore's `key`, which goes to
 /// it on the Softcore page.
 pub(super) fn trace_mark(ui: &mut egui::Ui, key: &str) {

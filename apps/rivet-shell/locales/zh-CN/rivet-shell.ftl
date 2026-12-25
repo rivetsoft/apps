@@ -2734,3 +2734,24 @@ cli-greeter-no-folder = 无法创建 { $path }（{ $error }）。请用 sudo 运
 cli-greeter-made = 已创建 { $path }。每个人的 Rivet Shell 现在会把壁纸和外观放在这里。
 cli-greeter-config = 要使用登录界面，请在 { $file } 中设置 greetd 的默认会话：
 cli-greeter-after = 然后更换壁纸（或重启 Rivet Shell）以保存你的壁纸，并重启 greetd。
+
+## Accessibility page
+settings-accessibility = 无障碍
+set-nav-contrast-text-size-and-motion = 对比度、文字大小和动效
+section-seeing = 视觉
+section-motion = 动效
+set-access-high-contrast = 高对比度
+set-access-high-contrast-hint = 纯色背景、全强度文字，每个控件都有边框。
+set-access-text-size = 文字大小
+set-access-text-size-hint = 在各应用自身大小的基础上，放大 Rivet 应用中的文字。
+set-access-reduce-motion = 减少动效
+set-access-reduce-motion-hint = 面板、弹出窗口和窗口立即出现和消失，不再滑动、淡入淡出或弹跳。
+find-high-contrast = 高对比度
+find-high-contrast-words = 无障碍 对比度 视觉 低视力 易读 轮廓 黑 白 强
+find-larger-text = 更大的文字
+find-larger-text-words = 无障碍 文字 大小 字体 缩放 放大 视觉
+find-reduce-motion = 减少动效
+find-reduce-motion-words = 无障碍 动画 动效 晕动 静止 滑动 淡入 弹跳
+section-zoom = 缩放
+section-typing = 输入
+set-access-zoom-keys = Super+Alt+8 开启或关闭；Super+Alt+= 和 Super+Alt+- 放大和缩小。

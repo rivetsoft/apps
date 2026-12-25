@@ -34,6 +34,15 @@ tool asks for the tree: egui only builds it while one is listening.
   scrolling stop, and Rivet's own slides (tabs moving into place) end at once. A program with
   its own animation checks `reduced_motion()` too.
   `RIVET_HIGH_CONTRAST=1` and `RIVET_REDUCED_MOTION=1` set them for a screenshot.
+- **Rivet's own switches.** Rivet Shell's Settings has an Accessibility page that writes
+  `contrast=high`, `motion=reduced` and `text=PERCENT` (100 to 200) to the look file every app
+  already watches (`~/.config/rivet/look`), read through `a11y::desktop()`. `high_contrast()`
+  and `reduced_motion()` are on when either the desktop or these ask; `a11y::text_scale()`
+  multiplies each app's own text size (`LiveLook` and Rivet Files apply it through
+  `fonts::scale`, so text drawn with `ui_font` or scaled by `fonts::scale()` follows; a fixed
+  `RichText::size` doesn't). Softcore serves `contrast` and `reduced-motion` from them through
+  its portal, and with reduced motion its layout stops sliding and springing.
+  `RIVET_TEXT_SCALE=150` sets the text size for a screenshot.
 
 ## The rule for a new control
 

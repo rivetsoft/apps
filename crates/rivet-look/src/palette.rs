@@ -506,9 +506,12 @@ pub fn prefers_dark() -> bool {
     true
 }
 
-/// Does the desktop want things to move (its GTK settings' `gtk-enable-animations`; yes when
-/// it doesn't say)? Off, a panel that slides should appear and go at once.
+/// Does the desktop want things to move (Rivet's Reduce motion off, and its GTK settings'
+/// `gtk-enable-animations`; yes when they don't say)? Off, a panel that slides should appear and go at once.
 pub fn animations_enabled() -> bool {
+    if crate::a11y::desktop().reduced_motion {
+        return false;
+    }
     let c = places::config_home();
     for f in ["gtk-4.0/settings.ini", "gtk-3.0/settings.ini"] {
         if let Ok(t) = std::fs::read_to_string(c.join(f)) {

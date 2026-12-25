@@ -100,14 +100,100 @@ static WATCH: Once = Once::new();
 /// The windows to redraw when the desktop's wishes change (Rivet Shell has several).
 static WINDOWS: Mutex<Vec<egui::Context>> = Mutex::new(Vec::new());
 
-/// The desktop asks for stronger edges and text.
+/// The desktop asks for stronger edges and text: Rivet's own switch, or the portal's or GTK's.
 pub fn high_contrast() -> bool {
-    HIGH_CONTRAST.load(Ordering::Relaxed)
+    HIGH_CONTRAST.load(Ordering::Relaxed) || desktop().high_contrast
 }
 
-/// The desktop asks that things appear and go at once, without sliding or fading.
+/// The desktop asks that things appear and go at once, without sliding or fading: Rivet's own
+/// switch, or the portal's or GTK's.
 pub fn reduced_motion() -> bool {
-    REDUCED_MOTION.load(Ordering::Relaxed)
+    REDUCED_MOTION.load(Ordering::Relaxed) || desktop().reduced_motion
+}
+
+/// How much bigger the desktop wants text than each app's own size: 1 is as chosen.
+pub fn text_scale() -> f32 {
+    desktop().text_scale
+}
+
+/// Rivet's own accessibility choices for the whole desktop, kept in the look file every app
+/// already watches (`~/.config/rivet/look`, see `style`): `contrast=high`, `motion=reduced`
+/// and `text=PERCENT`. Rivet Shell's Settings writes them; Softcore reads them to tell other
+/// apps through its portal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Desktop {
+    pub high_contrast: bool,
+    pub reduced_motion: bool,
+    /// 1 to 2.
+    pub text_scale: f32,
+}
+
+impl Default for Desktop {
+    fn default() -> Self {
+        Desktop { high_contrast: false, reduced_motion: false, text_scale: 1.0 }
+    }
+}
+
+/// The text sizes offered, as percentages.
+pub const TEXT_SIZES: [u32; 5] = [100, 125, 150, 175, 200];
+
+impl Desktop {
+    /// The choices in a look file's text (none chosen when it names none).
+    pub fn parse(text: &str) -> Desktop {
+        let mut d = Desktop::default();
+        for (k, v) in text.lines().filter_map(|l| l.split_once('=')) {
+            let v = v.trim().to_ascii_lowercase();
+            match k.trim() {
+                "contrast" => d.high_contrast = v == "high",
+                "motion" => d.reduced_motion = v == "reduced",
+                "text" => d.text_scale = v.trim_end_matches('%').parse::<f32>().map_or(1.0, |p| (p / 100.0).clamp(1.0, 2.0)),
+                _ => {}
+            }
+        }
+        d
+    }
+
+    /// A look file's text with these choices: other lines are kept as they are.
+    pub fn write(&self, text: &str) -> String {
+        let t = crate::style::with_line(text, "contrast", if self.high_contrast { "high" } else { "normal" });
+        let t = crate::style::with_line(&t, "motion", if self.reduced_motion { "reduced" } else { "full" });
+        crate::style::with_line(&t, "text", &((self.text_scale * 100.0).round() as u32).to_string())
+    }
+
+    /// The text size as a percentage.
+    pub fn text_percent(&self) -> u32 {
+        (self.text_scale * 100.0).round() as u32
+    }
+}
+
+/// The look file's choices, read again when it has changed (looked at twice a second at most,
+/// since this is asked many times a frame). `RIVET_TEXT_SCALE=150` sets the text size for a
+/// screenshot.
+pub fn desktop() -> Desktop {
+    static FILE: Mutex<Option<(std::time::Instant, Option<std::time::SystemTime>, Desktop)>> = Mutex::new(None);
+    let forced = std::env::var("RIVET_TEXT_SCALE").ok().and_then(|v| v.trim_end_matches('%').parse::<f32>().ok()).map(|p| (p / 100.0).clamp(1.0, 2.0));
+    let mut cached = FILE.lock().unwrap_or_else(|e| e.into_inner());
+    let now = std::time::Instant::now();
+    let d = match *cached {
+        Some((at, _, d)) if now.duration_since(at) < std::time::Duration::from_millis(500) => d,
+        _ => {
+            let p = crate::style::path();
+            let t = std::fs::metadata(&p).and_then(|m| m.modified()).ok();
+            let d = match *cached {
+                Some((_, ct, d)) if ct == t => d,
+                _ => Desktop::parse(&std::fs::read_to_string(&p).unwrap_or_default()),
+            };
+            *cached = Some((now, t, d));
+            d
+        }
+    };
+    Desktop { text_scale: forced.unwrap_or(d.text_scale), ..d }
+}
+
+/// Make `d` the desktop's choices, keeping the rest of the look file. Every running Rivet app
+/// follows at once.
+pub fn set_desktop(d: Desktop) -> std::io::Result<()> {
+    crate::style::save(|old| d.write(old))
 }
 
 /// Changes whenever [`high_contrast`] or [`reduced_motion`] does (for a cache key).

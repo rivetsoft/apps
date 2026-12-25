@@ -17,6 +17,7 @@ use rivet_xdg::launch::DesktopApp;
 use crate::config::{Board, DockHide, Placed, Settings, Side, Transition, WidgetKind};
 use crate::ui::find_app;
 
+mod access_page;
 mod burrow_page;
 mod displays;
 mod item_opts;
@@ -90,6 +91,8 @@ enum Page {
     /// The app for each role: web browser, terminal, music and the rest.
     DefaultApps,
     Displays,
+    /// High contrast, the text size for every app and less motion.
+    Accessibility,
     Idle,
     Plugins,
     /// Softcore's own settings: only there under Softcore.
@@ -98,7 +101,7 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 24] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
+    const ALL: [Page; 25] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Accessibility, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
     /// The pages in the sidebar's order, as shown there.
     fn in_order() -> Vec<Page> {
         nav::GROUPS.iter().flat_map(|(_, pages)| pages.iter().copied()).filter(|p| p.shown()).collect()
@@ -149,6 +152,7 @@ impl Page {
             Page::Clipboard => Ok("settings-clipboard"),
             Page::DefaultApps => Ok("settings-default-apps"),
             Page::Displays => Ok("settings-displays"),
+            Page::Accessibility => Ok("settings-accessibility"),
             Page::Idle => Ok("settings-idle-lock"),
             Page::Plugins => Ok("settings-plugins"),
             Page::Softcore => Err("Softcore"),
@@ -224,6 +228,8 @@ pub struct SettingsApp {
     note_from: &'static str,
     app_icon: Option<egui::TextureHandle>,
     shot: Option<rivet_kit::Shot>,
+    /// The Accessibility page's choices, as last written to the look file.
+    access: rivet_look::a11y::Desktop,
     /// Checks: a folder of demo pictures (never the person's).
     demo_dir: Option<PathBuf>,
     /// The sidebar's search: what's typed, the result the arrow keys mark, the one last picked.
@@ -467,6 +473,7 @@ impl SettingsApp {
             note: None,
             note_from: "",
             app_icon: None,
+            access: access_page::load(shot_mode),
             shot: shot.map(rivet_kit::Shot::new),
             demo_dir,
             search: std::env::var("RIVET_SHELL_SEARCH").ok().filter(|_| shot_mode).unwrap_or_default(),
@@ -553,7 +560,7 @@ fn hint(ui: &mut egui::Ui, text: &str) {
         return;
     }
     let weak = ui.visuals().weak_text_color();
-    ui.add(egui::Label::new(egui::RichText::new(text).size(12.0).color(weak)).wrap());
+    ui.add(egui::Label::new(egui::RichText::new(text).size(12.0 * rivet_look::fonts::scale()).color(weak)).wrap());
 }
 
 impl eframe::App for SettingsApp {
@@ -722,6 +729,7 @@ impl eframe::App for SettingsApp {
                         Page::Clipboard => self.clipboard_page(ui),
                         Page::DefaultApps => self.default_apps_page(ui),
                         Page::Displays => self.displays_page(ui, accent),
+                        Page::Accessibility => self.access_page(ui, accent),
                         Page::Idle => self.idle_page(ui),
                         Page::Plugins => self.plugins_page(ui),
                         Page::Softcore => self.softcore_page(ui, accent),

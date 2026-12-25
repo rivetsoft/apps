@@ -324,7 +324,7 @@ fn sidebar(ui: &mut egui::Ui, id: egui::Id, tabs: &[Tab], current: usize, fill: 
         let hits: Vec<usize> = (0..tabs.len()).filter(|i| tabs[*i].matches(&q)).collect();
         if hits.is_empty() {
             ui.add_space(6.0);
-            ui.label(egui::RichText::new(t!("prefs-no-pages")).size(12.5).color(ui.visuals().weak_text_color()));
+            ui.label(egui::RichText::new(t!("prefs-no-pages")).size(12.5 * crate::fonts::scale()).color(ui.visuals().weak_text_color()));
         }
         if key == Some(SearchKey::Enter)
             && let Some(first) = hits.first()
@@ -487,9 +487,9 @@ fn title(ui: &mut egui::Ui, tab: &Tab, index: usize) {
     }
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 3.0;
-        ui.add(egui::Label::new(egui::RichText::new(tab.label).size(21.0).strong()).selectable(false));
+        ui.add(egui::Label::new(egui::RichText::new(tab.label).size(21.0 * crate::fonts::scale()).strong()).selectable(false));
         if !tab.about.is_empty() {
-            ui.add(egui::Label::new(egui::RichText::new(tab.about).size(12.5).color(v.weak_text_color())).selectable(false).wrap());
+            ui.add(egui::Label::new(egui::RichText::new(tab.about).size(12.5 * crate::fonts::scale()).color(v.weak_text_color())).selectable(false).wrap());
         }
     });
     ui.add_space(18.0);
@@ -507,7 +507,7 @@ pub fn card_rect(ui: &mut egui::Ui, title: &str, body: impl FnOnce(&mut egui::Ui
         crate::ink::tag_heading(ui, title, 13.5, crate::style::drawn(ui.ctx()).bold(i), i);
         ui.add_space(8.0);
     } else {
-        ui.label(egui::RichText::new(title).strong().size(15.0));
+        ui.label(egui::RichText::new(title).strong().size(15.0 * crate::fonts::scale()));
         ui.add_space(6.0);
     }
     let r = egui::Frame::NONE.fill(ui.visuals().faint_bg_color).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(20, 18)).show(ui, |ui| {
@@ -592,7 +592,7 @@ pub fn about(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, name: &str, 
             ui.add(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(96.0)));
         }
         ui.add_space(10.0);
-        ui.label(egui::RichText::new(name).size(22.0).strong());
+        ui.label(egui::RichText::new(name).size(22.0 * crate::fonts::scale()).strong());
         ui.label(egui::RichText::new(t!("about-version", version = version)).color(weak));
         ui.add_space(14.0);
         ui.label(line);

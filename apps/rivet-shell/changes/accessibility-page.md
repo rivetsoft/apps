@@ -1,0 +1,2 @@
+- A new Accessibility page in Settings: High contrast, a text size for the Rivet apps (up to twice the size) and Reduce motion. Running apps change at once.
+- With high contrast on, backgrounds are plain black or white and the accent is darkened or lightened until it reads against them, in every style.
