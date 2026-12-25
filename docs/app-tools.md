@@ -97,7 +97,7 @@ A Rivet's computer is the Rivet's own container, and the person decides which to
 
 Elicitation is the standard way for a tool server to ask the person through the program the person is using. rivet-integrations' ask before a change, where Riveting's window asks over a socket, is the right shape for Riveting's own Rivets. Phase 2 connects the two (see Riveting below).
 
-rivetctl's own tools that change the computer (install, update, pin, remove) keep their `confirm: true` dry-run first. That is how they already ask, and their behavior is unchanged.
+rivetctl's own tools that change the computer (install, update, pin, remove, and the plugin tools) keep their `confirm: true` dry-run first. `confirm` is the assistant's own word, though, and an assistant can be talked into giving it by a page or a file it read. So a call with `confirm: true` also asks the person through elicitation when the assistant's program supports it, under the same switches as an app's tools: a change asks while Ask before a change is on in Rivet Manager's AI Tools, and a tool that destroys (remove_app, remove_plugin) always asks. With a program that can't ask, `confirm: true` alone goes ahead, as it always has.
 
 ### The AI Tools page
 

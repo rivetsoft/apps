@@ -1,0 +1,1 @@
+- **Window buttons that match.** With the app's own title bar, the bar now follows your title bar height, and its buttons look and sit like Softcore's.

@@ -20,6 +20,7 @@ the `[package.metadata.rivet]` of its Cargo.toml, and what happens after a relea
 | Portable build | `rivet-files-0.10.0-x86_64-linux.tar.gz` | `rivet-notes-0.4.1-x86_64-linux.tar.gz` |
 | AppImage | `Rivet_Files-0.10.0-x86_64.AppImage` | `Rivet_Notes-0.4.1-x86_64.AppImage` |
 | Checksums | a `.sha256` beside each file | the same |
+| Signatures | a `.sha256.sig` beside each `.sha256`, added by the workflow's signing job once `RIVET_RELEASE_SIGNING_KEY` is set (docs/signed-downloads.md) | the same |
 | Source | GitHub's "Source code" archives at the tag | the same |
 | Notes | the README's first screenshot, the version's section of `CHANGELOG.md`, how to install, then the "Follow along" line with Rivetsoft's Mastodon, Bluesky, X and YouTube (`release_follow` in `apps.sh`) | the same |
 

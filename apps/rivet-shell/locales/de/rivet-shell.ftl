@@ -367,7 +367,7 @@ config-unfold = Entfalten
 config-soft-focus = Weicher Fokus
 config-grow = Wachsen
 config-menu = Menü
-config-large-grid = Großes Raster
+config-dialog = Dialog
 config-row = Zeile
 config-pills = Pillen
 config-dots = Punkte
@@ -632,16 +632,45 @@ power-ui-log-out = Abmelden
 power-ui-restart = Neu starten
 power-ui-shut-down = Ausschalten
 power-ui-up-hours = Läuft seit { $hours } Std. { $minutes } Min.
+power-ui-lock-hint = Deine Apps bleiben hinter deinem Passwort geöffnet.
+power-ui-suspend-hint = Der Computer schläft, bis du ihn weckst.
+power-ui-log-out-hint = Schließt deine Apps und meldet dich ab.
+power-ui-restart-hint = Schließt deine Apps und startet den Computer neu.
+power-ui-shut-down-hint = Schließt deine Apps und schaltet den Computer aus.
+
+## The power dialog
+
+power-dialog-question = Was soll der Computer tun?
+power-dialog-turn-off = Computer ausschalten
+power-dialog-shutting-down-in =
+    { $seconds ->
+        [one] Schaltet sich in { $seconds } Sekunde aus
+       *[other] Schaltet sich in { $seconds } Sekunden aus
+    }
+power-dialog-restarting-in =
+    { $seconds ->
+        [one] Startet in { $seconds } Sekunde neu
+       *[other] Startet in { $seconds } Sekunden neu
+    }
+power-dialog-unsaved = Ungespeicherte Arbeit in geöffneten Apps kann verloren gehen.
+power-dialog-cancel = Abbrechen
+power-dialog-shut-down-now = Jetzt ausschalten
+power-dialog-restart-now = Jetzt neu starten
+power-dialog-key-lock = S
+power-dialog-key-suspend = B
+power-dialog-key-log-out = A
+power-dialog-key-restart = N
+power-dialog-key-shut-down = U
 
 ## Profiles
 
-profile-this-isnt-a-rivet-shell-profile = Das ist kein Rivet-Shell-Profil.
-profile-this-profile-is-from-a-newer-rivet-shell-update = Dieses Profil stammt aus einer neueren Rivet Shell. Aktualisiere Rivet Shell, um es zu verwenden.
-profile-this-profiles-settings-are-too-long = Die Einstellungen dieses Profils sind zu lang.
-profile-this-file-is-too-big-to-be-a-rivet-shell-profile = Diese Datei ist zu groß für ein Rivet-Shell-Profil.
+profile-this-isnt-a-rivet-shell-profile = Das ist keine Rivet-Shell-Einrichtungsdatei.
+profile-this-profile-is-from-a-newer-rivet-shell-update = Diese Einrichtung stammt von einer neueren Rivet Shell. Aktualisiere Rivet Shell, um sie zu verwenden.
+profile-this-profiles-settings-are-too-long = Die Einstellungen dieser Einrichtung sind zu lang.
+profile-this-file-is-too-big-to-be-a-rivet-shell-profile = Diese Datei ist zu groß für eine Rivet-Shell-Einrichtung.
 profile-couldnt-open-the-file = Die Datei konnte nicht geöffnet werden: { $why }
-profile-couldnt-save = Das Profil konnte nicht gespeichert werden: { $why }
-profile-couldnt-save-pictures = Die Bilder des Profils konnten nicht gespeichert werden: { $why }
+profile-couldnt-save = Die Einrichtung konnte nicht gespeichert werden: { $why }
+profile-couldnt-save-pictures = Die Bilder der Einrichtung konnten nicht gespeichert werden: { $why }
 profile-couldnt-keep-a-copy = Von deiner Einrichtung konnte gerade keine Kopie behalten werden, daher hat sich nichts geändert: { $why }
 profile-this-computer = Dieser Computer
 
@@ -1026,7 +1055,7 @@ wl-screen-corner = Bildschirmecke
 
 ## Settings
 
-settings-system-user = System und Benutzer
+settings-system-user = Profil
 settings-online-accounts = Online-Konten
 settings-import-export = Import / Export
 settings-wallpaper = Hintergrundbild
@@ -1047,6 +1076,9 @@ settings-displays = Bildschirme
 settings-idle-lock = Leerlauf und Sperre
 settings-plugins = Plugins
 settings-about = Über
+settings-about-docs = Dokumentation
+settings-about-report-a-problem = Problem melden
+set-shortcuts-softcore-has-these-keys = Softcore hat dafür schon Tasten.
 settings-shortcuts = Tastenkürzel
 settings-simple = Einfach
 settings-advanced = Erweitert
@@ -1090,6 +1122,7 @@ settings-notifications-the-battery-bar-running-app-dots-n = Benachrichtigungen, 
 settings-not-used = Nicht verwendet
 settings-not-on-a-panel = { $item } ist auf keiner Leiste. Füge es mit „Element hinzufügen“ hinzu, um seine Anzeige zu ändern.
 settings-not-installed = { $name } (nicht installiert)
+settings-install-in-rivet-manager = In Rivet Manager installieren
 settings-update-rivets-colors = Rivets Farben aktualisieren
 settings-updates-rivets-colors-in-matugen-and-recolors-th = Aktualisiert Rivets Farben in matugen und färbt den Desktop jetzt neu ein
 settings-template-updated-remaking-the-colors-now = Vorlage aktualisiert. Die Farben werden jetzt neu erstellt.
@@ -1192,8 +1225,8 @@ settings-puts-back-the-widgets-a-new-setup-has-where-it-h = Stellt die Widgets e
 settings-to-open-it-with-a-key-bind-this-in-your-composit = Um es mit einer Taste zu öffnen, belege dies in den Einstellungen deines Compositors.
 settings-open-the-hud = HUD öffnen
 settings-open-in = In { $name } öffnen
-settings-the-weathers-place-and-units-are-on-the-system-u = Ort und Einheiten für das Wetter stehen auf der Seite System und Benutzer.
-settings-choose-the-weathers-place-on-the-system-user-pag = Wähle den Ort für das Wetter auf der Seite System und Benutzer.
+settings-the-weather-widget-has-no-place-yet = Das Wetter-Widget hat noch keinen Ort.
+settings-weather-place-and-units = Ort und Einheiten für das Wetter
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = Leiste, Dock, Widgets und Hintergrundbild für Wayland-Desktops.
 settings-couldnt-save-the-style = Der Stil konnte nicht gespeichert werden: { $e }
 # The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
@@ -1570,7 +1603,8 @@ set-item-opts-scroll-to-switch = Scrollen zum Wechseln
 set-item-opts-one-workspace-per-step = Eine Arbeitsfläche pro Schritt
 set-item-opts-menu-layout = Menülayout
 set-item-opts-a-list-under-the-item = Eine Liste unter dem Element.
-set-item-opts-large-tiles-in-the-middle-of-the-screen-with-you = Große Kacheln in der Mitte des Bildschirms, mit deinem Namen und der Laufzeit des Computers.
+set-item-opts-a-dialog-in-the-middle-of-the-screen = Ein Dialog in der Mitte des Bildschirms, mit deinem Namen und einer Zeile zu jeder Aktion.
+set-item-opts-restart-and-shut-down-count-down = Abmelden fragt vorher. Neu starten und Ausschalten zählen 30 Sekunden herunter.
 set-item-opts-a-compact-row-of-symbols-under-the-item = Eine kompakte Reihe von Symbolen unter dem Element.
 set-item-opts-ask-before-leaving = Vor dem Verlassen fragen
 set-item-opts-log-out-restart-and-shut-down-need-a-second-clic = Abmelden, Neu starten und Ausschalten brauchen einen zweiten Klick
@@ -1702,7 +1736,7 @@ set-look-opts-radius-pt = { $n } pt
 set-nav-your-picture-and-the-place-the-weather-is-for = Dein Bild und der Ort für das Wetter
 set-nav-accounts-every-rivet-app-can-use = Konten, die jede Rivet-App nutzen kann
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Dein eigener Server und was die Apps damit synchronisieren
-set-nav-your-setup-as-a-profile-export-it-import-one-or = Deine Einrichtung als Profil: exportieren, eins importieren oder in Burrow Bubble behalten
+set-nav-your-setup-as-a-profile-export-it-import-one-or = Deine Einrichtung als Datei: exportieren, eine importieren oder auf Burrow Bubble aufbewahren
 set-nav-the-desktop-picture-and-how-a-new-one-appears = Das Desktopbild und wie ein neues erscheint
 set-nav-colors-text-and-the-look-of-panels-and-windows = Farben, Text und das Aussehen von Leisten und Fenstern
 set-nav-other-apps-that-take-the-themes-colors = Andere Apps, die die Farben des Themas übernehmen
@@ -1904,7 +1938,7 @@ set-plugins-getting-the-plugins-other-people-have-shared = Plugins, die andere g
 set-plugins-try-again = Erneut versuchen
 set-plugins-plugins-other-people-share-will-be-listed-here = Plugins, die andere teilen, erscheinen hier.
 set-plugins-a-plugin-can-do-anything-you-can-so-turn-on-only = Ein Plugin kann alles, was du kannst. Schalte also nur Plugins ein, denen du vertraust.
-set-plugins-no-plugins-yet-put-one-in-your-plugins-folder-an = Noch keine Plugins. Leg eines in deinen Plugin-Ordner, dann erscheint es hier.
+set-plugins-no-plugins-yet-put-one-in-your-plugins-folder-an = Noch keine Plugins. Mit „Plugins holen“ findest du welche.
 set-plugins-working = Wird ausgeführt…
 set-plugins-remove = Entfernen…
 set-plugins-on-a-panel = Auf einer Leiste
@@ -1939,27 +1973,28 @@ set-presets-changed-in-advanced-pick-one-to-use-it-instead = Unter Erweitert ge�
 set-profiles-page-studio = Studio
 set-profiles-page-laptop = Laptop
 set-profiles-page-living-room = Wohnzimmer
-set-profiles-page-reading-the-servers-profiles = Profile des Servers werden gelesen…
+set-profiles-page-reading-the-servers-profiles = Einrichtungen des Servers werden gelesen…
 set-profiles-page-exporting = Wird exportiert…
 set-profiles-page-opening = Wird geöffnet…
 set-profiles-page-looking-for-burrow-bubble = Burrow Bubble wird gesucht…
-set-profiles-page-profile-name = Profilname
+set-profiles-page-profile-name = Name der Einrichtung
 set-profiles-page-export = Exportieren…
 set-profiles-page-import = Importieren…
 set-profiles-page-screens-network-and-idle-times-stay-with-each-co = Bildschirme, Netzwerk und Leerlaufzeiten bleiben bei jedem Computer.
-set-profiles-page-export-profile = Profil exportieren
-set-profiles-page-import-profile = Profil importieren
+set-profiles-page-export-profile = Einrichtung exportieren
+set-profiles-page-import-profile = Einrichtung importieren
 set-profiles-page-undo = Rückgängig
 set-profiles-page-its-the-same-as-your-setup-now = Es entspricht deiner jetzigen Einrichtung.
 set-profiles-page-its-wallpaper-didnt-come-with-it-so-yours-stays = Sein Hintergrundbild ist nicht dabei, deshalb bleibt deines.
 set-profiles-page-apply = Anwenden
 set-profiles-page-cancel = Abbrechen
 set-profiles-page-your-setup-now-is-kept-so-you-can-undo-this = Deine jetzige Einrichtung wird aufbewahrt, du kannst das also rückgängig machen.
-set-profiles-page-pair-this-computer-on-the-burrow-bubble-page-to = Kopple diesen Computer auf der Seite Burrow Bubble, um Profile auf deinem Server zu speichern.
+set-profiles-page-pair-this-computer-on-the-burrow-bubble-page-to = Kopple diesen Computer, um Einrichtungen auf deinem Server aufzubewahren.
+set-profiles-page-open-burrow-bubble = Burrow Bubble öffnen
 set-profiles-page-save-to-burrow-bubble = In Burrow Bubble speichern
 set-profiles-page-reading = Wird gelesen…
-set-profiles-page-no-profiles-on-the-server-yet = Noch keine Profile auf dem Server.
-set-profiles-page-delete-profile = Profil löschen
+set-profiles-page-no-profiles-on-the-server-yet = Noch keine Einrichtungen auf dem Server.
+set-profiles-page-delete-profile = Einrichtung löschen
 set-profiles-page-keep-it = Behalten
 set-profiles-page-delete = Löschen
 set-profiles-page-preview = Vorschau
@@ -1968,7 +2003,7 @@ set-profiles-page-downloading = Wird heruntergeladen…
 set-profiles-page-deleting = Wird gelöscht…
 set-profiles-page-applied-but-style = { $name } angewendet, aber der Stil konnte nicht geändert werden: { $e }
 set-profiles-page-put-back = Die Einrichtung von vor { $name } wiederhergestellt.
-set-profiles-page-rivet-shell-profiles = Rivet-Shell-Profile
+set-profiles-page-rivet-shell-profiles = Rivet-Shell-Einrichtungen
 set-profiles-page-puts-back-from-before = Stellt deine Einrichtung von vor { $name } wieder her, angewendet am { $day }.
 set-profiles-page-settings-change = { $n ->
     [one] 1 Einstellung ändert sich
@@ -2050,12 +2085,12 @@ set-sound-couldnt-be-read = Ton konnte nicht gelesen werden: { $e }.
 
 ## Settings: apps in the theme's colors
 
-set-themed-apps-none-of-kitty-ghostty-alacritty-foot-zed-or-btop = Weder kitty, Ghostty, Alacritty, foot, Zed noch btop ist installiert.
+set-themed-apps-none-of-kitty-ghostty-alacritty-foot-zed-or-btop = Weder kitty, Ghostty, Alacritty, foot noch Zed ist installiert.
 set-themed-apps-each-one-turned-on-changes-with-the-wallpaper = Jede eingeschaltete App wechselt mit dem Hintergrundbild.
 set-themed-apps-it-shows-in-windows-opened-after-a-change = {" "}Es zeigt sich in Fenstern, die nach einer Änderung geöffnet werden.
 set-themed-apps-add-the-line = Zeile hinzufügen
 set-themed-apps-install-qt6ct-to-give-qt-apps-such-as-ladybird-t = Installiere qt6ct, um Qt-Apps wie Ladybird die Farben des Themas zu geben.
-set-themed-apps-qt-apps-in-the-themes-colors = Qt-Apps in den Farben des Themas
+set-themed-apps-qt-apps-in-the-themes-colors = Mit Qt gebaute Apps in den Farben des Themas
 set-themed-apps-use-these-colors = Diese Farben verwenden
 set-themed-apps-sets-the-color-scheme-in-qt6ct-everything-else-i = Legt das Farbschema in qt6ct fest. Alles andere in seinen Einstellungen bleibt.
 set-themed-apps-qt6ct-has-colors-of-its-own-chosen = In qt6ct sind eigene Farben gewählt.
@@ -2296,7 +2331,8 @@ section-softcore = Softcore
 section-output = Ausgabe
 section-input = Eingabe
 section-terminals-and-editors = Terminals und Editoren
-section-qt-apps = Qt-Apps
+section-other-apps = Weitere Apps
+section-apps-built-with-qt = Mit Qt gebaute Apps
 section-you = Du
 section-weather = Wetter
 section-connections = Verbindungen
@@ -2455,6 +2491,10 @@ find-icon-theme = Symbolthema
 find-icon-theme-words = symbole icons apps infobereich papirus adwaita breeze system installiert set
 find-terminals-and-editors-in-the-theme-s-colors = Terminals und Editoren in den Farben des Themas
 find-terminals-and-editors-in-the-theme-s-colors-words = anwendungen apps kitty ghostty alacritty foot zed btop terminal editor farbschema passend hintergrundbild
+find-discord-and-btop-in-the-theme-s-colors = Discord und btop in den Farben des Themas
+find-discord-and-btop-in-the-theme-s-colors-words = anwendungen apps discord betterdiscord vencord vesktop equibop btop chat systemmonitor farbschema hintergrundbild
+find-apps-built-with-qt-in-the-theme-s-colors = Mit Qt gebaute Apps in den Farben des Themas
+find-apps-built-with-qt-in-the-theme-s-colors-words = anwendungen apps qt qt6ct qt5ct kde vlc keepassxc farbschema hintergrundbild
 find-browsers-in-the-theme-s-color = Browser in der Farbe des Themas
 find-browsers-in-the-theme-s-color-words = anwendungen apps chromium chrome brave edge helium web browser thema farbe passend hintergrundbild
 find-secondary-and-tertiary-colors = Sekundär- und Tertiärfarben

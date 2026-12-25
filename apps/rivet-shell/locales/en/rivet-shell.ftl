@@ -373,7 +373,7 @@ config-unfold = Unfold
 config-soft-focus = Soft focus
 config-grow = Grow
 config-menu = Menu
-config-large-grid = Large Grid
+config-dialog = Dialog
 config-row = Row
 config-pills = Pills
 config-dots = Dots
@@ -643,16 +643,56 @@ power-ui-log-out = Log Out
 power-ui-restart = Restart
 power-ui-shut-down = Shut Down
 power-ui-up-hours = Up { $hours } h { $minutes } min
+# One line under each action's name in the power dialog, saying what it does.
+power-ui-lock-hint = Your apps stay open behind your password.
+power-ui-suspend-hint = The computer sleeps until you wake it.
+power-ui-log-out-hint = Closes your apps and signs you out.
+power-ui-restart-hint = Closes your apps and starts the computer again.
+power-ui-shut-down-hint = Closes your apps and turns the computer off.
 
-## Profiles
+## The power dialog
 
-profile-this-isnt-a-rivet-shell-profile = This isn't a Rivet Shell profile.
-profile-this-profile-is-from-a-newer-rivet-shell-update = This profile is from a newer Rivet Shell. Update Rivet Shell to use it.
-profile-this-profiles-settings-are-too-long = This profile's settings are too long.
-profile-this-file-is-too-big-to-be-a-rivet-shell-profile = This file is too big to be a Rivet Shell profile.
+# The line over the list of actions in Aged Beige's light dialog, in the words of a 1990s shut-down dialog.
+power-dialog-question = What do you want the computer to do?
+# The heading of Aged Beige's dark dialog, in the words of an early-2000s one.
+power-dialog-turn-off = Turn Off Computer
+# The countdown before the computer shuts down. $seconds is the whole seconds left, 30 to 0.
+power-dialog-shutting-down-in =
+    { $seconds ->
+        [one] Shutting down in { $seconds } second
+       *[other] Shutting down in { $seconds } seconds
+    }
+# The countdown before the computer restarts. $seconds is the whole seconds left, 30 to 0.
+power-dialog-restarting-in =
+    { $seconds ->
+        [one] Restarting in { $seconds } second
+       *[other] Restarting in { $seconds } seconds
+    }
+# Under the countdown, and under Log Out when it asks first.
+power-dialog-unsaved = Unsaved work in open apps may be lost.
+# Button: stops the countdown and closes the dialog.
+power-dialog-cancel = Cancel
+# Button: shuts down without waiting for the countdown.
+power-dialog-shut-down-now = Shut Down Now
+# Button: restarts without waiting for the countdown.
+power-dialog-restart-now = Restart Now
+# The key that picks each action in the power dialog, shown on a small key beside it: one
+# letter, different for each of the five, that a keyboard in this language can type.
+power-dialog-key-lock = L
+power-dialog-key-suspend = S
+power-dialog-key-log-out = O
+power-dialog-key-restart = R
+power-dialog-key-shut-down = U
+
+## Setups (Import / Export): a saved setup was called a profile, and its ids still are
+
+profile-this-isnt-a-rivet-shell-profile = This isn't a Rivet Shell setup file.
+profile-this-profile-is-from-a-newer-rivet-shell-update = This setup is from a newer Rivet Shell. Update Rivet Shell to use it.
+profile-this-profiles-settings-are-too-long = This setup's settings are too long.
+profile-this-file-is-too-big-to-be-a-rivet-shell-profile = This file is too big to be a Rivet Shell setup.
 profile-couldnt-open-the-file = Couldn't open the file: { $why }
-profile-couldnt-save = Couldn't save the profile: { $why }
-profile-couldnt-save-pictures = Couldn't save the profile's pictures: { $why }
+profile-couldnt-save = Couldn't save the setup: { $why }
+profile-couldnt-save-pictures = Couldn't save the setup's pictures: { $why }
 profile-couldnt-keep-a-copy = Couldn't keep a copy of your setup now, so nothing changed: { $why }
 profile-this-computer = This computer
 
@@ -1045,7 +1085,7 @@ wl-screen-corner = Screen corner
 
 ## Settings
 
-settings-system-user = System User
+settings-system-user = Profile
 settings-online-accounts = Online Accounts
 settings-import-export = Import / Export
 settings-wallpaper = Wallpaper
@@ -1068,6 +1108,11 @@ settings-displays = Displays
 settings-idle-lock = Idle & Lock
 settings-plugins = Plugins
 settings-about = About
+# Links on the About page.
+settings-about-docs = Docs
+settings-about-report-a-problem = Report a Problem
+# Over a Keys card's rows under Softcore: each row shows what a key does and Softcore's keys for it.
+set-shortcuts-softcore-has-these-keys = Softcore already has keys for these.
 settings-shortcuts = Shortcuts
 settings-simple = Simple
 settings-advanced = Advanced
@@ -1114,6 +1159,8 @@ settings-not-used = Not used
 settings-not-on-a-panel = { $item } isn't on a panel. Add it with "Add Item" to change how it shows.
 # A choice whose app or theme isn't on this computer anymore.
 settings-not-installed = { $name } (Not Installed)
+# A button beside a pinned Rivet app that isn't installed. Opens Rivet Manager.
+settings-install-in-rivet-manager = Install in Rivet Manager
 settings-update-rivets-colors = Update Rivet's Colors
 settings-updates-rivets-colors-in-matugen-and-recolors-th = Updates Rivet's colors in matugen and recolors the desktop now
 settings-template-updated-remaking-the-colors-now = Template updated. Remaking the colors now.
@@ -1217,8 +1264,10 @@ settings-puts-back-the-widgets-a-new-setup-has-where-it-h = Puts back the widget
 settings-to-open-it-with-a-key-bind-this-in-your-composit = To open it with a key, bind this in your compositor's settings.
 settings-open-the-hud = Open the HUD
 settings-open-in = Open in { $name }
-settings-the-weathers-place-and-units-are-on-the-system-u = The weather's place and units are on the System User page.
-settings-choose-the-weathers-place-on-the-system-user-pag = Choose the weather's place on the System User page.
+# On the Widgets page, over the button below, when the weather widget has no place chosen.
+settings-the-weather-widget-has-no-place-yet = The weather widget has no place yet.
+# A button on the Widgets page: opens the Profile page at its Weather card.
+settings-weather-place-and-units = Weather Place and Units
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = A panel, dock, widgets and wallpaper for Wayland desktops.
 settings-couldnt-save-the-style = Couldn't save the style: { $e }
 # The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
@@ -1606,7 +1655,8 @@ set-item-opts-scroll-to-switch = Scroll to switch
 set-item-opts-one-workspace-per-step = One workspace per step
 set-item-opts-menu-layout = Menu layout
 set-item-opts-a-list-under-the-item = A list under the item.
-set-item-opts-large-tiles-in-the-middle-of-the-screen-with-you = Large tiles in the middle of the screen, with your name and the computer's uptime.
+set-item-opts-a-dialog-in-the-middle-of-the-screen = A dialog in the middle of the screen, with your name and a line about each action.
+set-item-opts-restart-and-shut-down-count-down = Log Out asks first. Restart and Shut Down count down from 30 seconds.
 set-item-opts-a-compact-row-of-symbols-under-the-item = A compact row of symbols under the item.
 set-item-opts-ask-before-leaving = Ask before leaving
 set-item-opts-log-out-restart-and-shut-down-need-a-second-clic = Log out, restart and shut down need a second click
@@ -1738,7 +1788,7 @@ set-look-opts-radius-pt = { $n } pt
 set-nav-your-picture-and-the-place-the-weather-is-for = Your picture, and the place the weather is for
 set-nav-accounts-every-rivet-app-can-use = Accounts every Rivet app can use
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Your own server, and what the apps sync with it
-set-nav-your-setup-as-a-profile-export-it-import-one-or = Your setup as a profile: export it, import one, or keep it on Burrow Bubble
+set-nav-your-setup-as-a-profile-export-it-import-one-or = Your setup, saved to a file: export it, import one, or keep it on Burrow Bubble
 set-nav-the-desktop-picture-and-how-a-new-one-appears = The desktop picture and how a new one appears
 set-nav-colors-text-and-the-look-of-panels-and-windows = Colors, text, and the look of panels and windows
 set-nav-other-apps-that-take-the-themes-colors = Other apps that take the theme's colors
@@ -1944,7 +1994,7 @@ set-plugins-getting-the-plugins-other-people-have-shared = Getting the plugins o
 set-plugins-try-again = Try Again
 set-plugins-plugins-other-people-share-will-be-listed-here = Plugins other people share will be listed here.
 set-plugins-a-plugin-can-do-anything-you-can-so-turn-on-only = A plugin can do anything you can, so turn on only ones you trust.
-set-plugins-no-plugins-yet-put-one-in-your-plugins-folder-an = No plugins yet. Put one in your plugins folder and it shows here.
+set-plugins-no-plugins-yet-put-one-in-your-plugins-folder-an = No plugins yet. Find some with Get Plugins.
 set-plugins-working = Working…
 set-plugins-remove = Remove…
 set-plugins-on-a-panel = On a panel
@@ -1981,27 +2031,29 @@ set-presets-changed-in-advanced-pick-one-to-use-it-instead = Changed in Advanced
 set-profiles-page-studio = Studio
 set-profiles-page-laptop = Laptop
 set-profiles-page-living-room = Living room
-set-profiles-page-reading-the-servers-profiles = Reading the server's profiles…
+set-profiles-page-reading-the-servers-profiles = Reading the server's setups…
 set-profiles-page-exporting = Exporting…
 set-profiles-page-opening = Opening…
 set-profiles-page-looking-for-burrow-bubble = Looking for Burrow Bubble…
-set-profiles-page-profile-name = Profile name
+set-profiles-page-profile-name = Setup name
 set-profiles-page-export = Export…
 set-profiles-page-import = Import…
 set-profiles-page-screens-network-and-idle-times-stay-with-each-co = Screens, network and idle times stay with each computer.
-set-profiles-page-export-profile = Export Profile
-set-profiles-page-import-profile = Import Profile
+set-profiles-page-export-profile = Export Setup
+set-profiles-page-import-profile = Import Setup
 set-profiles-page-undo = Undo
 set-profiles-page-its-the-same-as-your-setup-now = It's the same as your setup now.
 set-profiles-page-its-wallpaper-didnt-come-with-it-so-yours-stays = Its wallpaper didn't come with it, so yours stays.
 set-profiles-page-apply = Apply
 set-profiles-page-cancel = Cancel
 set-profiles-page-your-setup-now-is-kept-so-you-can-undo-this = Your setup now is kept, so you can undo this.
-set-profiles-page-pair-this-computer-on-the-burrow-bubble-page-to = Pair this computer on the Burrow Bubble page to keep profiles on your server.
+set-profiles-page-pair-this-computer-on-the-burrow-bubble-page-to = Pair this computer to keep setups on your server.
+# A button under the line above: opens the Burrow Bubble page.
+set-profiles-page-open-burrow-bubble = Open Burrow Bubble
 set-profiles-page-save-to-burrow-bubble = Save to Burrow Bubble
 set-profiles-page-reading = Reading…
-set-profiles-page-no-profiles-on-the-server-yet = No profiles on the server yet.
-set-profiles-page-delete-profile = Delete Profile
+set-profiles-page-no-profiles-on-the-server-yet = No setups on the server yet.
+set-profiles-page-delete-profile = Delete Setup
 set-profiles-page-keep-it = Keep It
 set-profiles-page-delete = Delete
 set-profiles-page-preview = Preview
@@ -2010,7 +2062,7 @@ set-profiles-page-downloading = Downloading…
 set-profiles-page-deleting = Deleting…
 set-profiles-page-applied-but-style = Applied { $name }, but couldn't change the style: { $e }
 set-profiles-page-put-back = Put back the setup from before { $name }.
-set-profiles-page-rivet-shell-profiles = Rivet Shell profiles
+set-profiles-page-rivet-shell-profiles = Rivet Shell setups
 set-profiles-page-puts-back-from-before = Puts back your setup from before { $name } was applied on { $day }.
 set-profiles-page-settings-change = { $n ->
     [one] 1 setting changes
@@ -2095,13 +2147,13 @@ set-sound-couldnt-be-read = Sound couldn't be read: { $e }.
 
 ## Settings: apps in the theme's colors
 
-set-themed-apps-none-of-kitty-ghostty-alacritty-foot-zed-or-btop = None of kitty, Ghostty, Alacritty, foot, Zed or btop is installed.
+set-themed-apps-none-of-kitty-ghostty-alacritty-foot-zed-or-btop = None of kitty, Ghostty, Alacritty, foot or Zed is installed.
 set-themed-apps-each-one-turned-on-changes-with-the-wallpaper = Each one turned on changes with the wallpaper.
 # Follows the sentence before it, so it starts with a space.
 set-themed-apps-it-shows-in-windows-opened-after-a-change = {" "}It shows in windows opened after a change.
 set-themed-apps-add-the-line = Add the Line
 set-themed-apps-install-qt6ct-to-give-qt-apps-such-as-ladybird-t = Install qt6ct to give Qt apps such as Ladybird the theme's colors.
-set-themed-apps-qt-apps-in-the-themes-colors = Qt apps in the theme's colors
+set-themed-apps-qt-apps-in-the-themes-colors = Apps built with Qt in the theme's colors
 set-themed-apps-use-these-colors = Use These Colors
 set-themed-apps-sets-the-color-scheme-in-qt6ct-everything-else-i = Sets the color scheme in qt6ct. Everything else in its settings stays.
 set-themed-apps-qt6ct-has-colors-of-its-own-chosen = qt6ct has colors of its own chosen.
@@ -2345,7 +2397,8 @@ section-softcore = Softcore
 section-output = Output
 section-input = Input
 section-terminals-and-editors = Terminals and editors
-section-qt-apps = Qt apps
+section-other-apps = Other apps
+section-apps-built-with-qt = Apps built with Qt
 section-you = You
 section-weather = Weather
 section-connections = Connections
@@ -2506,6 +2559,10 @@ find-icon-theme = Icon theme
 find-icon-theme-words = icons apps tray papirus adwaita breeze system installed set
 find-terminals-and-editors-in-the-theme-s-colors = Terminals and editors in the theme's colors
 find-terminals-and-editors-in-the-theme-s-colors-words = applications apps kitty ghostty alacritty foot zed btop terminal editor colour scheme match wallpaper
+find-discord-and-btop-in-the-theme-s-colors = Discord and btop in the theme's colors
+find-discord-and-btop-in-the-theme-s-colors-words = applications apps discord betterdiscord vencord vesktop equibop btop chat system monitor colour scheme match wallpaper
+find-apps-built-with-qt-in-the-theme-s-colors = Apps built with Qt in the theme's colors
+find-apps-built-with-qt-in-the-theme-s-colors-words = applications apps qt qt6ct qt5ct kde vlc keepassxc colour scheme match wallpaper
 find-browsers-in-the-theme-s-color = Browsers in the theme's color
 find-browsers-in-the-theme-s-color-words = applications apps chromium chrome brave edge helium web browser theme colour match wallpaper
 find-secondary-and-tertiary-colors = Secondary and tertiary colors
@@ -2583,7 +2640,7 @@ find-brightness-in-the-panel-words = screen backlight icon percent scroll
 find-battery-in-the-panel = Battery in the panel
 find-battery-in-the-panel-words = power charge icon percent hide charged full
 find-power-menu-layout = Power menu layout
-find-power-menu-layout-words = style shut down shutdown restart reboot log out lock suspend menu grid row confirm ask
+find-power-menu-layout-words = style shut down shutdown restart reboot log out lock suspend menu dialog row confirm ask countdown
 find-dock-in-the-panel = Dock in the panel
 find-dock-in-the-panel-words = pinned apps taskbar launcher favorites favourites open running panel item
 find-system-tray = System tray
@@ -2649,7 +2706,7 @@ find-ask-for-the-password-for-administrator-rights-words = polkit authentication
 find-widgets-side = Widgets side
 find-widgets-side-words = left right
 find-your-picture = Your picture
-find-your-picture-words = avatar face photo profile user account name lock login
+find-your-picture-words = avatar face photo profile system user account name lock login
 find-weather-place-and-units = Weather place and units
 find-weather-place-and-units-words = city town location celsius fahrenheit forecast
 find-online-accounts = Online Accounts

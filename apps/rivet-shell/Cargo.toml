@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look", features = ["app-icons"] }
+softcore-settings = { path = "../softcore/crates/softcore-settings" }
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 rivet-i18n = { path = "../../crates/rivet-i18n" }
 # The processor, memory and battery, read as Rivet Gauge reads them.

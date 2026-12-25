@@ -111,6 +111,9 @@ pub struct Release {
     /// Versions pulled for a bug or security hole (`rivet yank`): never offered or installed.
     #[serde(default)]
     pub yanked: Vec<String>,
+    /// The version its downloads are signed from (docs/signed-downloads.md): Rivet Manager and
+    /// rivetctl install that version and later ones only with a good signature.
+    pub signed_from: Option<String>,
     /// The glibc the release program is linked for, when newer than the default 2.31.
     pub glibc: Option<String>,
     /// Its release carries a FreeBSD download too (alpha), built by the Release workflow. Yes when
@@ -452,6 +455,11 @@ impl Project {
             if !crate::catalog::SYSTEMS.contains(&s.as_str()) {
                 say(format!("runs-on: \"{s}\" isn't a system ({})", crate::catalog::SYSTEMS.join(", ")));
             }
+        }
+        if let Some(v) = &r.signed_from
+            && !crate::catalog::is_version(v)
+        {
+            say(format!("signed-from: \"{v}\" is a version like 0.13.0"));
         }
         for (client, v) in &r.min_client {
             if !crate::catalog::CLIENTS.contains(&client.as_str()) || !crate::catalog::is_version(v) {
