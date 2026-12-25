@@ -57,11 +57,12 @@ pub fn check(p: &egui::Painter, c: Pos2, col: Color32) {
 
 /// A printer: the paper going in, the body, and the page coming out.
 pub fn printer(p: &egui::Painter, c: Pos2, col: Color32) {
+    use rivet_look::theme::r_xs;
     let line = egui::Stroke::new(1.4, col);
     let area = |x0: f32, y0: f32, x1: f32, y1: f32| egui::Rect::from_min_max(c + Vec2::new(x0, y0), c + Vec2::new(x1, y1));
-    p.rect_stroke(area(-4.5, -8.0, 4.5, -3.0), 1.0, line, egui::StrokeKind::Middle);
-    p.rect_stroke(area(-8.0, -3.0, 8.0, 4.0), 2.0, line, egui::StrokeKind::Middle);
-    p.rect_filled(area(-4.5, 1.5, 4.5, 8.0), 1.0, col);
+    p.rect_stroke(area(-4.5, -8.0, 4.5, -3.0), r_xs() / 4, line, egui::StrokeKind::Middle);
+    p.rect_stroke(area(-8.0, -3.0, 8.0, 4.0), r_xs() / 2, line, egui::StrokeKind::Middle);
+    p.rect_filled(area(-4.5, 1.5, 4.5, 8.0), r_xs() / 4, col);
 }
 
 /// A sheet of paper with a folded corner: one job in a printer's queue.
