@@ -475,10 +475,12 @@ fn power(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
                     p.rect_filled(Rect::from_min_size(c + Vec2::new(-10.0, dy - 1.5), Vec2::new(28.0, 3.0)), 1.5, soft);
                 }
             }
-            PowerStyle::Grid => {
-                for (dx, dy) in [(-13.0, -6.0), (0.0, -6.0), (13.0, -6.0), (-6.5, 6.0), (6.5, 6.0)] {
-                    p.rect_filled(Rect::from_center_size(c + Vec2::new(dx, dy), Vec2::new(11.0, 10.0)), 2.5, soft);
-                    p.circle_filled(c + Vec2::new(dx, dy), 1.8, col);
+            PowerStyle::Dialog => {
+                p.rect_filled(Rect::from_center_size(c + Vec2::new(-16.0, 0.0), Vec2::new(14.0, 26.0)), 2.5, soft);
+                p.circle_filled(c + Vec2::new(-16.0, -5.0), 3.0, col);
+                for dy in [-9.0, 0.0, 9.0] {
+                    p.rect_filled(Rect::from_min_size(c + Vec2::new(-5.0, dy - 3.0), Vec2::new(28.0, 6.0)), 2.0, soft);
+                    p.circle_filled(c + Vec2::new(-1.0, dy), 1.6, col);
                 }
             }
             PowerStyle::Row => {
@@ -492,21 +494,21 @@ fn power(ui: &mut egui::Ui, s: &mut Settings, accent: Color32) {
     note(
         ui,
         match s.power_style {
+            PowerStyle::Dialog => t!("set-item-opts-a-dialog-in-the-middle-of-the-screen"),
             PowerStyle::Menu => t!("set-item-opts-a-list-under-the-item"),
-            PowerStyle::Grid => t!("set-item-opts-large-tiles-in-the-middle-of-the-screen-with-you"),
             PowerStyle::Row => t!("set-item-opts-a-compact-row-of-symbols-under-the-item"),
         },
     );
     section(ui, t!("set-item-opts-behavior"));
-    toggle(ui, t!("set-item-opts-ask-before-leaving"), Some(t!("set-item-opts-log-out-restart-and-shut-down-need-a-second-clic")), &mut s.power_confirm);
+    toggle(ui, t!("set-item-opts-ask-before-leaving"), Some(if s.power_style == PowerStyle::Dialog { t!("set-item-opts-restart-and-shut-down-count-down") } else { t!("set-item-opts-log-out-restart-and-shut-down-need-a-second-clic") }), &mut s.power_confirm);
     section(ui, t!("set-item-opts-shows"));
     let offered = crate::power_ui::offered(s);
-    for (_, name, label, _) in &offered {
+    for crate::power_ui::Action { key: name, label, .. } in &offered {
         let mut on = !s.power_hide.iter().any(|h| h == name);
         let was = on;
         toggle(ui, label, None, &mut on);
         // The last one showing stays.
-        let showing = offered.iter().filter(|a| !s.power_hide.iter().any(|h| h == a.1)).count();
+        let showing = offered.iter().filter(|a| !s.power_hide.iter().any(|h| h == a.key)).count();
         if on && !was {
             s.power_hide.retain(|h| h != name);
         } else if !on && was && showing > 1 {

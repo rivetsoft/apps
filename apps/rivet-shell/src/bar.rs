@@ -2036,7 +2036,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             let resp = b.button(ui, r, id);
             crate::user::draw(ui, r.center(), 22.0, &ex.user, accent);
             if resp.on_hover_text(t!("bar-user-tip", user = ex.user.as_str())).clicked() {
-                let a = b.popup(PopupKind::Power { confirm: None }, b.at(r));
+                let a = b.popup(PopupKind::power(None), b.at(r));
                 b.acts.push(a);
             }
         }
@@ -2052,7 +2052,7 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             let resp = b.button(ui, r, id);
             glyph::power(&p, r.center(), fg);
             if resp.on_hover_text(t!("bar-lock-suspend-restart-shut-down")).clicked() {
-                let a = b.popup(PopupKind::Power { confirm: None }, b.at(r));
+                let a = b.popup(PopupKind::power(None), b.at(r));
                 b.acts.push(a);
             }
         }

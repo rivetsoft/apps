@@ -337,7 +337,7 @@ config-unfold = 展开
 config-soft-focus = 柔焦
 config-grow = 放大
 config-menu = 菜单
-config-large-grid = 大网格
+config-dialog = 对话框
 config-row = 单行
 config-pills = 胶囊
 config-dots = 圆点
@@ -593,6 +593,27 @@ power-ui-log-out = 注销
 power-ui-restart = 重启
 power-ui-shut-down = 关机
 power-ui-up-hours = 已运行 { $hours } 小时 { $minutes } 分钟
+power-ui-lock-hint = 应用会在密码后面保持打开。
+power-ui-suspend-hint = 电脑会休眠，直到你唤醒它。
+power-ui-log-out-hint = 关闭你的应用并注销。
+power-ui-restart-hint = 关闭你的应用并重新启动电脑。
+power-ui-shut-down-hint = 关闭你的应用并关闭电脑。
+
+## The power dialog
+
+power-dialog-question = 你想让电脑做什么？
+power-dialog-turn-off = 关闭电脑
+power-dialog-shutting-down-in = { $seconds } 秒后关机
+power-dialog-restarting-in = { $seconds } 秒后重启
+power-dialog-unsaved = 打开的应用中未保存的工作可能会丢失。
+power-dialog-cancel = 取消
+power-dialog-shut-down-now = 立即关机
+power-dialog-restart-now = 立即重启
+power-dialog-key-lock = L
+power-dialog-key-suspend = S
+power-dialog-key-log-out = O
+power-dialog-key-restart = R
+power-dialog-key-shut-down = U
 
 ## Profiles
 
@@ -1526,7 +1547,8 @@ set-item-opts-scroll-to-switch = 滚动以切换
 set-item-opts-one-workspace-per-step = 每次切换一个工作区
 set-item-opts-menu-layout = 菜单布局
 set-item-opts-a-list-under-the-item = 项目下方的列表。
-set-item-opts-large-tiles-in-the-middle-of-the-screen-with-you = 屏幕中央的大磁贴，显示你的名字和电脑的运行时间。
+set-item-opts-a-dialog-in-the-middle-of-the-screen = 屏幕中央的对话框，带有你的名字和每个操作的说明。
+set-item-opts-restart-and-shut-down-count-down = 注销会先询问。重启和关机会倒数 30 秒。
 set-item-opts-a-compact-row-of-symbols-under-the-item = 项目下方紧凑的一排符号。
 set-item-opts-ask-before-leaving = 离开前询问
 set-item-opts-log-out-restart-and-shut-down-need-a-second-clic = 注销、重启和关机需要再点击一次

@@ -337,7 +337,7 @@ config-unfold = 展開
 config-soft-focus = ソフトフォーカス
 config-grow = 拡大
 config-menu = メニュー
-config-large-grid = 大きいグリッド
+config-dialog = ダイアログ
 config-row = 行
 config-pills = ピル
 config-dots = ドット
@@ -593,6 +593,27 @@ power-ui-log-out = ログアウト
 power-ui-restart = 再起動
 power-ui-shut-down = シャットダウン
 power-ui-up-hours = 稼働時間: { $hours }時間{ $minutes }分
+power-ui-lock-hint = アプリはパスワードの後ろで開いたままです。
+power-ui-suspend-hint = 起こすまでコンピューターがスリープします。
+power-ui-log-out-hint = アプリを閉じてログアウトします。
+power-ui-restart-hint = アプリを閉じてコンピューターを起動し直します。
+power-ui-shut-down-hint = アプリを閉じてコンピューターの電源を切ります。
+
+## The power dialog
+
+power-dialog-question = コンピューターに何をさせますか?
+power-dialog-turn-off = コンピューターの電源を切る
+power-dialog-shutting-down-in = { $seconds }秒後にシャットダウンします
+power-dialog-restarting-in = { $seconds }秒後に再起動します
+power-dialog-unsaved = 開いているアプリの保存していない作業は失われることがあります。
+power-dialog-cancel = キャンセル
+power-dialog-shut-down-now = 今すぐシャットダウン
+power-dialog-restart-now = 今すぐ再起動
+power-dialog-key-lock = L
+power-dialog-key-suspend = S
+power-dialog-key-log-out = O
+power-dialog-key-restart = R
+power-dialog-key-shut-down = U
 
 ## Profiles
 
@@ -1523,7 +1544,8 @@ set-item-opts-scroll-to-switch = スクロールで切り替える
 set-item-opts-one-workspace-per-step = 1ステップで1ワークスペース
 set-item-opts-menu-layout = メニューのレイアウト
 set-item-opts-a-list-under-the-item = 項目の下にリストを表示します。
-set-item-opts-large-tiles-in-the-middle-of-the-screen-with-you = 画面中央に大きなタイルを、名前とコンピューターの稼働時間とともに表示します。
+set-item-opts-a-dialog-in-the-middle-of-the-screen = 画面の中央に出るダイアログです。名前と各操作の説明が付きます。
+set-item-opts-restart-and-shut-down-count-down = ログアウトは先に確認します。再起動とシャットダウンは30秒カウントダウンします。
 set-item-opts-a-compact-row-of-symbols-under-the-item = 項目の下に記号を1列にまとめて表示します。
 set-item-opts-ask-before-leaving = 終了前に確認する
 set-item-opts-log-out-restart-and-shut-down-need-a-second-clic = ログアウト、再起動、シャットダウンにはもう一度のクリックが必要です
