@@ -75,7 +75,7 @@ impl SettingsApp {
                 ui.label(t!("set-access-osk-size"));
                 let labels: Vec<(u32, String)> = crate::osk::SIZES.iter().map(|p| (*p, format!("{p}%"))).collect();
                 let choices: Vec<(u32, &str)> = labels.iter().map(|(p, l)| (*p, l.as_str())).collect();
-                segmented(ui, &mut s.osk_size, &choices);
+                segmented_rows(ui, &mut s.osk_size, &choices, ui.available_width());
                 ui.end_row();
             });
             ui.add_space(6.0);
@@ -86,7 +86,7 @@ impl SettingsApp {
                     ui.label(t!("set-access-osk-dwell-time"));
                     let labels: Vec<(u32, String)> = crate::osk::DWELLS.iter().map(|ms| (*ms, t!("set-access-osk-seconds", seconds = format!("{}", *ms as f32 / 1000.0)))).collect();
                     let choices: Vec<(u32, &str)> = labels.iter().map(|(p, l)| (*p, l.as_str())).collect();
-                    segmented(ui, &mut s.osk_dwell_ms, &choices);
+                    segmented_rows(ui, &mut s.osk_dwell_ms, &choices, ui.available_width());
                     ui.end_row();
                 });
             }
