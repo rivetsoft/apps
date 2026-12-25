@@ -1364,6 +1364,7 @@ impl State {
                 Some(i) => i.activate(),
                 None => self.all_keys = if self.all_keys.is_some() && self.all_keys == active { None } else { active },
             },
+            Action::ShortcutsInhibit(on) => self.all_keys = if on { active } else { None },
             Action::SwitchFloatingFocus => self.layout.switch_floating_focus(),
             Action::FocusWorkspace(w) => {
                 let was = self.layout.active_mon;

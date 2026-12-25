@@ -28,6 +28,10 @@ struct Keys {
     binds: Vec<(String, String)>,
     /// The command waiting for new keys.
     listening: Option<String>,
+    /// That command's row was drawn in the last frame.
+    drawn: bool,
+    /// Softcore was asked to pass every key to this window.
+    passing: bool,
     /// Whether Softcore's own key (Super) goes with the keys pressed.
     with_mod: bool,
     /// Super is held, as far as the window was told.
@@ -51,7 +55,7 @@ static KEYS: LazyLock<Mutex<Keys>> = LazyLock::new(|| {
         (SettingsFile::load(&path).unwrap_or_else(|_| SettingsFile::from_text(&path, "")), Config::load())
     };
     let binds = if on { commands(&config) } else { Vec::new() };
-    let mut k = Keys { file, config, binds, listening: None, with_mod: true, super_down: false, taken: None, said: None };
+    let mut k = Keys { file, config, binds, listening: None, drawn: false, passing: false, with_mod: true, super_down: false, taken: None, said: None };
     if on && checking() {
         // Checks: RIVET_SHELL_KEYS_LISTEN=COMMAND has that row wait for keys, and
         // RIVET_SHELL_KEYS_TAKEN="COMMAND=Mod+Q" shows those keys as pressed for it.
@@ -67,8 +71,27 @@ static KEYS: LazyLock<Mutex<Keys>> = LazyLock::new(|| {
 });
 
 /// Whether the cards change Softcore's keys: only under Softcore.
-fn editable() -> bool {
+pub(super) fn editable() -> bool {
     super::softcore_page::available()
+}
+
+/// At the start of a frame: while a row waits for keys, Softcore passes this window the keys
+/// it has bindings for too, so pressing one asks about it instead of doing what it does. A
+/// row left behind, or a window left, stops waiting.
+pub(super) fn settle(ctx: &egui::Context) {
+    if !editable() || checking() {
+        return;
+    }
+    let Ok(mut k) = KEYS.lock() else { return };
+    if !std::mem::take(&mut k.drawn) || !ctx.input(|i| i.focused) {
+        k.listening = None;
+    }
+    let want = k.listening.is_some();
+    if want != k.passing {
+        k.passing = want;
+        let action = if want { "keyboard-shortcuts-inhibit-on" } else { "keyboard-shortcuts-inhibit-off" };
+        crate::sys::spawn("softcore", &["msg", "action", action]);
+    }
 }
 
 /// The bindings of `c` that run a command, as (keys, command).
@@ -99,7 +122,13 @@ fn runs(b: &Bind, cmd: &str) -> bool {
     matches!(&b.action, Action::Spawn(c) if c.trim() == cmd) && !b.key.starts_with("xf86")
 }
 
+/// Whether a keyboard's own volume, brightness or media key runs `cmd`.
+fn has_own_key(binds: &[(String, String)], cmd: &str) -> bool {
+    binds.iter().any(|(keys, c)| c == cmd && keys.contains("XF86"))
+}
+
 /// Whether only a keyboard's own keys run `cmd`.
+#[cfg(test)]
 fn media_only(c: &Config, cmd: &str) -> bool {
     let mut all = c.binds.iter().filter(|b| matches!(&b.action, Action::Spawn(s) if s.trim() == cmd));
     all.clone().next().is_some() && all.all(|b| b.key.starts_with("xf86"))
@@ -360,18 +389,11 @@ pub(super) fn row(ui: &mut egui::Ui, simple: bool, what: &str, cmd: &str) {
     }
     let Ok(mut k) = KEYS.lock() else { return };
     let k = &mut *k;
-    // A command the keyboard's own keys run (volume, brightness, media) has its keys already,
-    // and a row of several commands ("volume up | down") has no one binding to change.
-    if cmd.contains(" | ") || media_only(&k.config, cmd) {
-        if !simple {
-            controls::command(ui, what, cmd);
-        }
-        return;
-    }
     let held = held(&k.config);
     let danger = rivet_look::theme::status(ui.ctx()).danger;
     let small = 12.0 * rivet_look::fonts::scale();
     if k.listening.as_deref() == Some(cmd) {
+        k.drawn = true;
         let mut stop = false;
         // Before the row's own controls, so a key meant for the binding doesn't press one.
         let pressed = capture(ui, k);
@@ -404,7 +426,12 @@ pub(super) fn row(ui: &mut egui::Ui, simple: bool, what: &str, cmd: &str) {
         ui.horizontal_wrapped(|ui| {
             what_label(ui, what);
             let keys: Vec<&String> = k.binds.iter().filter(|(keys, c)| c == cmd && !keys.contains("XF86")).map(|(keys, _)| keys).collect();
-            if keys.is_empty() {
+            // Its volume, brightness or media key stays with it; keys given here go beside it.
+            let own = has_own_key(&k.binds, cmd);
+            if own {
+                chip(ui, t!("set-shortcuts-keyboard-key"));
+            }
+            if keys.is_empty() && !own {
                 ui.label(egui::RichText::new(t!("set-shortcuts-no-keys")).color(ui.visuals().weak_text_color()));
             }
             for keys in keys {
@@ -417,6 +444,7 @@ pub(super) fn row(ui: &mut egui::Ui, simple: bool, what: &str, cmd: &str) {
         });
         if change {
             k.listening = Some(cmd.to_string());
+            k.drawn = true;
             k.taken = None;
             k.said = None;
         }
@@ -581,6 +609,18 @@ mod tests {
         assert!(!media_only(&c, LAUNCHER));
         // A command with no keys at all can be given some.
         assert!(!media_only(&c, "rivet-shell msg quick"));
+    }
+
+    #[test]
+    fn a_command_with_a_keyboard_key_can_have_keys_too() {
+        let (mut f, c) = file("");
+        let up = "rivet-shell msg volume up";
+        assert!(has_own_key(&commands(&c), up));
+        rebind(&mut f, &c, up, "Mod+F11").unwrap();
+        let c = Config::from_text(&f.text());
+        assert_eq!(keys(&f.text(), up), ["XF86AudioRaiseVolume", "Super+F11"]);
+        reset(&mut f, &c, up);
+        assert_eq!(f.text(), "");
     }
 
     #[test]
