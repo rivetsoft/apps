@@ -165,7 +165,7 @@ fn make_cover(_: &Job, _: &str) -> Result<Option<image::RgbaImage>, ()> {
 fn thumbnail(job: &Job) -> Option<egui::ColorImage> {
     let cache = crate::places::cache_home().join("thumbnails");
     // Never thumbnail the thumbnails.
-    if job.path.starts_with(&cache) {
+    if job.path.starts_with(&cache) || !crate::preview::plain_file(&job.path) {
         return None;
     }
     let uri = format!("file://{}", crate::places::percent_encode_path(&job.path));
@@ -491,6 +491,31 @@ fn md5(input: &[u8]) -> [u8; 16] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A pipe named like a picture gets no thumbnail and no preview, and neither waits on it:
+    /// opening one to read never returns until something writes to it.
+    #[test]
+    fn a_pipe_is_never_opened() {
+        let dir = std::env::temp_dir().join(format!("rivet-media-pipe-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let pipe = dir.join("photo.png");
+        if !std::process::Command::new("mkfifo").arg(&pipe).status().is_ok_and(|s| s.success()) {
+            return;
+        }
+        let (tx, rx) = channel();
+        let at = pipe.clone();
+        std::thread::spawn(move || {
+            let thumb = thumbnail(&Job { path: at.clone(), mime: "image/png".into(), mtime: None, px: 128 });
+            let seen = ["image/png", "video/mp4", "text/plain"].map(|mime| crate::preview::load(&at, mime, 0));
+            let _ = tx.send(thumb.is_none() && seen.iter().all(|p| p.image.is_none() && p.text.is_none()));
+        });
+        let done = rx.recv_timeout(Duration::from_secs(20));
+        // Let a reader that did get stuck go, so the folder can be removed.
+        let _ = std::os::unix::fs::OpenOptionsExt::custom_flags(std::fs::OpenOptions::new().write(true), 0o4000).open(&pipe);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(done, Ok(true));
+    }
 
     #[test]
     fn md5_matches_known_values() {

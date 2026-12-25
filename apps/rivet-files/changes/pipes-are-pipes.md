@@ -1,0 +1,1 @@
+- A pipe, socket or device is shown as what it is, whatever its name: one named like a picture or a video no longer stalls thumbnails or the preview.
