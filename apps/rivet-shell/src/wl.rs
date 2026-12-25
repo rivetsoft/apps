@@ -347,6 +347,11 @@ pub struct Shell {
     blur_cap: bool,
     // ---- the on-screen keyboard (osk.rs)
     osk: crate::osk::Osk,
+    /// Where the pointer last was over the keyboard, on its screen (from the left and the
+    /// bottom, as its margins count), and while its grip is dragged, where the keyboard and the
+    /// pointer were when the drag took hold.
+    osk_at: Option<(f32, f32)>,
+    osk_drag: Option<((i32, i32), (f32, f32))>,
     /// The compositor's virtual keyboards, and the one the on-screen keyboard types through
     /// while it shows.
     vk_mgr: Option<ZwpVirtualKeyboardManagerV1>,
@@ -576,6 +581,8 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
         blur_mgr,
         blur_cap: false,
         osk: Default::default(),
+        osk_at: None,
+        osk_drag: None,
         vk_mgr,
         vk: None,
         im_mgr,
@@ -2056,6 +2063,7 @@ impl Shell {
                 eprintln!("rivet-shell: {}", t!("osk-no-layout"));
                 return;
             }
+            self.clamp_osk();
             let surf = self.new_surf(Kind::Osk, None, 0);
             self.surfs.push(surf);
             self.osk.shown = true;
@@ -2065,6 +2073,8 @@ impl Shell {
                 self.osk_do(o);
             }
             self.surfs.retain(|s| s.kind != Kind::Osk);
+            self.osk_at = None;
+            self.osk_drag = None;
             if let Some(vk) = self.vk.take() {
                 vk.destroy();
             }
@@ -2087,18 +2097,53 @@ impl Shell {
             Out::Hide => self.osk_show(false, false),
             Out::Float(on) => self.change_settings(|s| s.osk_float = on),
             Out::Size(by) => self.change_settings(|s| s.osk_size = crate::osk::step_size(s.osk_size, by)),
-            Out::Move(by) => {
-                self.s.osk_x = (self.s.osk_x + by.x.round() as i32).max(0);
-                self.s.osk_y = (self.s.osk_y - by.y.round() as i32).max(0);
-                if let Some(surf) = self.surfs.iter().find(|s| s.kind == Kind::Osk) {
-                    shape_osk(&surf.layer, &self.s);
-                    surf.layer.commit();
+            Out::Grab => self.osk_drag = self.osk_at.map(|at| ((self.s.osk_x, self.s.osk_y), at)),
+            Out::Drag => {
+                let (Some((from, grab)), Some(now)) = (self.osk_drag, self.osk_at) else { return };
+                let to = crate::osk::dragged(from, grab, now, self.osk_size(), self.osk_screen());
+                if to != (self.s.osk_x, self.s.osk_y) {
+                    (self.s.osk_x, self.s.osk_y) = to;
+                    if let Some(surf) = self.surfs.iter().find(|s| s.kind == Kind::Osk) {
+                        shape_osk(&surf.layer, &self.s);
+                        surf.layer.commit();
+                    }
                 }
             }
             Out::Moved => {
-                self.s.save();
-                self.s_mtime = crate::config::mtime();
+                if self.osk_drag.take().is_some() {
+                    self.s.save();
+                    self.s_mtime = crate::config::mtime();
+                }
             }
+        }
+    }
+
+    /// The floating keyboard's size in points.
+    fn osk_size(&self) -> (u32, u32) {
+        let (w, h) = crate::osk::size(&self.s);
+        (w.unwrap_or(0), h)
+    }
+
+    /// The size of the screen the keyboard is on (or will be: the first), in points.
+    fn osk_screen(&self) -> Option<(u32, u32)> {
+        let name = self.surfs.iter().find(|s| s.kind == Kind::Osk).map(|s| s.output_name.as_str()).unwrap_or_default();
+        let infos: Vec<_> = self.output_state.outputs().filter_map(|o| self.output_state.info(&o)).collect();
+        let info = infos.iter().find(|i| !name.is_empty() && i.name.as_deref() == Some(name)).or(infos.first())?;
+        info.logical_size.map(|(w, h)| (w.max(0) as u32, h.max(0) as u32))
+    }
+
+    /// Bring a floating keyboard left off its screen (by an older drag, or a smaller screen)
+    /// back onto it, and keep that.
+    fn clamp_osk(&mut self) {
+        if !self.s.osk_float || self.osk_drag.is_some() {
+            return;
+        }
+        let Some(screen) = self.osk_screen() else { return };
+        let to = crate::osk::clamp((self.s.osk_x, self.s.osk_y), self.osk_size(), screen);
+        if to != (self.s.osk_x, self.s.osk_y) {
+            (self.s.osk_x, self.s.osk_y) = to;
+            self.s.save();
+            self.s_mtime = crate::config::mtime();
         }
     }
 
@@ -2116,6 +2161,7 @@ impl Shell {
                 self.osk_show(false, false);
             }
         }
+        self.clamp_osk();
         if let Some(surf) = self.surfs.iter_mut().find(|s| s.kind == Kind::Osk) {
             shape_osk(&surf.layer, &self.s);
             surf.layer.commit();
@@ -3260,6 +3306,12 @@ impl CompositorHandler for Shell {
             s.output_name = name;
             s.dirty = true;
         }
+        // The keyboard learns its screen, and comes back onto it if it was left off it.
+        let name = self.output_state.info(output).and_then(|i| i.name).unwrap_or_default();
+        if let Some(s) = self.surfs.iter_mut().find(|s| s.layer.wl_surface() == surface && s.kind == Kind::Osk && s.output_name != name) {
+            s.output_name = name;
+            self.sync_osk();
+        }
     }
     fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
 }
@@ -3278,6 +3330,9 @@ impl OutputHandler for Shell {
         for s in self.surfs.iter_mut().filter(|s| s.output.as_ref() == Some(&output)) {
             s.output_name = name.clone();
             s.dirty = true;
+        }
+        if self.osk.shown {
+            self.sync_osk();
         }
     }
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: wl_output::WlOutput) {
@@ -3363,6 +3418,9 @@ impl PointerHandler for Shell {
             }
             let pos = Pos2::new(e.position.0 as f32, e.position.1 as f32);
             let mods = self.kb_mods;
+            if self.surfs[i].kind == Kind::Osk && matches!(e.kind, PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. }) {
+                self.osk_at = Some(crate::osk::on_screen((self.s.osk_x, self.s.osk_y), self.surfs[i].size.1, pos));
+            }
             let s = &mut self.surfs[i];
             match &e.kind {
                 PointerEventKind::Enter { .. } if s.kind == Kind::Corner => {
@@ -3669,7 +3727,8 @@ fn shape_osk(layer: &LayerSurface, s: &Settings) {
             layer.set_anchor(Anchor::BOTTOM | Anchor::LEFT);
             layer.set_size(w, h);
             layer.set_margin(0, 0, s.osk_y, s.osk_x);
-            layer.set_exclusive_zone(0);
+            // Placed from the screen's own edges, over panels and docks, as its place is kept.
+            layer.set_exclusive_zone(-1);
         }
         None => {
             layer.set_anchor(Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);

@@ -405,8 +405,10 @@ pub enum Out {
     Float(bool),
     /// One size smaller (-1) or larger.
     Size(i32),
-    /// Dragged this far from where it was.
-    Move(Vec2),
+    /// A drag took hold of the grip.
+    Grab,
+    /// The grip is held: the keyboard follows the pointer.
+    Drag,
     /// The drag ended.
     Moved,
 }
@@ -433,8 +435,6 @@ pub struct Osk {
     /// The key held down by the pointer, and the keys that went down with it.
     held: Option<(usize, Vec<u32>)>,
     dwell: Option<Dwell>,
-    /// Where on the keyboard a drag took hold.
-    drag_from: Option<Pos2>,
 }
 
 /// The size of the keyboard's surface in points: across (none: the screen's width) and down.
@@ -442,6 +442,28 @@ pub fn size(s: &Settings) -> (Option<u32>, u32) {
     let k = s.osk_size as f32 / 100.0;
     let h = (HEAD + PAD * 2.0 + 5.0 * ROW * k + 4.0 * GAP).round() as u32;
     (s.osk_float.then(|| (FLOAT_W * k + PAD * 2.0).round() as u32), h)
+}
+
+/// Where a point on a floating keyboard is on its screen, as its margins count: from the left
+/// and from the bottom. `at` is the keyboard's place (`osk_x`, `osk_y`), `h` its height.
+pub fn on_screen(at: (i32, i32), h: u32, local: Pos2) -> (f32, f32) {
+    (at.0 as f32 + local.x, at.1 as f32 + h as f32 - local.y)
+}
+
+/// A floating keyboard's place kept on its screen: all of it when it fits, else its top left.
+pub fn clamp(at: (i32, i32), size: (u32, u32), screen: (u32, u32)) -> (i32, i32) {
+    let room = |screen: u32, size: u32| (screen as i32 - size as i32).max(0);
+    (at.0.clamp(0, room(screen.0, size.0)), at.1.clamp(0, room(screen.1, size.1)))
+}
+
+/// Where a drag puts the keyboard: where it was when the grip was taken, moved as far as the
+/// pointer has moved on screen since, kept on the screen when that's known.
+pub fn dragged(from: (i32, i32), grab: (f32, f32), now: (f32, f32), size: (u32, u32), screen: Option<(u32, u32)>) -> (i32, i32) {
+    let at = (from.0 + (now.0 - grab.0).round() as i32, from.1 + (now.1 - grab.1).round() as i32);
+    match screen {
+        Some(screen) => clamp(at, size, screen),
+        None => (at.0.max(0), at.1.max(0)),
+    }
 }
 
 /// The next size up or down from this one.
@@ -575,7 +597,6 @@ impl Osk {
         self.up(None, &mut out);
         self.stick = Default::default();
         self.dwell = None;
-        self.drag_from = None;
         out
     }
 
@@ -768,16 +789,12 @@ pub fn ui(ui: &mut egui::Ui, osk: &mut Osk, s: &Settings) -> Vec<Out> {
             p.circle_filled(grip.center() + Vec2::new(i as f32 * 7.0, 0.0), 1.6, weak);
         }
         if resp.drag_started() {
-            osk.drag_from = resp.interact_pointer_pos();
+            out.push(Out::Grab);
         }
-        if let (true, Some(from), Some(at)) = (resp.dragged(), osk.drag_from, resp.interact_pointer_pos()) {
-            let by = at - from;
-            if by != Vec2::ZERO {
-                out.push(Out::Move(by));
-            }
+        if resp.dragged() {
+            out.push(Out::Drag);
         }
         if resp.drag_stopped() {
-            osk.drag_from = None;
             out.push(Out::Moved);
         }
     }
@@ -901,6 +918,106 @@ mod tests {
 
     fn osk(layout: &str) -> Option<Osk> {
         Some(Osk { board: Some(board(layout)?), ..Default::default() })
+    }
+
+    /// The shell's side of a drag, against a compositor that moves the surface when told and
+    /// reports the pointer relative to wherever the surface was when it sent the event.
+    struct Drag {
+        size: (u32, u32),
+        screen: (u32, u32),
+        /// The place the shell asked for, and the place the compositor last applied.
+        at: (i32, i32),
+        shown: (i32, i32),
+        pointer: (f32, f32),
+        grab: Option<((i32, i32), (f32, f32))>,
+    }
+
+    impl Drag {
+        fn new(at: (i32, i32)) -> Drag {
+            Drag { size: (600, 220), screen: (1366, 768), at, shown: at, pointer: (0.0, 0.0), grab: None }
+        }
+        /// The pointer at a point on screen, from the left and the top.
+        fn pointer_at(&mut self, x: f32, y: f32) {
+            let top = self.screen.1 as f32 - self.shown.1 as f32 - self.size.1 as f32;
+            self.pointer = on_screen(self.at, self.size.1, Pos2::new(x - self.shown.0 as f32, y - top));
+        }
+        fn grab(&mut self, x: f32, y: f32) {
+            self.pointer_at(x, y);
+            self.grab = Some((self.at, self.pointer));
+        }
+        /// Several frames drawn while the grip is held, before the compositor catches up.
+        fn frames(&mut self) {
+            for _ in 0..3 {
+                let (from, grab) = self.grab.unwrap();
+                self.at = dragged(from, grab, self.pointer, self.size, Some(self.screen));
+            }
+        }
+        fn applied(&mut self) {
+            self.shown = self.at;
+        }
+        fn step(&mut self, x: f32, y: f32) {
+            self.pointer_at(x, y);
+            self.frames();
+            self.applied();
+        }
+    }
+
+    #[test]
+    fn a_drag_moves_the_keyboard_as_far_as_the_pointer() {
+        let mut d = Drag::new((100, 100));
+        d.grab(400.0, 460.0);
+        d.step(430.0, 460.0);
+        assert_eq!(d.at, (130, 100), "one 30 px step");
+
+        let mut d = Drag::new((100, 100));
+        d.grab(400.0, 460.0);
+        for i in 1..=60 {
+            d.step(400.0 + i as f32, 460.0);
+        }
+        assert_eq!(d.at, (160, 100), "60 steps of 1 px to the right");
+
+        // Up and to the left: the margin is from the bottom, so up is more.
+        let mut d = Drag::new((300, 100));
+        d.grab(600.0, 460.0);
+        d.step(550.0, 400.0);
+        assert_eq!(d.at, (250, 160));
+    }
+
+    #[test]
+    fn a_late_compositor_doesnt_add_up() {
+        let mut d = Drag::new((100, 100));
+        d.grab(400.0, 460.0);
+        // Events sent before the compositor applied the last move: off for a moment at most.
+        for i in 1..=20 {
+            d.pointer_at(400.0 + 5.0 * i as f32, 460.0);
+            d.frames();
+            if i % 3 == 0 {
+                d.applied();
+            }
+        }
+        d.applied();
+        d.step(500.0, 460.0);
+        assert_eq!(d.at, (200, 100));
+    }
+
+    #[test]
+    fn a_drag_stays_on_the_screen() {
+        let mut d = Drag::new((100, 100));
+        d.grab(400.0, 460.0);
+        d.step(800.0, 260.0);
+        d.step(2000.0, -500.0);
+        assert_eq!(d.at, (1366 - 600, 768 - 220));
+        d.step(-900.0, 2000.0);
+        assert_eq!(d.at, (0, 0));
+    }
+
+    #[test]
+    fn a_place_off_the_screen_comes_back() {
+        assert_eq!(clamp((5680, 40), (600, 220), (1366, 768)), (766, 40));
+        assert_eq!(clamp((-20, 9000), (600, 220), (1366, 768)), (0, 548));
+        assert_eq!(clamp((40, 40), (600, 220), (1366, 768)), (40, 40));
+        // Bigger than the screen: its top left stays on it.
+        assert_eq!(clamp((40, 40), (1600, 900), (1366, 768)), (0, 0));
     }
 
     #[test]
