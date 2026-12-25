@@ -561,7 +561,7 @@ fn buttons_on(p: &Painter, r: Rect, bar: &Bar, s: &State, bg: Color32, named: Op
         let size = (h * 0.46).round().max(10.0);
         match bar.look {
             Look::Boxes => {
-                let face = if down { tint(0.18) } else if lit { tint(0.1) } else { tint(0.04) };
+                let face = if down { tint(0.3) } else if lit { tint(0.2) } else { tint(0.04) };
                 let face = if lit && close { danger } else { face };
                 let rr = crate::theme::r_xs();
                 p.rect_filled(br, rr, face);
@@ -615,8 +615,15 @@ fn buttons_on(p: &Painter, r: Rect, bar: &Bar, s: &State, bg: Color32, named: Op
             }
             Look::Bevels => {
                 let c = crate::beige::of(&v);
-                crate::beige::paint_title_button(p, br, &c, down);
-                let col = if lit && close { seen(danger, c.face) } else { seen(if quiet { c.weak } else { c.text }, c.face) };
+                crate::beige::paint_title_button(p, br, &c, down, lit);
+                let face = crate::beige::title_button_face(&c, lit);
+                let col = if lit && close {
+                    seen(danger, face)
+                } else if lit {
+                    seen(c.accent, face)
+                } else {
+                    seen(if quiet { c.weak } else { c.text }, face)
+                };
                 symbol(p, if down { br.translate(Vec2::splat(1.0)) } else { br }, b, s, col, size, 1.5);
             }
             Look::Glyphs => {
@@ -927,6 +934,28 @@ pub fn with_ini_line(text: &str, section: &str, key: &str, value: Option<&str>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What a bar draws, as text to compare.
+    fn drawn(style: Style, hover: Option<Button>) -> String {
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            let p = ui.ctx().layer_painter(egui::LayerId::background());
+            let s = State { title: "Files", active: true, hover, over_buttons: hover.is_some(), pressed: false, maximized: false, floating: false, icon: None, minimize_is: Button::Minimize, fill: None, ink: None };
+            paint(&p, Rect::from_min_size(Pos2::ZERO, Vec2::new(480.0, 34.0)), &Bar::of(style), &s);
+        });
+        out.textures_delta.clear();
+        format!("{:?}", out.shapes)
+    }
+
+    #[test]
+    fn every_button_lights_up_under_the_pointer() {
+        for style in Style::ALL {
+            let still = drawn(style, None);
+            for b in [Button::Close, Button::Maximize, Button::Minimize] {
+                assert_ne!(drawn(style, Some(b)), still, "{style:?}: {b:?} shows no hover");
+            }
+        }
+    }
 
     #[test]
     fn choices_round_trip() {
