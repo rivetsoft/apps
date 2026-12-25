@@ -1045,7 +1045,7 @@ wl-screen-corner = Screen corner
 
 ## Settings
 
-settings-system-user = System User
+settings-system-user = Profile
 settings-online-accounts = Online Accounts
 settings-import-export = Import / Export
 settings-wallpaper = Wallpaper
@@ -1053,7 +1053,8 @@ settings-appearance = Appearance
 # The row along the top of the Appearance page: its parts. The others are its cards' titles.
 settings-appearance-style-and-colors = Style and colors
 settings-appearance-windows = Windows
-settings-applications = Applications
+# A page's name: it turns on the theme's colors in other programs (terminals, editors, browsers).
+settings-applications = App Colors
 settings-network = Network
 settings-sound = Sound
 settings-panels = Panels
@@ -1067,6 +1068,11 @@ settings-displays = Displays
 settings-idle-lock = Idle & Lock
 settings-plugins = Plugins
 settings-about = About
+# Links on the About page.
+settings-about-docs = Docs
+settings-about-report-a-problem = Report a Problem
+# Over a Keys card's rows under Softcore: each row shows what a key does and Softcore's keys for it.
+set-shortcuts-softcore-has-these-keys = Softcore already has keys for these.
 settings-shortcuts = Shortcuts
 settings-simple = Simple
 settings-advanced = Advanced
@@ -1113,6 +1119,8 @@ settings-not-used = Not used
 settings-not-on-a-panel = { $item } isn't on a panel. Add it with "Add Item" to change how it shows.
 # A choice whose app or theme isn't on this computer anymore.
 settings-not-installed = { $name } (Not Installed)
+# A button beside a pinned Rivet app that isn't installed. Opens Rivet Manager.
+settings-install-in-rivet-manager = Install in Rivet Manager
 settings-update-rivets-colors = Update Rivet's Colors
 settings-updates-rivets-colors-in-matugen-and-recolors-th = Updates Rivet's colors in matugen and recolors the desktop now
 settings-template-updated-remaking-the-colors-now = Template updated. Remaking the colors now.
@@ -1216,8 +1224,10 @@ settings-puts-back-the-widgets-a-new-setup-has-where-it-h = Puts back the widget
 settings-to-open-it-with-a-key-bind-this-in-your-composit = To open it with a key, bind this in your compositor's settings.
 settings-open-the-hud = Open the HUD
 settings-open-in = Open in { $name }
-settings-the-weathers-place-and-units-are-on-the-system-u = The weather's place and units are on the System User page.
-settings-choose-the-weathers-place-on-the-system-user-pag = Choose the weather's place on the System User page.
+# On the Widgets page, over the button below, when the weather widget has no place chosen.
+settings-the-weather-widget-has-no-place-yet = The weather widget has no place yet.
+# A button on the Widgets page: opens the Profile page at its Weather card.
+settings-weather-place-and-units = Weather Place and Units
 settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d = A panel, dock, widgets and wallpaper for Wayland desktops.
 settings-couldnt-save-the-style = Couldn't save the style: { $e }
 # The Cursor card on Appearance: the choice that gives the cursors of the style chosen above.
@@ -1281,8 +1291,11 @@ set-colors-secondary = Secondary
 set-colors-tertiary = Tertiary
 set-colors-button = Button
 set-colors-make-colors-with-matugen-when-the-wallpaper-chan = Make colors with matugen when the wallpaper changes
+# In the Simple view, in place of the line above: the same switch without the program's name.
+set-colors-make-colors-from-the-wallpaper = Make colors from the wallpaper
 set-colors-the-shell-follows-the-colors-another-theme-tool = The shell follows the colors another theme tool sets for the desktop.
-set-colors-matugen-isnt-installed-so-no-colors-are-made-pic = matugen isn't installed, so no colors are made. Pick a palette to use colors without it.
+# Keep matugen: it's the program to install.
+set-colors-matugen-isnt-installed-so-no-colors-are-made-pic = Install matugen to make colors from the wallpaper, or pick a palette.
 set-colors-light-or-dark = Light or dark
 set-colors-dark = Dark
 set-colors-light = Light
@@ -1752,7 +1765,7 @@ set-nav-what-happens-when-the-computer-is-idle-and-the-l = What happens when the
 set-nav-what-you-copied-lately-to-copy-again = What you copied lately, to copy again
 set-nav-the-apps-that-open-links-folders-and-each-kind-o = The apps that open links, folders and each kind of file
 set-nav-plugins-that-add-to-the-shell-and-commands-that = Plugins that add to the shell, and commands that run on events
-set-nav-the-compositors-windows-columns-keyboard-pointer = The compositor's windows, columns, keyboard, pointer and key bindings
+set-nav-the-compositors-windows-columns-keyboard-pointer = How Softcore arranges windows, and its keyboard, pointer and keys
 set-nav-settings = Settings
 # The Settings window's title.
 settings-window-title = Rivet Shell Settings
@@ -2091,13 +2104,13 @@ set-sound-couldnt-be-read = Sound couldn't be read: { $e }.
 
 ## Settings: apps in the theme's colors
 
-set-themed-apps-none-of-kitty-ghostty-alacritty-foot-zed-or-btop = None of kitty, Ghostty, Alacritty, foot, Zed or btop is installed.
+set-themed-apps-none-of-kitty-ghostty-alacritty-foot-zed-or-btop = None of kitty, Ghostty, Alacritty, foot or Zed is installed.
 set-themed-apps-each-one-turned-on-changes-with-the-wallpaper = Each one turned on changes with the wallpaper.
 # Follows the sentence before it, so it starts with a space.
 set-themed-apps-it-shows-in-windows-opened-after-a-change = {" "}It shows in windows opened after a change.
 set-themed-apps-add-the-line = Add the Line
 set-themed-apps-install-qt6ct-to-give-qt-apps-such-as-ladybird-t = Install qt6ct to give Qt apps such as Ladybird the theme's colors.
-set-themed-apps-qt-apps-in-the-themes-colors = Qt apps in the theme's colors
+set-themed-apps-qt-apps-in-the-themes-colors = Apps built with Qt in the theme's colors
 set-themed-apps-use-these-colors = Use These Colors
 set-themed-apps-sets-the-color-scheme-in-qt6ct-everything-else-i = Sets the color scheme in qt6ct. Everything else in its settings stays.
 set-themed-apps-qt6ct-has-colors-of-its-own-chosen = qt6ct has colors of its own chosen.
@@ -2341,7 +2354,8 @@ section-softcore = Softcore
 section-output = Output
 section-input = Input
 section-terminals-and-editors = Terminals and editors
-section-qt-apps = Qt apps
+section-other-apps = Other apps
+section-apps-built-with-qt = Apps built with Qt
 section-you = You
 section-weather = Weather
 section-connections = Connections
@@ -2744,6 +2758,7 @@ cli-help-msg =
     the Nth copy in its list again), clipboard clear; volume up|down|mute|N,
     mic mute, brightness up|down|N, media play-pause|next|previous|raise,
     dnd, night-light, keep-awake (each turns it on or off);
+    osk (shows or hides the on-screen keyboard; add show or hide);
     subpanel NAME (opens or closes that sub panel; add open,
     close or stay); lock, unlock, settings,
     wallpaper PATH|random|next|previous, reload, quit
@@ -3012,3 +3027,53 @@ find-reduce-motion-words = accessibility a11y animations animation motion sickne
 section-zoom = Zoom
 section-typing = Typing
 set-access-zoom-keys = Super+Alt+8 turns it on or off; Super+Alt+= and Super+Alt+- zoom in and out.
+osk-name = On-screen keyboard
+osk-keys = Keys
+osk-shift = Shift
+osk-ctrl = Ctrl
+osk-caps = Caps
+osk-caps-lock = Caps Lock
+osk-escape = Escape
+osk-backspace = Backspace
+osk-tab = Tab
+osk-enter = Enter
+osk-space = Space
+osk-left = Left
+osk-right = Right
+osk-up = Up
+osk-down = Down
+osk-home = Home
+osk-end = End
+osk-page-up = Page Up
+osk-page-down = Page Down
+osk-insert = Insert
+osk-delete = Delete
+osk-page-up-short = PgUp
+osk-page-down-short = PgDn
+osk-insert-short = Ins
+osk-delete-short = Del
+osk-letters = Letters
+osk-symbols = Symbols
+osk-smaller = Smaller keys
+osk-larger = Larger keys
+osk-dock = Dock along the bottom
+osk-float = Float
+osk-hide = Hide keyboard
+osk-move = Move keyboard
+osk-no-typing = This desktop doesn't accept typing from an on-screen keyboard.
+osk-no-layout = Couldn't read the keyboard layout, so the on-screen keyboard has no keys to show.
+bar-on-screen-keyboard = On-screen keyboard
+item-keyboard = Keyboard
+item-keyboard-about = Shows or hides the on-screen keyboard.
+section-on-screen-keyboard = On-screen keyboard
+find-on-screen-keyboard = On-screen keyboard
+find-on-screen-keyboard-words = accessibility a11y osk virtual keyboard touch type click keys pointer mouse dwell hover sticky
+set-access-osk = On-screen keyboard
+set-access-osk-hint = Type by clicking keys on the screen. Add the Keyboard item on the Panels page to show and hide it.
+set-access-osk-auto = Show when a text field is ready for typing
+set-access-osk-float = Float instead of docking along the bottom
+set-access-osk-size = Key size
+set-access-osk-dwell = Type by resting the pointer on a key
+set-access-osk-dwell-hint = For typing without pressing a button.
+set-access-osk-dwell-time = Rest for
+set-access-osk-seconds = { $seconds } s

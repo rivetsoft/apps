@@ -186,6 +186,7 @@ catalog-answered = 应用目录地址返回 { $status }
 catalog-not-text = 应用目录不是文本
 catalog-sig-unfetched = 无法获取应用目录的签名（返回 { $status }）
 catalog-sig-bad = 应用目录的签名校验失败，因此未使用
+catalog-older = 提供的应用目录生成于 { $made }，早于本机保存的目录（{ $kept }），因此未使用
 catalog-cant-keep = 无法将应用目录保存到 { $path }
 catalog-newer = 应用目录的格式（{ $format }）比 { $program } 能读取的格式（{ $reads }）更新
 catalog-garbled = 无法解析应用目录（{ $detail }）

@@ -107,16 +107,31 @@ pub(crate) fn cover(path: &Path, px: u32) -> Result<Cover, CoverError> {
     Ok(Cover { bitmap: Bitmap { width, height, rgba: small.into_raw() }, pages: pages.len(), title: None, author: None })
 }
 
-/// The biggest page a cover is made from.
+/// The biggest page read, unpacked: a few bytes in a zip can say they are any size.
 const MAX_PAGE: u64 = 64 << 20;
+
+/// A page's bytes, or an error for one over `most`, read no further than that.
+fn page_bytes(page: impl Read, most: u64) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    page.take(most + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > most {
+        return Err(rivet_i18n::t!("error-picture", error = format!("over {} MB", most >> 20)));
+    }
+    Ok(bytes)
+}
 
 /// The pictures under a folder, as paths relative to `top`.
 fn walk(top: &Path, dir: &Path, out: &mut Vec<String>) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
         let p = e.path();
-        if p.is_dir() {
+        // What the entry is itself: a link is not followed (it can point at any folder on the
+        // computer), and a pipe would never finish being read.
+        let Ok(kind) = e.file_type() else { continue };
+        if kind.is_dir() {
             walk(top, &p, out);
+        } else if !kind.is_file() {
+            continue;
         } else if let Ok(rel) = p.strip_prefix(top) {
             let rel = rel.to_string_lossy().into_owned();
             if is_picture(&rel) {
@@ -134,13 +149,10 @@ impl Comic {
             return Ok(&self.decoded[0].1);
         }
         let name = self.pages.get(i).ok_or(rivet_i18n::t!("error-no-page"))?;
-        let mut bytes = Vec::new();
-        match &mut self.source {
-            Source::Zip(z) => {
-                z.by_name(name).map_err(|e| e.to_string())?.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
-            }
-            Source::Folder(_, root) => bytes = std::fs::read(root.join(name)).map_err(|e| e.to_string())?,
-        }
+        let bytes = match &mut self.source {
+            Source::Zip(z) => page_bytes(z.by_name(name).map_err(|e| e.to_string())?, MAX_PAGE)?,
+            Source::Folder(_, root) => page_bytes(File::open(root.join(name)).map_err(|e| e.to_string())?, MAX_PAGE)?,
+        };
         let img = decode(&bytes)?;
         self.decoded.push_front((i, img));
         self.decoded.truncate(3);
@@ -178,6 +190,51 @@ impl Document for Comic {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A page that unpacks to more than the most a page may be is refused, not read whole.
+    #[test]
+    fn a_page_too_big_is_refused() {
+        let base = std::env::temp_dir().join(format!("rivet-doc-bomb-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let path = base.join("Story.cbz");
+        let mut zip = zip::ZipWriter::new(File::create(&path).unwrap());
+        zip.start_file("page 1.png", zip::write::SimpleFileOptions::default()).unwrap();
+        std::io::Write::write_all(&mut zip, &vec![0u8; 3 << 20]).unwrap();
+        zip.finish().unwrap();
+        assert!(std::fs::metadata(&path).unwrap().len() < 64 * 1024, "a few bytes in the zip");
+        let mut z = zip::ZipArchive::new(File::open(&path).unwrap()).unwrap();
+        assert!(page_bytes(z.by_name("page 1.png").unwrap(), 1 << 20).is_err());
+        assert_eq!(page_bytes(z.by_name("page 1.png").unwrap(), 3 << 20).unwrap().len(), 3 << 20);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// A comic that is a tar holding a link to a folder elsewhere and a pipe named like a
+    /// page: neither is a page, and opening it ends.
+    #[test]
+    fn links_and_pipes_are_not_pages() {
+        if !rivet_archive::has("tar") {
+            return;
+        }
+        let base = std::env::temp_dir().join(format!("rivet-doc-cbt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("elsewhere")).unwrap();
+        std::fs::create_dir_all(base.join("pages")).unwrap();
+        RgbaImage::new(20, 40).save(base.join("elsewhere/secret.png")).unwrap();
+        RgbaImage::new(20, 40).save(base.join("pages/page 1.png")).unwrap();
+        std::os::unix::fs::symlink(base.join("elsewhere"), base.join("pages/more")).unwrap();
+        std::os::unix::fs::symlink(base.join("elsewhere/secret.png"), base.join("pages/page 2.png")).unwrap();
+        let pipe = std::ffi::CString::new(base.join("pages/page 3.png").to_string_lossy().as_bytes()).unwrap();
+        // SAFETY: mkfifo(3) with a path that ends in a zero byte.
+        assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) }, 0);
+        let comic = base.join("Story.cbt");
+        let packed = std::process::Command::new("tar").arg("-cf").arg(&comic).args(["page 1.png", "page 2.png", "page 3.png", "more"]).current_dir(base.join("pages")).output().unwrap();
+        assert!(packed.status.success());
+        let c = open(&comic).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(c.pages, ["page 1.png"]);
+        drop(c);
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     /// A .cb7 made here with the system's tools opens as pages, in order, at their sizes.
     #[test]

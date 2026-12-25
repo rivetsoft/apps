@@ -270,6 +270,8 @@ catalog-answered = the catalog's address answered { $status }
 catalog-not-text = the catalog isn't text
 catalog-sig-unfetched = the catalog's signature couldn't be fetched (it answered { $status })
 catalog-sig-bad = the catalog's signature didn't check out, so it wasn't used
+# $made and $kept are times, like 2026-12-22T07:00:00Z.
+catalog-older = the catalog on offer was made at { $made }, before the one kept here ({ $kept }), so it wasn't used
 catalog-cant-keep = couldn't keep the catalog in { $path }
 # $format and $reads are the catalog's format numbers.
 catalog-newer = the catalog is in a newer format ({ $format }) than { $program } reads ({ $reads })

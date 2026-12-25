@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look", features = ["app-icons"] }
+softcore-settings = { path = "../softcore/crates/softcore-settings" }
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 rivet-i18n = { path = "../../crates/rivet-i18n" }
 # The processor, memory and battery, read as Rivet Gauge reads them.
@@ -53,6 +54,10 @@ zbus = { version = "5", default-features = false, features = ["blocking-api", "a
 wayland-protocols = { version = "0.32", features = ["client", "unstable", "staging"] }
 # Clipboard history, where the compositor has ext-data-control only in its wlr form.
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+# The on-screen keyboard: it types through the compositor's virtual keyboard, hears of text
+# fields as an input method, and reads its keys from the person's layout.
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+xkbcommon = { version = "0.9", default-features = false }
 
 # What the rivet command knows about this app (docs/cli.md).
 [package.metadata.rivet]

@@ -1,0 +1,1 @@
+- A link in a message opens only when it is a web page, a mail address, a phone number or a place; a link to a file on this computer or to another app's own kind of address does nothing.

@@ -67,6 +67,12 @@ pub fn has(bin: &str) -> bool {
     std::env::var_os("PATH").map(|p| std::env::split_paths(&p).any(|d| d.join(bin).is_file())).unwrap_or(false)
 }
 
+/// Whether this is a file with bytes of its own to read (through a link or not). A pipe named
+/// like a picture would never finish opening, and a device never ends.
+pub(crate) fn plain_file(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| m.is_file())
+}
+
 /// Build the preview (slow: call from a background thread).
 pub fn load(path: &Path, mime: &str, size: u64) -> Preview {
     load_px(path, mime, size, PREVIEW_PX)
@@ -74,6 +80,9 @@ pub fn load(path: &Path, mime: &str, size: u64) -> Preview {
 
 /// Like [`load`], with pictures and video frames up to `px` on their longest edge.
 pub fn load_px(path: &Path, mime: &str, size: u64, px: u32) -> Preview {
+    if !plain_file(path) {
+        return Preview::default();
+    }
     match kind_of(mime) {
         Kind::Image => image_preview(path, size, px),
         Kind::Video => media_preview(path, true, px),

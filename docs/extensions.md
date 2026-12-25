@@ -236,6 +236,10 @@ On Linux its program runs in a sandbox too (built, `sandbox`), which holds it to
 - **Landlock** (in the kernel since 5.13) otherwise, with no extra program: the same folders
   reachable and nothing else, but the rest is still there to see by name, and the network is held
   only from kernel 6.7, and only for TCP.
+- **No sockets out.** Under either, a system call filter keeps the program from making a Unix
+  socket, so it can't reach the session bus, Wayland, X11 or the compositor's own socket, and
+  without `network` it can make no socket at all (on x86-64 and ARM64). From Linux 6.12 Landlock
+  also keeps it from signalling programs outside the sandbox.
 - **The files its calls name** are a Files action's paths, and the open note or file with its vault
   or folder for a plugin with `read`; read-only, and changeable with `write` too. A call that names
   something the running program can't reach starts it again with that added.
@@ -246,8 +250,12 @@ On Linux its program runs in a sandbox too (built, `sandbox`), which holds it to
   try a plugin under each.
 
 - **FreeBSD** (where 16 of the apps run): the process boundary and permissions now; Capsicum later.
-- **Declarative contributions** run nothing and need no sandbox. Filters run the program the
-  person installed (rustfmt), not code from the plugin.
+- **Declarative contributions** run nothing and need no sandbox.
+- **Filters** run a program the person installed (rustfmt), but with the plugin's words after it,
+  so they run in the same sandbox: the file's folder (or the open folder it's in) and the
+  person's own tools (`~/.cargo/bin`, `~/.rustup`, `~/.local/bin` and the like) read-only, no
+  network, nothing else of the home. With no sandbox, a plugin with a filter waits for Run Without
+  a Sandbox as one with a program does.
 
 What the list adds, as it does for Rivet Shell now: every listing and every update is reviewed by
 Rivetsoft before it's merged, each release is pinned by its SHA-256, and a release found harmful is

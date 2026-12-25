@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=gaugectl
+GenericName=System Monitor
+Comment=Watch the processor, memory, disks and network, and end processes, in a terminal
+Exec=gaugectl
+Icon=gaugectl
+Terminal=true
+NoDisplay=true
+Categories=System;ConsoleOnly;Monitor;
+Keywords=rivet;processes;cpu;memory;top;monitor;

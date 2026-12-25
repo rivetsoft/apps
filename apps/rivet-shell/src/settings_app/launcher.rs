@@ -143,10 +143,14 @@ impl SettingsApp {
                 hint(ui, t!("set-launcher-only-when-the-launcher-opens-in-the-middle"));
             }
         });
+        let (simple, cmd) = (self.s.settings_simple, "rivet-shell msg launcher");
+        if simple && !super::shortcuts::any(&[cmd]) {
+            return;
+        }
         section(ui, "Keys", &mut |ui| {
-            hint(ui, t!("set-launcher-bind-this-in-your-compositors-settings"));
+            super::shortcuts::lead(ui, &[cmd], t!("set-launcher-bind-this-in-your-compositors-settings"));
             ui.add_space(6.0);
-            super::controls::command(ui, t!("set-launcher-open-the-launcher"), "rivet-shell msg launcher");
+            super::shortcuts::row(ui, simple, t!("set-launcher-open-the-launcher"), cmd);
         });
     }
 

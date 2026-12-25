@@ -51,6 +51,7 @@ mod plugins;
 mod presets;
 mod profiles_page;
 mod search;
+mod shortcuts;
 mod softcore_page;
 mod weather_opts;
 mod window_look;
@@ -428,7 +429,8 @@ impl SettingsApp {
         // overview of every page, as it does for a person. Appearance/Icons opens one of its parts.
         let home = std::env::var("RIVET_SHELL_PAGE").is_err();
         let link = std::env::var("RIVET_SHELL_PAGE").unwrap_or_default();
-        let (named, part) = link.split_once('/').unwrap_or((&link, ""));
+        let whole = Page::ALL.into_iter().any(|x| x.english().eq_ignore_ascii_case(link.trim()));
+        let (named, part) = if whole { (link.as_str(), "") } else { link.split_once('/').unwrap_or((&link, "")) };
         let page = Page::ALL.into_iter().find(|x| x.english().eq_ignore_ascii_case(named.trim()) && x.shown()).unwrap_or_default();
         if page == Page::Appearance
             && let Some(p) = appearance::Part::named(part)
@@ -1026,7 +1028,7 @@ impl SettingsApp {
                 }
             } else if rivet_look::style::desktop() == rivet_look::style::Style::Beige {
                 hint(ui, t!("settings-warm-beige-with-beveled-buttons-and-title-bars"));
-            } else {
+            } else if rivet_look::style::desktop() == rivet_look::style::Style::Retro {
                 hint(ui, match rivet_look::style::strength() {
                     rivet_look::style::Strength::Calm => t!("settings-retro-draws-the-shell-and-every-rivet-app-with-q"),
                     rivet_look::style::Strength::Loud => t!("settings-retro-draws-the-shell-and-every-rivet-app-with-i"),
@@ -1273,10 +1275,10 @@ impl SettingsApp {
                 });
             });
         });
-        section(ui, "Keys", &mut |ui| {
-            hint(ui, t!("settings-bind-these-in-your-compositors-settings"));
-            ui.add_space(6.0);
-            for (cmd, what) in [
+        // Under Softcore, the keys it has for these; elsewhere, commands to bind to keys, for
+        // people who set up their own compositor (Advanced only).
+        let simple = self.s.settings_simple;
+        let rows = [
                 ("rivet-shell msg launcher", t!("settings-the-launcher")),
                 ("rivet-shell msg control-center", t!("settings-quick-settings")),
                 ("rivet-shell msg volume up | down | mute", t!("settings-volume")),
@@ -1287,8 +1289,16 @@ impl SettingsApp {
                 ("rivet-shell msg wallpaper random | next | previous", t!("settings-another-wallpaper")),
                 ("rivet-shell msg power", t!("settings-the-power-menu")),
                 ("rivet-shell msg lock", t!("settings-lock-the-screen")),
-            ] {
-                controls::command(ui, what, cmd);
+        ];
+        let cmds = rows.map(|(cmd, _)| cmd);
+        if simple && !shortcuts::any(&cmds) {
+            return;
+        }
+        section(ui, "Keys", &mut |ui| {
+            shortcuts::lead(ui, &cmds, t!("settings-bind-these-in-your-compositors-settings"));
+            ui.add_space(6.0);
+            for (cmd, what) in rows {
+                shortcuts::row(ui, simple, what, cmd);
             }
         });
     }
@@ -1346,6 +1356,9 @@ impl SettingsApp {
         let mut op: Option<(usize, i32)> = None;
         let mut add: Option<String> = None;
         let candidates: Vec<(String, String)> = self.apps.iter().filter(|a| !self.s.dock_apps.iter().any(|d| find_app(&self.apps, d).is_some_and(|x| x.id == a.id))).filter(|a| self.add_filter.is_empty() || a.name.to_lowercase().contains(&self.add_filter.to_lowercase())).take(200).map(|a| (a.id.trim_end_matches(".desktop").to_string(), a.name.clone())).collect();
+        // A pinned Rivet app that isn't installed can be had from Rivet Manager, when that is.
+        let shot = self.shot.is_some();
+        let manager = shot || crate::browser::on_path("rivet-manager").is_some();
         section(ui, "Pinned apps", &mut |ui| {
             let n = pinned.len();
             for (i, (id, a)) in pinned.iter().enumerate() {
@@ -1356,10 +1369,14 @@ impl SettingsApp {
                     }
                     match a {
                         Some(a) => ui.label(&a.name),
-                        None => ui.label(egui::RichText::new(t!("settings-not-installed", name = id.as_str())).color(ui.visuals().weak_text_color())),
+                        None => {
+                            let name = pin_name(id);
+                            ui.label(egui::RichText::new(t!("settings-not-installed", name = name.as_str())).color(ui.visuals().weak_text_color()))
+                        }
                     };
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
+                        let wanted = a.is_none() && manager && rivet_app(id).is_some();
                         if rivet_look::widgets::trash_button(ui).tip(t!("settings-unpin")).clicked() {
                             op = Some((i, 0));
                         }
@@ -1368,6 +1385,12 @@ impl SettingsApp {
                         }
                         if rivet_look::widgets::arrow_button(ui, true, i > 0).role(Role::Button, t!("settings-move-left")).on_hover_text(t!("settings-move-left-2")).clicked() {
                             op = Some((i, -1));
+                        }
+                        if wanted {
+                            ui.add_space(6.0);
+                            if controls::button(ui, controls::Icon::Download, t!("settings-install-in-rivet-manager")).clicked() && !shot {
+                                crate::sys::spawn("rivet-manager", &[]);
+                            }
                         }
                     });
                 });
@@ -1440,15 +1463,96 @@ impl SettingsApp {
                 }
             });
         });
-        // The weather's place and units are the person's, on the System User page.
+        // The weather's place and units are the person's, on the Profile page.
         if self.s.shows_weather() {
-            hint(ui, if self.s.weather_at.is_some() { t!("settings-the-weathers-place-and-units-are-on-the-system-u") } else { t!("settings-choose-the-weathers-place-on-the-system-user-pag") });
+            if self.s.weather_at.is_none() {
+                hint(ui, t!("settings-the-weather-widget-has-no-place-yet"));
+                ui.add_space(4.0);
+            }
+            if controls::button(ui, controls::Icon::Forward, t!("settings-weather-place-and-units")).clicked() {
+                self.page = Page::User;
+                search::reveal(ui.ctx(), "Weather");
+            }
         }
     }
 
     fn about_page(&mut self, ui: &mut egui::Ui) {
         prefs::about(ui, self.app_icon.as_ref(), "Rivet Shell", env!("CARGO_PKG_VERSION"), t!("settings-a-panel-dock-widgets-and-wallpaper-for-wayland-d"));
+        let weak = ui.visuals().weak_text_color();
+        let shot = self.shot.is_some();
+        ui.vertical_centered(|ui| {
+            ui.add_space(6.0);
+            ui.hyperlink_to(t!("settings-about-docs"), "https://rivetsoft.github.io/docs/");
+            ui.add_space(6.0);
+            ui.hyperlink_to(t!("settings-about-report-a-problem"), concat!(env!("CARGO_PKG_REPOSITORY"), "/issues/new"));
+            ui.add_space(18.0);
+            for line in about_lines(shot) {
+                ui.label(egui::RichText::new(line).color(weak));
+            }
+        });
     }
+}
+
+/// Under About's links: Softcore's version when it runs the session, then the system and its
+/// kernel. Read once; screenshots show a sample, never this computer's.
+fn about_lines(shot: bool) -> &'static [String] {
+    static LINES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    LINES.get_or_init(|| {
+        let mut out = Vec::new();
+        if softcore_page::available() {
+            let version = if shot { Some("0.1.0".to_string()) } else { crate::softcore::ask(&["--version"]).ok().and_then(|v| v.lines().next().and_then(|l| l.split_whitespace().last()).map(str::to_string)) };
+            if let Some(v) = version {
+                out.push(format!("Softcore {v}")); // check-app: allow
+            }
+        }
+        if shot {
+            out.push("Fedora Linux 43 · 6.17.4".to_string()); // check-app: allow
+            return out;
+        }
+        let release = std::fs::read_to_string("/etc/os-release").or_else(|_| std::fs::read_to_string("/usr/lib/os-release")).unwrap_or_default();
+        let field = |k: &str| release.lines().find_map(|l| l.strip_prefix(k)).map(|v| v.trim().trim_matches('"').to_string()).unwrap_or_default();
+        let system = [field("PRETTY_NAME="), field("NAME=")].into_iter().find(|s| !s.is_empty());
+        let kernel = rivet_xdg::system::kernel_release();
+        let line = [system, kernel].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+        if !line.is_empty() {
+            out.push(line);
+        }
+        out
+    })
+}
+
+/// The Rivet apps by their desktop ids, for naming one that isn't installed.
+const RIVET_APPS: &[(&str, &str)] = &[
+    ("rivet-files", "Rivet Files"),
+    ("rivet-terminal", "Rivet Terminal"),
+    ("rivet-edit", "Rivet Edit"),
+    ("rivet-notes", "Rivet Notes"),
+    ("rivet-ftp", "Rivet FTP"),
+    ("rivet-snip", "Rivet Snip"),
+    ("rivet-vice", "Rivet Vice"),
+    ("rivet-cinema", "Rivet Cinema"),
+    ("rivet-calendar", "Rivet Calendar"),
+    ("rivet-color", "Rivet Color"),
+    ("rivet-longshot", "Rivet Long Shot"),
+    ("rivet-reader", "Rivet Reader"),
+    ("rivet-manager", "Rivet Manager"),
+];
+
+/// A Rivet app's name from its desktop id.
+fn rivet_app(id: &str) -> Option<&'static str> {
+    let id = id.trim_end_matches(".desktop");
+    RIVET_APPS.iter().find(|(i, _)| *i == id).map(|(_, name)| *name)
+}
+
+/// A name for a pinned app that isn't installed: a Rivet app's own, else the id's last part
+/// with a capital ("org.mozilla.firefox" is Firefox).
+fn pin_name(id: &str) -> String {
+    if let Some(name) = rivet_app(id) {
+        return name.to_string();
+    }
+    let last = id.trim_end_matches(".desktop").rsplit('.').next().unwrap_or(id);
+    let mut c = last.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_else(|| id.to_string())
 }
 
 /// What the file picker was asked for.

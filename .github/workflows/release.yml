@@ -41,8 +41,9 @@ on:
         required: false
         default: ""
 
+# Read by default: only the jobs that make or add to a release may write (below).
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref_name }}-${{ inputs.app }}
@@ -55,6 +56,9 @@ jobs:
     # The same system the portable builds are checked on in ci.yml (glibc 2.35).
     runs-on: ubuntu-22.04
     timeout-minutes: 90
+    # Makes the draft release. Never runs on a pull request.
+    permissions:
+      contents: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -80,6 +84,8 @@ jobs:
 
       - name: Which app, and is the tag right
         id: app
+        env:
+          ASKED: ${{ inputs.app }}
         run: |
           set -eu
           . utilities/lib/apps.sh
@@ -99,7 +105,10 @@ jobs:
               exit 1
             fi
           else
-            app=${{ inputs.app }}
+            # From the environment, never written into this script: what's typed in Run workflow
+            # is a word here, not shell.
+            app=$ASKED
+            is_app "$app" || { echo "::error::$app isn't an app (one of: $ALL_APPS)"; exit 1; }
             app_select "$app"
           fi
           grep -q "^## $(app_version)\$" "$APP/CHANGELOG.md" || { echo "::error::$APP/CHANGELOG.md has no section for $(app_version)"; exit 1; }
@@ -239,6 +248,11 @@ jobs:
     # GitHub's own runner: the VM needs KVM and all of the machine (freebsd.yml).
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    # Adds the download to the release. A job's permissions can't depend on the event, so a
+    # rehearsal from a branch of this repository holds them too (a fork's never does); its
+    # "Add it to the release" step doesn't run.
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -311,6 +325,10 @@ jobs:
     if: (github.event_name == 'push' && startsWith(github.ref_name, 'softcore-v')) || (github.event_name == 'workflow_dispatch' && inputs.backfill == '' && inputs.app == 'softcore') || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    # Makes Softcore's draft release. As with the FreeBSD job, a rehearsal from a branch of this
+    # repository holds the permission without using it.
+    permissions:
+      contents: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:

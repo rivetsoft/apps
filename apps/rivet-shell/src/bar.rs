@@ -183,6 +183,7 @@ fn want(b: &Bar, id: &str) -> Option<(f32, bool)> {
         }
         "notifications" => (if b.m.extra.notifying { SLOT } else { return None }, false),
         "clipboard" => (if b.m.extra.clip.is_some() { SLOT } else { return None }, false),
+        "keyboard" => (SLOT, false),
         "softcore" => (if b.m.compositor == crate::sys::Compositor::Softcore { SLOT } else { return None }, false),
         "dock" => (crate::dock_ui::width(&b.dock)?, false),
         "tray" => {
@@ -238,6 +239,7 @@ fn want_down(b: &Bar, id: &str) -> Option<(f32, bool)> {
         "bluetooth" => (if st.bluetooth.is_some() { SLOT } else { return None }, false),
         "notifications" => (if b.m.extra.notifying { SLOT } else { return None }, false),
         "clipboard" => (if b.m.extra.clip.is_some() { SLOT } else { return None }, false),
+        "keyboard" => (SLOT, false),
         "softcore" => (if b.m.compositor == crate::sys::Compositor::Softcore { SLOT } else { return None }, false),
         "ai" => {
             let n = ai_parts(b).len();
@@ -1998,6 +2000,13 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             if resp.on_hover_text(t!("bar-clipboard-history")).clicked() {
                 let a = b.popup(PopupKind::Clipboard { sel: None }, b.at(r));
                 b.acts.push(a);
+            }
+        }
+        "keyboard" => {
+            let resp = b.button(ui, r, id);
+            glyph::keyboard(&p, r.center(), fg);
+            if resp.on_hover_text(t!("bar-on-screen-keyboard")).clicked() {
+                b.acts.push(Act::Osk);
             }
         }
         "softcore" => {

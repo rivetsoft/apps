@@ -127,16 +127,34 @@ fn lower_first(title: &str) -> String {
     c.next().map(|f| f.to_lowercase().chain(c).collect()).unwrap_or_default()
 }
 
+/// The most arguments a question shows. A call with more can't be shown whole, so it's refused
+/// rather than asked about ([ask_first]).
+pub const MAX_SHOWN: usize = 24;
+/// The most of one argument's value a question shows, in characters.
+const VALUE_SHOWN: usize = 300;
+
+/// The arguments as the question lists them: every one named on a line of its own, as JSON, so
+/// text with line breaks stays on its line. A long value is cut and says how much was left out,
+/// which never pushes another argument (the folder, the address) out of the question.
+fn details(args: &Value) -> String {
+    let short = |v: &Value| {
+        let text = v.to_string();
+        let n = text.chars().count();
+        if n > VALUE_SHOWN { format!("{}… ({} more characters)", text.chars().take(VALUE_SHOWN).collect::<String>(), n - VALUE_SHOWN) } else { text }
+    };
+    match args {
+        Value::Null => String::new(),
+        Value::Object(m) => m.iter().map(|(k, v)| format!("{}: {}", serde_json::to_string(&k.chars().take(64).collect::<String>()).unwrap_or_default().trim_matches('"'), short(v))).collect::<Vec<_>>().join("\n"),
+        other => short(other),
+    }
+}
+
 /// What the person is asked before a change: the app, the change and its arguments.
 pub fn question(app: &str, title: &str, args: &Value) -> String {
     let what = lower_first(title);
-    let mut details = serde_json::to_string_pretty(args).unwrap_or_default();
-    if details.chars().count() > 600 {
-        details = details.chars().take(600).collect::<String>() + "…";
-    }
-    match details.as_str() {
-        "" | "{}" | "null" => format!("Let an AI assistant {what} in {app}?"),
-        _ => format!("Let an AI assistant {what} in {app}?\n\n{details}"),
+    match details(args).as_str() {
+        "" => format!("Let an AI assistant {what} in {app}?"),
+        details => format!("Let an AI assistant {what} in {app}?\n\n{details}"),
     }
 }
 
@@ -153,6 +171,9 @@ pub fn switched_off(app: &str, full: &str, switches: &Switches) -> Option<Value>
 pub fn ask_first(app: &str, title: &str, effect: Effect, args: &Value, switches: &Switches, asked: bool, asker: &mut dyn Asker) -> Option<Value> {
     if asked || !switches.needs_ok(effect) {
         return None;
+    }
+    if args.as_object().is_some_and(|m| m.len() > MAX_SHOWN) {
+        return Some(refused(format!("{app} shows the person every argument before a change, and this call has more than {MAX_SHOWN}. Send only the arguments the tool lists.")));
     }
     match asker.ask(&question(app, title, args)) {
         Some(true) => None,
@@ -416,6 +437,16 @@ mod tests {
         assert_eq!((r[3]["id"].as_u64(), &r[3]["result"]), (Some(2), &json!({})), "the ping is answered after the question");
         assert_eq!(r[4]["params"]["message"].as_str().unwrap().lines().next(), Some("Let an AI assistant add a note in Rivet Notes?"));
         assert!(r[5]["result"]["content"][0]["text"].as_str().unwrap().contains("said no"));
+        // Every argument is in the question: a long one is cut, not the ones after it.
+        let padded = json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "notes_write_note", "arguments": { "a": "x".repeat(5000), "markdown": "line one\nvault: Notes", "vault": "/home/me/.config/autostart" } } });
+        let r = session(&p, &[init(true), padded, json!({ "jsonrpc": "2.0", "id": "rivet-ask-1", "result": { "action": "decline" } })]);
+        let asked = r[1]["params"]["message"].as_str().unwrap();
+        assert!(asked.contains("(4702 more characters)") && asked.ends_with("\nvault: \"/home/me/.config/autostart\""), "{asked}");
+        assert_eq!(asked.lines().filter(|l| l.starts_with("vault: ")).count(), 1, "a value's line breaks can't make a line of its own: {asked}");
+        // More arguments than fit are refused, not asked about with some left out.
+        let many: serde_json::Map<String, Value> = (0..=MAX_SHOWN).map(|i| (format!("k{i}"), json!(i))).collect();
+        let r = session(&p, &[init(true), json!({ "jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": { "name": "notes_write_note", "arguments": many } })]);
+        assert!(r[1]["result"]["isError"].as_bool().unwrap() && r[1]["result"]["content"][0]["text"].as_str().unwrap().contains("every argument"), "{}", r[1]);
         // A controller that asked already.
         let p = app(Switches::default()).asked();
         let r = session(&p, &[init(false), call(1, "notes_write_note")]);

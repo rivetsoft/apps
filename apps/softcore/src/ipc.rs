@@ -7,10 +7,10 @@
 //! sent for workspaces, windows and outputs has the same fields as niri's, so a shell that
 //! reads one reads the other.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use smithay::reexports::calloop::generic::Generic;
@@ -35,6 +35,9 @@ impl Ipc {
         let _ = std::fs::remove_file(&path);
         match UnixListener::bind(&path) {
             Ok(listener) => {
+                // The person's own programs only, wherever the socket had to go.
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
                 let _ = listener.set_nonblocking(true);
                 let added = handle.insert_source(Generic::new(listener, Interest::READ, Mode::Level), |_, listener, state: &mut State| {
                     while let Ok((stream, _)) = listener.accept() {
@@ -62,13 +65,42 @@ impl Drop for Ipc {
     }
 }
 
+/// The longest request taken, and how long a client has to send all of it. Softcore reads a
+/// request between frames, so one that never ends, or comes a byte at a time, would hold up
+/// the whole screen: past either limit the client is dropped.
+const MAX_REQUEST: usize = 64 * 1024;
+const REQUEST_WAIT: Duration = Duration::from_millis(250);
+
+/// A request's line, without its end, or None when it isn't all here within `wait`, is longer
+/// than [MAX_REQUEST] or isn't text.
+fn read_request(mut stream: &UnixStream, wait: Duration) -> Option<String> {
+    let deadline = Instant::now() + wait;
+    let (mut line, mut chunk) = (Vec::new(), [0u8; 4096]);
+    loop {
+        let left = deadline.checked_duration_since(Instant::now()).filter(|d| !d.is_zero())?;
+        stream.set_read_timeout(Some(left)).ok()?;
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                line.extend_from_slice(&chunk[..n]);
+                if let Some(end) = line.iter().position(|b| *b == b'\n') {
+                    line.truncate(end);
+                    break;
+                }
+                if line.len() > MAX_REQUEST {
+                    return None;
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return None,
+        }
+    }
+    String::from_utf8(line).ok()
+}
+
 fn serve(state: &mut State, stream: UnixStream) {
     let _ = stream.set_nonblocking(false);
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
-    let mut line = String::new();
-    if BufReader::new(&stream).read_line(&mut line).is_err() {
-        return;
-    }
+    let Some(line) = read_request(&stream, REQUEST_WAIT) else { return };
     let mut stream = stream;
     let args: Vec<String> = match serde_json::from_str(line.trim()) {
         Ok(a) => a,
@@ -576,5 +608,44 @@ mod tests {
         l.set_workspace_scroll(Some(Some(Scroll::Auto)));
         let w = focused(&l);
         assert_eq!((&w["own_scroll"], &w["scroll"]), (&json!("auto"), &json!("horizontal")));
+    }
+
+    /// A client can't hold Softcore up: one that says nothing, one that sends a byte now and
+    /// then, and one that never ends its line are each dropped within the wait.
+    #[test]
+    fn a_request_is_read_within_its_limits() {
+        let wait = Duration::from_millis(200);
+        let (mut theirs, ours) = UnixStream::pair().unwrap();
+        writeln!(theirs, r#"["version"]"#).unwrap();
+        assert_eq!(read_request(&ours, wait).as_deref(), Some(r#"["version"]"#));
+
+        let (_silent, ours) = UnixStream::pair().unwrap();
+        let start = Instant::now();
+        assert_eq!(read_request(&ours, wait), None);
+        assert!(start.elapsed() < Duration::from_millis(900), "{:?}", start.elapsed());
+
+        let (mut slow, ours) = UnixStream::pair().unwrap();
+        let dripping = std::thread::spawn(move || {
+            for _ in 0..40 {
+                if slow.write_all(b"x").is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        });
+        let start = Instant::now();
+        assert_eq!(read_request(&ours, wait), None);
+        assert!(start.elapsed() < Duration::from_millis(900), "a slow client held the read for {:?}", start.elapsed());
+        drop(ours);
+        dripping.join().unwrap();
+
+        let (mut long, ours) = UnixStream::pair().unwrap();
+        let flooding = std::thread::spawn(move || {
+            let block = [b'x'; 8192];
+            while long.write_all(&block).is_ok() {}
+        });
+        assert_eq!(read_request(&ours, Duration::from_secs(5)), None);
+        drop(ours);
+        flooding.join().unwrap();
     }
 }
