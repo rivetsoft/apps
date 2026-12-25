@@ -89,7 +89,10 @@ pub enum PopupKind {
     Launcher { query: String, sel: usize },
     /// The month shown (from this one), and the day picked to list its events (None: today).
     Calendar { month: i32, day: Option<NaiveDate> },
-    Power { confirm: Option<Power> },
+    /// The power menu. `confirm`: the action being asked about. In the dialog, `sel` is where
+    /// the keyboard is (a row, or Cancel then the action while asking), and `since` when the
+    /// countdown to `confirm` began.
+    Power { confirm: Option<Power>, sel: usize, since: Option<std::time::Instant> },
     /// Quick settings, sliders, what's playing and the notifications (`drag`: a slider held).
     Control { drag: Option<(u8, u32)> },
     /// The HUD: widgets over everything (`edit`: being arranged; `query`: what's been typed to
@@ -144,6 +147,13 @@ pub enum PopupKind {
     AppMenu { menu: i32, path: Vec<i32>, sel: Option<usize> },
     /// About This Computer, from the Rivet menu.
     About,
+}
+
+impl PopupKind {
+    /// The power menu, as it opens: `confirm` to open it asking about an action.
+    pub fn power(confirm: Option<Power>) -> PopupKind {
+        PopupKind::Power { confirm, sel: 0, since: None }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1661,7 +1671,7 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
             if centred_launcher { size } else { Vec2::new(size.x, size.y.min(full.height() - inset - MARGIN - 8.0)) }
         }
         PopupKind::Calendar { month, day } => Vec2::new(300.0, calendar_height(m, *month, *day)),
-        PopupKind::Power { .. } => crate::power_ui::size(m.s, m),
+        PopupKind::Power { .. } => crate::power_ui::size(m.s, m, full, ui.ctx()),
         PopupKind::Control { .. } => Vec2::new(408.0, crate::quick::height(m, ui.ctx()).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Downloads => Vec2::new(crate::places_pop::WIDTH, crate::places_pop::height(crate::places_pop::newest().len()) + 12.0),
         PopupKind::TrashMenu { confirm } => Vec2::new(if *confirm { 280.0 } else { 220.0 }, crate::places_pop::trash_height(*confirm)),
@@ -1712,7 +1722,7 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
             Rect::from_min_size(Pos2::new(full.center().x - size.x / 2.0, full.top() + (full.height() * 0.16).max(below + 10.0)), size)
         }
         PopupKind::Power { .. } if crate::power_ui::centred(m.s) => {
-            ui.painter().rect_filled(full, egui::CornerRadius::ZERO, Color32::from_black_alpha(90));
+            crate::power_dialog::backdrop(ui, full);
             Rect::from_center_size(full.center(), size)
         }
         PopupKind::Auth { .. } => {
@@ -1757,6 +1767,13 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
     if (back.clicked() || back.secondary_clicked()) && outside && !stays || esc {
         m.acts.push(Act::Close);
     }
+    // The power dialog draws its own window, in the style's own way.
+    if let PopupKind::Power { confirm, sel, since } = &mut pop.kind
+        && crate::power_ui::centred(m.s)
+    {
+        pop.join = None;
+        return crate::power_dialog::show(ui, rect, crate::power_dialog::State { confirm, sel, since }, m, kit);
+    }
     match pop.attach.filter(|_| anchored && pop.from.is_some()) {
         Some(idx) => {
             // Joined to its panel: in the panel's colours and as see-through, square where they meet, and no
@@ -1791,7 +1808,7 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
     match &mut pop.kind {
         PopupKind::Launcher { query, sel } => crate::launcher::launcher(&mut child, query, sel, focus, m, kit),
         PopupKind::Calendar { month, day } => calendar(&mut child, month, day, kit.accent(m.s), m),
-        PopupKind::Power { confirm } => crate::power_ui::menu(&mut child, confirm, m),
+        PopupKind::Power { confirm, .. } => crate::power_ui::menu(&mut child, confirm, m),
         PopupKind::Control { drag } => crate::quick::quick_settings(&mut child, drag, m, kit),
         PopupKind::DockMenu { app, pinned } => dock_menu(&mut child, app, *pinned, m),
         PopupKind::Downloads => crate::places_pop::downloads(&mut child, m, kit),

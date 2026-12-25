@@ -112,7 +112,7 @@ pub fn rivet_rows(m: &Model) -> Vec<MenuItem> {
     rows.push(sep(-32));
     // Elsewhere than Linux, offered() says what this system can do.
     let systemd = !cfg!(target_os = "linux") || on_path("systemctl");
-    for (p, key, _, _) in crate::power_ui::offered(m.s) {
+    for crate::power_ui::Action { power: p, key, .. } in crate::power_ui::offered(m.s) {
         if m.s.power_hide.iter().any(|h| h == key) {
             continue;
         }
@@ -231,7 +231,7 @@ fn choose(r: &MenuItem, path: &mut Vec<i32>, sel: &mut Option<usize>, keyboard: 
         m.acts.push(Act::Close);
         return;
     }
-    let ask = |p: Power| if m.s.power_confirm { Act::Open(Popup::at(PopupKind::Power { confirm: Some(p) }, f32::NAN, m.output)) } else { Act::Power(p) };
+    let ask = |p: Power| crate::power_ui::choose(p, m.s, m.output);
     let act = match r.id {
         ABOUT => Act::Open(Popup::at(PopupKind::About, f32::NAN, m.output)),
         SETTINGS => Act::Settings,

@@ -147,7 +147,7 @@ pub const INDEX: &[Entry] = &[
     item("volume", "Volume in the panel", "sound audio speaker icon percent scroll mute"),
     item("brightness", "Brightness in the panel", "screen backlight icon percent scroll"),
     item("battery", "Battery in the panel", "power charge icon percent hide charged full"),
-    item("power", "Power menu layout", "style shut down shutdown restart reboot log out lock suspend menu grid row confirm ask"),
+    item("power", "Power menu layout", "style shut down shutdown restart reboot log out lock suspend menu dialog row confirm ask countdown"),
     item("dock", "Dock in the panel", "pinned apps taskbar launcher favorites favourites open running panel item"),
     item("tray", "System tray", "status icons notifier appindicator tray recolor recolour monochrome passive idle"),
     // Dock

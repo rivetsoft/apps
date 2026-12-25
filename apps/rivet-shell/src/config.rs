@@ -380,31 +380,33 @@ impl SpringStrength {
 /// How the power menu shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum PowerStyle {
-    /// A list under the item.
+    /// A dialog in the middle of the screen, with who is signed in and a countdown before
+    /// the computer goes off.
     #[default]
+    Dialog,
+    /// A list under the item.
     Menu,
-    /// Large tiles in the middle of the screen.
-    Grid,
     /// A row of symbols under the item.
     Row,
 }
 
 impl PowerStyle {
-    pub const ALL: [PowerStyle; 3] = [PowerStyle::Menu, PowerStyle::Grid, PowerStyle::Row];
+    pub const ALL: [PowerStyle; 3] = [PowerStyle::Dialog, PowerStyle::Menu, PowerStyle::Row];
     pub fn name(self) -> &'static str {
         match self {
+            PowerStyle::Dialog => "dialog",
             PowerStyle::Menu => "menu",
-            PowerStyle::Grid => "grid",
             PowerStyle::Row => "row",
         }
     }
     pub fn label(self) -> &'static str {
         match self {
+            PowerStyle::Dialog => t!("config-dialog"),
             PowerStyle::Menu => t!("config-menu"),
-            PowerStyle::Grid => t!("config-large-grid"),
             PowerStyle::Row => t!("config-row"),
         }
     }
+    /// A word it doesn't know is the dialog: "grid" was the tiles the dialog took the place of.
     pub fn from(v: &str) -> PowerStyle {
         PowerStyle::ALL.into_iter().find(|w| w.name() == v).unwrap_or_default()
     }
@@ -1345,7 +1347,7 @@ impl Default for Settings {
             bright_scroll: true,
             batt_show: Show::Both,
             batt_hide_full: false,
-            power_style: PowerStyle::Menu,
+            power_style: PowerStyle::Dialog,
             power_confirm: true,
             power_hide: Vec::new(),
             tray_color: TrayColor::Own,
@@ -2260,7 +2262,7 @@ mod tests {
         (s.night_on, s.night_schedule, s.night_from, s.night_to) = (true, crate::night::Schedule::Times, 1290, 375);
         (s.wallpaper_screens, s.wall_transition, s.wall_transition_ms, s.matugen_screen, s.matugen_contrast) = (vec![("DP-2".into(), "/p/two.png".into())], Transition::Grow, 900, "DP-2".into(), 0.5);
         assert_eq!((s.wallpaper_on("DP-2"), s.wallpaper_on("DP-1"), s.matugen_picture()), ("/p/two.png", "/p/a b.jpg", "/p/two.png"));
-        (s.power_style, s.power_confirm, s.power_hide) = (PowerStyle::Grid, false, vec!["suspend".into(), "logout".into()]);
+        (s.power_style, s.power_confirm, s.power_hide) = (PowerStyle::Row, false, vec!["suspend".into(), "logout".into()]);
         (s.clip_on, s.clip_length, s.clip_keep) = (false, 120, true);
         (s.after_shot, s.picture_editor) = (AfterShot::Edit, "swappy -f".into());
         (s.appmenu_icon, s.appmenu_custom, s.appmenu_width) = (RivetIcon::Custom, "~/Pictures/mark.png".into(), 480);

@@ -373,7 +373,7 @@ config-unfold = Unfold
 config-soft-focus = Soft focus
 config-grow = Grow
 config-menu = Menu
-config-large-grid = Large Grid
+config-dialog = Dialog
 config-row = Row
 config-pills = Pills
 config-dots = Dots
@@ -643,6 +643,46 @@ power-ui-log-out = Log Out
 power-ui-restart = Restart
 power-ui-shut-down = Shut Down
 power-ui-up-hours = Up { $hours } h { $minutes } min
+# One line under each action's name in the power dialog, saying what it does.
+power-ui-lock-hint = Your apps stay open behind your password.
+power-ui-suspend-hint = The computer sleeps until you wake it.
+power-ui-log-out-hint = Closes your apps and signs you out.
+power-ui-restart-hint = Closes your apps and starts the computer again.
+power-ui-shut-down-hint = Closes your apps and turns the computer off.
+
+## The power dialog
+
+# The line over the list of actions in Aged Beige's light dialog, in the words of a 1990s shut-down dialog.
+power-dialog-question = What do you want the computer to do?
+# The heading of Aged Beige's dark dialog, in the words of an early-2000s one.
+power-dialog-turn-off = Turn Off Computer
+# The countdown before the computer shuts down. $seconds is the whole seconds left, 30 to 0.
+power-dialog-shutting-down-in =
+    { $seconds ->
+        [one] Shutting down in { $seconds } second
+       *[other] Shutting down in { $seconds } seconds
+    }
+# The countdown before the computer restarts. $seconds is the whole seconds left, 30 to 0.
+power-dialog-restarting-in =
+    { $seconds ->
+        [one] Restarting in { $seconds } second
+       *[other] Restarting in { $seconds } seconds
+    }
+# Under the countdown, and under Log Out when it asks first.
+power-dialog-unsaved = Unsaved work in open apps may be lost.
+# Button: stops the countdown and closes the dialog.
+power-dialog-cancel = Cancel
+# Button: shuts down without waiting for the countdown.
+power-dialog-shut-down-now = Shut Down Now
+# Button: restarts without waiting for the countdown.
+power-dialog-restart-now = Restart Now
+# The key that picks each action in the power dialog, shown on a small key beside it: one
+# letter, different for each of the five, that a keyboard in this language can type.
+power-dialog-key-lock = L
+power-dialog-key-suspend = S
+power-dialog-key-log-out = O
+power-dialog-key-restart = R
+power-dialog-key-shut-down = U
 
 ## Profiles
 
@@ -1615,7 +1655,8 @@ set-item-opts-scroll-to-switch = Scroll to switch
 set-item-opts-one-workspace-per-step = One workspace per step
 set-item-opts-menu-layout = Menu layout
 set-item-opts-a-list-under-the-item = A list under the item.
-set-item-opts-large-tiles-in-the-middle-of-the-screen-with-you = Large tiles in the middle of the screen, with your name and the computer's uptime.
+set-item-opts-a-dialog-in-the-middle-of-the-screen = A dialog in the middle of the screen, with your name and a line about each action.
+set-item-opts-restart-and-shut-down-count-down = Log Out asks first. Restart and Shut Down count down from 30 seconds.
 set-item-opts-a-compact-row-of-symbols-under-the-item = A compact row of symbols under the item.
 set-item-opts-ask-before-leaving = Ask before leaving
 set-item-opts-log-out-restart-and-shut-down-need-a-second-clic = Log out, restart and shut down need a second click
@@ -2593,7 +2634,7 @@ find-brightness-in-the-panel-words = screen backlight icon percent scroll
 find-battery-in-the-panel = Battery in the panel
 find-battery-in-the-panel-words = power charge icon percent hide charged full
 find-power-menu-layout = Power menu layout
-find-power-menu-layout-words = style shut down shutdown restart reboot log out lock suspend menu grid row confirm ask
+find-power-menu-layout-words = style shut down shutdown restart reboot log out lock suspend menu dialog row confirm ask countdown
 find-dock-in-the-panel = Dock in the panel
 find-dock-in-the-panel-words = pinned apps taskbar launcher favorites favourites open running panel item
 find-system-tray = System tray

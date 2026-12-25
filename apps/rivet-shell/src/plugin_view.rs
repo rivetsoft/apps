@@ -139,7 +139,7 @@ fn strings(v: &Value, k: &str) -> Vec<String> {
 
 /// A power action by its name in the settings file.
 pub fn power_named(name: &str) -> Option<Power> {
-    crate::power_ui::actions().into_iter().find(|a| a.1 == name).map(|a| a.0)
+    crate::power_ui::actions().into_iter().find(|a| a.key == name).map(|a| a.power)
 }
 
 /// The popup a plugin gave, as far as it's one the shell can draw; None for anything else.
@@ -716,7 +716,7 @@ fn choose(pid: &str, what: What, st: &mut State, m: &mut Model) {
         }
         What::Choice { node, value } => m.acts.push(Act::Plugin(pid.to_string(), ev(&node, "choose", &[("value", &value)]))),
         What::Power(p) => {
-            let sure = crate::power_ui::actions().iter().any(|a| a.0 == p && a.3);
+            let sure = crate::power_ui::actions().iter().any(|a| a.power == p && a.asks);
             if sure && m.s.power_confirm && st.confirm != Some(p) {
                 st.confirm = Some(p);
             } else {
@@ -1107,7 +1107,7 @@ fn strip(ui: &mut egui::Ui, items: &[Node], st: &mut State, f: &mut Frame, m: &m
     let mut right = body.right();
     for n in items {
         let Node::Power(list) = n else { continue };
-        let shown: Vec<(Power, &'static str)> = list.iter().filter_map(|pw| offered.iter().find(|a| a.0 == *pw).map(|a| (a.0, a.2))).collect();
+        let shown: Vec<(Power, &'static str)> = list.iter().filter_map(|pw| offered.iter().find(|a| a.power == *pw).map(|a| (a.power, a.label))).collect();
         let start = right - shown.len() as f32 * 42.0;
         for (k, (pw, label)) in shown.into_iter().enumerate() {
             let br = Rect::from_min_size(Pos2::new(start + k as f32 * 42.0 + 2.0, body.center().y - 19.0), Vec2::splat(38.0));
@@ -1165,8 +1165,8 @@ fn strip(ui: &mut egui::Ui, items: &[Node], st: &mut State, f: &mut Frame, m: &m
             }
         }
         // A power action waiting for its second click says so here.
-        let (text, col) = match st.confirm.and_then(|c| crate::power_ui::actions().into_iter().find(|a| a.0 == c)) {
-            Some(a) => (t!("power-ui-click-again-to", action = a.2), danger),
+        let (text, col) = match st.confirm.and_then(|c| crate::power_ui::actions().into_iter().find(|a| a.power == c)) {
+            Some(a) => (t!("power-ui-click-again-to", action = a.label), danger),
             None => (m.extra.user.clone(), v.strong_text_color()),
         };
         let g = one_line(&p, &text, ui_font(13.5), col, (right - av.right() - 16.0).max(20.0));

@@ -100,9 +100,9 @@ pub fn answer(pid: &str, perms: &[String], call: &Value, s: &crate::config::Sett
         // What ends the session is the person's to choose: the power menu opens asking them,
         // whatever their own clicks are set to ask.
         "power" => match crate::plugin_view::power_named(&arg("action")) {
-            Some(p) if crate::power_ui::offered(s).iter().any(|o| o.0 == p) => {
-                if crate::power_ui::actions().iter().any(|x| x.0 == p && x.3) {
-                    a.acts.push(Act::Open(crate::ui::Popup::at(crate::ui::PopupKind::Power { confirm: Some(p) }, f32::NAN, "")));
+            Some(p) if crate::power_ui::offered(s).iter().any(|o| o.power == p) => {
+                if crate::power_ui::actions().iter().any(|x| x.power == p && x.asks) {
+                    a.acts.push(Act::Open(crate::ui::Popup::at(crate::ui::PopupKind::power(Some(p)), f32::NAN, "")));
                     json!({ "asked": true })
                 } else {
                     a.acts.push(Act::Power(p));
@@ -248,7 +248,7 @@ mod tests {
         for (ends, p) in [("logout", Power::LogOut), ("restart", Power::Restart), ("shutdown", Power::ShutDown)] {
             let a = answer("p", &all(), &json!({"call":"power","action":ends}), &s2, &apps, Compositor::Niri);
             assert_eq!(a.reply["asked"], true, "{ends}");
-            assert!(matches!(a.acts.as_slice(), [Act::Open(pop)] if pop.kind == crate::ui::PopupKind::Power { confirm: Some(p) }), "{ends}");
+            assert!(matches!(a.acts.as_slice(), [Act::Open(pop)] if pop.kind == crate::ui::PopupKind::power(Some(p))), "{ends}");
         }
         assert_eq!(answer("p", &all(), &json!({"call":"power","action":"fly"}), &s, &apps, Compositor::Niri).reply["error"], "no-such-action");
         assert_eq!(answer("p", &all(), &json!({"call":"key","keys":"Super"}), &s, &apps, Compositor::Niri).reply["error"], "not-softcore");

@@ -367,7 +367,7 @@ config-unfold = Desdobrar
 config-soft-focus = Foco suave
 config-grow = Crescer
 config-menu = Menu
-config-large-grid = Grade grande
+config-dialog = Diálogo
 config-row = Linha
 config-pills = Pílulas
 config-dots = Pontos
@@ -632,6 +632,35 @@ power-ui-log-out = Encerrar sessão
 power-ui-restart = Reiniciar
 power-ui-shut-down = Desligar
 power-ui-up-hours = Ligado há { $hours } h { $minutes } min
+power-ui-lock-hint = Seus aplicativos continuam abertos atrás da sua senha.
+power-ui-suspend-hint = O computador dorme até você acordá-lo.
+power-ui-log-out-hint = Fecha seus aplicativos e encerra sua sessão.
+power-ui-restart-hint = Fecha seus aplicativos e liga o computador de novo.
+power-ui-shut-down-hint = Fecha seus aplicativos e desliga o computador.
+
+## The power dialog
+
+power-dialog-question = O que você quer que o computador faça?
+power-dialog-turn-off = Desligar o computador
+power-dialog-shutting-down-in =
+    { $seconds ->
+        [one] Desligando em { $seconds } segundo
+       *[other] Desligando em { $seconds } segundos
+    }
+power-dialog-restarting-in =
+    { $seconds ->
+        [one] Reiniciando em { $seconds } segundo
+       *[other] Reiniciando em { $seconds } segundos
+    }
+power-dialog-unsaved = O trabalho não salvo nos aplicativos abertos pode ser perdido.
+power-dialog-cancel = Cancelar
+power-dialog-shut-down-now = Desligar agora
+power-dialog-restart-now = Reiniciar agora
+power-dialog-key-lock = B
+power-dialog-key-suspend = S
+power-dialog-key-log-out = E
+power-dialog-key-restart = R
+power-dialog-key-shut-down = D
 
 ## Profiles
 
@@ -1574,7 +1603,8 @@ set-item-opts-scroll-to-switch = Rolar para trocar
 set-item-opts-one-workspace-per-step = Um espaço de trabalho por passo
 set-item-opts-menu-layout = Layout do menu
 set-item-opts-a-list-under-the-item = Uma lista sob o item.
-set-item-opts-large-tiles-in-the-middle-of-the-screen-with-you = Blocos grandes no meio da tela, com seu nome e o tempo ligado do computador.
+set-item-opts-a-dialog-in-the-middle-of-the-screen = Um diálogo no meio da tela, com seu nome e uma linha sobre cada ação.
+set-item-opts-restart-and-shut-down-count-down = Encerrar sessão pergunta antes. Reiniciar e Desligar contam 30 segundos.
 set-item-opts-a-compact-row-of-symbols-under-the-item = Uma fileira compacta de símbolos sob o item.
 set-item-opts-ask-before-leaving = Perguntar antes de sair
 set-item-opts-log-out-restart-and-shut-down-need-a-second-clic = Encerrar sessão, reiniciar e desligar precisam de um segundo clique
