@@ -384,6 +384,41 @@ pub fn clipboard(p: &egui::Painter, c: Pos2, col: Color32) {
     }
 }
 
+/// A keyboard: its outline, two rows of keys and a space bar.
+pub fn keyboard(p: &egui::Painter, c: Pos2, col: Color32) {
+    p.rect_stroke(Rect::from_center_size(c, Vec2::new(17.0, 12.0)), 2.5, Stroke::new(1.5, col), egui::StrokeKind::Middle);
+    for dy in [-2.5, 0.5] {
+        for dx in [-5.0, -1.7, 1.7, 5.0] {
+            p.circle_filled(c + Vec2::new(dx, dy), 0.9, col);
+        }
+    }
+    p.line_segment([c + Vec2::new(-3.5, 3.4), c + Vec2::new(3.5, 3.4)], Stroke::new(1.3, col));
+}
+
+/// The on-screen keyboard's controls: smaller, larger, dock or float, hide.
+pub fn keyboard_tool(p: &egui::Painter, c: Pos2, tool: crate::osk::Tool, floating: bool, ink: Color32) {
+    let s = Stroke::new(1.6, ink);
+    match tool {
+        crate::osk::Tool::Smaller => {
+            p.line_segment([c + Vec2::new(-5.0, 0.0), c + Vec2::new(5.0, 0.0)], s);
+        }
+        crate::osk::Tool::Larger => {
+            p.line_segment([c + Vec2::new(-5.0, 0.0), c + Vec2::new(5.0, 0.0)], s);
+            p.line_segment([c + Vec2::new(0.0, -5.0), c + Vec2::new(0.0, 5.0)], s);
+        }
+        // Floating: a keyboard along the bottom to dock it. Docked: one lifted off the edge.
+        crate::osk::Tool::Float => {
+            p.rect_stroke(Rect::from_center_size(c, Vec2::new(15.0, 12.0)), 2.0, s, egui::StrokeKind::Middle); // check-app: allow (the screen's outline in the dock glyph)
+            let bar = if floating { Rect::from_min_max(c + Vec2::new(-5.0, 1.0), c + Vec2::new(5.0, 4.0)) } else { Rect::from_min_max(c + Vec2::new(-3.0, -3.0), c + Vec2::new(4.0, 1.0)) };
+            p.rect_filled(bar, egui::CornerRadius::ZERO, ink);
+        }
+        crate::osk::Tool::Hide => {
+            p.line_segment([c + Vec2::new(-4.5, -4.5), c + Vec2::new(4.5, 4.5)], s);
+            p.line_segment([c + Vec2::new(-4.5, 4.5), c + Vec2::new(4.5, -4.5)], s);
+        }
+    }
+}
+
 /// A puzzle piece of sorts: a plugin.
 pub fn plugin(p: &egui::Painter, c: Pos2, col: Color32) {
     let s = Stroke::new(1.5, col);
@@ -411,6 +446,7 @@ pub fn item(p: &egui::Painter, id: &str, c: Pos2, col: Color32, accent: Color32,
         "battery" => battery(p, c, BATTERY, 70, false, col),
         "notifications" => bell(p, c, col, false),
         "clipboard" => clipboard(p, c, col),
+        "keyboard" => keyboard(p, c, col),
         "wallpaper" => picture(p, c, col),
         "quick-settings" => quick(p, c, col, quick_icon),
         "power" => power(p, c, col),

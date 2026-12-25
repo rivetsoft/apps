@@ -60,6 +60,37 @@ impl SettingsApp {
                 softcore_page::rows(ui, "softcore-typing", &TYPING, accent);
             });
         }
+        let s = &mut self.s;
+        section(ui, "On-screen keyboard", &mut |ui| {
+            controls::switch(ui, &mut s.osk, t!("set-access-osk"));
+            hint(ui, t!("set-access-osk-hint"));
+            if !s.osk {
+                return;
+            }
+            ui.add_space(10.0);
+            controls::switch(ui, &mut s.osk_auto, t!("set-access-osk-auto"));
+            controls::switch(ui, &mut s.osk_float, t!("set-access-osk-float"));
+            ui.add_space(6.0);
+            rivet_look::prefs::grid(ui, "shell-access-osk", |ui| {
+                ui.label(t!("set-access-osk-size"));
+                let labels: Vec<(u32, String)> = crate::osk::SIZES.iter().map(|p| (*p, format!("{p}%"))).collect();
+                let choices: Vec<(u32, &str)> = labels.iter().map(|(p, l)| (*p, l.as_str())).collect();
+                segmented(ui, &mut s.osk_size, &choices);
+                ui.end_row();
+            });
+            ui.add_space(6.0);
+            controls::switch(ui, &mut s.osk_dwell, t!("set-access-osk-dwell"));
+            hint(ui, t!("set-access-osk-dwell-hint"));
+            if s.osk_dwell {
+                rivet_look::prefs::grid(ui, "shell-access-osk-dwell", |ui| {
+                    ui.label(t!("set-access-osk-dwell-time"));
+                    let labels: Vec<(u32, String)> = crate::osk::DWELLS.iter().map(|ms| (*ms, t!("set-access-osk-seconds", seconds = format!("{}", *ms as f32 / 1000.0)))).collect();
+                    let choices: Vec<(u32, &str)> = labels.iter().map(|(p, l)| (*p, l.as_str())).collect();
+                    segmented(ui, &mut s.osk_dwell_ms, &choices);
+                    ui.end_row();
+                });
+            }
+        });
         if self.access != was && self.shot.is_none() {
             let _ = rivet_look::a11y::set_desktop(self.access);
         }

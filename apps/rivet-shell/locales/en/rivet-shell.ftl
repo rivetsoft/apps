@@ -2748,6 +2748,7 @@ cli-help-msg =
     the Nth copy in its list again), clipboard clear; volume up|down|mute|N,
     mic mute, brightness up|down|N, media play-pause|next|previous|raise,
     dnd, night-light, keep-awake (each turns it on or off);
+    osk (shows or hides the on-screen keyboard; add show or hide);
     subpanel NAME (opens or closes that sub panel; add open,
     close or stay); lock, unlock, settings,
     wallpaper PATH|random|next|previous, reload, quit
@@ -3016,3 +3017,53 @@ find-reduce-motion-words = accessibility a11y animations animation motion sickne
 section-zoom = Zoom
 section-typing = Typing
 set-access-zoom-keys = Super+Alt+8 turns it on or off; Super+Alt+= and Super+Alt+- zoom in and out.
+osk-name = On-screen keyboard
+osk-keys = Keys
+osk-shift = Shift
+osk-ctrl = Ctrl
+osk-caps = Caps
+osk-caps-lock = Caps Lock
+osk-escape = Escape
+osk-backspace = Backspace
+osk-tab = Tab
+osk-enter = Enter
+osk-space = Space
+osk-left = Left
+osk-right = Right
+osk-up = Up
+osk-down = Down
+osk-home = Home
+osk-end = End
+osk-page-up = Page Up
+osk-page-down = Page Down
+osk-insert = Insert
+osk-delete = Delete
+osk-page-up-short = PgUp
+osk-page-down-short = PgDn
+osk-insert-short = Ins
+osk-delete-short = Del
+osk-letters = Letters
+osk-symbols = Symbols
+osk-smaller = Smaller keys
+osk-larger = Larger keys
+osk-dock = Dock along the bottom
+osk-float = Float
+osk-hide = Hide keyboard
+osk-move = Move keyboard
+osk-no-typing = This desktop doesn't accept typing from an on-screen keyboard.
+osk-no-layout = Couldn't read the keyboard layout, so the on-screen keyboard has no keys to show.
+bar-on-screen-keyboard = On-screen keyboard
+item-keyboard = Keyboard
+item-keyboard-about = Shows or hides the on-screen keyboard.
+section-on-screen-keyboard = On-screen keyboard
+find-on-screen-keyboard = On-screen keyboard
+find-on-screen-keyboard-words = accessibility a11y osk virtual keyboard touch type click keys pointer mouse dwell hover sticky
+set-access-osk = On-screen keyboard
+set-access-osk-hint = Type by clicking keys on the screen. Add the Keyboard item on the Panels page to show and hide it.
+set-access-osk-auto = Show when a text field is ready for typing
+set-access-osk-float = Float instead of docking along the bottom
+set-access-osk-size = Key size
+set-access-osk-dwell = Type by resting the pointer on a key
+set-access-osk-dwell-hint = For typing without pressing a button.
+set-access-osk-dwell-time = Rest for
+set-access-osk-seconds = { $seconds } s

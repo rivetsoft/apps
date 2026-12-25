@@ -22,6 +22,7 @@ Usage:
                                     the Nth copy in its list again), clipboard clear; volume up|down|mute|N,
                                     mic mute, brightness up|down|N, media play-pause|next|previous|raise,
                                     dnd, night-light, keep-awake (each turns it on or off);
+                                    osk (shows or hides the on-screen keyboard; add show or hide);
                                     subpanel NAME (opens or closes that sub panel; add open,
                                     close or stay); lock, unlock, settings,
                                     wallpaper PATH|random|next|previous, reload, quit
