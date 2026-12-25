@@ -109,7 +109,7 @@ Rivet Manager, or download it from the [releases page](https://rivetsoft.org/rel
     <td align="center">Aged Beige</td>
   </tr>
   <tr>
-    <td width="50%"><img width="100%" src="../../docs/screenshots/shell-start-menu.jpg" alt="The Start Menu open from the panel's start: a search box, pinned apps, recent files and the power buttons"></td>
+    <td width="50%"><img width="100%" src="../../docs/screenshots/shell-start-menu.jpg" alt="The Start Menu, opened from the start of the panel: a search box, pinned apps, recent files and the power buttons"></td>
     <td width="50%"><img width="100%" src="../../docs/screenshots/shell-power-dialog.jpg" alt="The power dialog in the middle of the screen: your picture and name beside Lock, Suspend, Log Out, Restart and Shut Down, each with a line and a letter key"></td>
   </tr>
   <tr>
