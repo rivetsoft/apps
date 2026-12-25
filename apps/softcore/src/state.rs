@@ -146,6 +146,8 @@ pub struct State {
     pub touches: crate::gestures::Touches,
     /// The pointer's buttons a pen holds down in an app that doesn't take pens.
     pub pen_clicks: Vec<u32>,
+    /// The pens `softcore msg debug pen` has brought near, by their tablet's name.
+    pub debug_pens: Vec<(String, smithay::backend::input::TabletToolDescriptor)>,
 
     pub config: Config,
     pub layout: Layout,
@@ -402,6 +404,7 @@ impl State {
             pad_swipe: false,
             touches: Default::default(),
             pen_clicks: Vec::new(),
+            debug_pens: Vec::new(),
             layout,
             wins: HashMap::new(),
             unmapped: Vec::new(),

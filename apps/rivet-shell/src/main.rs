@@ -71,6 +71,7 @@ mod sound_pop;
 mod style;
 mod sys;
 mod toplevel;
+mod touch;
 #[cfg(target_os = "freebsd")]
 mod freebsd;
 mod tray;

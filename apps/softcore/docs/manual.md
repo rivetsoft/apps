@@ -236,7 +236,7 @@ The plain settings: `gaps`, `gaps_out`, `border`, `radius`, `border_active`,
 `xkb_variant`, `xkb_options`, `repeat_delay`, `repeat_rate`, `sticky_keys`, `slow_keys`,
 `slow_keys_delay`, `bounce_keys`, `bounce_keys_delay`, `tap_to_click`, `lid_off_when_docked`,
 `natural_scroll`, `cursor_theme`, `cursor_size`, `screenshot_dir`, `screenshot_edit`, `gestures`,
-`gesture_up_down`, `gesture_speed`, `touch_gestures`, `touch_clicks`, `zoom_follows`, `zoom_step`, `zoom_max`, `session_restore`. `softcore settings` says what each is.
+`gesture_up_down`, `gesture_speed`, `touch_gestures`, `touch_clicks`, `touch_edge_top`, `touch_edge_bottom`, `touch_output`, `pen_output`, `pen_button_1`, `pen_button_2`, `zoom_follows`, `zoom_step`, `zoom_max`, `session_restore`. `softcore settings` says what each is.
 
 A binding's value is an action, named as niri names them (`focus-column-left`,
 `move-column-to-workspace 3`, `set-column-width +10%`, `set-window-height 60%`, …), with `allow-when-locked` before it
@@ -555,7 +555,7 @@ Softcore starts one after a moment (`rivet-shell msg lock`, else `rivet-shell lo
 `SOFTCORE_LOCK_SCREEN` names another command), and again every few seconds while there is
 none.
 
-## Fingers and pens
+## Touch and pens
 
 Three fingers on a touchpad move the strip. Sideways, the columns follow them; up and down,
 the workspaces do, since they're stacked that way. Four fingers up open the overview, and
@@ -576,9 +576,41 @@ pixel. `touch_gestures=off` leaves all of them to the apps. An app that doesn't 
 gets the finger as the pointer: a tap is a left click and a drag holds the button down, so
 title bars, the overview and older programs work by touch too (`touch_clicks=off` stops it).
 
-A pen moves the pointer and gives the app under it pressure, tilt and its buttons. An app
-that doesn't take pens gets clicks instead: the tip is the left button, and the pen's two
-buttons are the right and the middle.
+A swipe in from the top edge of a touchscreen opens the overview, and closes it
+again; a swipe up from the bottom edge opens the launcher (it runs `rivet-shell msg
+launcher`, or what `SOFTCORE_LAUNCHER` names). The touch has to land within 12 pixels of
+the edge and go 48 in. A tap on the edge is still a tap on what is there, and a touch that
+goes along the edge is a drag for it. `touch_edge_top` and `touch_edge_bottom` take
+`overview`, `launcher` or `nothing`, and `touch_gestures=off` turns both off with the
+three-finger swipes. On the lock screen, edges do nothing.
+
+A pen moves the pointer and gives the app under it pressure, tilt and its buttons through
+tablet-v2, and its other end as an eraser. An app that doesn't take pens gets clicks
+instead: the tip is the left button, and the pen's two buttons are the right and the middle.
+`pen_button_1` (the button nearer the tip) and `pen_button_2` change what they click as:
+`right`, `middle`, `back`, `forward` or `nothing`. An app that takes pens always gets the
+buttons themselves. A tablet's own keys and rings (its pad) aren't passed on yet.
+
+A touchscreen lies over the laptop's own screen, or the first display where there is none,
+and so does a tablet. `touch_output=DP-1` puts every touchscreen over another display and
+`pen_output=DP-1` every tablet; a line for one device by the name it gives itself wins over
+both, and `*` stands for anything in the name:
+
+```
+input.ELAN Touchscreen=output=eDP-1
+input.*Wacom*=output=DP-2
+```
+
+A display that is turned or flipped turns what lies over it too. In Rivet Shell's Settings,
+the edges and the touchscreen's display are on the Softcore page under Gestures, and the
+tablet's display and the pen's buttons under Pen.
+
+With `--headless`, where there is no touchscreen, `softcore msg debug touch NAME down SLOT
+X Y`, `move SLOT X Y`, `up SLOT` and `cancel` simulate touches on one called NAME, and `debug pen
+NAME in X Y` (`eraser X Y` for its other end), `move X Y [PRESSURE]`, `down`, `up`, `button
+1|2 press|release` and `out` work a pen on a tablet called NAME. X, Y and the pressure go
+from 0 to 1 across the device, so they land on the display the settings give it.
+`cargo test -p softcore --test touch_tablet -- --ignored` runs Wayland clients against it.
 
 A touchscreen or tablet is matched to the laptop's own screen (eDP, LVDS or DSI), or the first
 display when there isn't one, and follows that display when it is turned or flipped. To put

@@ -1,0 +1,4 @@
+- **Touchscreens.** The panels, dock, launcher, quick settings, notifications, power dialog and Start Menu work by touch: tap to click, long-press for the right-click menu, drag to scroll.
+- **The on-screen keyboard types with two thumbs.** Each finger gets its own key, in the order they land, so fast typing doesn't drop or swap letters. A held key still repeats.
+- Swipe a notification to the side to dismiss it, on the screen or in the list. It works with the pointer too.
+- Settings has a Pen card on the Softcore page for the tablet's display and what the pen's buttons click as, and the edge swipes are under Gestures.
