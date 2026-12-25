@@ -168,7 +168,7 @@ pub const INDEX: &[Entry] = &[
     e(Page::Launcher, "Hidden apps", "Hidden apps", "hide show remove visible launcher"),
     e(Page::Launcher, "As you type", "Answer sums in the launcher", "calculator calc math"),
     e(Page::Launcher, "Behind the launcher", "Dim the screen behind the launcher", "darken overlay background"),
-    e(Page::Launcher, "Keys", "Open the launcher with a key", "bind shortcut hotkey msg"),
+    adv(Page::Launcher, "Keys", "Open the launcher with a key", "bind shortcut hotkey msg"),
     e(Page::Plugins, "Installed", "Plugins", "extensions addons add-ons third-party official panel item install enable"),
     adv(Page::Plugins, "Hooks", "Hooks", "run a command script event on lock unlock idle wallpaper notification workspace media"),
     e(Page::Widgets, "On the desktop", "Edit the desktop's widgets", "widget clock date move resize place add remove display monitor"),
@@ -206,7 +206,7 @@ pub const INDEX: &[Entry] = &[
     e(Page::DefaultApps, "Default apps", "Default archive manager", "zip tar archives compress extract"),
     e(Page::DefaultApps, "Default apps", "Default calendar", "ics calendar events webcal"),
     e(Page::Clipboard, "Clipboard history", "Clipboard history", "copy paste copies clipboard manager history pin remember keep restart save passwords"),
-    e(Page::Notifications, "Keys", "Keyboard shortcuts", "keys bind hotkeys commands msg launcher"),
+    adv(Page::Notifications, "Keys", "Keyboard shortcuts", "keys bind hotkeys commands msg launcher"),
     // Presets in the Simple view (the Advanced controls they set are found above too)
     e(Page::Appearance, "Window Look", "Window gaps, borders and corners", "gaps border corners rounded shadows unfocused opacity snug comfy roomy windows compositor niri hyprland sway mango"),
     e(Page::Panel, "Look", "Panel size: compact, regular or roomy", "height thickness width spacing between items compact roomy small big"),

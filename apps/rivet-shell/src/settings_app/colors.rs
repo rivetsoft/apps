@@ -53,6 +53,11 @@ fn has_matugen() -> bool {
     *HAS.get_or_init(|| std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("matugen").is_file())))
 }
 
+/// Whether matugen already writes Rivet's colors (the button under Colors has been pressed).
+fn rivet_colors_in_matugen() -> bool {
+    std::fs::read_to_string(rivet_xdg::places::config_home().join("matugen/config.toml")).is_ok_and(|c| c.contains("[templates.rivet]"))
+}
+
 impl SettingsApp {
     pub(super) fn colors_section(&mut self, ui: &mut egui::Ui) {
         let dark = ui.visuals().dark_mode;
@@ -143,7 +148,9 @@ impl SettingsApp {
 
     /// The colours made from the wallpaper: by matugen, run here, or by whatever else writes them.
     fn wallpaper_colors(&mut self, ui: &mut egui::Ui) {
-        super::controls::switch(ui, &mut self.s.matugen, t!("set-colors-make-colors-with-matugen-when-the-wallpaper-chan"));
+        // Simple says what happens; Advanced names the program that does it.
+        let simple = self.s.settings_simple;
+        super::controls::switch(ui, &mut self.s.matugen, if simple { t!("set-colors-make-colors-from-the-wallpaper") } else { t!("set-colors-make-colors-with-matugen-when-the-wallpaper-chan") });
         if !self.s.matugen {
             hint(ui, t!("set-colors-the-shell-follows-the-colors-another-theme-tool"));
             return;
@@ -194,6 +201,10 @@ impl SettingsApp {
                     }).response.accessible_name(t!("set-colors-made-from"));
                     ui.end_row();
                 }
+            }
+            // Simple leaves the button out once there's nothing left for it to add.
+            if simple && rivet_colors_in_matugen() {
+                return;
             }
             ui.label(t!("set-colors-rivet-apps"));
             if super::controls::button(ui, super::controls::Icon::Plus, t!("set-colors-add-rivets-colors-to-matugen")).on_hover_text(t!("set-colors-rivet-apps-then-change-color")).clicked() {
