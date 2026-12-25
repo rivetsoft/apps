@@ -205,7 +205,7 @@ impl SettingsApp {
             return;
         }
         section(ui, "Keys", &mut |ui| {
-            super::shortcuts::lead(ui, simple, &[cmd], t!("set-idle-lock-bind-this-in-your-compositors-settings"));
+            super::shortcuts::lead(ui, &[cmd], t!("set-idle-lock-bind-this-in-your-compositors-settings"));
             ui.add_space(6.0);
             super::shortcuts::row(ui, simple, t!("set-idle-lock-lock-the-screen"), cmd);
             if !has_keys {

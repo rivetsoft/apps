@@ -2,8 +2,8 @@
 //! Launcher), with sums answered as they're typed. On its own so it can grow (files, commands,
 //! plugins' results…): each kind of result is found from the query, then drawn by the view.
 
-use rivet_i18n::t;
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use rivet_look::palette::mix;
 use rivet_look::quick;
@@ -86,11 +86,48 @@ pub(crate) fn hidden<'a>(s: &Settings, apps: &'a [DesktopApp]) -> Vec<&'a str> {
 /// Something the launcher lists: an app, or an entry a plugin gave.
 enum Entry<'a> {
     App(&'a DesktopApp),
-    Plugin { pid: String, id: String, name: String, sub: String, icon: String, query: String },
+    Plugin {
+        pid: String,
+        id: String,
+        name: String,
+        sub: String,
+        icon: String,
+        query: String,
+    },
     /// A command's word (`@ftp`), for the plugin called `sub`: choosing it types it.
-    Keyword { word: String, name: String, sub: String, icon: String },
+    Keyword {
+        word: String,
+        name: String,
+        sub: String,
+        icon: String,
+    },
     /// A copy in the clipboard history (`@clip`): choosing it puts it back on the clipboard.
-    Clip { id: u64, name: String, sub: String, pic: Option<std::sync::Arc<crate::clip::Picture>> },
+    Clip {
+        id: u64,
+        name: String,
+        sub: String,
+        pic: Option<std::sync::Arc<crate::clip::Picture>>,
+    },
+    /// A file the words found: `sub` is the words around the first match with `marks` where
+    /// they are in it, or the folder it's in when only its name matched.
+    File {
+        path: std::path::PathBuf,
+        name: String,
+        sub: String,
+        marks: Vec<(usize, usize)>,
+    },
+}
+
+/// What an app's menu is called for when it is a file's: this, then the file's path.
+const FILE_MENU: &str = "file:";
+
+impl<'a> Entry<'a> {
+    fn file(hit: &rivet_search::Hit) -> Entry<'a> {
+        let path = std::path::PathBuf::from(&hit.path);
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let (sub, marks) = if hit.snippet.is_empty() { (path.parent().map(rivet_xdg::text::tidy_path).unwrap_or_default(), Vec::new()) } else { (hit.snippet.clone(), hit.marks.clone()) };
+        Entry::File { path, name, sub, marks }
+    }
 }
 
 /// The clipboard history's command, shown while there is a history.
@@ -108,14 +145,14 @@ impl Entry<'_> {
     fn name(&self) -> &str {
         match self {
             Entry::App(a) => &a.name,
-            Entry::Plugin { name, .. } | Entry::Keyword { name, .. } | Entry::Clip { name, .. } => name,
+            Entry::Plugin { name, .. } | Entry::Keyword { name, .. } | Entry::Clip { name, .. } | Entry::File { name, .. } => name,
         }
     }
     /// A second, weaker part after the name (a list's rows show it).
     fn sub(&self) -> &str {
         match self {
             Entry::App(_) => "",
-            Entry::Plugin { sub, .. } | Entry::Keyword { sub, .. } | Entry::Clip { sub, .. } => sub,
+            Entry::Plugin { sub, .. } | Entry::Keyword { sub, .. } | Entry::Clip { sub, .. } | Entry::File { sub, .. } => sub,
         }
     }
     /// A picture's width over its height, for its thumbnail (None: a square icon).
@@ -131,6 +168,7 @@ impl Entry<'_> {
             Entry::Plugin { icon, .. } | Entry::Keyword { icon, .. } => kit.named_icon(ctx, icon, px).or_else(|| kit.named_icon(ctx, "application-x-executable", px)),
             Entry::Clip { id, pic: Some(p), .. } => kit.clip_thumb(ctx, *id, p),
             Entry::Clip { .. } => kit.named_icon(ctx, "text-x-generic", px).or_else(|| kit.named_icon(ctx, CLIP_ICON, px)),
+            Entry::File { path, .. } => crate::places_pop::file_icon(kit, ctx, path, px),
         }
     }
     /// Choosing it: the app starts, or the plugin is told (with what was typed).
@@ -140,6 +178,7 @@ impl Entry<'_> {
             Entry::Keyword { .. } => Vec::new(),
             Entry::Plugin { pid, id, query, .. } => vec![Act::Plugin(pid.clone(), crate::plugins::Event::new("launch", &[("id", id), ("query", query)])), Act::Close],
             Entry::Clip { id, .. } => vec![Act::Clip(crate::clip::Job::Restore(*id)), Act::Close],
+            Entry::File { path, .. } => vec![Act::Close, Act::OpenFile(path.clone(), crate::places_pop::mime_of(path))],
         }
     }
 }
@@ -169,14 +208,23 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
         (word.to_lowercase(), rest.trim().to_string())
     });
     // Commands' entries have a second line: always a list.
-    let list = m.s.launch_view == LaunchView::List || command.is_some();
+    // Files the words found, under the apps. Their rows show words from inside them: a list too.
+    let found: &[rivet_search::Hit] = match &m.extra.files {
+        Some(a) if command.is_none() && !query.trim().is_empty() => &a.hits,
+        _ => &[],
+    };
+    let list = m.s.launch_view == LaunchView::List || command.is_some() || !found.is_empty();
     let icon = m.s.launch_icon.clamp(24, 64) as f32;
     let has_words = !commands(m).is_empty();
-    let hint = match (m.s.launch_calc, has_words) {
-        (true, true) => t!("launcher-search-apps-type-a-sum-or-for-commands"),
-        (true, false) => t!("launcher-search-apps-or-type-a-sum"),
-        (false, true) => t!("launcher-search-apps-or-for-commands"),
-        (false, false) => t!("launcher-search-apps"),
+    let hint = match (m.s.find_files, m.s.launch_calc, has_words) {
+        (false, true, true) => t!("launcher-search-apps-type-a-sum-or-for-commands"),
+        (false, true, false) => t!("launcher-search-apps-or-type-a-sum"),
+        (false, false, true) => t!("launcher-search-apps-or-for-commands"),
+        (false, false, false) => t!("launcher-search-apps"),
+        (true, true, true) => t!("launcher-search-apps-and-files-type-a-sum-or-for-commands"),
+        (true, true, false) => t!("launcher-search-apps-and-files-or-type-a-sum"),
+        (true, false, true) => t!("launcher-search-apps-and-files-or-for-commands"),
+        (true, false, false) => t!("launcher-search-apps-and-files"),
     };
     // Backspace in an empty field takes the badge off, back to the list of commands.
     if let Some((word, ..)) = &badge
@@ -216,6 +264,8 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
     };
     if resp.changed() {
         *sel = 0;
+        // The files for the new words are asked for as the next frame is put together.
+        ui.ctx().request_repaint();
     }
     ui.add_space(12.0);
     let accent = kit.accent(m.s);
@@ -252,7 +302,14 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
     // The apps: best matches first when searching, else by name.
     let mut ranked: Vec<(i32, Entry)> = Vec::new();
     let typed = query.trim().to_string();
-    let entry = |pid: &str, row: &crate::plugins::LaunchRow, words: &str| Entry::Plugin { pid: pid.to_string(), id: row.id.clone(), name: if words.is_empty() { row.label.clone() } else { t!("launcher-plugin-row-words", label = row.label.as_str(), words = words) }, sub: row.sub.clone(), icon: row.icon.clone(), query: words.to_string() };
+    let entry = |pid: &str, row: &crate::plugins::LaunchRow, words: &str| Entry::Plugin {
+        pid: pid.to_string(),
+        id: row.id.clone(),
+        name: if words.is_empty() { row.label.clone() } else { t!("launcher-plugin-row-words", label = row.label.as_str(), words = words) },
+        sub: row.sub.clone(),
+        icon: row.icon.clone(),
+        query: words.to_string(),
+    };
     match &command {
         // The clipboard history: newest first under the pinned copies, or the ones the words find.
         Some((word, rest)) if word == CLIP_WORD && m.extra.clip.is_some() => {
@@ -309,6 +366,9 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
             }
         }
     }
+    // The files come after everything else, under a heading of their own.
+    let first_file = ranked.len();
+    ranked.extend(found.iter().map(|h| (i32::MIN, Entry::file(h))));
     let mut picked: Option<usize> = None;
     // A grid's tile holds the icon over two lines of name.
     let tile = Vec2::new(icon + 56.0, icon + 50.0);
@@ -327,10 +387,13 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
     // An app's menu: what it is for and the item the keys are on, kept from frame to frame.
     let mut menu: Option<Menu> = if menu_open { ui.data(|d| d.get_temp(menu_id())) } else { None };
     let mut picked_act: Option<Act> = None;
+    let items_for = |key: &str| match key.strip_prefix(FILE_MENU) {
+        Some(path) => Some(file_items(std::path::Path::new(path))),
+        None => find_app(m.apps, key).map(|app| menu_items(m, app, faving, is_fav(app))),
+    };
     if let Some(mn) = &mut menu
-        && let Some(app) = find_app(m.apps, &mn.app)
+        && let Some(items) = items_for(&mn.app)
     {
-        let items = menu_items(m, app, faving, is_fav(app));
         let (up, down, enter, esc) = ui.input_mut(|i| (i.consume_key(egui::Modifiers::NONE, Key::ArrowUp), i.consume_key(egui::Modifiers::NONE, Key::ArrowDown), i.consume_key(egui::Modifiers::NONE, Key::Enter), i.consume_key(egui::Modifiers::NONE, Key::Escape)));
         if down {
             mn.item = Some(mn.item.map_or(0, |k| (k + 1).min(items.len() - 1)));
@@ -349,12 +412,7 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
     let (up, down, left, right) = ui.input_mut(|i| {
         let grab = in_favs || !list;
         let side = in_favs || query.is_empty();
-        (
-            i.consume_key(egui::Modifiers::NONE, Key::ArrowUp),
-            i.consume_key(egui::Modifiers::NONE, Key::ArrowDown),
-            grab && i.consume_key(egui::Modifiers::NONE, Key::ArrowLeft) && side,
-            grab && i.consume_key(egui::Modifiers::NONE, Key::ArrowRight) && side,
-        )
+        (i.consume_key(egui::Modifiers::NONE, Key::ArrowUp), i.consume_key(egui::Modifiers::NONE, Key::ArrowDown), grab && i.consume_key(egui::Modifiers::NONE, Key::ArrowLeft) && side, grab && i.consume_key(egui::Modifiers::NONE, Key::ArrowRight) && side)
     });
     if in_favs {
         if right {
@@ -405,16 +463,17 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
     }
     // The menu key, or Shift+F10, opens the selected app's menu.
     if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Menu) || i.consume_key(egui::Modifiers::SHIFT, Key::F10)) || SHOT_MENU.swap(false, std::sync::atomic::Ordering::Relaxed) {
-        let app = if *sel < nf {
-            Some(favs[*sel])
+        let key = if *sel < nf {
+            Some(favs[*sel].id.clone())
         } else {
             match ranked.get(*sel - nf) {
-                Some((_, Entry::App(a))) => Some(*a),
+                Some((_, Entry::App(a))) => Some(a.id.clone()),
+                Some((_, Entry::File { path, .. })) => Some(format!("{FILE_MENU}{}", path.display())),
                 _ => None,
             }
         };
-        if let Some(a) = app {
-            menu = Some(Menu { app: a.id.clone(), item: Some(0) });
+        if let Some(key) = key {
+            menu = Some(Menu { app: key, item: Some(0) });
             egui::Popup::open_id(ui.ctx(), menu_id());
         }
     }
@@ -452,7 +511,7 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
                         if ui.rect_contains_pointer(r) && star_button(ui, Pos2::new(r.right() - 13.0, r.top() + 13.0), true, accent, &v, egui::Id::unique(("launcher-fav-star", &a.id))) {
                             toggle = Some(a.id.trim_end_matches(".desktop").to_string());
                         }
-                        app_menu(&resp, a, || menu_items(m, a, faving, true), &mut menu, &mut picked_act);
+                        app_menu(&resp, &a.id, || menu_items(m, a, faving, true), &mut menu, &mut picked_act);
                         if j == *sel && moved {
                             ui.scroll_to_rect(r, None);
                         }
@@ -476,6 +535,10 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
             ui.spacing_mut().item_spacing.y = 2.0;
             for (k, (_, a)) in ranked.iter().enumerate() {
                 let chosen = nf + k == *sel;
+                if k == first_file {
+                    let (r, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), FILES_HEAD), Sense::hover());
+                    ui.painter().text(Pos2::new(r.left() + 10.0, r.bottom() - 4.0), Align2::LEFT_BOTTOM, t!("launcher-files"), ui_font(12.0), v.weak_text_color());
+                }
                 let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), li + 14.0), Sense::click());
                 let resp = resp.role(Role::ListBoxOption, a.name().to_string()).selected(chosen);
                 if chosen {
@@ -511,7 +574,12 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
                     ui.painter().galley(Pos2::new(ir.right() + 12.0, r.center().y - g.size().y / 2.0), g, fg);
                     // What a plugin's entry says of itself, after its name.
                     let sub_room = ir.right() + 12.0 + room - after;
-                    if !a.sub().is_empty() && sub_room > 40.0 {
+                    if let Entry::File { sub, marks, .. } = a {
+                        if sub_room > 40.0 {
+                            let g = marked_line(ui.painter(), sub, marks, ui_font(12.0), weak, fg, (!chosen).then(|| accent.gamma_multiply(0.22)), sub_room);
+                            ui.painter().galley(Pos2::new(after, r.center().y - g.size().y / 2.0 + 0.5), g, weak);
+                        }
+                    } else if !a.sub().is_empty() && sub_room > 40.0 {
                         let g = crate::ui::one_line(ui.painter(), a.sub(), ui_font(12.0), weak, sub_room);
                         ui.painter().galley(Pos2::new(after, r.center().y - g.size().y / 2.0 + 0.5), g, weak);
                     }
@@ -534,7 +602,10 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
                     toggle = Some(app.id.trim_end_matches(".desktop").to_string());
                 }
                 if let Entry::App(app) = a {
-                    app_menu(&resp, app, || menu_items(m, app, faving, is_fav(app)), &mut menu, &mut picked_act);
+                    app_menu(&resp, &app.id, || menu_items(m, app, faving, is_fav(app)), &mut menu, &mut picked_act);
+                }
+                if let Entry::File { path, .. } = a {
+                    app_menu(&resp, &format!("{FILE_MENU}{}", path.display()), || file_items(path), &mut menu, &mut picked_act);
                 }
                 if chosen && moved {
                     ui.scroll_to_rect(r, None);
@@ -569,7 +640,7 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
                             }
                         }
                         if let Entry::App(app) = a {
-                            app_menu(&resp, app, || menu_items(m, app, faving, is_fav(app)), &mut menu, &mut picked_act);
+                            app_menu(&resp, &app.id, || menu_items(m, app, faving, is_fav(app)), &mut menu, &mut picked_act);
                         }
                     }
                     if nf + k == *sel && moved {
@@ -598,7 +669,10 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
     if let Some(r) = foot {
         // Each with how much it matters: what doesn't fit goes from the least, so the
         // favourite key stays when the launcher is narrow.
-        let keys: &[(&str, &str, u8)] = if in_favs {
+        let on_file = matches!(ranked.get(sel.wrapping_sub(nf)), Some((_, Entry::File { .. })));
+        let keys: &[(&str, &str, u8)] = if on_file {
+            &[(t!("launcher-arrows"), t!("launcher-move"), 1), (t!("launcher-enter"), t!("launcher-open"), 0), (t!("launcher-ctrl-enter"), t!("launcher-show-in-files"), 2)]
+        } else if in_favs {
             &[("← →", t!("launcher-favorites"), 2), ("↓", t!("launcher-all-apps"), 1), (t!("launcher-enter"), t!("launcher-open"), 0), (t!("launcher-ctrl-d-or-right-click"), t!("launcher-remove"), 3)]
         } else if nf > 0 {
             &[("↑", t!("launcher-favorites"), 2), (t!("launcher-arrows"), t!("launcher-move"), 1), (t!("launcher-enter"), t!("launcher-open"), 0), (t!("launcher-ctrl-d-or-right-click"), t!("launcher-add-to-favorites"), 3)]
@@ -613,6 +687,10 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
     if let Some(mn) = menu {
         ui.data_mut(|d| d.insert_temp(menu_id(), mn));
     }
+    // A file opened from its menu: the launcher closes, as it does on Enter.
+    if matches!(picked_act, Some(Act::OpenFile(..))) {
+        m.acts.push(Act::Close);
+    }
     m.acts.extend(picked_act);
     // What was chosen: an app or a plugin's entry is told; a command's word is typed in, for
     // its entries to show.
@@ -621,6 +699,8 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
         Some(k) if k < nf => m.acts.push(Act::Launch(favs[k].id.clone())),
         Some(k) => match ranked.get(k - nf).map(|(_, e)| e) {
             Some(Entry::Keyword { word, .. }) => fill = Some(format!("@{word} ")),
+            // Ctrl+Enter on a file opens the folder it's in.
+            Some(Entry::File { path, .. }) if enter && ui.input(|i| i.modifiers.command) => m.acts.push(Act::ShowFile(path.clone())),
             Some(e) => m.acts.extend(e.acts()),
             None => {}
         },
@@ -632,6 +712,35 @@ pub fn launcher(ui: &mut egui::Ui, query: &mut String, sel: &mut usize, focus: b
         *sel = 0;
         cursor_to_end(ui.ctx(), id, 0);
     }
+}
+
+/// The height of the heading over the files.
+const FILES_HEAD: f32 = 26.0;
+
+/// What a file's menu offers.
+fn file_items(path: &std::path::Path) -> Vec<(String, Act)> {
+    vec![(t!("launcher-open").to_string(), Act::OpenFile(path.to_path_buf(), crate::places_pop::mime_of(path))), (t!("launcher-show-in-files").to_string(), Act::ShowFile(path.to_path_buf()))]
+}
+
+/// One line of `text`, cut with an ellipsis at `width`, with the parts in `marks` (byte
+/// ranges) in `strong` over `wash`: the words a search found, among the words around them.
+#[allow(clippy::too_many_arguments)]
+fn marked_line(p: &egui::Painter, text: &str, marks: &[(usize, usize)], font: egui::FontId, color: Color32, strong: Color32, wash: Option<Color32>, width: f32) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::default();
+    let plain = egui::TextFormat { font_id: font.clone(), color, ..Default::default() };
+    let marked = egui::TextFormat { font_id: font, color: strong, background: wash.unwrap_or(Color32::TRANSPARENT), ..Default::default() };
+    let mut at = 0;
+    for &(a, b) in marks {
+        if a < at || b > text.len() || a >= b || !text.is_char_boundary(a) || !text.is_char_boundary(b) {
+            continue;
+        }
+        job.append(&text[at..a], 0.0, plain.clone());
+        job.append(&text[a..b], 0.0, marked.clone());
+        at = b;
+    }
+    job.append(&text[at..], 0.0, plain);
+    job.wrap = egui::text::TextWrapping { max_width: width, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+    p.layout_job(job)
 }
 
 /// The height of the directions along the launcher's bottom.
@@ -738,12 +847,12 @@ fn menu_items(m: &Model, app: &DesktopApp, faving: bool, fav: bool) -> Vec<(Stri
 
 /// An app's menu in the launcher, under its row or tile: opened by a right-click here, or by
 /// the menu key on the selected app.
-fn app_menu(resp: &egui::Response, app: &DesktopApp, items: impl FnOnce() -> Vec<(String, Act)>, menu: &mut Option<Menu>, chosen: &mut Option<Act>) {
+fn app_menu(resp: &egui::Response, key: &str, items: impl FnOnce() -> Vec<(String, Act)>, menu: &mut Option<Menu>, chosen: &mut Option<Act>) {
     if resp.secondary_clicked() {
-        *menu = Some(Menu { app: app.id.clone(), item: None });
+        *menu = Some(Menu { app: key.to_string(), item: None });
         egui::Popup::open_id(&resp.ctx, menu_id());
     }
-    let Some(item) = menu.as_ref().filter(|mn| mn.app == app.id).map(|mn| mn.item) else { return };
+    let Some(item) = menu.as_ref().filter(|mn| mn.app == key).map(|mn| mn.item) else { return };
     egui::Popup::from_response(resp).id(menu_id()).open_memory(None).kind(egui::PopupKind::Menu).layout(egui::Layout::top_down_justified(egui::Align::Min)).style(egui::containers::menu::menu_style).show(|ui| {
         for (k, (label, act)) in items().into_iter().enumerate() {
             if ui.add(egui::Button::new(label).selected(item == Some(k))).clicked() {

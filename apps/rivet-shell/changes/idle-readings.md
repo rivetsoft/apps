@@ -1,0 +1,1 @@
+- A desktop left alone asks less of the computer: the network, Bluetooth, VPNs and the power mode are read again when something about them changes and once a minute, not every 10 seconds, so Rivet Shell starts about a sixth as many helper programs while nothing happens.

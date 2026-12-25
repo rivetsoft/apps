@@ -244,6 +244,8 @@ fn request(state: &mut State, args: &[String]) -> Result<Value, String> {
             done.map(|()| Value::Null)
         }
         ["windows"] => Ok(windows(state)),
+        ["session"] => Ok(crate::session::status(state)),
+        ["session", what] => crate::session::ask_ipc(state, what),
         ["overview-state"] => Ok(json!({"is_open": state.overview.on})),
         ["switcher"] => {
             let sw = state.switcher.as_ref();
@@ -528,7 +530,7 @@ pub fn client(args: &[String]) -> i32 {
     let words: Vec<&String> = args.iter().filter(|a| *a != "-j" && *a != "--json").collect();
     if words.is_empty() {
         eprintln!(
-            "softcore msg: say what to ask: outputs, workspaces, workspace-homes, lid, windows, focused-window, focused-output, action NAME, screenshot [FILE], switcher, casts, lock-state, cast start output NAME|window ID [--cursor], cast stop ID, zoom [in|out|off|toggle|set N], pick-cast [--types output,window] [--app NAME], pick-screenshot [--now] FILE, pick-color, inhibit-idle, app-shortcuts APP ID=KEYS..., event-stream, version"
+            "softcore msg: say what to ask: outputs, workspaces, workspace-homes, lid, windows, session [save|restore|forget], focused-window, focused-output, action NAME, screenshot [FILE], switcher, casts, lock-state, cast start output NAME|window ID [--cursor], cast stop ID, zoom [in|out|off|toggle|set N], pick-cast [--types output,window] [--app NAME], pick-screenshot [--now] FILE, pick-color, inhibit-idle, app-shortcuts APP ID=KEYS..., event-stream, version"
         );
         return 2;
     }

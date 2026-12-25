@@ -103,6 +103,9 @@ pub struct Settings {
     pub spell_check: bool,
     /// The dictionary's language ("en_US"); empty for the system's.
     pub spell_lang: String,
+    /// Other apps' kinds of link ("zotero", "obsidian") the person said to always open from
+    /// a note. Kept on this computer: what answers them differs from one to the next.
+    pub link_apps: Vec<String>,
 }
 
 impl Default for Settings {
@@ -250,6 +253,7 @@ impl Settings {
             zen_dim: f.flag("zen_dim", false),
             spell_check: f.flag("spell_check", true),
             spell_lang: f.text_or("spell_lang", ""),
+            link_apps: f.text_or("link_apps", "").split(',').map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()).collect(),
         }
     }
 
@@ -283,6 +287,7 @@ impl Settings {
         f.set("zen_dim", self.zen_dim);
         f.set("spell_check", self.spell_check);
         f.set("spell_lang", &self.spell_lang);
+        f.set("link_apps", self.link_apps.join(","));
         f.set("daily_notes", self.daily_notes);
         f.set("super_todos", self.super_todos);
         f.set("journal_blocks", self.journal_blocks);

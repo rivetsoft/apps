@@ -1,4 +1,3 @@
 - Dragging the floating on-screen keyboard moves it as far as the pointer moves and keeps it on the screen. A keyboard an earlier drag left off the screen comes back when it shows.
-- The Keys cards in Settings say when Softcore has keys for only some of the rows.
 - In a narrow Settings window, the Wallpaper page puts the picture's name and buttons under it and the transition choices on a second row instead of off the edge.
 - In Aged Beige and Retro, the title bar buttons light up under the pointer, maximize and minimize included.

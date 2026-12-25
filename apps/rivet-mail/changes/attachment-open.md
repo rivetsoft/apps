@@ -1,3 +1,3 @@
-- Open on an attachment leaves alone a file that opening could run (a launcher, a script, a program, a web page) and says to save it instead.
+- Open on an attachment that could run when opened (a launcher, a script, a program, a web page) no longer opens it, and says to save it instead.
 - An attachment with `#`, `%` or `?` in its name opens as itself.
-- A link Mail doesn't open now says so along the bottom.
+- A link Mail doesn't open now says so in the status bar.

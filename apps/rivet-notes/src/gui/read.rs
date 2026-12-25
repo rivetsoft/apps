@@ -638,9 +638,16 @@ impl NotesApp {
         let act = pen.act.take();
         let dir = pen.dir.clone();
         match act {
-            Some(Act::Url(u)) => {
-                let _ = rivet_xdg::launch::open_url(&u);
-            }
+            // A note can come from someone else (a shared vault, a download), so its links
+            // are held to what Mail's are.
+            Some(Act::Url(u)) => match link_kind(&u, self.vault.as_deref(), &self.s.link_apps) {
+                LinkKind::Open => {
+                    let _ = rivet_xdg::launch::open_url(&u);
+                }
+                LinkKind::Ask(kind) => self.link_ask = Some(LinkAsk { url: u, kind, always: false }),
+                LinkKind::RefusedFile(name) => self.note_msg = Some((t!("read-file-refused", name = name), true)),
+                LinkKind::Refused => self.note_msg = Some((t!("read-link-refused").into(), true)),
+            },
             Some(Act::Copy(t)) => {
                 ctx.copy_text(t);
                 self.note_msg = Some((t!("read-code-copied").into(), false));
@@ -655,9 +662,10 @@ impl NotesApp {
                     self.open_note(&p);
                     rd.scroll_to = Some(0.0);
                 }
-                Some(p) => {
+                Some(p) if file_opens(self.vault.as_deref(), &p) => {
                     let _ = rivet_xdg::launch::open_url(&p.to_string_lossy());
                 }
+                Some(p) => self.note_msg = Some((t!("read-file-refused", name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), true)),
                 None => self.note_msg = Some((t!("read-no-note", name = n.as_str()), true)),
             },
             None => {}
@@ -669,5 +677,156 @@ impl NotesApp {
         if !close {
             self.reading = Some(rd);
         }
+    }
+}
+
+/// A link to another app's kind of address, and whether "always" is ticked in its question.
+pub(super) struct LinkAsk {
+    url: String,
+    kind: String,
+    always: bool,
+}
+
+/// What a click on an address in a note does.
+#[derive(Debug, PartialEq)]
+enum LinkKind {
+    /// Handed to the desktop.
+    Open,
+    /// Another app's kind of address (`zotero:`): the person is asked first.
+    Ask(String),
+    /// A `file:` address outside the vault, or of a file that opening would run.
+    RefusedFile(String),
+    /// One that runs something where it lands, or isn't an address.
+    Refused,
+}
+
+/// A note can come from someone else (a shared vault, a download), so its links are sorted:
+/// web, mail, phone and map links open, as in Mail; a `file:` address is held to the vault as
+/// a linked file is; an address that is a script is refused; and any other app's kind is
+/// asked about, until the person says to always open that kind (`always`).
+fn link_kind(url: &str, vault: Option<&Path>, always: &[String]) -> LinkKind {
+    let Some((kind, rest)) = url.trim().split_once(':') else { return LinkKind::Refused };
+    let kind = kind.to_ascii_lowercase();
+    let named = kind.starts_with(|c: char| c.is_ascii_lowercase()) && kind.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "+-.".contains(c));
+    if !named || rest.is_empty() {
+        return LinkKind::Refused;
+    }
+    if rivet_html::opens_outside(url.trim()) {
+        return LinkKind::Open;
+    }
+    match kind.as_str() {
+        "file" => {
+            let path = PathBuf::from(percent_decoded(rest.strip_prefix("//").unwrap_or(rest).split(['#', '?']).next().unwrap_or_default()));
+            if file_opens(vault, &path) { LinkKind::Open } else { LinkKind::RefusedFile(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()) }
+        }
+        "javascript" | "vbscript" | "data" | "blob" | "about" | "view-source" => LinkKind::Refused,
+        _ if always.contains(&kind) => LinkKind::Open,
+        _ => LinkKind::Ask(kind),
+    }
+}
+
+/// `%20` and the like as the bytes they stand for.
+fn percent_decoded(text: &str) -> String {
+    let b = text.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = (b[i] == b'%').then(|| text.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())).flatten();
+        match hex {
+            Some(byte) => {
+                out.push(byte);
+                i += 3;
+            }
+            None => {
+                out.push(b[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+impl NotesApp {
+    /// The question before a link to another app's kind of address opens, with a box to
+    /// tick to stop being asked about that kind.
+    pub(super) fn link_question(&mut self, ctx: &egui::Context) {
+        let Some(mut ask) = self.link_ask.take() else { return };
+        let shown: String = if ask.url.chars().count() > 80 { ask.url.chars().take(79).chain(['…']).collect() } else { ask.url.clone() };
+        let q = rivet_look::dialog::Question::new(t!("read-link-ask-title"), t!("read-link-ask-open")).line(&shown);
+        let always = t!("read-link-ask-always", kind = ask.kind.as_str());
+        let answer = rivet_look::dialog::confirm_with(ctx, "notes-link-ask", &q, |ui| {
+            rivet_look::widgets::checkbox(ui, &mut ask.always, None, &always);
+        });
+        match answer {
+            Some(rivet_look::dialog::Answer::Yes) => {
+                if ask.always && !self.s.link_apps.contains(&ask.kind) {
+                    self.s.link_apps.push(ask.kind.clone());
+                    self.s.save();
+                }
+                let _ = rivet_xdg::launch::open_url(&ask.url);
+            }
+            Some(rivet_look::dialog::Answer::No) => {}
+            None => self.link_ask = Some(ask),
+        }
+    }
+}
+
+/// Whether a file a note links to is handed to the desktop: one inside the vault (where a
+/// link, `../` or a full path really leads), and not one that opening would run.
+fn file_opens(vault: Option<&Path>, file: &Path) -> bool {
+    let (Some(Ok(vault)), Ok(file)) = (vault.map(std::fs::canonicalize), std::fs::canonicalize(file)) else { return false };
+    file.starts_with(&vault) && !rivet_xdg::launch::runs_when_opened(&file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::*;
+
+    /// A note's link to a file opens what is in the vault and is a document; not a file
+    /// outside it (by `../`, a full path or a link planted in the vault), nor a launcher.
+    #[test]
+    fn linked_files_stay_in_the_vault() {
+        let dir = std::env::temp_dir().join(format!("rivet-notes-links-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let vault = dir.join("vault");
+        std::fs::create_dir_all(vault.join("Trips")).unwrap();
+        std::fs::write(vault.join("Trips/tickets.pdf"), "%PDF").unwrap();
+        std::fs::write(vault.join("Trips/run me.desktop"), "[Desktop Entry]").unwrap();
+        std::fs::write(vault.join("Trips/page.html"), "<script>").unwrap();
+        std::fs::write(vault.join("Trips/README"), "x").unwrap();
+        std::fs::write(dir.join("keys.txt"), "secret").unwrap();
+        std::os::unix::fs::symlink(dir.join("keys.txt"), vault.join("Trips/map.txt")).unwrap();
+
+        let v = Some(vault.as_path());
+        assert!(file_opens(v, &vault.join("Trips/tickets.pdf")));
+        assert!(file_opens(v, &vault.join("Trips/../Trips/tickets.pdf")));
+        assert!(!file_opens(v, &vault.join("Trips/../../keys.txt")));
+        assert!(!file_opens(v, &dir.join("keys.txt")));
+        assert!(!file_opens(v, &vault.join("Trips/map.txt")));
+        assert!(!file_opens(v, &vault.join("Trips/run me.desktop")));
+        assert!(!file_opens(v, &vault.join("Trips/page.html")));
+        assert!(!file_opens(v, &vault.join("Trips/README")));
+        assert!(!file_opens(None, &vault.join("Trips/tickets.pdf")));
+
+        // Addresses: the ones Mail opens open; another app's kind is asked about until the
+        // person says always; a file address is held to the vault; a script is refused.
+        let always = ["zotero".to_string()];
+        let kind = |url: &str| link_kind(url, v, &always);
+        assert_eq!(kind("https://example.org/a?b#c"), LinkKind::Open);
+        assert_eq!(kind("mailto:sam@example.org"), LinkKind::Open);
+        assert_eq!(kind("obsidian://open?vault=Work"), LinkKind::Ask("obsidian".into()));
+        assert_eq!(kind("Obsidian://open"), LinkKind::Ask("obsidian".into()));
+        assert_eq!(kind("zotero://select/items/1_ABC"), LinkKind::Open);
+        assert_eq!(kind("ZOTERO://select"), LinkKind::Open);
+        assert_eq!(link_kind("zotero://select", v, &[]), LinkKind::Ask("zotero".into()));
+        assert_eq!(kind(&format!("file://{}", vault.join("Trips/tickets.pdf").display())), LinkKind::Open);
+        assert_eq!(kind(&format!("file://{}/Trips/run%20me.desktop", vault.display())), LinkKind::RefusedFile("run me.desktop".into()));
+        assert_eq!(kind(&format!("file://{}", dir.join("keys.txt").display())), LinkKind::RefusedFile("keys.txt".into()));
+        assert_eq!(kind("file:///etc/passwd"), LinkKind::RefusedFile("passwd".into()));
+        assert_eq!(link_kind("file:///etc/passwd", v, &["file".to_string()]), LinkKind::RefusedFile("passwd".into()));
+        for url in ["javascript:alert(1)", "JavaScript:alert(1)", "data:text/html,<script>", "vbscript:x", "no address", "://x", "zotero:", "1x://y", "a b://c"] {
+            assert_eq!(kind(url), LinkKind::Refused, "{url}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

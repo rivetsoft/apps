@@ -275,6 +275,9 @@ pub struct Shell {
     /// The clipboard history, read on its own thread.
     clip: crate::clip::ClipLive,
     clip_gen: u64,
+    /// Files for the launcher, found by the indexer's helper.
+    finder: crate::find::Finder,
+    finder_gen: u64,
     apps: Vec<rivet_xdg::launch::DesktopApp>,
     /// The program that marks pictures up, found again when the app list or the settings
     /// change (None: none is installed, and Edit Image is left out).
@@ -435,6 +438,12 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
     let clip = crate::clip::ClipLive::start(settings.clip_on, settings.clip_length, settings.clip_keep, move || {
         let _ = clip_tx.send(Msg::Wake);
     });
+    let find_tx = std::sync::Mutex::new(tx.clone());
+    let finder = crate::find::Finder::start(&settings, move || {
+        if let Ok(t) = find_tx.lock() {
+            let _ = t.send(Msg::Wake);
+        }
+    });
     let tray = crate::tray::TrayLive::new(move || {
         if let Ok(t) = wake_tx.lock() {
             let _ = t.send(Msg::Wake);
@@ -519,6 +528,8 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
         appmenu_want: None,
         clip,
         clip_gen: 0,
+        finder,
+        finder_gen: 0,
         apps,
         editor,
         popup: None,
@@ -1517,6 +1528,8 @@ impl Shell {
                     ("unlock", _) => self.locker.unlock(),
                     ("settings", _) => open_settings(None),
                     ("reload", _) => self.reload_settings(true),
+                    // Settings' Rebuild: the launcher's index of files, from nothing.
+                    ("reindex", _) => self.finder.rebuild(),
                     // The Settings window saved: take it now rather than at the next tick.
                     ("changed", _) => self.reload_settings(false),
                     ("wallpaper", "random" | "next" | "previous") => {
@@ -1764,6 +1777,13 @@ impl Shell {
             let pop = self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Clipboard { .. } | PopupKind::Launcher { .. }));
             self.redraw_kinds(if pop { &[Kind::Panel, Kind::Popup] } else { &[Kind::Panel] });
         }
+        let fg = self.finder.generation();
+        if fg != self.finder_gen {
+            self.finder_gen = fg;
+            if self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Launcher { .. })) {
+                self.redraw_kinds(&[Kind::Popup]);
+            }
+        }
         let wg = self.weather.generation();
         if wg != self.weather_gen {
             self.weather_gen = wg;
@@ -1935,6 +1955,7 @@ impl Shell {
         if (old.clip_on, old.clip_length, old.clip_keep) != (s.clip_on, s.clip_length, s.clip_keep) {
             self.clip.run(crate::clip::Job::Set { on: s.clip_on, length: s.clip_length, keep: s.clip_keep });
         }
+        self.finder.set(&s);
         if old.ask_passwords != s.ask_passwords {
             self.set_polkit();
         }
@@ -2439,6 +2460,12 @@ impl Shell {
         let night = self.night.tile(&self.s);
         // Dimming: darker over a second and a half.
         let dim = self.dim_at.map(|t| (t.elapsed().as_secs_f32() / 1.5).min(1.0)).unwrap_or(0.0);
+        // The launcher's words, asked of the file indexer (it answers on its own time).
+        let asked = match (kind, self.popup.as_ref().map(|p| &p.kind)) {
+            (Kind::Popup, Some(PopupKind::Launcher { query, .. })) => Some(query.clone()),
+            _ => None,
+        };
+        let files = asked.and_then(|q| self.finder.ask(&q));
         let extra = Extra {
             sweep: None,
             light_moves: false,
@@ -2463,6 +2490,7 @@ impl Shell {
             viz: self.viz.able().then(|| if matches!(kind, Kind::Panel | Kind::Popup) { self.viz.get() } else { Vec::new() }),
             drop: if kind == Kind::Dock { self.drag_in.as_ref().map(|d| ui::DockDrop { pos: d.pos, mimes: d.mimes.clone() }) } else { None },
             clip: if matches!(kind, Kind::Panel | Kind::Popup) { self.clip.get() } else { None },
+            files,
             can_edit: self.editor.is_some(),
             appmenu: if matches!(kind, Kind::Panel | Kind::Popup) { self.appmenu.get() } else { Default::default() },
             appmenu_open: self.popup.as_ref().and_then(|p| if let PopupKind::AppMenu { menu, .. } = p.kind { Some(menu) } else { None }),
@@ -3104,6 +3132,14 @@ impl Shell {
                 if let Err(e) = rivet_xdg::launch::open_default(&self.apps, &mime, &path) {
                     eprintln!("rivet-shell: {e}");
                 }
+            }
+            Act::ShowFile(path) => {
+                if let Some(dir) = path.parent()
+                    && let Err(e) = rivet_xdg::launch::show_folder(dir)
+                {
+                    eprintln!("rivet-shell: {e}");
+                }
+                self.close_popup();
             }
             Act::DragOut(path) => self.drag_out(path),
             Act::Favorite(id) => {
