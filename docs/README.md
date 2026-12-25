@@ -39,7 +39,7 @@ and names the crate behind each part of an app's window.
 - [Qt apps](qt-apps.md): how Qt apps get the desktop's colors through qt6ct, and what Ladybird follows
 - [The app menu](app-menu.md): the focused window's menus on the panel, and how apps hide their own menu bars while it is there
 - [Panel lines](shell-panels.md): reading or writing a panel's line in the shell settings file by hand
-- [Profiles](shell-profiles.md): a named snapshot of the shell setup, to back up or use on another computer
+- [Saved setups](shell-profiles.md): a named snapshot of the shell setup, to back up or use on another computer
 
 ## Rivet Files (stable)
 
