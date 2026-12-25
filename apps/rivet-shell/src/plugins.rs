@@ -49,7 +49,7 @@
 //! left, middle, right), `scroll` (direction: up, down), `menu` (id: the row clicked),
 //! `launch` (id: its launcher entry chosen; query: what was typed, for an entry with `query`).
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -405,6 +405,17 @@ fn seed_bundled() {
     });
 }
 
+/// True when `path` is a folder only this person or the system can put things in. The checkout's
+/// folder is a path from wherever the shell was built, looked in before the person's own
+/// plugins: on another computer that path may be free for anyone to make (a build under /tmp, or
+/// in a home folder that's someone else's here), and what's in it would run as this person.
+fn own_folder(path: &Path) -> bool {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    // SAFETY: geteuid has no arguments and can't fail.
+    let me = unsafe { libc::geteuid() };
+    std::fs::metadata(path).is_ok_and(|m| m.is_dir() && (m.uid() == me || m.uid() == 0) && m.permissions().mode() & 0o022 == 0)
+}
+
 /// Where plugins are looked for, and whether each is the shell's own.
 pub fn dirs() -> Vec<(PathBuf, bool)> {
     let mut d: Vec<(PathBuf, bool)> = Vec::new();
@@ -420,7 +431,7 @@ pub fn dirs() -> Vec<(PathBuf, bool)> {
     // A checkout: the plugins beside the source, when that folder is still there. A release
     // binary's path isn't, so this adds nothing for an install.
     let source = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/data/plugins"));
-    if source.is_dir() {
+    if own_folder(&source) {
         push_own(&mut d, source);
     }
     let sys = std::env::var("XDG_DATA_DIRS").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
@@ -845,7 +856,7 @@ impl Shared {
             it.failed = false;
         });
         if let Some((summary, body)) = asks.notify {
-            crate::sys::spawn("notify-send", &["-a", name, &summary, &body]);
+            crate::sys::spawn("notify-send", &notify_args(name, &summary, &body));
         }
         if let Some(cmd) = asks.run
             && let Err(e) = crate::ipc::send(cmd.trim())
@@ -866,14 +877,67 @@ impl Shared {
     }
 }
 
+/// notify-send's arguments for a plugin's notification. Its words come after `--`, so a summary
+/// that starts with a dash is shown, not read as one of notify-send's options.
+fn notify_args<'a>(name: &'a str, summary: &'a str, body: &'a str) -> [&'a str; 5] {
+    ["-a", name, "--", summary, body]
+}
+
+/// The most a plugin may say at once: a poll plugin's whole answer, or one line of a stream
+/// plugin's. More is dropped, so a plugin that never stops printing can't fill the shell's memory.
+const MAX_SAID: u64 = 1 << 20;
+
+/// Run a poll plugin and take what it prints. One that prints more than [MAX_SAID] is stopped.
+fn output_capped(c: &mut Command) -> std::io::Result<Vec<u8>> {
+    let mut child = c.stdout(Stdio::piped()).spawn()?;
+    let mut out = Vec::new();
+    let read = child.stdout.take().map(|o| o.take(MAX_SAID + 1).read_to_end(&mut out));
+    let over = out.len() as u64 > MAX_SAID;
+    if over {
+        let _ = child.kill();
+    }
+    let _ = child.wait();
+    match read {
+        Some(Err(e)) => Err(e),
+        _ if over => Err(std::io::Error::other("it printed more than 1 MB")),
+        _ => Ok(out),
+    }
+}
+
+/// A stream plugin's next line: None once its output ended, Some(None) for a line longer than
+/// [MAX_SAID], which is skipped without being kept.
+fn next_line(r: &mut impl BufRead) -> Option<Option<String>> {
+    let mut buf = Vec::new();
+    match r.by_ref().take(MAX_SAID).read_until(b'\n', &mut buf) {
+        Ok(0) | Err(_) => return None,
+        Ok(_) => {}
+    }
+    if buf.ends_with(b"\n") || (buf.len() as u64) < MAX_SAID {
+        return Some(Some(String::from_utf8_lossy(&buf).into_owned()));
+    }
+    loop {
+        let (end, used) = match r.fill_buf() {
+            Ok(b) if !b.is_empty() => match b.iter().position(|c| *c == b'\n') {
+                Some(i) => (true, i + 1),
+                None => (false, b.len()),
+            },
+            _ => return None,
+        };
+        r.consume(used);
+        if end {
+            return Some(None);
+        }
+    }
+}
+
 /// A poll plugin: run now, every `interval`, and for each event; what it prints is its item.
 fn poll(m: Manifest, set: Vec<(String, String)>, rx: Receiver<Tell>, shared: Shared) {
     let mut ev = Event::new("start", &[]);
     loop {
         let mut c = m.command(&set);
         c.envs(ev.env()).stdin(Stdio::null()).stderr(Stdio::inherit());
-        match c.output() {
-            Ok(out) => shared.said(&m.name, &String::from_utf8_lossy(&out.stdout), true),
+        match output_capped(&mut c) {
+            Ok(out) => shared.said(&m.name, &String::from_utf8_lossy(&out), true),
             Err(e) => {
                 eprintln!("rivet-shell: plugin {}: {e}", m.id);
                 shared.update(|it| it.failed = true);
@@ -923,9 +987,12 @@ fn stream(m: Manifest, set: Vec<(String, String)>, rx: Receiver<Tell>, shared: S
         if let Some(out) = child.stdout.take() {
             let (sh, name, done) = (shared.clone(), m.name.clone(), done.clone());
             std::thread::spawn(move || {
-                for line in BufReader::new(out).lines().map_while(Result::ok) {
-                    if !line.trim().is_empty() {
-                        sh.said(&name, &line, false);
+                let mut out = BufReader::new(out);
+                while let Some(line) = next_line(&mut out) {
+                    match line {
+                        Some(line) if !line.trim().is_empty() => sh.said(&name, &line, false),
+                        Some(_) => {}
+                        None => eprintln!("rivet-shell: plugin {name}: a line longer than 1 MB was skipped"),
                     }
                 }
                 done.store(true, Ordering::Relaxed);
@@ -1190,5 +1257,45 @@ requires=rivet-ftp|Rivet FTP
         assert_eq!(gone.needs(), Some("Rivet Nothing"));
         let sh = Manifest { requires: Requires::parse("sh|A shell"), ..m };
         assert_eq!(sh.needs(), None);
+    }
+
+    #[test]
+    fn a_plugin_that_never_stops_printing_is_cut_off() {
+        let mut c = Command::new("sh");
+        c.args(["-c", "echo 42%"]);
+        assert_eq!(output_capped(&mut c).unwrap(), b"42%\n");
+        let mut c = Command::new("sh");
+        c.args(["-c", "while :; do echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; done"]);
+        assert!(output_capped(&mut c).is_err());
+
+        let long = "x".repeat(MAX_SAID as usize + 10);
+        let text = format!("{{\"text\":\"a\"}}\n{long}\n{{\"text\":\"b\"}}\nlast");
+        let mut r = BufReader::with_capacity(4096, text.as_bytes());
+        assert_eq!(next_line(&mut r), Some(Some("{\"text\":\"a\"}\n".into())));
+        assert_eq!(next_line(&mut r), Some(None), "a line past the limit is skipped");
+        assert_eq!(next_line(&mut r), Some(Some("{\"text\":\"b\"}\n".into())));
+        assert_eq!(next_line(&mut r), Some(Some("last".into())));
+        assert_eq!(next_line(&mut r), None);
+    }
+
+    #[test]
+    fn a_notification_cant_pass_options() {
+        let args = notify_args("Weather", "--hint=string:image-path:/etc/passwd", "-u critical");
+        assert_eq!(args.iter().position(|a| *a == "--"), Some(2));
+        assert_eq!(&args[3..], ["--hint=string:image-path:/etc/passwd", "-u critical"]);
+    }
+
+    #[test]
+    fn a_checkouts_folder_anyone_can_write_isnt_the_shells_own() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = std::env::temp_dir().join(format!("rivet-shell-own-folder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(own_folder(&d));
+        std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(!own_folder(&d), "anyone could add a plugin there");
+        assert!(!own_folder(&d.join("missing")));
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
