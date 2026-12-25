@@ -53,7 +53,9 @@ jobs:
       - name: Install the build tools
         run: pacman -Syu --noconfirm --needed git rust github-cli python
 
-      - uses: actions/checkout@v4
+      # This job signs the packages, so what runs in it is pinned to a commit, not a tag someone
+      # could move. To update it: the commit its tag names (gh api repos/actions/checkout/commits/v4).
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
