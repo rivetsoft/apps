@@ -286,12 +286,12 @@ env.XMODIFIERS=@im=fcitx
 Rivet's apps, GTK and Qt reach the input method through Wayland's text input, so
 `GTK_IM_MODULE` and `QT_IM_MODULE` stay unset. `XMODIFIERS` is for X11 programs only (through
 xwayland-satellite), where fcitx5 draws its own list. Rivet Shell's Settings writes both
-lines from its Desktop page (Input methods), and its Input Source panel item shows and
-switches the input method in use.
+lines from the Input methods card on its Desktop page, and its Input Source panel item shows
+and switches the input method in use.
 
-One program at a time can be the seat's input method. Rivet Shell's on-screen keyboard
-listens there for text fields only while no input method runs; with one, the keyboard comes
-up from its panel item or Mod+Alt+K.
+Only one input method can run at a time. Rivet Shell's on-screen keyboard comes up for text
+fields on its own only while no input method runs, so it never gets in the way of fcitx5 or
+IBus. While one runs, open the keyboard from its panel item or with Mod+Alt+K.
 
 Without an input method, `xkb_layout=us,de` gives the keyboard two layouts:
 `softcore msg keyboard-layout next` switches, and the same panel item shows which is in use.
