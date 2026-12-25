@@ -149,6 +149,8 @@ fail-cancelled = 完了前に中止しました。
 fail-corrupt = 圧縮されたイメージが壊れています。
 fail-packed = 先にこのファイルを展開して、中のイメージを選んでください。
 fail-image-on-target = イメージが書き込み先のドライブ上にあります。
+fail-io = ドライブが応答しなくなりました。取り外されたか、故障しかけている可能性があります。
+fail-changed = 書き込み中にイメージが変わりました。もう一度ダウンロードして、書き込み直してください。
 fail-stopped = 理由を示さずに停止しました。
 
 ## Why a drive is never erased

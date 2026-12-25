@@ -178,6 +178,10 @@ fail-corrupt = The compressed image is damaged.
 # The file is a .zip, .7z or .bz2.
 fail-packed = Unpack this file first, then choose the image inside.
 fail-image-on-target = The image is on the drive you're writing to.
+# Writing or reading back failed partway.
+fail-io = The drive stopped answering. It may have been unplugged, or be failing.
+# The image file was different by the end of writing than when its SHA-256 was checked.
+fail-changed = The image changed while it was written. Download it again and write it again.
 fail-stopped = It stopped without saying why.
 
 ## Why a drive is never erased

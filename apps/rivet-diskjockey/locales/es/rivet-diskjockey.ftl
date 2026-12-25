@@ -155,6 +155,8 @@ fail-cancelled = Se detuvo antes de terminar.
 fail-corrupt = La imagen comprimida está dañada.
 fail-packed = Descomprime primero este archivo y elige la imagen que contiene.
 fail-image-on-target = La imagen está en la unidad en la que vas a grabar.
+fail-io = La unidad dejó de responder. Puede que se haya desconectado o que esté fallando.
+fail-changed = La imagen cambió mientras se grababa. Descárgala de nuevo y vuelve a grabarla.
 fail-stopped = Se detuvo sin decir por qué.
 
 ## Why a drive is never erased

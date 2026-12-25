@@ -195,6 +195,8 @@ pub fn why(fail: &Fail) -> String {
         Fail::Corrupt => t!("fail-corrupt").into(),
         Fail::Packed => t!("fail-packed").into(),
         Fail::ImageOnTarget => t!("fail-image-on-target").into(),
+        Fail::Io => t!("fail-io").into(),
+        Fail::Changed => t!("fail-changed").into(),
         Fail::Other(said) => said.clone(),
     }
 }

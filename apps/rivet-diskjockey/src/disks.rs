@@ -128,6 +128,10 @@ pub struct InUse {
     holders: HashMap<String, Vec<String>>,
     /// The devices of each btrfs filesystem, which only names one of them in the mount table.
     pools: Vec<Vec<String>>,
+    /// Each disk's partitions as the kernel has them, UDisks' list aside.
+    parts: HashMap<String, Vec<String>>,
+    /// The files loop devices are reading, such as a live system's image on the stick it booted from.
+    loop_files: Vec<PathBuf>,
 }
 
 fn unescape(s: &str) -> String {
@@ -158,6 +162,15 @@ impl InUse {
                 u.holders.insert(name, held);
             }
         }
+        for name in entries(Path::new("/sys/block")) {
+            let dir = Path::new("/sys/block").join(&name);
+            let parts: Vec<String> = entries(&dir).into_iter().filter(|p| dir.join(p).join("partition").exists()).collect();
+            if !parts.is_empty() {
+                u.parts.insert(name.clone(), parts);
+            }
+            let Ok(backing) = std::fs::read_to_string(dir.join("loop/backing_file")) else { continue };
+            u.add_loop(&name, backing.trim_end_matches('\n'));
+        }
         for pool in entries(Path::new("/sys/fs/btrfs")) {
             let devices = entries(&Path::new("/sys/fs/btrfs").join(pool).join("devices"));
             if devices.len() > 1 {
@@ -178,6 +191,16 @@ impl InUse {
             if let Some(name) = name {
                 self.mounts.entry(name).or_default().push(PathBuf::from(unescape(at)));
             }
+        }
+    }
+
+    /// A loop device reading `backing`: a device it's built on, or a file to look for on the disks.
+    fn add_loop(&mut self, name: &str, backing: &str) {
+        let backing = backing.trim_end_matches(" (deleted)");
+        if backing.starts_with("/dev/") {
+            self.holders.entry(name_of(Path::new(backing))).or_default().push(name.to_string());
+        } else if !backing.is_empty() {
+            self.loop_files.push(PathBuf::from(backing));
         }
     }
 
@@ -213,12 +236,19 @@ impl InUse {
             system |= swap || mounts.iter().any(|m| system_mount(m, home));
             (mounts, swap, self.holders.contains_key(name))
         };
-        let (_, _, whole_held) = look(&whole);
+        let (mut all, _, whole_held) = look(&whole);
+        // Partitions UDisks didn't list count too.
+        for part in self.parts.get(&whole).into_iter().flatten() {
+            all.extend(look(part).0);
+        }
         for v in &mut disk.volumes {
             (v.mounts, v.swap, v.held) = look(&name_of(&v.device));
             v.held |= whole_held;
             v.used = v.mounts.first().and_then(|m| used(m));
+            all.extend(v.mounts.iter().cloned());
         }
+        // A loop device reading a file on this disk: a live system's image, or a disk image in use.
+        system |= self.loop_files.iter().any(|f| all.iter().any(|m| f.starts_with(m)));
         disk.system = system;
     }
 }
@@ -467,6 +497,39 @@ mod tests {
         let mut d = stick();
         u.apply(&mut d, None);
         assert!(d.system);
+    }
+
+    #[test]
+    fn a_partition_udisks_missed_still_counts() {
+        let mut u = InUse::default();
+        u.add_mounts("1 0 8:9 / / rw - ext4 /dev/sdz9 rw\n", |_| None);
+        u.parts.insert("sdz".into(), vec!["sdz1".into(), "sdz9".into()]);
+        let mut d = stick();
+        u.apply(&mut d, None);
+        assert_eq!(d.refusal(true), Some(Refusal::System));
+    }
+
+    #[test]
+    fn the_stick_a_live_system_booted_from_is_the_system() {
+        let mut u = InUse::default();
+        u.add_mounts("40 25 8:1 / /run/archiso/bootmnt ro - iso9660 /dev/sdz1 ro\n", |_| None);
+        u.add_loop("loop0", "/run/archiso/bootmnt/arch/x86_64/airootfs.sfs");
+        let mut d = stick();
+        u.apply(&mut d, None);
+        assert_eq!(d.refusal(true), Some(Refusal::System));
+        // A loop device over the partition itself holds it.
+        let mut u = InUse::default();
+        u.add_loop("loop3", "/dev/sdz1");
+        let mut d = stick();
+        u.apply(&mut d, None);
+        assert_eq!(d.refusal(true), Some(Refusal::InUse));
+        // A loop device over a file somewhere else is nothing to do with the stick.
+        let mut u = InUse::default();
+        u.add_mounts("40 25 8:1 / /run/media/sam/STICK rw - vfat /dev/sdz1 rw\n", |_| None);
+        u.add_loop("loop0", "/var/tmp/drive.bin");
+        let mut d = stick();
+        u.apply(&mut d, None);
+        assert_eq!(d.refusal(false), None);
     }
 
     #[test]

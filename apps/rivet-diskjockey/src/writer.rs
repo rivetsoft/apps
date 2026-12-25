@@ -7,8 +7,8 @@ use std::os::fd::AsRawFd;
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use sha2::{Digest, Sha256};
@@ -139,36 +139,59 @@ pub fn check_image(image: &Path, expected: &str, cancel: &AtomicBool, report: &m
 struct Source {
     reader: Box<dyn Read>,
     child: Option<Child>,
+    /// The thread that feeds the file to the unpacker.
+    feeder: Option<std::thread::JoinHandle<std::io::Result<u64>>>,
     /// Bytes of the image file used so far, which is what the progress can be measured by.
     used: Arc<AtomicU64>,
+    /// The SHA-256 of the image file's bytes as they were read, to catch a file that changed
+    /// after it was checked.
+    read: Arc<Mutex<Sha256>>,
 }
 
-struct Counted(File, Arc<AtomicU64>);
+/// The image file, counted and hashed as it's read.
+struct Counted {
+    file: File,
+    used: Arc<AtomicU64>,
+    read: Arc<Mutex<Sha256>>,
+}
 
 impl Read for Counted {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let n = self.0.read(buf)?;
-        self.1.fetch_add(n as u64, Ordering::Relaxed);
+        let n = self.file.read(buf)?;
+        self.used.fetch_add(n as u64, Ordering::Relaxed);
+        self.read.lock().unwrap_or_else(|e| e.into_inner()).update(&buf[..n]);
         Ok(n)
     }
 }
 
 impl Source {
     fn open(image: &Path) -> Result<Source, Fail> {
-        let used = Arc::new(AtomicU64::new(0));
-        let mut file = Counted(File::open(image)?, used.clone());
-        let Some(cmd) = unpacker(image)? else { return Ok(Source { reader: Box::new(file), child: None, used }) };
+        let (used, read) = (Arc::new(AtomicU64::new(0)), Arc::new(Mutex::new(Sha256::new())));
+        let mut file = Counted { file: File::open(image)?, used: used.clone(), read: read.clone() };
+        let Some(cmd) = unpacker(image)? else { return Ok(Source { reader: Box::new(file), child: None, feeder: None, used, read }) };
         let mut child = Command::new(cmd[0]).args(&cmd[1..]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| Fail::Other(format!("{}: {e}", cmd[0])))?;
         let (Some(mut input), Some(output)) = (child.stdin.take(), child.stdout.take()) else { return Err(Fail::Corrupt) };
         // Ends when the file does, or when the unpacker goes away.
-        std::thread::spawn(move || std::io::copy(&mut file, &mut input));
-        Ok(Source { reader: Box::new(output), child: Some(child), used })
+        let feeder = std::thread::spawn(move || std::io::copy(&mut file, &mut input));
+        Ok(Source { reader: Box::new(output), child: Some(child), feeder: Some(feeder), used, read })
     }
 
-    /// After the last byte: whether the unpacker finished without complaint.
-    fn finish(mut self) -> Result<(), Fail> {
-        let Some(mut child) = self.child.take() else { return Ok(()) };
-        if child.wait()?.success() { Ok(()) } else { Err(Fail::Corrupt) }
+    /// After the last byte: whether the unpacker finished without complaint, and the SHA-256
+    /// of the whole image file as it was read.
+    fn finish(mut self) -> Result<[u8; 32], Fail> {
+        if let Some(mut child) = self.child.take()
+            && !child.wait()?.success()
+        {
+            return Err(Fail::Corrupt);
+        }
+        // The unpacker stopped before the end of the file: something after the image.
+        if let Some(feeder) = self.feeder.take()
+            && !feeder.join().is_ok_and(|copied| copied.is_ok())
+        {
+            return Err(Fail::Corrupt);
+        }
+        let read = std::mem::take(&mut *self.read.lock().unwrap_or_else(|e| e.into_inner()));
+        Ok(read.finalize().into())
     }
 }
 
@@ -181,11 +204,30 @@ impl Drop for Source {
     }
 }
 
+/// How big a packed image is unpacked, when its format says: xz's index, zstd's frame headers.
+fn unpacked_size(image: &Path, unpacker: &str) -> Option<u64> {
+    let out = |cmd: &str, args: &[&str]| Command::new(cmd).args(args).arg(image).stdin(Stdio::null()).stderr(Stdio::null()).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    match unpacker {
+        "xz" => out("xz", &["--robot", "--list"])?.lines().find(|l| l.starts_with("totals\t"))?.split('\t').nth(4)?.parse().ok(),
+        "zstd" => {
+            let text = out("zstd", &["-l", "-v"])?;
+            let line = text.lines().find(|l| l.trim_start().starts_with("Decompressed Size:"))?;
+            line.rsplit_once('(')?.1.split_whitespace().next()?.parse().ok()
+        }
+        _ => None,
+    }
+}
+
 /// Writes the image to the start of `dest`, which holds `capacity` bytes. Gives how many bytes
-/// went on it and their SHA256.
-pub fn write(image: &Path, dest: &mut File, capacity: u64, cancel: &AtomicBool, report: &mut dyn FnMut(Progress)) -> Result<(u64, [u8; 32]), Fail> {
+/// went on it, their SHA256, and the SHA-256 of the image file as it was read.
+pub fn write(image: &Path, dest: &mut File, capacity: u64, cancel: &AtomicBool, report: &mut dyn FnMut(Progress)) -> Result<(u64, [u8; 32], [u8; 32]), Fail> {
     let file_size = std::fs::metadata(image)?.len();
-    if unpacker(image)?.is_none() && file_size > capacity {
+    // Refused before anything is erased, when the size is known up front.
+    let size = match unpacker(image)? {
+        None => Some(file_size),
+        Some(cmd) => unpacked_size(image, cmd[0]),
+    };
+    if size.is_some_and(|s| s > capacity) {
         return Err(Fail::TooBig);
     }
     let mut source = Source::open(image)?;
@@ -210,9 +252,9 @@ pub fn write(image: &Path, dest: &mut File, capacity: u64, cancel: &AtomicBool, 
         }
         meter.at(source.used.load(Ordering::Relaxed), done);
     }
-    source.finish()?;
+    let read = source.finish()?;
     dest.sync_all()?;
-    Ok((done, hash.finalize().into()))
+    Ok((done, hash.finalize().into(), read))
 }
 
 /// Reads back the first `len` bytes of `dest` and compares their SHA256.
@@ -261,13 +303,19 @@ pub fn flash(job: &Job, chosen: &Disk, loops: bool, cancel: &AtomicBool, report:
     stopped(cancel)?;
     ops::unmount_all(&disk)?;
     let mut dest = ops::open(&disk)?;
+    // With the device held, read it once more: the very drive confirmed, and nothing on it in
+    // use. A stick swapped since the check gets the same device name and number.
+    let now = ops::recheck(chosen, loops)?;
     let opened = dest.metadata()?;
     let size = dest.seek(SeekFrom::End(0))?;
-    let number = std::fs::metadata(&disk.device).map(|m| m.rdev())?;
-    if !opened.file_type().is_block_device() || opened.rdev() != number || size != disk.size {
+    let number = std::fs::metadata(&now.device).map(|m| m.rdev())?;
+    if !opened.file_type().is_block_device() || opened.rdev() != number || size != now.size || now.mounted().next().is_some() {
         return Err(Fail::Gone);
     }
-    let result = write(&job.image, &mut dest, size, cancel, report).and_then(|(len, hash)| {
+    let result = write(&job.image, &mut dest, size, cancel, report).and_then(|(len, hash, read)| {
+        if !job.sha256.is_empty() && !hex(&read).eq_ignore_ascii_case(&job.sha256) {
+            return Err(Fail::Changed);
+        }
         if job.verify {
             verify(&mut dest, len, &hash, cancel, report)?;
         }
@@ -315,7 +363,7 @@ mod tests {
         let cancel = AtomicBool::new(false);
         for image in images {
             let mut dest = drive(&dir, 16 << 20);
-            let (len, hash) = write(&image, &mut dest, 16 << 20, &cancel, &mut |_| {}).unwrap();
+            let (len, hash, _) = write(&image, &mut dest, 16 << 20, &cancel, &mut |_| {}).unwrap();
             assert_eq!(len, data().len() as u64, "{image:?}");
             verify(&mut dest, len, &hash, &cancel, &mut |_| {}).unwrap();
             assert_eq!(std::fs::read(dir.join("drive")).unwrap()[..data().len()], data()[..]);
@@ -332,10 +380,69 @@ mod tests {
         let mut dest = drive(&dir, 1 << 20);
         assert_eq!(write(&image, &mut dest, 1 << 20, &cancel, &mut |_| {}), Err(Fail::TooBig));
         let mut dest = drive(&dir, 16 << 20);
-        let (len, hash) = write(&image, &mut dest, 16 << 20, &cancel, &mut |_| {}).unwrap();
+        let (len, hash, _) = write(&image, &mut dest, 16 << 20, &cancel, &mut |_| {}).unwrap();
         dest.seek(SeekFrom::Start(5_000_000)).unwrap();
         dest.write_all(b"changed").unwrap();
         assert_eq!(verify(&mut dest, len, &hash, &cancel, &mut |_| {}), Err(Fail::Differs));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_packed_image_too_big_for_the_drive_is_refused_before_writing() {
+        let dir = scratch("packed-big");
+        let plain = dir.join("a.img");
+        std::fs::write(&plain, data()).unwrap();
+        let cancel = AtomicBool::new(false);
+        for (cmd, ext) in [("xz", "xz"), ("zstd", "zst")] {
+            let image = dir.join(format!("a.img.{ext}"));
+            if !Command::new(cmd).args(["-q", "-c"]).arg(&plain).stdout(File::create(&image).unwrap()).status().is_ok_and(|s| s.success()) {
+                continue;
+            }
+            assert_eq!(unpacked_size(&image, cmd), Some(data().len() as u64), "{cmd}");
+            let mut dest = drive(&dir, 1 << 20);
+            std::fs::write(dir.join("drive"), vec![7u8; 1 << 20]).unwrap();
+            assert_eq!(write(&image, &mut dest, 1 << 20, &cancel, &mut |_| {}), Err(Fail::TooBig), "{cmd}");
+            assert!(std::fs::read(dir.join("drive")).unwrap().iter().all(|b| *b == 7), "{cmd} wrote before refusing");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn hashes_the_image_file_as_its_read() {
+        let dir = scratch("read-hash");
+        let plain = dir.join("a.img");
+        std::fs::write(&plain, data()).unwrap();
+        let packed = dir.join("a.img.xz");
+        let _ = Command::new("xz").args(["-q", "-c"]).arg(&plain).stdout(File::create(&packed).unwrap()).status();
+        let cancel = AtomicBool::new(false);
+        for image in [plain, packed] {
+            let mut dest = drive(&dir, 16 << 20);
+            let (_, _, read) = write(&image, &mut dest, 16 << 20, &cancel, &mut |_| {}).unwrap();
+            assert_eq!(read.as_slice(), Sha256::digest(std::fs::read(&image).unwrap()).as_slice(), "{image:?}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_packed_image_cut_short_is_corrupt() {
+        let dir = scratch("cut");
+        let plain = dir.join("a.img");
+        std::fs::write(&plain, data()).unwrap();
+        let cancel = AtomicBool::new(false);
+        for (cmd, ext) in [("xz", "xz"), ("zstd", "zst"), ("gzip", "gz")] {
+            let image = dir.join(format!("a.img.{ext}"));
+            if !Command::new(cmd).args(["-q", "-c"]).arg(&plain).stdout(File::create(&image).unwrap()).status().is_ok_and(|s| s.success()) {
+                continue;
+            }
+            let whole = std::fs::read(&image).unwrap();
+            std::fs::write(&image, &whole[..whole.len() / 2]).unwrap();
+            let mut dest = drive(&dir, 16 << 20);
+            assert_eq!(write(&image, &mut dest, 16 << 20, &cancel, &mut |_| {}).map(|w| w.0), Err(Fail::Corrupt), "{cmd}");
+            let mut junk = whole.clone();
+            junk.extend_from_slice(b"not part of the image");
+            std::fs::write(&image, &junk).unwrap();
+            assert_eq!(write(&image, &mut dest, 16 << 20, &cancel, &mut |_| {}).map(|w| w.0), Err(Fail::Corrupt), "{cmd} with junk after it");
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 

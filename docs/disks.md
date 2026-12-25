@@ -27,13 +27,19 @@ A disk is offered for writing or formatting only if all of these hold:
 - It is USB, a memory card, or removable media. Soldered eMMC and internal drives never are.
 - Nothing on it is the running system's: nothing mounted at `/`, `/boot`, `/home`, `/var` and the
   like or above the person's home, and no swap. Volumes built on a partition (LUKS, LVM, RAID) and
-  the other devices of a btrfs filesystem count, read from `/sys` and `/proc`.
+  the other devices of a btrfs filesystem count, read from `/sys` and `/proc`, and so do
+  partitions the kernel has that UDisks didn't list.
+- No loop device is reading a file on it: a live system booted from the stick (Mixtape, any
+  archiso) reads its image from there, so that stick is the system too. A loop device over a
+  partition holds it.
 - Nothing is built on it that would have to be closed first.
 - It isn't an optical drive, read-only or empty.
 
-The system disk is view only: no buttons at all. Before erasing, the disk is read again, and the
-job is refused if its size, serial or name changed or it no longer qualifies. A confirmation names
-the drive's model and size.
+The system disk is view only: no buttons at all. A confirmation names the drive's model and size.
+A stick swapped for another gets the same device name and number, so "the same drive" means the
+same UDisks block and drive objects (the drive's carries its model and serial), size, model and
+serial (`ops::same`). Before erasing, the disk is read again and the job refused if it isn't the
+same drive or no longer qualifies.
 
 ## Writing
 
@@ -41,15 +47,24 @@ the drive's model and size.
 2. The disk is read again, and everything on it unmounted.
 3. UDisks' `Block.OpenDevice` hands over the whole device, opened with `O_EXCL`, so the kernel
    refuses while anything holds it. polkit asks for the password when the system wants one; the app
-   never runs as root and never calls sudo. The file's device number and size are compared with
-   the disk that was confirmed.
-4. The image is streamed, through `xz`, `zstd` or `gzip` when it starts like one, with a sync every
-   32 MiB so the progress is the drive's and not the page cache's.
-5. To verify, the cached pages are dropped (`POSIX_FADV_DONTNEED`) and the same number of bytes
-   read back and compared by SHA-256.
+   never runs as root and never calls sudo.
+4. With the device held, the disk is read once more and must still be the same drive with
+   nothing mounted, and the opened file's device number and size must be that disk's.
+5. An image bigger than the drive is refused before a byte is written: a plain image by its size,
+   xz and zstd by the size their headers give. A gzip, or a zstd without the size in its header,
+   is found too big only when it runs past the end.
+6. The image is streamed, through `xz`, `zstd` or `gzip` when it starts like one, with a sync every
+   32 MiB so the progress is the drive's and not the page cache's. The unpacker must exit cleanly
+   and have read the whole file, or the image is called damaged (a cut-off file, or junk after it).
+7. The image file is hashed again as it's read. With a SHA-256 given, a file that changed since it
+   was checked (still downloading, say) fails the job.
+8. Everything is synced (`fsync`) before verifying. To verify, the cached pages are dropped
+   (`POSIX_FADV_DONTNEED`) and the bytes written read back from the drive and compared by SHA-256.
 
-The progress of a packed image is measured by how much of the file has been read, since its
-unpacked size isn't known. One that turns out bigger than the drive stops partway.
+The progress of a packed image is measured by how much of the file has been read.
+
+A drive unplugged partway fails with "gone" (`ENODEV`, `ENXIO`) or "stopped answering" (`EIO`),
+and is left half written. Nothing is retried.
 
 Images are copied byte for byte. Linux installers boot that way; Windows installer ISOs don't.
 
@@ -62,7 +77,8 @@ it. It needs sudo. The test refuses anything but a loop device over its own file
 `RIVET_DISKJOCKEY_LOOP=1` offers loop devices as targets in the window, for trying the app against
 a file. They're refused otherwise.
 
-Eject and power off need a real drive, which the test doesn't touch.
+Eject and power off need a real drive, which the test doesn't touch. Unplugging partway isn't
+simulated either; the error mapping has a unit test.
 
 ## Not there yet
 

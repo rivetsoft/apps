@@ -155,6 +155,8 @@ fail-cancelled = Arrêté avant la fin.
 fail-corrupt = L’image compressée est endommagée.
 fail-packed = Décompressez d’abord ce fichier, puis choisissez l’image qu’il contient.
 fail-image-on-target = L’image se trouve sur le disque que vous voulez écrire.
+fail-io = Le disque ne répond plus. Il a peut-être été débranché, ou il est défaillant.
+fail-changed = L’image a changé pendant l’écriture. Téléchargez-la à nouveau et écrivez-la encore une fois.
 fail-stopped = Arrêté sans dire pourquoi.
 
 ## Why a drive is never erased

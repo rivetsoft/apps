@@ -32,6 +32,10 @@ pub enum Fail {
     Packed,
     /// The image is on the drive it would be written to.
     ImageOnTarget,
+    /// The drive stopped answering partway: unplugged, or failing.
+    Io,
+    /// The image file changed after it was checked.
+    Changed,
     /// What the system said.
     Other(String),
 }
@@ -54,6 +58,9 @@ impl From<std::io::Error> for Fail {
         match e.raw_os_error() {
             Some(libc::ENOSPC) => Fail::TooBig,
             Some(libc::EBUSY) => Fail::Busy,
+            // The device went away: unplugged, or its reader was.
+            Some(libc::ENODEV | libc::ENXIO | libc::ESHUTDOWN) => Fail::Gone,
+            Some(libc::EIO | libc::ENOMEDIUM) => Fail::Io,
             _ => Fail::Other(e.to_string()),
         }
     }
@@ -74,9 +81,13 @@ pub fn mount(volume: &str) -> Result<String, Fail> {
     Ok(proxy(&bus, volume, "Filesystem")?.call("Mount", &(Options::new(),))?)
 }
 
+/// Unmounts a filesystem; one that isn't mounted (any more) is fine.
 pub fn unmount(volume: &str) -> Result<(), Fail> {
     let bus = system()?;
-    Ok(proxy(&bus, volume, "Filesystem")?.call("Unmount", &(Options::new(),))?)
+    match proxy(&bus, volume, "Filesystem")?.call::<_, _, ()>("Unmount", &(Options::new(),)) {
+        Err(zbus::Error::MethodError(name, ..)) if name.as_str().ends_with(".NotMounted") => Ok(()),
+        other => Ok(other?),
+    }
 }
 
 /// Unmounts everything on a disk, so it can be taken out or written to.
@@ -130,11 +141,20 @@ pub fn checks() -> Vec<&'static str> {
     FILESYSTEMS.iter().filter(|(id, ..)| manager.call::<_, _, (bool, String)>("CanCheck", &(id,)).is_ok_and(|a| a.0)).map(|f| f.0).collect()
 }
 
+/// Whether `now` is the drive that was chosen: the same device, behind the same drive, with the
+/// same size, model and serial. A stick swapped for another gets the same device name.
+pub fn same(chosen: &Disk, now: &Disk) -> bool {
+    (&now.object, &now.drive, &now.device, now.size, &now.serial, &now.name) == (&chosen.object, &chosen.drive, &chosen.device, chosen.size, &chosen.serial, &chosen.name)
+}
+
 /// The disk again, read fresh, only if it's still the one chosen and may still be erased.
 pub fn recheck(chosen: &Disk, loops: bool) -> Result<Disk, Fail> {
     let (disks, full) = disks::list();
-    let now = disks.into_iter().find(|d| full && d.object == chosen.object).ok_or(Fail::Gone)?;
-    if now.size != chosen.size || now.serial != chosen.serial || now.name != chosen.name {
+    if !full {
+        return Err(Fail::Gone);
+    }
+    let now = disks.into_iter().find(|d| d.object == chosen.object).ok_or(Fail::Gone)?;
+    if !same(chosen, &now) {
         return Err(Fail::Gone);
     }
     match now.refusal(loops) {
@@ -191,5 +211,29 @@ pub fn rescan(disk: &Disk) {
         && let Ok(block) = proxy(&bus, &disk.object, "Block")
     {
         let _: Result<(), _> = block.call("Rescan", &(Options::new(),));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_swapped_stick_isnt_the_same_drive() {
+        let chosen = Disk { object: "/b/sda".into(), drive: "/d/SanDisk_Ultra_123".into(), device: "/dev/sda".into(), size: 32, serial: "123".into(), name: "SanDisk Ultra".into(), ..Disk::default() };
+        assert!(same(&chosen, &chosen.clone()));
+        assert!(!same(&chosen, &Disk { drive: "/d/SanDisk_Ultra_456".into(), serial: "456".into(), ..chosen.clone() }));
+        // Two of the same model with no serial still differ in their drive object or size.
+        assert!(!same(&chosen, &Disk { drive: "/d/SanDisk_Ultra".into(), serial: String::new(), ..chosen.clone() }));
+        assert!(!same(&chosen, &Disk { size: 64, ..chosen.clone() }));
+    }
+
+    #[test]
+    fn unplugging_reads_as_gone_and_a_failing_drive_as_io() {
+        let os = |n| Fail::from(std::io::Error::from_raw_os_error(n));
+        assert_eq!(os(libc::ENODEV), Fail::Gone);
+        assert_eq!(os(libc::ENXIO), Fail::Gone);
+        assert_eq!(os(libc::EIO), Fail::Io);
+        assert_eq!(os(libc::ENOSPC), Fail::TooBig);
     }
 }
