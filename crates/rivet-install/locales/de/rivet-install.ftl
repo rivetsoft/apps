@@ -374,6 +374,7 @@ system-pacnew = { $count ->
 system-locked-by = { $program } verwendet gerade die Paketverwaltung. Versuch es noch einmal, wenn es fertig ist.
 system-lock-stale = Eine Paketverwaltung hat ihre Sperre zurückgelassen. Wenn gerade nichts installiert wird, führe { $command } in einem Terminal aus und versuch es dann noch einmal.
 system-declined = Das Passwort wurde nicht eingegeben, also wurde nichts aktualisiert.
+system-declined-partway = Nur der Schlüsselbund wurde aktualisiert, weil das zweite Passwort nicht eingegeben wurde. Führe { $command } in einem Terminal aus, um den Rest abzuschließen.
 system-cant-ask = { $program } kann hier nicht nach deinem Passwort fragen. Führe { $command } in einem Terminal aus.
 system-failed = Das Update wurde abgebrochen: { $detail }. Führe { $command } in einem Terminal aus, um es abzuschließen.
 system-failed-plain = Das Update wurde abgebrochen. Führe { $command } in einem Terminal aus, um den Grund zu sehen.

@@ -215,9 +215,11 @@ impl Process {
     /// Starts `c`, the command for the program `prog`, and sends it `initialize` with `init`.
     /// `wake` is called whenever the program sends something.
     pub fn spawn(mut c: Command, prog: &str, init: Value, wake: Option<Waker>) -> Result<Process, String> {
-        let mut child = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn().map_err(|e| t!("cant-start", program = prog, error = e.to_string()))?;
+        let mut child = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| t!("cant-start", program = prog, error = e.to_string()))?;
         let stdin = child.stdin.take().ok_or(t!("no-pipe"))?;
         let stdout = child.stdout.take().ok_or(t!("no-pipe"))?;
+        let errors = child.stderr.take().ok_or(t!("no-pipe"))?;
+        std::thread::Builder::new().name("rivet-ext plugin errors".into()).spawn(move || pass_on(errors, std::io::stderr())).map_err(|e| e.to_string())?;
         let waiting: Waiting = Arc::new(Mutex::new(Some(HashMap::new())));
         let notes: Arc<Mutex<Notes>> = Arc::default();
         let (lines, queued) = channel::<String>();
@@ -276,7 +278,7 @@ impl Process {
             Sent::Yes => true,
             Sent::Closed => false,
             Sent::Full => {
-                let _ = self.child.kill();
+                crate::sandbox::stop(&mut self.child);
                 false
             }
         }
@@ -307,7 +309,7 @@ impl Process {
 impl Drop for Process {
     fn drop(&mut self) {
         self.notify("exit", Value::Null);
-        let _ = self.child.kill();
+        crate::sandbox::stop(&mut self.child);
         let _ = self.child.wait();
     }
 }
@@ -318,6 +320,36 @@ pub fn resolve(argv: &[String], dir: &Path) -> Result<std::path::PathBuf, String
     let prog = argv.first().ok_or(t!("plugin-no-program"))?;
     let local = dir.join(prog);
     if prog.contains('/') || local.is_file() { Ok(local) } else { crate::manifest::which(prog).ok_or_else(|| t!("not-installed", program = prog.as_str())) }
+}
+
+/// Passes what the plugin prints on its standard error on to the app's, for its author. The
+/// plugin never holds the app's own: that is a terminal when the app was started from one,
+/// and whoever holds a terminal reads what's typed into it. Control characters are taken out
+/// on the way, since a terminal obeys them. Once the app's can't be written to, the rest is
+/// read and dropped, so the plugin never waits on it.
+fn pass_on(mut from: impl Read, mut to: impl Write) {
+    let mut buf = [0u8; 4096];
+    let (mut open, mut last) = (true, 0u8);
+    loop {
+        let n = match from.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        };
+        for b in &mut buf[..n] {
+            // The ones below a space but for a new line and a tab, delete, and the second
+            // set (U+0080 to U+009F, which is 0xC2 and then this).
+            let control = (*b < 0x20 && !matches!(*b, b'\n' | b'\t')) || *b == 0x7f || (last == 0xc2 && (0x80..=0x9f).contains(b));
+            last = *b;
+            if control {
+                *b = b'?';
+            }
+        }
+        if open {
+            open = to.write_all(&buf[..n]).and_then(|()| to.flush()).is_ok();
+        }
+    }
 }
 
 /// Writes each line to the program, until it stops reading or the app is done with it.
@@ -420,5 +452,29 @@ impl Starts {
         }
         self.0.push_back(now);
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_plugin_prints_reaches_the_terminal_without_control_characters() {
+        let mut out = Vec::new();
+        pass_on(&b"warn: \x1b[31mred\x07\n\tok \xc2\x9b0m caf\xc3\xa9\n"[..], &mut out);
+        assert_eq!(out, b"warn: ?[31mred?\n\tok \xc2?0m caf\xc3\xa9\n");
+    }
+
+    /// The app's standard error is a terminal when it was started from one, so a plugin's
+    /// program gets a pipe in its place.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_plugin_never_holds_the_apps_standard_error() {
+        let mut c = Command::new("sh");
+        c.args(["-c", r#"read line; printf '{"jsonrpc":"2.0","id":0,"result":"%s"}\n' "$(readlink /proc/self/fd/2)"; read line"#]);
+        let mut p = Process::spawn(c, "sh", Value::Null, None).unwrap();
+        let said = p.initialized().wait().unwrap();
+        assert!(said.as_str().is_some_and(|s| s.starts_with("pipe:")), "{said}");
     }
 }

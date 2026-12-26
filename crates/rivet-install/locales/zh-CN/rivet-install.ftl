@@ -332,6 +332,7 @@ system-pacnew = 你改过的 { $count } 个设置文件旁边有待合并的新�
 system-locked-by = { $program } 正在使用软件包管理器。等它完成后再试。
 system-lock-stale = 软件包管理器留下了锁。如果没有在安装任何东西，请在终端中运行 { $command }，然后再试。
 system-declined = 没有输入密码，所以没有更新任何内容。
+system-declined-partway = 没有输入第二次密码，所以只更新了密钥环。请在终端中运行 { $command } 来完成其余的更新。
 system-cant-ask = { $program } 无法在这里询问你的密码。请在终端中运行 { $command }。
 system-failed = 更新已停止：{ $detail }。请在终端中运行 { $command } 来完成更新。
 system-failed-plain = 更新已停止。请在终端中运行 { $command } 查看原因。
