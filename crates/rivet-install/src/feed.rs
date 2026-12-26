@@ -122,14 +122,14 @@ fn write_whole(p: &Path, bytes: &[u8]) -> bool {
 
 /// One answer: its status, ETag and Last-Modified (from the last response, after redirects),
 /// and its body.
-struct Answer {
-    status: u16,
-    etag: Option<String>,
-    modified: Option<String>,
-    body: Vec<u8>,
+pub(crate) struct Answer {
+    pub(crate) status: u16,
+    pub(crate) etag: Option<String>,
+    pub(crate) modified: Option<String>,
+    pub(crate) body: Vec<u8>,
 }
 
-fn get(url: &str, cond: Option<(&Option<String>, &Option<String>)>, max: usize, dir: &Path) -> Result<Answer, String> {
+pub(crate) fn get(url: &str, cond: Option<(&Option<String>, &Option<String>)>, max: usize, dir: &Path) -> Result<Answer, String> {
     let _ = std::fs::create_dir_all(dir);
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let id = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -211,7 +211,7 @@ fn stamp(s: &str) -> Option<&str> {
 
 /// Whether a catalog made at `made` is older than the one kept, made at `kept`. Only said of two
 /// times CI wrote; a catalog made by hand, with another word there or none, is taken.
-fn older(made: &str, kept: &str) -> bool {
+pub(crate) fn older(made: &str, kept: &str) -> bool {
     matches!((stamp(made), stamp(kept)), (Some(m), Some(k)) if m < k)
 }
 
@@ -473,7 +473,7 @@ pub fn update_note() -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::collections::HashMap;
     use std::io::{Read, Write};
@@ -482,7 +482,7 @@ mod tests {
 
     /// A stand-in for the catalog release: files by path, each with an ETag, answering 304 to
     /// the ETag it last gave, and counting what it was asked.
-    struct Server {
+    pub(crate) struct Server {
         port: u16,
         files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
         asked: Arc<Mutex<Vec<(String, bool)>>>,
@@ -490,7 +490,7 @@ mod tests {
     }
 
     impl Server {
-        fn start() -> Server {
+        pub(crate) fn start() -> Server {
             let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             let port = l.local_addr().unwrap().port();
             let files: Arc<Mutex<HashMap<String, Vec<u8>>>> = Arc::default();
@@ -532,15 +532,15 @@ mod tests {
             Server { port, files, asked, hits }
         }
 
-        fn url(&self, path: &str) -> String {
+        pub(crate) fn url(&self, path: &str) -> String {
             format!("http://127.0.0.1:{}{path}", self.port)
         }
 
-        fn put(&self, path: &str, body: impl Into<Vec<u8>>) {
+        pub(crate) fn put(&self, path: &str, body: impl Into<Vec<u8>>) {
             self.files.lock().unwrap().insert(path.into(), body.into());
         }
 
-        fn asked_for(&self, path: &str) -> Vec<bool> {
+        pub(crate) fn asked_for(&self, path: &str) -> Vec<bool> {
             self.asked.lock().unwrap().iter().filter(|(p, _)| p == path).map(|(_, c)| *c).collect()
         }
     }
@@ -580,14 +580,14 @@ mod tests {
         Feed { url: s.url("/c/catalog.json"), dir, keys: Vec::new(), host: ("manager".into(), version.into()) }
     }
 
-    fn signer() -> (ring::signature::Ed25519KeyPair, [u8; 32]) {
+    pub(crate) fn signer() -> (ring::signature::Ed25519KeyPair, [u8; 32]) {
         use ring::signature::KeyPair;
         let k = ring::signature::Ed25519KeyPair::from_seed_unchecked(&[7u8; 32]).unwrap();
         let public: [u8; 32] = k.public_key().as_ref().try_into().unwrap();
         (k, public)
     }
 
-    fn sign(k: &ring::signature::Ed25519KeyPair, text: &str) -> String {
+    pub(crate) fn sign(k: &ring::signature::Ed25519KeyPair, text: &str) -> String {
         base64::engine::general_purpose::STANDARD.encode(k.sign(text.as_bytes()).as_ref())
     }
 

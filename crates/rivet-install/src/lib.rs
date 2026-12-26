@@ -27,6 +27,7 @@ pub mod catalog;
 pub mod channel;
 pub mod doctor;
 pub mod feed;
+mod index;
 pub mod install;
 pub mod local;
 pub mod paths;
