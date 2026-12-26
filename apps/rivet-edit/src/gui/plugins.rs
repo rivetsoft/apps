@@ -355,7 +355,15 @@ impl EditApp {
                 t.sels.clear();
             }
         }
-        if let Some(p) = o.open.filter(|p| p.is_file()) {
+        // A file in the open folder or beside the open file, which is what the plugin reaches
+        // already: anywhere else, opening it would give a plugin that reads the text a file it
+        // was never handed.
+        let beside = self.tabs.get(self.active).and_then(|t| t.path.as_deref()).and_then(Path::parent).map(Path::to_path_buf);
+        let open = {
+            let within: Vec<&Path> = self.root.iter().chain(beside.iter()).map(PathBuf::as_path).collect();
+            o.open.and_then(|p| rivet_ext::host::inside(&p, &within)).filter(|p| p.is_file())
+        };
+        if let Some(p) = open {
             self.open_file(&p);
         }
         if let Some(m) = o.message {
