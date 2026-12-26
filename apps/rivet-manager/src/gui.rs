@@ -2041,8 +2041,12 @@ impl eframe::App for ManagerApp {
         let placement = self.appmenu.placement(false);
         toolbar::panel("manager-toolbar", v.panel_fill).show(ui, |ui| self.toolbar(ui, placement));
         let bar = egui::Frame::NONE.fill(v.panel_fill).inner_margin(egui::Margin { left: toolbar::SIDE_PAD, right: toolbar::SIDE_PAD, top: 4, bottom: 5 });
-        egui::Panel::bottom("manager-status").show_separator_line(false).frame(bar).show(ui, |ui| self.status_bar(ui));
-        let (outer, inner) = toolbar::inset(&v, toolbar::Around { left: false, right: false, bottom: true });
+        // The status bar speaks for the apps; the System view says its own.
+        let status = self.view != View::System;
+        if status {
+            egui::Panel::bottom("manager-status").show_separator_line(false).frame(bar).show(ui, |ui| self.status_bar(ui));
+        }
+        let (outer, inner) = toolbar::inset(&v, toolbar::Around { left: false, right: false, bottom: status });
         let main = inner.inner_margin(egui::Margin { left: 18, right: 18, top: 14, bottom: 12 });
         egui::CentralPanel::default().frame(outer).show(ui, |ui| {
             main.show(ui, |ui| {
