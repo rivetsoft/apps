@@ -188,6 +188,7 @@ error-name-taken = { $path } est { $app } d’avant le renommage de son programm
 error-start = impossible de la lancer : { $error }
 error-remove = impossible de supprimer { $path } : { $error }
 needs-client = Nécessite { $program } { $version } ou plus récent
+withdrawn = { $version } a été retirée à cause d’un problème
 
 ## Settings files written by Rivet Manager and rivetctl. Clauses after "Couldn’t save: ".
 

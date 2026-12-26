@@ -275,7 +275,9 @@ It puts "Don't use this release: a problem in it is fixed in X" at the top of th
 version to `yanked` in the app's `[package.metadata.rivet.release]` and writes the catalog. Commit
 those in a pull request: once it's merged and the catalog is published, Rivet Manager and rivetctl
 never offer or install that version ([catalog.md](catalog.md)). Ones from before `yanked` pass over
-it, but they offer the newest release, which is the fix or later. Arch packages are built from the
+it, but they offer the newest release, which is the fix or later. Someone who has the pulled
+version is offered the newest good one on their own channel and told theirs was withdrawn, even
+when that one is older (a full release pulled while its fix is still a pre-release). Arch packages are built from the
 app's PKGBUILD, so move that on too (`rivet arch-pkgbuild notes`).
 
 ## Holding an app back

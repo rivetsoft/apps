@@ -373,6 +373,7 @@ pub fn row_json(w: &World, r: &Row) -> Value {
         "needs": r.needs_client(),
         "pinned": r.pinned.as_ref().map(|v| v.to_string()),
         "update_waiting": r.pinned.as_ref().and(r.available()).map(|(_, v)| v.to_string()),
+        "withdrawn": r.withdrawn().is_some(),
         "login_screen": r.session.map(|s| match s {
             rivet_install::session::Status::Listed => "listed",
             rivet_install::session::Status::Other => "listed by another install",

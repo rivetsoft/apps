@@ -167,6 +167,7 @@ error-name-taken = { $path } 是程序改名前的 { $app }，因此未安装任
 error-start = 无法启动：{ $error }
 error-remove = 无法删除 { $path }：{ $error }
 needs-client = 需要 { $program } { $version } 或更高版本
+withdrawn = { $version } 因存在问题已撤回
 
 ## Settings files written by Rivet Manager and rivetctl. Clauses after "Couldn't save: ".
 

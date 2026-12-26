@@ -1238,6 +1238,8 @@ impl ManagerApp {
                             local::Source::Elsewhere => (t!("card-left-alone", origin = capital(&inst.origin())), weak),
                             _ => (t!("card-updated-there", origin = capital(&inst.origin())), weak),
                         }
+                    } else if let Some(withdrawn) = row.withdrawn_note() {
+                        (withdrawn, st.warning)
                     } else if row.pinned.is_some() {
                         match row.available() {
                             Some((_, new)) => (t!("card-kept-new", version = day_or_version(new)), weak),
@@ -1317,7 +1319,7 @@ impl ManagerApp {
                 acts.push(None);
             }
             if let Some((_, new)) = row.update() {
-                let label = if row.leaves_edge() {
+                let label = if row.leaves_edge() || row.goes_back() {
                     t!("card-switch-to", version = new.to_string())
                 } else if new.edge().is_some() {
                     t!("card-update").to_string()
