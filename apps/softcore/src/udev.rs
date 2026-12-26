@@ -41,26 +41,17 @@ struct Screen {
     output: Output,
     global: smithay::reexports::wayland_server::backend::GlobalId,
     surface: Surface,
-    /// A frame is on its way to the display; the next waits for it to be shown.
-    pending: bool,
     /// Whether the display can follow what is drawn (VRR).
     vrr: VrrSupport,
     /// What windows on it are told about buffers.
     feedback: Option<crate::present::Feedback>,
-    /// Whether the last frame was a window's own buffer, shown with nothing drawn.
-    direct: bool,
-    /// Whether a window has the whole display.
-    fullscreen: bool,
     /// Whether the log said that `vrr=fullscreen` stays off here, the display needing to be set
     /// again to switch it.
     vrr_told: bool,
-    /// Whether its frames are shown at once, torn: the window with the whole display asked to
-    /// (tearing-control), and the display's line allows it.
-    tearing: bool,
     /// Frames shown torn, since Softcore started: a frame asked to tear may still wait for the
     /// refresh, when the display can't flip it at once.
     torn: u64,
-    pace: Pace,
+    timing: Timing,
     /// Its connector, for its HDR properties.
     connector: connector::Handle,
     /// What it shows in color: SDR or HDR, and how windows' colors are turned into that.
@@ -73,16 +64,10 @@ struct Screen {
     profile: Option<crate::color::icc::Profile>,
     /// The gamma ramp a program set on it (wlr-gamma-control: night light).
     gamma: Option<crate::color::kms::Ramp>,
-    /// Turned off (DPMS) by wlr-output-power-management or `power-off-monitors`.
-    off: bool,
     /// Its color tables changed while another TTY had the display: set them on return.
     stale: bool,
     /// Frames queued for it, since Softcore started.
     frames: u64,
-    /// When the frame on its way was queued.
-    queued: Option<Instant>,
-    /// Frames in a row that couldn't be queued.
-    failed: u32,
 }
 
 /// When to draw a display's next frame. Drawn as late before the display refreshes as it
@@ -101,8 +86,21 @@ struct Pace {
     margin: Duration,
     /// When the frame queued last should reach the screen, when it was drawn late.
     expected: Option<Instant>,
+    /// When the display last had its turn, whether or not the frame had anything new.
+    passed: Option<Instant>,
     /// Frames that missed their refresh, since Softcore started.
     pub missed: u64,
+}
+
+/// What the displays free to take a frame are waiting for (`backend::wait_for`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Free {
+    /// One of them draws as soon as something changes.
+    pub idle: bool,
+    /// One that draws late has reached its time, and hasn't had its turn.
+    pub due: bool,
+    /// The soonest time of those that draw late and haven't reached it.
+    pub late: Option<Instant>,
 }
 
 impl Pace {
@@ -133,8 +131,8 @@ impl Pace {
         self.vblank = Some(at);
     }
 
-    /// When the next frame should be drawn: shortly before the next refresh, else now.
-    fn deadline(&self, now: Instant, least: Duration) -> Option<Instant> {
+    /// When the frame for the next refresh is drawn from: shortly before that refresh.
+    fn from(&self, now: Instant, least: Duration) -> Option<Instant> {
         let last = self.vblank?;
         let since = now.checked_duration_since(last)?;
         // After a pause the display's own timing is too far back to go by.
@@ -143,8 +141,18 @@ impl Pace {
         }
         let next = last + self.refresh * (since.as_nanos() / self.refresh.as_nanos()) as u32 + self.refresh;
         let budget = (self.cost + self.margin.max(least)).min(self.refresh.saturating_sub(Duration::from_millis(1)));
-        let at = next.checked_sub(budget)?;
-        (at > now).then_some(at)
+        next.checked_sub(budget)
+    }
+
+    /// When the next frame should be drawn: shortly before the next refresh, else now.
+    fn deadline(&self, now: Instant, least: Duration) -> Option<Instant> {
+        self.from(now, least).filter(|at| *at > now)
+    }
+
+    /// Whether the time to draw the next refresh's frame has come, and the display hasn't
+    /// had its turn for that refresh yet.
+    fn due(&self, now: Instant, least: Duration) -> bool {
+        self.from(now, least).is_some_and(|at| at <= now && self.passed.is_none_or(|p| p < at))
     }
 
     /// When a frame drawn after `now` reaches the screen at the soonest: the next refresh, or
@@ -163,6 +171,167 @@ impl Pace {
         let since = now.checked_duration_since(last)?;
         Some(last + self.refresh * (since.as_nanos() / self.refresh.as_nanos()) as u32 + self.refresh)
     }
+}
+
+/// Where a display is in its frames, apart from the display itself: what the frame loop
+/// decides from, so the decisions can be played over displays that aren't there (the tests'
+/// harness in `frame_harness`).
+#[derive(Default)]
+struct Timing {
+    /// A frame is on its way to the display; the next waits for it to be shown.
+    pending: bool,
+    /// Turned off (DPMS) by wlr-output-power-management or `power-off-monitors`.
+    off: bool,
+    /// Whether the last frame was a window's own buffer, shown with nothing drawn.
+    direct: bool,
+    /// Whether a window has the whole display.
+    fullscreen: bool,
+    /// Whether its frames are shown at once, torn: the window with the whole display asked to
+    /// (tearing-control), and the display's line allows it.
+    tearing: bool,
+    pace: Pace,
+    /// When its windows were last told their frame is done.
+    told: Option<Instant>,
+    /// When the frame on its way was queued.
+    queued_at: Option<Instant>,
+    /// Frames in a row that couldn't be queued.
+    failed: u32,
+}
+
+/// What a display does in a pass over the displays.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Turn {
+    /// Its frame before is still on its way: its turn comes when that is shown.
+    Pending,
+    /// It draws late, and its time hasn't come: closer to its refresh.
+    NotYet,
+    Draw,
+}
+
+impl Timing {
+    /// How many frames in a row that couldn't be queued are asked for again.
+    const RETRIES: u32 = 3;
+    /// How long a display may go without saying its frame was shown.
+    const STUCK: Duration = Duration::from_secs(1);
+
+    fn new(refresh_mhz: i32) -> Timing {
+        Timing { pace: Pace::new(refresh_mhz), ..Default::default() }
+    }
+
+    /// Whether this display's frames are drawn late: while a window has the whole of it at a
+    /// fixed refresh rate, when there is little to put together. With the refresh rate following
+    /// the game, the display waits for the frame instead, so it is drawn as soon as it comes.
+    fn late(&self, vrr: bool) -> bool {
+        self.fullscreen && !vrr && !self.tearing
+    }
+
+    /// When its next frame should be drawn, if that's later than `now`.
+    fn deadline(&self, now: Instant, vrr: bool) -> Option<Instant> {
+        if !self.late(vrr) {
+            return None;
+        }
+        self.pace.deadline(now, self.spare())
+    }
+
+    /// Whether it draws late, and the time for its next frame has come without it having
+    /// had its turn.
+    fn due(&self, now: Instant, vrr: bool) -> bool {
+        self.late(vrr) && self.pace.due(now, self.spare())
+    }
+
+    /// Drawn by the GPU, the frame needs time after Softcore has asked for it, which
+    /// isn't measured: more is kept spare than for a window's own buffer.
+    fn spare(&self) -> Duration {
+        if self.direct { Pace::MARGIN } else { Pace::MARGIN_DRAWN }
+    }
+
+    /// Its part in a pass at `now`. A display that draws has had its turn.
+    fn turn(&mut self, now: Instant, vrr: bool) -> Turn {
+        if self.pending {
+            return Turn::Pending;
+        }
+        if self.deadline(now, vrr).is_some() {
+            return Turn::NotYet;
+        }
+        self.pace.passed = Some(now);
+        Turn::Draw
+    }
+
+    /// A frame that took `took` to put together was queued at `now`.
+    fn queued(&mut self, took: Duration, vrr: bool, now: Instant) {
+        self.pending = true;
+        self.queued_at = Some(now);
+        self.failed = 0;
+        self.pace.drawn(took);
+        self.pace.expected = if self.late(vrr) { self.pace.next_refresh(now) } else { None };
+    }
+
+    /// Whether its windows are told their frame is done after a pass at `now`: always after a
+    /// frame was queued, and after one with nothing new once a refresh, so a program that
+    /// commits nothing new for each frame callback doesn't keep the loop drawing for it. Else
+    /// the time they are due.
+    fn tell(&mut self, now: Instant, queued: bool) -> Option<Instant> {
+        // A pass a little before the refresh is up counts: passes a refresh apart each start
+        // a little early or late, and holding one would wait a second refresh.
+        if !queued && let Some(at) = self.told.map(|t| t + self.pace.refresh).filter(|at| now + self.pace.refresh / 8 < *at) {
+            return Some(at);
+        }
+        self.told = Some(now);
+        None
+    }
+
+    /// The display refreshed with its frame at `at`, or showed it at once, torn. Says whether
+    /// it takes its next frame as soon as something changes, and not late before it refreshes.
+    fn shown(&mut self, at: Instant, torn: bool, vrr: bool) -> bool {
+        self.pending = false;
+        self.queued_at = None;
+        // A torn frame is shown as soon as it's flipped, not at a refresh: no guide to the next.
+        if !torn {
+            self.pace.shown(at);
+        }
+        !self.late(vrr)
+    }
+}
+
+impl Timing {
+    /// A frame couldn't be queued. Says whether the next is asked for: a few times in a row,
+    /// then it is left to the next change.
+    fn refused(&mut self) -> bool {
+        self.failed = self.failed.saturating_add(1);
+        self.failed <= Self::RETRIES
+    }
+
+    /// Whether it has waited too long at `now` for word that its frame was shown.
+    fn stuck(&self, now: Instant) -> bool {
+        self.pending && self.queued_at.is_some_and(|at| now.saturating_duration_since(at) > Self::STUCK)
+    }
+}
+
+impl Free {
+    /// Count a display in, if it is free to take a frame. A display that is off draws nothing,
+    /// and waits for nothing.
+    fn add(&mut self, t: &Timing, now: Instant, vrr: bool) {
+        if t.pending || t.off {
+            return;
+        }
+        match t.deadline(now, vrr) {
+            Some(at) => self.late = Some(self.late.map_or(at, |x| x.min(at))),
+            None if t.due(now, vrr) => self.due = true,
+            None => self.idle = true,
+        }
+    }
+}
+
+/// Whether every display waits for the frame it has to be shown (its vblank draws the next).
+fn all_pending<'a>(timings: impl IntoIterator<Item = &'a Timing>) -> bool {
+    let mut any = false;
+    for t in timings {
+        if !t.pending {
+            return false;
+        }
+        any = true;
+    }
+    any
 }
 
 pub struct Udev {
@@ -244,10 +413,11 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
     handle
         .insert_source(drm_events, |event, metadata, state| match event {
             DrmEvent::VBlank(crtc) => {
-                with_udev(state, |u, _| u.shown(crtc, metadata.take()));
+                let mut at_once = false;
+                with_udev(state, |u, _| at_once = u.shown(crtc, metadata.take()));
                 // On to the next frame when there is one to draw: slides run at the display's
                 // own rate, and a game's frames are taken in as late as is safe.
-                crate::backend::schedule_frame(state);
+                crate::backend::frame_shown(state, at_once);
             }
             DrmEvent::Error(e) => tracing::warn!("the display: {e}"),
         })
@@ -328,9 +498,9 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
                     }
                     let dev = u.manager.device();
                     for (crtc, s) in u.screens.iter_mut() {
-                        s.pending = false;
+                        s.timing.pending = false;
                         // Turned off again on the next frame, if it still should be.
-                        s.off = false;
+                        s.timing.off = false;
                         if std::mem::take(&mut s.stale) {
                             // A ramp set or taken off while another TTY had the display:
                             // smithay's full commit on return sets what is pending.
@@ -373,11 +543,10 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
 
 impl Udev {
     /// A display showed the frame it was given: answer the presentation feedback, and note
-    /// when it happened for the next frame's timing.
-    fn shown(&mut self, crtc: crtc::Handle, metadata: Option<DrmEventMetadata>) {
-        let Some(s) = self.screens.get_mut(&crtc) else { return };
-        s.pending = false;
-        s.queued = None;
+    /// when it happened for the next frame's timing. Says whether the display takes its next
+    /// frame as soon as something changes, and not late before it refreshes.
+    fn shown(&mut self, crtc: crtc::Handle, metadata: Option<DrmEventMetadata>) -> bool {
+        let Some(s) = self.screens.get_mut(&crtc) else { return false };
         let now = Instant::now();
         let (at, when) = match metadata.as_ref().map(|m| m.time) {
             Some(DrmEventTime::Monotonic(t)) if !t.is_zero() => {
@@ -386,17 +555,13 @@ impl Udev {
             }
             _ => (now, None),
         };
-        // A torn frame is shown as soon as it's flipped, not at a refresh: no guide to the next.
         let torn = s.surface.with_pending_frame(|f| f.is_some_and(|f| f.presentation_mode == PresentationMode::Async));
-        if torn {
-            s.torn += 1;
-        } else {
-            s.pace.shown(at);
-        }
+        let vrr = s.surface.with_compositor(|c| c.vrr_enabled());
+        let at_once = s.timing.shown(at, torn, vrr);
+        s.torn += u64::from(torn);
         let feedback = s.surface.frame_submitted().ok().flatten().flatten();
         if let Some(mut feedback) = feedback {
-            let vrr = s.surface.with_compositor(|c| c.vrr_enabled());
-            let refresh = if vrr { Refresh::variable(s.pace.refresh) } else { Refresh::fixed(s.pace.refresh) };
+            let refresh = if vrr { Refresh::variable(s.timing.pace.refresh) } else { Refresh::fixed(s.timing.pace.refresh) };
             let seq = metadata.as_ref().map_or(0, |m| m.sequence as u64);
             let vsync = if torn { wp_presentation_feedback::Kind::empty() } else { wp_presentation_feedback::Kind::Vsync };
             let (time, flags) = match when {
@@ -405,18 +570,21 @@ impl Udev {
             };
             feedback.presented::<_, smithay::utils::Monotonic>(time, refresh, seq, flags);
         }
+        at_once
     }
 
-    /// When the next frame should be drawn: now, or a little before a display that shows a
-    /// window's own buffer refreshes (see `Pace`).
-    pub fn next_draw(&self) -> Option<Instant> {
-        let now = Instant::now();
-        let mut soonest: Option<Instant> = None;
-        for s in self.screens.values().filter(|s| !s.pending) {
-            let at = s.deadline_now(now)?;
-            soonest = Some(soonest.map_or(at, |x: Instant| x.min(at)));
+    /// What the displays that have shown their last frame wait for: each draws as soon as
+    /// something changes, or a little before it refreshes while a window has the whole of it
+    /// (see `Pace`). One display's turn never stands in for another's: a display with nothing
+    /// new beside one that draws late leaves that one its time. A display that draws late and
+    /// has had its turn for the coming refresh, with nothing new to show, counts with those
+    /// that draw as soon as something changes.
+    pub fn free(&self, now: Instant) -> Free {
+        let mut free = Free::default();
+        for s in self.screens.values() {
+            free.add(&s.timing, now, s.surface.with_compositor(|c| c.vrr_enabled()));
         }
-        soonest
+        free
     }
 
     /// Whether the display shows something that follows what is drawn, whether it is on, and
@@ -435,13 +603,13 @@ impl Udev {
     /// many of those missed their refresh, whether its frames are asked to tear and how many were.
     pub fn scanout(&self, name: &str) -> Option<(bool, bool, u64, bool, u64)> {
         let s = self.screens.values().find(|s| s.output.name() == name)?;
-        Some((s.direct, s.late(s.surface.with_compositor(|c| c.vrr_enabled())), s.pace.missed, s.tearing, s.torn))
+        Some((s.timing.direct, s.timing.late(s.surface.with_compositor(|c| c.vrr_enabled())), s.timing.pace.missed, s.timing.tearing, s.torn))
     }
 
     /// Whether the next frame waits: for the TTY to be Softcore's again, or for every
     /// display to show the frame it has (its vblank draws the next).
     pub fn waiting(&self) -> bool {
-        !self.active || (!self.screens.is_empty() && self.screens.values().all(|s| s.pending))
+        !self.active || all_pending(self.screens.values().map(|s| &s.timing))
     }
 
     /// Displays that never said their frame was shown: each would wait for that word for
@@ -452,10 +620,11 @@ impl Udev {
             return false;
         }
         let mut any = false;
-        for s in self.screens.values_mut().filter(|s| s.pending && s.queued.is_some_and(|at| at.elapsed() > Screen::STUCK)) {
+        let now = Instant::now();
+        for s in self.screens.values_mut().filter(|s| s.timing.stuck(now)) {
             tracing::warn!("{}: no word that its frame was shown: drawing it again", s.output.name());
-            s.pending = false;
-            s.queued = None;
+            s.timing.pending = false;
+            s.timing.queued_at = None;
             let _ = s.surface.frame_submitted();
             s.surface.reset_buffers();
             any = true;
@@ -631,7 +800,7 @@ impl Udev {
         let mode = Mode::from(drm_mode);
         s.output.change_current_state(Some(mode), None, None, None);
         // The old mode's refresh timing is no guide to the new one's.
-        s.pace = Pace { missed: s.pace.missed, ..Pace::new(mode.refresh) };
+        s.timing.pace = Pace { missed: s.timing.pace.missed, ..Pace::new(mode.refresh) };
         tracing::info!("{name}: {}x{}@{:.3}", mode.size.w, mode.size.h, mode.refresh as f64 / 1000.0);
         let output = s.output.clone();
         state.output_resized(&output);
@@ -702,15 +871,11 @@ impl Udev {
             output,
             global,
             surface,
-            pending: false,
             vrr,
             feedback,
-            direct: false,
-            fullscreen: false,
             vrr_told: false,
-            tearing: false,
             torn: 0,
-            pace: Pace::new(mode.refresh),
+            timing: Timing::new(mode.refresh),
             connector: connector.handle(),
             color: crate::color::render::OutputColor::sdr(),
             caps,
@@ -718,11 +883,8 @@ impl Udev {
             status: Default::default(),
             profile: None,
             gamma: None,
-            off: false,
             stale: false,
             frames: 0,
-            queued: None,
-            failed: 0,
         };
         self.screens.insert(crtc, screen);
         self.apply_color(state, crtc);
@@ -901,10 +1063,10 @@ impl Udev {
         let now = Instant::now();
         for screen in self.screens.values_mut() {
             if !state.display_on(&screen.output) {
-                if !screen.off {
+                if !screen.timing.off {
                     // DPMS off: the CRTC off with nothing on its planes, until the next frame.
-                    screen.off = true;
-                    screen.pending = false;
+                    screen.timing.off = true;
+                    screen.timing.pending = false;
                     match screen.surface.with_compositor(|c| c.clear()) {
                         Ok(()) => tracing::info!("{}: off", screen.output.name()),
                         Err(e) => tracing::warn!("couldn't turn {} off: {e}", screen.output.name()),
@@ -912,31 +1074,25 @@ impl Udev {
                 }
                 continue;
             }
-            if screen.off {
-                screen.off = false;
+            if screen.timing.off {
+                screen.timing.off = false;
                 // Every pixel drawn again: the frame that turns it on has to show something.
                 screen.surface.reset_buffers();
                 tracing::info!("{}: on", screen.output.name());
             }
-            if screen.pending {
-                // Its turn comes when the frame before is shown.
-                state.redraw = true;
-                continue;
-            }
-            if screen.deadline_now(now).is_some() {
-                // Not yet: closer to its refresh.
+            if screen.timing.turn(now, screen.surface.with_compositor(|c| c.vrr_enabled())) != Turn::Draw {
                 state.redraw = true;
                 continue;
             }
             let fullscreen = state.fullscreen_window(&screen.output);
-            screen.fullscreen = fullscreen.is_some();
-            screen.use_vrr(state, screen.fullscreen);
+            screen.timing.fullscreen = fullscreen.is_some();
+            screen.use_vrr(state, screen.timing.fullscreen);
             let tearing = fullscreen.is_some_and(|id| screen.tearing_allowed(state) && state.wins.get(&id).and_then(|w| w.window.toplevel()).is_some_and(|t| crate::tearing::wants_tearing(t.wl_surface())));
-            if tearing != screen.tearing {
-                screen.tearing = tearing;
+            if tearing != screen.timing.tearing {
+                screen.timing.tearing = tearing;
                 tracing::info!("{}: {}", screen.output.name(), if tearing { "the window with the whole display tears: its frames are shown at once" } else { "frames wait for the display's refresh" });
             }
-            let fullscreen = screen.fullscreen;
+            let fullscreen = screen.timing.fullscreen;
             let vrr = screen.surface.with_compositor(|c| c.vrr_enabled());
             // A window with the whole display may go to it as it is, in whatever format it drew
             // in. With the refresh rate following a game, the pointer moving alone doesn't
@@ -970,20 +1126,18 @@ impl Udev {
                 }
             };
             crate::present::after_render(state, &screen.output, &states);
-            if direct != screen.direct {
-                screen.direct = direct;
+            if direct != screen.timing.direct {
+                screen.timing.direct = direct;
                 tracing::info!("{}: {}", screen.output.name(), if direct { "a window's own frames go to the screen as they are" } else { "frames are drawn again" });
             }
+            let mut queued = false;
             if !is_empty {
                 let feedback = crate::present::take_feedback(state, &screen.output, &states);
                 match screen.surface.queue_frame(Some(feedback)) {
                     Ok(()) => {
-                        screen.pending = true;
-                        screen.queued = Some(Instant::now());
-                        screen.failed = 0;
+                        queued = true;
                         screen.frames += 1;
-                        screen.pace.drawn(started.elapsed());
-                        screen.pace.expected = if screen.late(vrr) { screen.pace.next_refresh(Instant::now()) } else { None };
+                        screen.timing.queued(started.elapsed(), vrr, Instant::now());
                     }
                     Err(e) => {
                         tracing::warn!("couldn't show a frame on {}: {e}", screen.output.name());
@@ -991,32 +1145,23 @@ impl Udev {
                         // in it would stay as it was. Every pixel is drawn again with the next
                         // frame, which is asked for a few times and then left to the next change.
                         screen.surface.reset_buffers();
-                        screen.failed = screen.failed.saturating_add(1);
-                        if screen.failed <= Screen::RETRIES {
+                        if screen.timing.refused() {
                             state.redraw = true;
                         }
                     }
                 }
             }
-            render::frame_done(state, &screen.output, screen.lands());
+            match screen.timing.tell(now, queued) {
+                None => render::frame_done(state, &screen.output, screen.lands()),
+                // Held: a frame once they are due, though nothing else asks for one.
+                Some(at) => crate::pacing::arm(state, at),
+            }
         }
         crate::capture::after_draw(state, &mut self.renderer);
     }
 }
 
 impl Screen {
-    /// How many frames in a row that couldn't be queued are asked for again.
-    const RETRIES: u32 = 3;
-    /// How long a display may go without saying its frame was shown.
-    const STUCK: Duration = Duration::from_secs(1);
-
-    /// Whether this display's frames are drawn late: while a window has the whole of it at a
-    /// fixed refresh rate, when there is little to put together. With the refresh rate following
-    /// the game, the display waits for the frame instead, so it is drawn as soon as it comes.
-    fn late(&self, vrr: bool) -> bool {
-        self.fullscreen && !vrr && !self.tearing
-    }
-
     /// Whether the display's line lets a game tear on it.
     fn tearing_allowed(&self, state: &State) -> bool {
         let name = self.output.name();
@@ -1026,23 +1171,12 @@ impl Screen {
     /// When what programs commit now reaches the screen at the soonest, on CLOCK_MONOTONIC.
     /// None where frames don't wait for a fixed refresh (variable refresh rate, tearing).
     fn lands(&self) -> Option<Duration> {
-        if self.tearing || self.surface.with_compositor(|c| c.vrr_enabled()) {
+        if self.timing.tearing || self.surface.with_compositor(|c| c.vrr_enabled()) {
             return None;
         }
         let now = Instant::now();
-        let at = self.pace.lands(now, self.pending)?;
+        let at = self.timing.pace.lands(now, self.timing.pending)?;
         Some(monotonic_now() + at.saturating_duration_since(now))
-    }
-
-    /// When its next frame should be drawn, if that's later than `now`.
-    fn deadline_now(&self, now: Instant) -> Option<Instant> {
-        let vrr = self.surface.with_compositor(|c| c.vrr_enabled());
-        if !self.late(vrr) {
-            return None;
-        }
-        // Drawn by the GPU, the frame needs time after Softcore has asked for it, which
-        // isn't measured: more is kept spare than for a window's own buffer.
-        self.pace.deadline(now, if self.direct { Pace::MARGIN } else { Pace::MARGIN_DRAWN })
     }
 
     /// Turn the variable refresh rate on or off as the settings say for what is on screen.
@@ -1114,6 +1248,9 @@ fn monotonic_now() -> Duration {
     }
     Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
 }
+
+#[cfg(test)]
+mod frame_harness;
 
 #[cfg(test)]
 mod tests {
@@ -1265,6 +1402,28 @@ mod tests {
         assert_eq!(pace.lands(now, false), Some(start + pace.refresh));
         assert_eq!(pace.lands(now, true), Some(start + pace.refresh * 2));
         assert_eq!(pace.lands(start + Duration::from_secs(2), false), None);
+    }
+
+    #[test]
+    fn a_late_display_has_one_turn_for_each_refresh() {
+        let mut pace = Pace::new(60_000);
+        let start = Instant::now();
+        pace.shown(start);
+        pace.drawn(Duration::from_millis(1));
+        let next = start + pace.refresh;
+        // Before its time: not yet.
+        let early = start + Duration::from_millis(2);
+        assert!(pace.deadline(early, Pace::MARGIN).is_some() && !pace.due(early, Pace::MARGIN));
+        // Its time: due, until it has had its turn; then it is no longer what is waited for.
+        let inside = next - Duration::from_millis(1);
+        assert!(pace.due(inside, Pace::MARGIN));
+        pace.passed = Some(inside);
+        assert!(!pace.due(inside + Duration::from_micros(200), Pace::MARGIN));
+        assert!(pace.deadline(inside + Duration::from_micros(200), Pace::MARGIN).is_none());
+        // The refresh after: due again.
+        assert!(pace.due(next + pace.refresh - Duration::from_millis(1), Pace::MARGIN));
+        // Long after the last refresh, there is no time to be due at.
+        assert!(!pace.due(start + Duration::from_secs(2), Pace::MARGIN));
     }
 
     #[test]

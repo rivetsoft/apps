@@ -1,13 +1,13 @@
 //! The look every Rivet app shares: the theme built from the light/dark choice, the accent
 //! and the desktop's palette; one scale of corner radii (square in terminal mode); and the
-//! info / danger / warning / success colours.
+//! info / danger / warning / success colors.
 
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Stroke, Vec2};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::palette::{self, Palette, mix};
 
-/// The accent colours every Rivet app offers, with their names.
+/// The accent colors every Rivet app offers, with their names.
 pub const ACCENTS: [([u8; 3], &str); 9] =
     [([0x35, 0x84, 0xe4], "Blue"), ([0x5e, 0x9c, 0x3c], "Green"), ([0x1f, 0x9e, 0x9a], "Teal"), ([0x91, 0x41, 0xac], "Purple"), ([0xd5, 0x3f, 0x8c], "Pink"), ([0xe5, 0xa5, 0x0a], "Yellow"), ([0xe6, 0x61, 0x00], "Orange"), ([0xc0, 0x1c, 0x28], "Red"), ([0x77, 0x76, 0x7b], "Gray")];
 
@@ -38,7 +38,7 @@ pub enum Mode {
 pub struct Look<'a> {
     pub mode: Mode,
     pub accent: Color32,
-    /// The desktop's generated colours, when the app follows them.
+    /// The desktop's generated colors, when the app follows them.
     pub palette: Option<&'a Palette>,
     /// Terminal mode: flat, boxed, square.
     pub terminal: bool,
@@ -196,7 +196,7 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
     ctx.add_widget_theme::<egui::widget_style::ButtonStyle>(Buttons);
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let dark = theme == egui::Theme::Dark;
-        // Start from a clean style each time so colours from an old palette never linger.
+        // Start from a clean style each time so colors from an old palette never linger.
         let mut style = egui::Style { visuals: if dark { egui::Visuals::dark() } else { egui::Visuals::light() }, ..Default::default() };
         style.visuals.dark_mode = dark;
         ctx.set_style_of(theme, style);

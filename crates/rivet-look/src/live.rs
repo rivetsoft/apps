@@ -17,13 +17,13 @@ pub struct LiveLook {
     palette: Option<palette::Palette>,
     watched: Vec<(PathBuf, Option<SystemTime>)>,
     checked: f64,
-    /// The thread looking at the colour files, once a live frame has started it.
+    /// The thread looking at the color files, once a live frame has started it.
     watcher: Option<Arc<Watcher>>,
-    /// No thread: something else redraws when the colours change (see `without_watcher`).
+    /// No thread: something else redraws when the colors change (see `without_watcher`).
     no_watcher: bool,
     key: Option<String>,
     fonts_set: bool,
-    /// The app's own colours for dark and for light, and what they were made for (see `set_own`).
+    /// The app's own colors for dark and for light, and what they were made for (see `set_own`).
     own: [Option<palette::Palette>; 2],
     own_key: String,
     /// The fonts last loaded by `set_fonts` (interface, editor, monospace).
@@ -41,7 +41,7 @@ fn mtime(p: &std::path::Path) -> Option<SystemTime> {
     std::fs::metadata(p).and_then(|m| m.modified()).ok()
 }
 
-/// What the colour-file thread shares with the window: the files and their times as last read,
+/// What the color-file thread shares with the window: the files and their times as last read,
 /// and whether one changed since.
 struct Watcher {
     files: Mutex<Vec<(PathBuf, Option<SystemTime>)>>,
@@ -236,7 +236,7 @@ impl LiveLook {
         fonts::install_fallback(ctx);
     }
 
-    /// Colours of the app's own, for its dark style and its light one, shown in place of any
+    /// Colors of the app's own, for its dark style and its light one, shown in place of any
     /// desktop palette (both None: none). `make` runs only when `key` changes.
     pub fn set_own(&mut self, key: &str, make: impl FnOnce() -> [Option<palette::Palette>; 2]) {
         if self.own_key != key {
@@ -297,7 +297,7 @@ impl LiveLook {
         }
     }
 
-    /// No thread watching the colour files, for a program that already watches them and redraws
+    /// No thread watching the color files, for a program that already watches them and redraws
     /// (Rivet Shell's surfaces): a live frame still looks at them every two seconds.
     pub fn without_watcher(mut self) -> LiveLook {
         self.no_watcher = true;
@@ -311,7 +311,7 @@ impl LiveLook {
 
     /// The accent in use: the desktop's when followed, else the chosen one.
     pub fn accent(&self, c: &Choice) -> Color32 {
-        // The app's own colours: its own accent (a colour file written from them may be a moment old).
+        // The app's own colors: its own accent (a color file written from them may be a moment old).
         if self.has_own() {
             return Color32::from_rgb(c.accent[0], c.accent[1], c.accent[2]);
         }

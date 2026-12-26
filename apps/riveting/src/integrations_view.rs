@@ -772,8 +772,7 @@ impl App {
                         }
                         ui.add_space(4.0);
                         ui.horizontal_wrapped(|ui| {
-                            let on = theme::on(accent);
-                            if ui.add(egui::Button::new(RichText::new("Allow").color(on)).fill(accent)).clicked() {
+                            if ui.add(rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Allow").color(ui.visuals().selection.stroke.color)))).clicked() {
                                 answered = Some((i, Answer::Allow));
                             }
                             if !ask.once && ui.button("Allow for This Chat").on_hover_text(format!("Allow {} again without asking until {name} restarts", ask.tool)).clicked() {
@@ -843,14 +842,13 @@ impl App {
                     }
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 4.0;
-                        let on = theme::on(accent);
                         if let Some(i) = &off {
                             ui.label(RichText::new(format!("{name} asks to use {}", i.name)).strong().color(v.strong_text_color()));
                             if !p.why.is_empty() {
                                 ui.add(egui::Label::new(RichText::new(format!("\u{201c}{}\u{201d}", p.why)).italics()).wrap());
                             }
                             ui.horizontal(|ui| {
-                                if ui.add(egui::Button::new(RichText::new("Allow").color(on)).fill(accent)).clicked() {
+                                if ui.add(rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Allow").color(ui.visuals().selection.stroke.color)))).clicked() {
                                     done = Some((idx, format!("You let {name} use {}.", i.name)));
                                     let others: Vec<String> = self.settings.desk.visible().map(|r| r.id.clone()).collect();
                                     if let Some(x) = self.integrations.list.iter_mut().find(|x| x.id == i.id) {
@@ -912,7 +910,7 @@ impl App {
                             let busy = self.integrations.signing.is_some() || self.integrations.account_signing.is_some();
                             if sign_in {
                                 let with = if e.auth == Auth::OAuth { "Google".to_string() } else { shown.clone() };
-                                if ui.add_enabled(!busy, egui::Button::new(RichText::new(format!("Sign In with {with}")).color(on)).fill(accent)).clicked() {
+                                if ui.add_enabled(!busy, rivet_look::widgets::primary(ui, egui::Button::new(RichText::new(format!("Sign In with {with}")).color(ui.visuals().selection.stroke.color)))).clicked() {
                                     if e.auth == Auth::OAuth {
                                         self.integrations.sign_in_account(ui.ctx(), &e.id);
                                     } else {
@@ -921,7 +919,7 @@ impl App {
                                 }
                             } else {
                                 let ready = !wants_key || !self.integrations.proposals[idx].key.trim().is_empty() || !self.integrations.proposals[idx].key_ref.is_empty() || !known;
-                                if ui.add_enabled(ready, egui::Button::new(RichText::new("Add Integration").color(on)).fill(accent)).clicked() {
+                                if ui.add_enabled(ready, rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Add Integration").color(ui.visuals().selection.stroke.color)))).clicked() {
                                     self.integrations.key = std::mem::take(&mut self.integrations.proposals[idx].key);
                                     self.integrations.key_ref = std::mem::take(&mut self.integrations.proposals[idx].key_ref);
                                     self.integrations.error.clear();
@@ -1356,8 +1354,7 @@ impl App {
         };
         let name = if e.asks_address() { n.name.trim().to_string() } else { e.name.clone() };
         let ready = (is_op || !address.is_empty()) && !name.is_empty() && (matches!(e.id.as_str(), "mcp" | "api") || !n.key.is_empty() || !n.key_ref.is_empty());
-        let accent = ui.visuals().selection.bg_fill;
-        let add = ui.add_enabled(ready, egui::Button::new(RichText::new("Add Integration").color(theme::on(accent))).fill(accent)).clicked() || (enter && ready);
+        let add = ui.add_enabled(ready, rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Add Integration").color(ui.visuals().selection.stroke.color)))).clicked() || (enter && ready);
         if add {
             self.add_integration(e, name.clone(), address.clone());
         }
@@ -1425,9 +1422,8 @@ impl App {
                 ui.label(RichText::new(format!("Finish signing in to {} first.", s.name)).color(weak));
             }
             None => {
-                let accent = ui.visuals().selection.bg_fill;
                 let label = if again.is_some() { "Sign In Again".to_string() } else { format!("Sign In with {name}") };
-                let button = egui::Button::new(RichText::new(label).color(theme::on(accent))).fill(accent);
+                let button = rivet_look::widgets::primary(ui, egui::Button::new(RichText::new(label).color(ui.visuals().selection.stroke.color)));
                 if ui.add(button).clicked() {
                     let address = again.map_or_else(|| e.address.clone(), |i| i.address.clone());
                     self.integrations.sign_in(ui.ctx(), &e.id, again.map(|i| i.id.clone()), name, address);
@@ -1512,8 +1508,7 @@ impl App {
         }
         ui.add_space(8.0);
         let ready = !n.name.trim().is_empty() && !n.command.trim().is_empty();
-        let accent = ui.visuals().selection.bg_fill;
-        if ui.add_enabled(ready, egui::Button::new(RichText::new("Add Integration").color(theme::on(accent))).fill(accent)).clicked() {
+        if ui.add_enabled(ready, rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Add Integration").color(ui.visuals().selection.stroke.color)))).clicked() {
             let Some(values) = self.typed_env() else { return };
             let n = &mut self.integrations;
             let id = record::new_id(n.name.trim(), &n.list);
@@ -1657,9 +1652,8 @@ impl App {
                 }
             }
             None => {
-                let accent = ui.visuals().selection.bg_fill;
                 let label = if again { "Sign In Again" } else { "Sign In with Google" };
-                if ui.add(egui::Button::new(RichText::new(label).color(theme::on(accent))).fill(accent)).clicked() {
+                if ui.add(rivet_look::widgets::primary(ui, egui::Button::new(RichText::new(label).color(ui.visuals().selection.stroke.color)))).clicked() {
                     self.integrations.sign_in_account(ui.ctx(), entry);
                 }
             }

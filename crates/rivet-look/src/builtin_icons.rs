@@ -1,9 +1,9 @@
-//! Rivet's own icon set: small SVG templates recoloured from the desktop palette
-//! (matugen / GTK colours / the chosen accent). All vector, so recolouring is just
+//! Rivet's own icon set: small SVG templates recolored from the desktop palette
+//! (matugen / GTK colors / the chosen accent). All vector, so recoloring is just
 //! string substitution + one rasterisation per size, cached by the icon theme.
 //!
 //! Two kinds:
-//! * full-colour icons (folders, files, drives, places) — 48×48, filled from the palette;
+//! * full-color icons (folders, files, drives, places) — 48×48, filled from the palette;
 //! * symbolic UI icons (toolbar, window buttons) — 24×24 white strokes, tinted at draw time.
 
 use eframe::egui::Color32;
@@ -23,7 +23,7 @@ impl BuiltinColors {
     }
 }
 
-// ---------------------------------------------------------------- colour maths
+// ---------------------------------------------------------------- color maths
 
 fn hex(c: Color32) -> String {
     format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b())
@@ -68,7 +68,7 @@ pub(crate) fn from_hsv(h: f32, s: f32, v: f32) -> Color32 {
     Color32::from_rgb(f(r), f(g), f(b))
 }
 
-/// A sibling colour: the accent's hue turned by `deg`, kept vivid enough to read.
+/// A sibling color: the accent's hue turned by `deg`, kept vivid enough to read.
 pub fn hue(accent: Color32, deg: f32) -> Color32 {
     let (h, s, v) = to_hsv(accent);
     from_hsv(h + deg, s.clamp(0.42, 0.8), v.clamp(0.62, 0.86))
@@ -473,7 +473,7 @@ fn symbolic(key: &str) -> String {
     format!("{SVG24}{body}</svg>")
 }
 
-/// The finished SVG for a key, coloured for this palette.
+/// The finished SVG for a key, colored for this palette.
 pub fn svg(key: &str, c: &BuiltinColors) -> String {
     if key.starts_with("s:") { symbolic(key) } else { full_colour(key, c) }
 }
