@@ -179,9 +179,11 @@ impl QuickPanel {
                                 // On / off options show a check box like the menus do.
                                 if let Some(on) = state {
                                     let b = Rect::from_center_size(Pos2::new(rect.left() + 18.0, cy), Vec2::splat(14.0));
-                                    if *on {
-                                        // On Aged Beige's chosen row (the accent itself) the box turns over.
-                                        let (fill, tick) = if chosen && crate::theme::beige_drawn() { (strong, v.selection.bg_fill) } else { (v.selection.bg_fill, v.selection.stroke.color) };
+                                    if crate::theme::beige_drawn() {
+                                        // Aged Beige: a well with a tick, as its check boxes are, which shows on the chosen row too.
+                                        crate::beige::paint_check(ui.painter(), b, *on, &crate::beige::of(&v));
+                                    } else if *on {
+                                        let (fill, tick) = (v.selection.bg_fill, v.selection.stroke.color);
                                         ui.painter().rect_filled(b, 3.0, fill);
                                         let c = b.center();
                                         let s = Stroke::new(1.6, tick);
@@ -200,7 +202,7 @@ impl QuickPanel {
                                 if !keys.is_empty() {
                                     let g = ui.painter().layout_no_wrap(keys.clone(), ui_font(12.0), weak);
                                     let kr = Rect::from_min_size(Pos2::new(rect.right() - 12.0 - g.size().x - 12.0, cy - 10.0), Vec2::new(g.size().x + 12.0, 20.0));
-                                    ui.painter().rect_stroke(kr, 5.0, Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color), StrokeKind::Inside);
+                                    ui.painter().rect_stroke(kr, crate::theme::r_sm().min(5), Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color), StrokeKind::Inside);
                                     ui.painter().galley(Pos2::new(kr.left() + 6.0, cy - g.size().y / 2.0), g, weak);
                                 }
                             }
