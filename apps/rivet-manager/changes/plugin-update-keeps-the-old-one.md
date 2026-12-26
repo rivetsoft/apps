@@ -1,0 +1,1 @@
+- A plugin update that can't be put in place leaves the plugin you had, and folders left in the plugins folder by an install that was stopped partway are cleared at the next one.
