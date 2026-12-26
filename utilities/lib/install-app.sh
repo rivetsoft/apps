@@ -25,11 +25,15 @@ if [ "$BIN_NAME" = rivet ]; then
         fi
     done
 fi
+# Written through to the disk before it gets its name: a filesystem that holds a new file's
+# contents back (XFS) would otherwise leave an empty program under it after a power cut. A sync
+# that can't take one file (not GNU's or busybox's) writes everything through.
+synced() { sync "$1" 2>/dev/null || sync; }
 # Copied beside its place and moved in: a copy that is running (rivetctl updating itself) goes on
 # running, and there is never half a program where it goes.
 mkdir -p "$DEST"
 NEW="$DEST/.$BIN_NAME.rivet-new-$$"
-if ! { cp "$SRC" "$NEW" && chmod 755 "$NEW" && mv -f "$NEW" "$DEST/$BIN_NAME"; }; then
+if ! { cp "$SRC" "$NEW" && chmod 755 "$NEW" && synced "$NEW" && mv -f "$NEW" "$DEST/$BIN_NAME"; }; then
     rm -f "$NEW"
     echo "Couldn't put $BIN_NAME in $DEST." >&2
     exit 1
@@ -42,7 +46,7 @@ if [ -d ./lib ] && [ "$SRC" = "./$BIN_NAME" ]; then
     (cd ./lib && find . -type d) | while IFS= read -r d; do mkdir -p "$LIB/$d"; done
     (cd ./lib && find . ! -type d) | while IFS= read -r f; do
         NEW="$LIB/$f.rivet-new-$$"
-        if ! { cp -P "./lib/$f" "$NEW" && mv -f "$NEW" "$LIB/$f"; }; then
+        if ! { cp -P "./lib/$f" "$NEW" && { [ -L "$NEW" ] || synced "$NEW"; } && mv -f "$NEW" "$LIB/$f"; }; then
             rm -f "$NEW"
             echo "Couldn't put $f in $LIB." >&2
             exit 1
