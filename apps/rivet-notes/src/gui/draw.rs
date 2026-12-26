@@ -655,7 +655,7 @@ impl NotesApp {
         // Files dropped on the window go into the attachments folder, linked at the cursor.
         self.take_drops(&ctx);
         // Other notes' links to the open note's bullets, counted beside them.
-        let linked = if live_on && journal_on { self.bullet_links() } else { Default::default() };
+        let linked = if live_on { self.bullet_links() } else { Default::default() };
         let cards = if live_on { self.link_cards() } else { Default::default() };
         let journal_key = std::mem::take(&mut self.journal_pending);
         let block_link_key = std::mem::take(&mut self.block_link_pending);
@@ -724,14 +724,7 @@ impl NotesApp {
             let all = crate::outline::bullets(&d.body);
             let words = |line: usize| {
                 let w = crate::outline::at_line(&all, line).map(|b| crate::outline::words(lines[line], b)).unwrap_or("");
-                let w: String = rivet_md::inlines(w)
-                    .into_iter()
-                    .map(|i| match i {
-                        rivet_md::Inline::Text(t, _) | rivet_md::Inline::Link(t, _, _) => t,
-                        rivet_md::Inline::Tag(t) => format!("#{t}"),
-                        rivet_md::Inline::Image { alt, .. } => alt,
-                    })
-                    .collect();
+                let w = super::journal::plain_words(w);
                 if w.chars().count() > 24 {
                     format!("{}…", w.chars().take(23).collect::<String>().trim_end())
                 } else if w.trim().is_empty() {
@@ -804,7 +797,8 @@ impl NotesApp {
                         Some(t) => egui::Button::image(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(12.0)).tint(weak)),
                         None => egui::Button::new(egui::RichText::new("×").font(fonts::ui_font(14.0)).color(weak)),
                     };
-                    if ui.add(b.frame_when_inactive(false).min_size(Vec2::splat(20.0)).corner_radius(r_sm())).role(Role::Button, t!("crumb-zoom-out")).on_hover_text(t!("crumb-zoom-out-tip")).clicked() {
+                    // Retro keeps its frame: an ink sticker, as its buttons are.
+                    if ui.add(b.frame_when_inactive(rivet_look::theme::retro()).min_size(Vec2::splat(20.0)).corner_radius(r_sm())).role(Role::Button, t!("crumb-zoom-out")).on_hover_text(t!("crumb-zoom-out-tip")).clicked() {
                         zoom_act = Some(ZoomAct::Out);
                     }
                     if !zen {
@@ -1115,7 +1109,11 @@ impl NotesApp {
         let outer = if page.is_positive() && page.width() > col.width() + 1.0 { Rect::from_min_max(Pos2::new(page.left(), col.top()), Pos2::new(page.right(), col.bottom())) } else { col };
         let pad = col.left() - outer.left();
         let mut scroll_ui = ui.new_child(egui::UiBuilder::new().max_rect(outer).layout(egui::Layout::top_down(egui::Align::Min)));
-        egui::ScrollArea::vertical().id_salt("note-text").auto_shrink([false, false]).show(&mut scroll_ui, |ui| {
+        let mut scroll = egui::ScrollArea::vertical().id_salt("note-text").auto_shrink([false, false]);
+        if let Some((y, _)) = d.restore_scroll {
+            scroll = scroll.vertical_scroll_offset(y);
+        }
+        let shown = scroll.show(&mut scroll_ui, |ui| {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 ui.add_space(pad);
@@ -1822,6 +1820,14 @@ impl NotesApp {
                 });
             });
         });
+        d.scroll = shown.state.clamped_offset().y;
+        // A note just opened isn't laid out yet, and its caret asks to be scrolled to: until the
+        // place is reached (a few frames at most), that ask is dropped and the place set again.
+        d.restore_scroll = d.restore_scroll.filter(|(y, left)| *left > 0 && (d.scroll - y).abs() > 0.5).map(|(y, left)| (y, left - 1));
+        if d.restore_scroll.is_some() {
+            egui::scroll_area::State::default().store(&ctx, shown.id);
+            ctx.request_repaint();
+        }
         if changed {
             d.dirty = true;
             d.edited_at = now;
@@ -4003,6 +4009,129 @@ mod tests {
         let u = e.app.resolved.take().and_then(|n| n.undo).unwrap();
         u.undo().unwrap();
         assert_eq!(std::fs::read_to_string(&other).unwrap(), linking);
+    }
+
+    #[test]
+    fn a_block_moved_to_another_note_is_still_found() {
+        let mut e = Editor::new("block-moved", "See [[Plan#^mv1]].\n");
+        let here = e.app.doc.as_ref().unwrap().path.clone();
+        std::fs::write(here.with_file_name("Plan.md"), "Nothing left.\n").unwrap();
+        let archive = here.with_file_name("Archive.md");
+        std::fs::write(&archive, "Shipped it. ^mv1\n").unwrap();
+        e.app.s.live_mode = true;
+        e.app.rescan();
+        e.settle();
+        let card = e.app.link_cards().get(&("plan".into(), "^mv1".into())).cloned().flatten().expect("no card");
+        assert_eq!(card.path, ["Archive"]);
+        e.app.follow_link("Plan", Some("^mv1"), false);
+        e.settle();
+        assert_eq!(e.app.doc.as_ref().unwrap().path, archive);
+        assert_eq!(e.app.note_msg.as_ref().map(|m| m.0.as_str()), Some("That block moved to Archive."));
+        assert_eq!(e.app.bullet_links().get("mv1").map(Vec::len), Some(1));
+        // Two notes with the same ID: it can't be told which one moved, so it isn't guessed.
+        std::fs::write(here.with_file_name("Copy.md"), "Shipped it. ^mv1\n").unwrap();
+        e.app.rescan();
+        let notes = e.app.notes.clone();
+        assert_eq!(crate::vault::link_home(&notes, &here, "Plan", Some("^mv1")).map(|n| n.title.as_str()), Some("Plan"));
+    }
+
+    #[test]
+    fn peek_groups_block_links_under_their_blocks() {
+        let mut e = Editor::new("peek-blocks", "# Goals\n\nShip it soon. ^p1\n\n```\ncode\n```\n\n^c1\n");
+        let here = e.app.doc.as_ref().unwrap().path.clone();
+        std::fs::write(here.with_file_name("A.md"), "[[note]] and [[note#^c1]] and [[note#Goals]]\n").unwrap();
+        std::fs::write(here.with_file_name("B.md"), "[[note#^p1]] [[note#goals]] [[note#^gone]]\n").unwrap();
+        e.app.rescan();
+        e.settle();
+        let back = e.app.backlinks_now();
+        assert_eq!(back.count, 2);
+        let names = |from: &[super::super::Backlink]| from.iter().map(|x| x.1.clone()).collect::<Vec<_>>();
+        // B's link to a block that's gone counts as a link to the note.
+        assert_eq!(names(&back.notes), ["A", "B"]);
+        let blocks: Vec<_> = back.blocks.iter().map(|b| (b.label.as_str(), names(&b.from))).collect();
+        assert_eq!(blocks, [("Goals", vec!["A".to_string(), "B".to_string()]), ("Ship it soon.", vec!["B".to_string()]), ("code", vec!["A".to_string()])]);
+    }
+
+    #[test]
+    fn history_keeps_how_far_a_note_was_scrolled() {
+        let text = format!("{}- Deep bullet\n\t- under it\n{}", "Words.\n\n".repeat(80), "More.\n\n".repeat(80));
+        let mut e = Editor::new("scroll-history", &text);
+        e.app.s.journal_blocks = true;
+        e.app.s.live_mode = true;
+        e.settle();
+        let line = text.split('\n').position(|l| l == "- Deep bullet").unwrap();
+        e.app.doc.as_mut().unwrap().restore_scroll = Some((600.0, 3));
+        e.settle();
+        let at = e.app.doc.as_ref().unwrap().scroll;
+        assert!(at > 500.0, "not scrolled: {at}");
+        let ctx = e.ctx.clone();
+        e.app.zoom_to(&ctx, Some(line));
+        assert_eq!(zoomed(&e), Some(line));
+        e.settle();
+        key(&mut e, egui::Key::OpenBracket, egui::Modifiers::COMMAND);
+        e.settle();
+        assert_eq!(zoomed(&e), None);
+        assert_eq!(e.app.doc.as_ref().unwrap().scroll, at);
+    }
+
+    #[test]
+    fn back_to_another_note_puts_it_back_where_it_was_scrolled() {
+        let text = format!("{}See [[Other]].\n", "Words.\n\n".repeat(120));
+        let mut e = Editor::new("scroll-notes", &text);
+        let other = e.app.doc.as_ref().unwrap().path.with_file_name("Other.md");
+        std::fs::write(&other, "Short.\n").unwrap();
+        e.app.rescan();
+        e.settle();
+        e.app.doc.as_mut().unwrap().restore_scroll = Some((900.0, 3));
+        e.settle();
+        let at = e.app.doc.as_ref().unwrap().scroll;
+        assert!(at > 800.0, "not scrolled: {at}");
+        e.app.follow_link("Other", None, false);
+        e.settle();
+        assert_eq!(e.app.doc.as_ref().unwrap().path, other);
+        key(&mut e, egui::Key::OpenBracket, egui::Modifiers::COMMAND);
+        e.settle();
+        assert_ne!(e.app.doc.as_ref().unwrap().path, other);
+        assert_eq!(e.app.doc.as_ref().unwrap().scroll, at);
+    }
+
+    #[test]
+    fn code_and_tables_show_their_link_counts_without_journal_blocks() {
+        let mut e = Editor::new("code-count", "```\ncode\n```\n\n^c1\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n^t1\n");
+        let here = e.app.doc.as_ref().unwrap().path.clone();
+        std::fs::write(here.with_file_name("A.md"), "[[note#^c1]] [[note#^t1]]\n").unwrap();
+        std::fs::write(here.with_file_name("B.md"), "[[note#^c1]]\n").unwrap();
+        e.app.s.journal_blocks = false;
+        e.app.s.live_mode = true;
+        e.app.rescan();
+        e.settle();
+        let shown = |e: &Editor, id: &str| e.ctx.read_response(egui::Id::unique(("bullet-links", id))).is_some();
+        assert!(shown(&e, "c1"), "no count on the code block");
+        assert!(shown(&e, "t1"), "no count on the table");
+        assert_eq!(e.app.bullet_links().get("c1").map(Vec::len), Some(2));
+    }
+
+    #[test]
+    fn ctrl_a_on_a_zoom_title_takes_the_title_then_the_zoom() {
+        let mut e = Editor::new("zoom-select", DAY);
+        e.app.s.journal_blocks = true;
+        e.app.s.live_mode = true;
+        e.settle();
+        let ctx = e.ctx.clone();
+        e.app.zoom_to(&ctx, Some(3));
+        assert_eq!(zoomed(&e), Some(3));
+        e.ctx.memory_mut(|m| m.request_focus(egui::Id::unique("note-body")));
+        e.settle();
+        let selected = |e: &Editor| {
+            let r = egui::TextEdit::load_state(&e.ctx, egui::Id::unique("note-body")).unwrap().cursor.char_range().unwrap();
+            let (a, b) = (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0));
+            DAY[a..b].to_string()
+        };
+        key(&mut e, egui::Key::A, egui::Modifiers::COMMAND);
+        assert_eq!(selected(&e), "Ship the fold fix");
+        key(&mut e, egui::Key::A, egui::Modifiers::COMMAND);
+        assert_eq!(selected(&e), "Ship the fold fix\n\t\t- Check the gutter");
+        assert_eq!(e.text(), DAY);
     }
 
     #[test]
