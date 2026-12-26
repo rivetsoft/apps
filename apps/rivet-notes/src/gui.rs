@@ -117,8 +117,9 @@ struct Doc {
     scroll_to: Option<usize>,
     /// How far down the note is scrolled, as last drawn.
     scroll: f32,
-    /// A scroll position to go back to on the next frame.
-    restore_scroll: Option<f32>,
+    /// A scroll position to go back to, and how many more frames to try (a note just opened
+    /// is laid out on its first).
+    restore_scroll: Option<(f32, u8)>,
     /// The journal bullet the note is zoomed into, by key (as its fold is kept).
     zoom: Option<String>,
     /// A heading the caret is on: its line and its words when the caret came to it, so links

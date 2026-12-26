@@ -1,6 +1,6 @@
-- Code blocks and tables other notes link to show an "N links" count, like bullets and paragraphs.
-- Peek lists links to a block under that block, and a click on it scrolls there.
+- Code blocks and tables that other notes link to now show how many links they have, as bullets and paragraphs already do.
+- Peek lists the links to a block under that block, and clicking the block scrolls to it.
 - A link to a block that moved to another note still finds it: the hover card shows where it is now, and following the link takes you there.
 - Back and forward put a note back where you had scrolled it.
-- Zoomed into a bullet, Ctrl+A on its title selects the title; press it again for everything under it.
+- When you're zoomed into a bullet, Ctrl+A in its title selects the title, and pressing it again selects everything under it.
 - In the Retro style, the breadcrumb's × is a sticker like the other buttons.

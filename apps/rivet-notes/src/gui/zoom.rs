@@ -146,7 +146,7 @@ impl super::NotesApp {
             self.zoom_to(ctx, line);
             if let Some(d) = self.doc.as_mut() {
                 d.scroll_to = None;
-                d.restore_scroll = Some(to.scroll);
+                d.restore_scroll = Some((to.scroll, 3));
             }
         }
         self.going = false;

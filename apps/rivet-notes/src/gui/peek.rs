@@ -43,7 +43,7 @@ impl NotesApp {
                     continue;
                 }
                 here = true;
-                let block = l.section.as_deref().and_then(|s| Some((s, crate::outline::find(&d.body, s)?, super::journal::card(&d.title_buf.clone().unwrap_or_default(), &d.body, s)?)));
+                let block = l.section.as_deref().and_then(|s| Some((s, crate::outline::find(&d.body, s)?, super::journal::card("", &d.body, s)?)));
                 match block {
                     Some((section, line, card)) => {
                         let label = card.lines.iter().map(|l| l.trim()).find(|l| !l.is_empty()).unwrap_or("…");

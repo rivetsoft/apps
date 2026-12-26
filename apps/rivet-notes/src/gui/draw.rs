@@ -655,7 +655,7 @@ impl NotesApp {
         // Files dropped on the window go into the attachments folder, linked at the cursor.
         self.take_drops(&ctx);
         // Other notes' links to the open note's bullets, counted beside them.
-        let linked = if live_on && journal_on { self.bullet_links() } else { Default::default() };
+        let linked = if live_on { self.bullet_links() } else { Default::default() };
         let cards = if live_on { self.link_cards() } else { Default::default() };
         let journal_key = std::mem::take(&mut self.journal_pending);
         let block_link_key = std::mem::take(&mut self.block_link_pending);
@@ -1110,7 +1110,7 @@ impl NotesApp {
         let pad = col.left() - outer.left();
         let mut scroll_ui = ui.new_child(egui::UiBuilder::new().max_rect(outer).layout(egui::Layout::top_down(egui::Align::Min)));
         let mut scroll = egui::ScrollArea::vertical().id_salt("note-text").auto_shrink([false, false]);
-        if let Some(y) = d.restore_scroll.take() {
+        if let Some((y, _)) = d.restore_scroll {
             scroll = scroll.vertical_scroll_offset(y);
         }
         let shown = scroll.show(&mut scroll_ui, |ui| {
@@ -1821,6 +1821,13 @@ impl NotesApp {
             });
         });
         d.scroll = shown.state.clamped_offset().y;
+        // A note just opened isn't laid out yet, and its caret asks to be scrolled to: until the
+        // place is reached (a few frames at most), that ask is dropped and the place set again.
+        d.restore_scroll = d.restore_scroll.filter(|(y, left)| *left > 0 && (d.scroll - y).abs() > 0.5).map(|(y, left)| (y, left - 1));
+        if d.restore_scroll.is_some() {
+            egui::scroll_area::State::default().store(&ctx, shown.id);
+            ctx.request_repaint();
+        }
         if changed {
             d.dirty = true;
             d.edited_at = now;
@@ -4053,7 +4060,7 @@ mod tests {
         e.app.s.live_mode = true;
         e.settle();
         let line = text.split('\n').position(|l| l == "- Deep bullet").unwrap();
-        e.app.doc.as_mut().unwrap().restore_scroll = Some(600.0);
+        e.app.doc.as_mut().unwrap().restore_scroll = Some((600.0, 3));
         e.settle();
         let at = e.app.doc.as_ref().unwrap().scroll;
         assert!(at > 500.0, "not scrolled: {at}");
@@ -4065,6 +4072,43 @@ mod tests {
         e.settle();
         assert_eq!(zoomed(&e), None);
         assert_eq!(e.app.doc.as_ref().unwrap().scroll, at);
+    }
+
+    #[test]
+    fn back_to_another_note_puts_it_back_where_it_was_scrolled() {
+        let text = format!("{}See [[Other]].\n", "Words.\n\n".repeat(120));
+        let mut e = Editor::new("scroll-notes", &text);
+        let other = e.app.doc.as_ref().unwrap().path.with_file_name("Other.md");
+        std::fs::write(&other, "Short.\n").unwrap();
+        e.app.rescan();
+        e.settle();
+        e.app.doc.as_mut().unwrap().restore_scroll = Some((900.0, 3));
+        e.settle();
+        let at = e.app.doc.as_ref().unwrap().scroll;
+        assert!(at > 800.0, "not scrolled: {at}");
+        e.app.follow_link("Other", None, false);
+        e.settle();
+        assert_eq!(e.app.doc.as_ref().unwrap().path, other);
+        key(&mut e, egui::Key::OpenBracket, egui::Modifiers::COMMAND);
+        e.settle();
+        assert_ne!(e.app.doc.as_ref().unwrap().path, other);
+        assert_eq!(e.app.doc.as_ref().unwrap().scroll, at);
+    }
+
+    #[test]
+    fn code_and_tables_show_their_link_counts_without_journal_blocks() {
+        let mut e = Editor::new("code-count", "```\ncode\n```\n\n^c1\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n^t1\n");
+        let here = e.app.doc.as_ref().unwrap().path.clone();
+        std::fs::write(here.with_file_name("A.md"), "[[note#^c1]] [[note#^t1]]\n").unwrap();
+        std::fs::write(here.with_file_name("B.md"), "[[note#^c1]]\n").unwrap();
+        e.app.s.journal_blocks = false;
+        e.app.s.live_mode = true;
+        e.app.rescan();
+        e.settle();
+        let shown = |e: &Editor, id: &str| e.ctx.read_response(egui::Id::unique(("bullet-links", id))).is_some();
+        assert!(shown(&e, "c1"), "no count on the code block");
+        assert!(shown(&e, "t1"), "no count on the table");
+        assert_eq!(e.app.bullet_links().get("c1").map(Vec::len), Some(2));
     }
 
     #[test]
