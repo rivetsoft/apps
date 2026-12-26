@@ -502,14 +502,18 @@ fn a_program_with_a_held_callback_has_something_new_drawn_at_once() {
     let d = &l.displays[0];
     let damage = d.damage_at.expect("its callback was held past the 300th refresh");
     assert!(d.queued_at.iter().any(|at| *at >= damage && *at <= damage + Duration::from_millis(1)), "\n::error::{:?} {:?}", damage, d.queued_at);
-    assert!((580..=601).contains(&d.callbacks), "\n::error::{} callbacks", d.callbacks);
+    assert!((580..=601).contains(&d.callbacks), "\n::error::with something new: {} callbacks", d.callbacks);
 }
 
 #[test]
 fn held_callbacks_leave_slides_and_games_their_refreshes() {
     let (l, s) = play(&[sliding(60_000), idle_program(144_000)], Rule::Now);
     assert_eq!((s[0].missed, s[0].lag <= Duration::from_millis(1)), (0, true), "\n::error::{s:?}");
-    assert!((1350..=1650).contains(&l.displays[1].callbacks), "\n::error::{} callbacks", l.displays[1].callbacks);
+    // Never more than one a refresh of its own display. The loop's passes follow the slide
+    // beside it (one as the 60 Hz display refreshes, then a frame gap apart), and a held
+    // callback goes with the first pass after it is due: two for each of those refreshes,
+    // 120 a second and not 144.
+    assert!((1150..=1450).contains(&l.displays[1].callbacks), "\n::error::beside a slide: {} callbacks", l.displays[1].callbacks);
     let (_, s) = play(&[game(60_000), idle_program(60_000)], Rule::Now);
     assert_eq!(s[0].missed, 0, "\n::error::{s:?}");
 }
