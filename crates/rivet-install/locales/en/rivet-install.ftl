@@ -113,6 +113,8 @@ restore-some-left = { $error }. Some of it is still there ({ $detail })
 # $app is the app with the version it had, like "Rivet Files 0.7.0", or just its name.
 restore-back = { $error }. { $app } is back as it was
 restore-failed = { $error }. Putting { $app } back didn't work either ({ $detail }): install it again
+# An install or update of $app that was cut off before it was over (the window closed by force, the power went). $version is the version that was going in.
+interrupted-note = Installing { $app } { $version } didn't finish. Install it again to fix it.
 
 ## Installing a compositor (Softcore), which also goes on the login screen.
 
@@ -240,6 +242,8 @@ error-start = couldn't start it: { $error }
 error-remove = couldn't remove { $path }: { $error }
 # Shown in an app's row: this program is too old to install the app. $version is the oldest that can.
 needs-client = Needs { $program } { $version } or newer
+# Shown in an app's row: the installed version, $version, was pulled after it came out.
+withdrawn = { $version } was withdrawn because of a problem
 
 ## Settings files written by Rivet Manager and rivetctl. Clauses after "Couldn't save: ".
 
@@ -458,6 +462,8 @@ stage-building = Building from source…
 # $done and $total count crates, Rust's packages.
 stage-building-of = Building… { $done } of { $total }
 stage-waiting = Waiting for another build…
+# Two installs run at a time (Update All starts one for every app): the others show this until one is over.
+stage-queued = Waiting for its turn…
 build-cancelled = the build was canceled
 build-needs-git = building from source needs git: install it, then try again
 build-needs-rust = building from source needs Rust's cargo: install it from rustup.rs, then try again

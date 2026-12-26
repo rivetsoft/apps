@@ -728,8 +728,6 @@ impl App {
     pub(crate) fn routines_view(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
         let weak = v.weak_text_color();
-        let accent = v.selection.bg_fill;
-        let on = theme::on(accent);
         let now = self.now() as i64;
         let mut acts: Vec<Act> = Vec::new();
         let rivets: Vec<(String, String, [u8; 3])> = self.settings.desk.visible().map(|r| (r.id.clone(), r.name.clone(), r.face.color)).collect();
@@ -740,7 +738,7 @@ impl App {
                 ui.label(RichText::new(sub).size(13.0 * rivet_look::fonts::scale()).color(weak));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled(!rivets.is_empty(), egui::Button::new(RichText::new("New Routine").color(on)).fill(accent)).on_disabled_hover_text("Add a Rivet first").clicked() {
+                if ui.add_enabled(!rivets.is_empty(), rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("New Routine").color(ui.visuals().selection.stroke.color)))).on_disabled_hover_text("Add a Rivet first").clicked() {
                     acts.push(Act::New(None));
                 }
                 let shown = self.routines.filter.as_ref().and_then(|f| rivets.iter().find(|r| &r.0 == f)).map_or("Every Rivet".to_string(), |r| r.1.clone());
@@ -960,7 +958,7 @@ impl App {
                     ui.add(egui::Label::new(RichText::new(format!("\u{201c}{}\u{201d}", p.instruction)).italics()).wrap());
                     ui.add(egui::Label::new(RichText::new("Nothing runs until you save it.").small().color(weak)).wrap());
                     ui.horizontal(|ui| {
-                        if ui.add(egui::Button::new(RichText::new("Review…").color(theme::on(accent))).fill(accent)).clicked() {
+                        if ui.add(rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Review…").color(ui.visuals().selection.stroke.color)))).clicked() {
                             acts.push(Act::Review(i));
                         }
                         if ui.button("Not Now").clicked() {
@@ -1071,7 +1069,6 @@ impl App {
         let Some(mut ed) = self.routines.editor.take() else { return };
         let title = if ed.id.is_some() || ed.event_id.is_some() { "Edit Routine" } else { "New Routine" };
         let chrome = windows::Chrome { title: title.into(), icon: self.icon(ctx, "view-refresh-symbolic"), close: self.icon(ctx, "window-close-symbolic"), flush: false };
-        let accent = ctx.global_style().visuals.selection.bg_fill;
         let rivets: Vec<(String, String)> = self.settings.desk.visible().map(|r| (r.id.clone(), r.name.clone())).collect();
         let now = self.now() as i64;
         // "App Event" is offered for a new routine only while the Rivets
@@ -1182,7 +1179,7 @@ impl App {
             ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = if ed.id.is_some() || ed.event_id.is_some() { "Save" } else { "Add Routine" };
                 let can = !ed.saving && (!ed.on_event || ready.is_some());
-                save = ui.add_enabled(can, egui::Button::new(RichText::new(label).color(theme::on(accent))).fill(accent)).clicked();
+                save = ui.add_enabled(can, rivet_look::widgets::primary(ui, egui::Button::new(RichText::new(label).color(ui.visuals().selection.stroke.color)))).clicked();
                 cancel = ui.button("Cancel").clicked();
             });
         });
@@ -1247,7 +1244,6 @@ impl App {
         let Some(mut ed) = self.routines.hook_editor.take() else { return };
         let title = if ed.id.is_some() { "Edit Webhook" } else { "New Webhook" };
         let chrome = windows::Chrome { title: title.into(), icon: self.icon(ctx, "insert-link-symbolic"), close: self.icon(ctx, "window-close-symbolic"), flush: false };
-        let accent = ctx.global_style().visuals.selection.bg_fill;
         let rivets: Vec<(String, String)> = self.settings.desk.visible().map(|r| (r.id.clone(), r.name.clone())).collect();
         let (mut save, mut cancel) = (false, false);
         let mut win = std::mem::replace(&mut ed.win, windows::WinState::new(0, Vec2::ZERO));
@@ -1280,7 +1276,7 @@ impl App {
             }
             ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = if ed.id.is_some() { "Save" } else { "Make Webhook" };
-                save = ui.add_enabled(!ed.saving, egui::Button::new(RichText::new(label).color(theme::on(accent))).fill(accent)).clicked();
+                save = ui.add_enabled(!ed.saving, rivet_look::widgets::primary(ui, egui::Button::new(RichText::new(label).color(ui.visuals().selection.stroke.color)))).clicked();
                 cancel = ui.button("Cancel").clicked();
             });
         });

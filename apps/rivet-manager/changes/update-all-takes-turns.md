@@ -1,0 +1,2 @@
+- Update All installs two apps at a time and the rest wait their turn, instead of starting every download at once.
+- A newly installed app is given longer to answer before its install is taken for one that doesn't start and the old version is put back.

@@ -73,6 +73,7 @@ restore-nothing-left = { $error }。何もインストールされていませ�
 restore-some-left = { $error }。一部が残っています（{ $detail }）
 restore-back = { $error }。{ $app }は元の状態に戻りました
 restore-failed = { $error }。{ $app }を元に戻すこともできませんでした（{ $detail }）。もう一度インストールしてください
+interrupted-note = { $app } { $version }のインストールが完了しませんでした。もう一度インストールして直してください。
 
 ## Installing a compositor (Softcore), which also goes on the login screen.
 
@@ -167,6 +168,7 @@ error-name-taken = { $path }はプログラム名が変わる前の{ $app }の�
 error-start = 起動できませんでした: { $error }
 error-remove = { $path }を削除できませんでした: { $error }
 needs-client = { $program } { $version }以降が必要です
+withdrawn = { $version } は問題があったため取り下げられました
 
 ## Settings files written by Rivet Manager and rivetctl. Clauses after "Couldn't save: ".
 
@@ -301,6 +303,7 @@ build-needs-files = ビルドには{ $library }の開発用ファイルが必要
 stage-building = ソースからビルドしています…
 stage-building-of = ビルドしています… { $done }/{ $total }
 stage-waiting = 別のビルドを待っています…
+stage-queued = 順番を待っています…
 build-cancelled = ビルドは中止されました
 build-needs-git = ソースからのビルドにはgitが必要です。インストールしてからもう一度お試しください
 build-needs-rust = ソースからのビルドにはRustのcargoが必要です。rustup.rsからインストールしてもう一度お試しください

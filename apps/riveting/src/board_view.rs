@@ -270,8 +270,7 @@ impl App {
                 }
                 if may.add && desk.visible().next().is_some() {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let accent = ui.visuals().selection.bg_fill;
-                        new = ui.add(egui::Button::new(RichText::new("New Card…").color(theme::on(accent))).fill(accent)).clicked();
+                        new = ui.add(rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("New Card…").color(ui.visuals().selection.stroke.color)))).clicked();
                     });
                 }
             });
@@ -687,9 +686,8 @@ impl App {
                 let field = ui.add(egui::TextEdit::multiline(&mut self.board.answer).desired_rows(2).desired_width(f32::INFINITY).hint_text(format!("Answer {}", t.rivet))).accessible_name(format!("Answer {}", t.rivet));
                 let enter = field.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command);
                 ui.horizontal(|ui| {
-                    let accent = ui.visuals().selection.bg_fill;
                     let ready = !self.board.answer.trim().is_empty();
-                    let b = egui::Button::new(RichText::new("Send Answer").color(theme::on(accent))).fill(accent);
+                    let b = rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Send Answer").color(ui.visuals().selection.stroke.color)));
                     send = ui.add_enabled(ready, b).on_hover_text(format!("Posts in {posts_in} (Ctrl+Enter)")).clicked() || (enter && ready);
                 });
             }
@@ -889,7 +887,6 @@ impl App {
             return;
         }
         let chrome = windows::Chrome { title: "New Card".into(), icon: self.icon(ctx, "list-add-symbolic"), close: self.icon(ctx, "window-close-symbolic"), flush: false };
-        let accent = ctx.global_style().visuals.selection.bg_fill;
         let rivets: Vec<String> = self.settings.desk.visible().map(|r| r.name.clone()).collect();
         let mut submit = false;
         let mut cancel = false;
@@ -933,7 +930,7 @@ impl App {
             }
             ui.add_space(4.0);
             ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                submit = ui.add(egui::Button::new(RichText::new("Add Card").color(theme::on(accent))).fill(accent)).clicked();
+                submit = ui.add(rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Add Card").color(ui.visuals().selection.stroke.color)))).clicked();
                 cancel = ui.button("Cancel").clicked();
             });
         });

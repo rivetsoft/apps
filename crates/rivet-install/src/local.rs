@@ -134,9 +134,20 @@ pub fn find(bin: &str) -> Option<PathBuf> {
         .find(|p| is_exe(p))
 }
 
+/// How long a program is given to say its version: one that's listed, and one just installed,
+/// which the disk may be reading for the first time while another install writes to it.
+const ASKED: Duration = Duration::from_secs(4);
+const NEW: Duration = Duration::from_secs(30);
+
 /// What `PROGRAM --version` says, given a few seconds. None when it isn't a Rivet app.
 pub fn version_of(path: &Path) -> Option<Version> {
-    parse_version_line(&version_text(path)?)
+    parse_version_line(&version_text(path, ASKED)?)
+}
+
+/// The same for a program an install or a build just put there, given longer: a slow answer
+/// then would read as a program that doesn't start, and put the old version back.
+pub fn version_of_new(path: &Path) -> Option<Version> {
+    parse_version_line(&version_text(path, NEW)?)
 }
 
 /// Whether the program at `path` is another app's under the name that app's program had before
@@ -160,7 +171,7 @@ pub fn name_taken(e: &Entry) -> Result<(), String> {
 /// Whether `PROGRAM --version` names the app (`Rivet Files 0.12.0`), so a program of another
 /// app by the same name is never taken for it.
 fn says_it_is(path: &Path, e: &Entry) -> bool {
-    version_text(path).is_some_and(|out| {
+    version_text(path, ASKED).is_some_and(|out| {
         out.lines()
             .next()
             .and_then(|l| l.trim().strip_prefix(e.title.as_str()))
@@ -168,7 +179,7 @@ fn says_it_is(path: &Path, e: &Entry) -> bool {
     })
 }
 
-fn version_text(path: &Path) -> Option<String> {
+fn version_text(path: &Path, given: Duration) -> Option<String> {
     let mut child = Command::new(path)
         .arg("--version")
         .stdin(Stdio::null())
@@ -180,7 +191,7 @@ fn version_text(path: &Path) -> Option<String> {
     loop {
         match child.try_wait() {
             Ok(Some(_)) => break,
-            Ok(None) if start.elapsed() < Duration::from_secs(4) => {
+            Ok(None) if start.elapsed() < given => {
                 std::thread::sleep(Duration::from_millis(20))
             }
             _ => {
@@ -208,6 +219,11 @@ pub fn parse_version_line(out: &str) -> Option<Version> {
         return None;
     }
     line.split_whitespace().last().and_then(Version::parse)
+}
+
+/// Checks pretend what's installed (`RIVET_WELCOME_INSTALLED`).
+pub(crate) fn pretending() -> bool {
+    std::env::var_os("RIVET_WELCOME_INSTALLED").is_some()
 }
 
 /// Checks: `RIVET_WELCOME_INSTALLED=files=0.6.0,notes=0.2.0` pretends those are installed.
@@ -409,6 +425,19 @@ fn own_folders(e: &Entry) -> Vec<PathBuf> {
     if e.bin == "rivet-shell" {
         out.push(rivet_xdg::places::data_home().join("rivet-shell/included"));
     }
+    out
+}
+
+/// Copies an installer never got to move in, because it was stopped halfway (the power went,
+/// its time ran out): `.PROGRAM.rivet-new-PID` beside the program and `FILE.rivet-new-PID`
+/// among its libraries, as utilities/lib/install-app.sh names them.
+pub(crate) fn unfinished_copies(e: &Entry) -> Vec<PathBuf> {
+    let beside = format!(".{}.rivet-new-", e.bin);
+    let mut out: Vec<PathBuf> = std::fs::read_dir(bin_home()).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&beside))).collect();
+    for dir in own_folders(e) {
+        files_in(&dir, &mut out);
+    }
+    out.retain(|p| p.file_name().and_then(|n| n.to_str()).and_then(|n| n.rsplit_once(".rivet-new-")).is_some_and(|(_, pid)| !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit())));
     out
 }
 

@@ -21,6 +21,7 @@ use crate::releases::{Asset, Release, Version};
 use crate::{local, session};
 use rivet_i18n::t;
 use std::io::{Read, Seek, Write};
+use std::os::unix::process::CommandExt;
 
 /// Where a job is.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,6 +46,8 @@ pub enum Stage {
     },
     /// Another build has the source: this one starts after it.
     Waiting,
+    /// As many installs as run at once are under way: this one starts when one of them is over.
+    Queued,
     /// A build the person stopped; what was installed is still there.
     Cancelled,
     /// The installer failed: the previous version is going back.
@@ -75,7 +78,7 @@ impl Stage {
             }
             Stage::Downloading { .. } | Stage::Retrying { .. } => 0.0,
             Stage::Building { done, total } if *total > 0 => 0.92 * (*done as f32 / *total as f32).min(1.0),
-            Stage::Building { .. } | Stage::Waiting => 0.0,
+            Stage::Building { .. } | Stage::Waiting | Stage::Queued => 0.0,
             Stage::Checking => 0.88,
             Stage::Installing => 0.94,
             Stage::RollingBack | Stage::Listing => 0.97,
@@ -93,6 +96,7 @@ impl Stage {
             Stage::Building { done, total } if *total > 0 => t!("stage-building-of", done = *done, total = *total),
             Stage::Building { .. } => t!("stage-building").into(),
             Stage::Waiting => t!("stage-waiting").into(),
+            Stage::Queued => t!("stage-queued").into(),
             Stage::Cancelled => t!("build-cancelled").into(),
             Stage::Checking => t!("stage-checking").into(),
             Stage::Installing => t!("stage-installing").into(),
@@ -111,8 +115,43 @@ pub fn size(b: u64) -> String {
 
 pub type Progress = Arc<Mutex<Stage>>;
 
+/// How many installs started with [`start`] run at once. Update All starts one for every app
+/// with an update: each checks the disk's free space for itself and asks its new program its
+/// version, so all of them at once could fill a disk each had room on, or be too slow to answer.
+const AT_ONCE: usize = 2;
+
+/// How many are running, and the word that one is over.
+static RUNNING: (Mutex<usize>, std::sync::Condvar) = (Mutex::new(0), std::sync::Condvar::new());
+
+/// One of the installs that run at once, until it's dropped.
+struct Turn;
+
+impl Turn {
+    /// Wait for a turn; `set` hears [`Stage::Queued`] when there's a wait.
+    fn wait(set: &dyn Fn(Stage)) -> Turn {
+        let (running, over) = &RUNNING;
+        let mut n = running.lock().unwrap_or_else(|e| e.into_inner());
+        if *n >= AT_ONCE {
+            set(Stage::Queued);
+        }
+        while *n >= AT_ONCE {
+            n = over.wait(n).unwrap_or_else(|e| e.into_inner());
+        }
+        *n += 1;
+        Turn
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        let (running, over) = &RUNNING;
+        *running.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
+        over.notify_one();
+    }
+}
+
 /// Install this release, picked from a row that saw `saw` installed (see [`update`]), on a thread
-/// of its own; `wake` is called whenever the stage changes.
+/// of its own, [`AT_ONCE`] of them at a time; `wake` is called whenever the stage changes.
 pub fn start(e: &Entry, r: &Release, saw: Option<&Version>, wake: impl Fn() + Send + 'static) -> Progress {
     let p: Progress = Arc::new(Mutex::new(Stage::Downloading { got: 0, total: 0 }));
     let (e, r, saw, p2) = (e.clone(), r.clone(), saw.cloned(), p.clone());
@@ -125,6 +164,8 @@ pub fn start(e: &Entry, r: &Release, saw: Option<&Version>, wake: impl Fn() + Se
                 }
                 wake();
             };
+            let _turn = Turn::wait(&set);
+            set(Stage::Downloading { got: 0, total: 0 });
             let end = match update(&e, &r, saw.as_ref(), &set) {
                 Ok(v) => match list_on_login(&e, &set) {
                     Ok(()) => Stage::Done(v),
@@ -197,9 +238,18 @@ const TRIES: u32 = 4;
 /// The longest an app's installer is given (a release's takes a second or two).
 const INSTALLER_TIME: Duration = Duration::from_secs(300);
 
+/// [`INSTALLER_TIME`], or what a check gives the installer it runs.
+fn installer_time() -> Duration {
+    #[cfg(test)]
+    if let Some(ms) = tests::INSTALLER_MS.with(|m| m.get()) {
+        return Duration::from_millis(ms);
+    }
+    INSTALLER_TIME
+}
+
 /// The whole job, blocking. `set` hears each stage. The installed version when it worked.
 pub fn run(e: &Entry, r: &Release, set: &dyn Fn(Stage)) -> Result<Version, String> {
-    job(e, r, None, set)
+    job_or_newer(e, r, None, set)
 }
 
 /// The same for an install or update picked from a list made before the app's lock was taken
@@ -207,7 +257,37 @@ pub fn run(e: &Entry, r: &Release, set: &dyn Fn(Stage)) -> Result<Version, Strin
 /// looks again, and installs nothing over an app kept at another version since, or over a newer
 /// version installed in the meantime.
 pub fn update(e: &Entry, r: &Release, saw: Option<&Version>, set: &dyn Fn(Stage)) -> Result<Version, String> {
-    job(e, r, Some(saw), set)
+    job_or_newer(e, r, Some(saw), set)
+}
+
+/// The job, and once more when the download is gone because the release has another by now: an
+/// app's edge release is one release whose build is replaced each night, so a list read before
+/// then names a download that isn't there any more.
+fn job_or_newer(e: &Entry, r: &Release, saw: Option<Option<&Version>>, set: &dyn Fn(Stage)) -> Result<Version, String> {
+    match job(e, r, saw, set) {
+        Err(err) if err == gone() => match replaced(e, r) {
+            Some(now) => job(e, &now, saw, set),
+            None => Err(err),
+        },
+        other => other,
+    }
+}
+
+/// What a download that isn't in its release any more is answered with.
+fn gone() -> String {
+    t!("error-download-missing").into()
+}
+
+/// The edge release `r` as it is now, when the list is asked for again and its build is another
+/// one. Nothing for any other release, whose downloads don't change, or for an app kept at a
+/// version, which goes to no other.
+fn replaced(e: &Entry, r: &Release) -> Option<Release> {
+    if r.tag != catalog::edge_tag(e) || crate::pin::all().contains_key(&e.id) {
+        return None;
+    }
+    let was = catalog::archive(e, r)?.0.name.clone();
+    let now = crate::releases::check().ok()?.into_iter().find(|n| n.tag == r.tag)?;
+    (catalog::archive(e, &now)?.0.name != was).then_some(now)
 }
 
 /// What's installed now, against what the list saw: Some(version) when the release wanted is
@@ -223,7 +303,8 @@ pub(crate) fn still_wanted(e: &Entry, want: &Version, saw: Option<&Version>) -> 
     match now {
         n if n.as_ref() == saw => Ok(None),
         Some(n) if n == *want => Ok(Some(n)),
-        Some(n) if n > *want => Err(t!("error-newer-installed", version = n.to_string())),
+        // A withdrawn version is left for an older one.
+        Some(n) if n > *want && !e.yanked.contains(&n) => Err(t!("error-newer-installed", version = n.to_string())),
         _ => Ok(None),
     }
 }
@@ -246,6 +327,11 @@ fn job(e: &Entry, r: &Release, saw: Option<Option<&Version>>, set: &dyn Fn(Stage
         return Ok(v);
     }
     local::name_taken(e)?;
+    // Copies an installer that was stopped halfway never moved in: with the app's lock held,
+    // nothing is writing them now.
+    for left in local::unfinished_copies(e) {
+        let _ = std::fs::remove_file(left);
+    }
     let dir = work_dir(e);
     std::fs::create_dir_all(&dir)
         .map_err(|err| t!("error-make-folder", path = dir.display().to_string(), error = err.to_string()))?;
@@ -259,7 +345,7 @@ fn job(e: &Entry, r: &Release, saw: Option<Option<&Version>>, set: &dyn Fn(Stage
         }
     }
     let bin_dir = local::bin_home();
-    room(&dir, &bin_dir, asset.size)?;
+    room(&dir, &bin_dir, asset.size, backup_size(e))?;
     let file = dir.join(&asset.name);
     // A download that stopped keeps what came, so the next try carries on from there.
     fetch(asset, &file, set)?;
@@ -287,7 +373,9 @@ fn install_from(
     let unpacked = dir.join("unpacked");
     std::fs::create_dir_all(&unpacked).map_err(|err| err.to_string())?;
     quiet(
+        // In plain English, so a full disk is known by tar's words for it.
         Command::new("tar")
+            .env("LC_ALL", "C")
             .arg("-xzf")
             .arg(file)
             .arg("-C")
@@ -300,11 +388,11 @@ fn install_from(
     let installer =
         find_installer(&unpacked).ok_or(t!("error-no-installer"))?;
     let folder = installer.parent().unwrap_or(&unpacked).to_path_buf();
-    let backup = Backup::take(e)?;
+    let backup = Backup::take(e, Some(want))?;
     let bin = local::bin_home().join(&e.bin);
     let outcome = run_installer(&installer, &folder, &dir.join("install.log")).and_then(|()| {
         // The program that's there now should be the new one.
-        match local::version_of(&bin) {
+        match local::version_of_new(&bin) {
             Some(v) if v == *want => {
                 // Rivet Files' old `rivet` goes now that `rivet-files` is in.
                 let _ = local::remove_old_program(e);
@@ -362,10 +450,10 @@ fn install_compositor(
     if !missing.is_empty() {
         return Err(t!("error-missing-libraries", app = e.title.as_str(), libraries = and_list(&missing), count = missing.len()));
     }
-    let backup = Backup::take(e)?;
+    let backup = Backup::take(e, Some(want))?;
     let bin = local::bin_home().join(&e.bin);
     let outcome = put_program(&program, &bin)
-        .and_then(|()| match local::version_of(&bin) {
+        .and_then(|()| match local::version_of_new(&bin) {
             Some(v) if v == *want => Ok(v),
             Some(v) => Err(t!("error-wrong-version", got = v.to_string(), want = want.to_string())),
             None => Err(t!("error-doesnt-start", path = bin.display().to_string())),
@@ -389,7 +477,9 @@ fn install_compositor(
     }
 }
 
-/// Copied beside its place and moved in, so a copy that is running goes on running.
+/// Copied beside its place, written through to the disk and moved in, so a copy that is running
+/// goes on running, and a power cut just after leaves the old program or the new one, never an
+/// empty one under its name.
 fn put_program(from: &Path, to: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     let beside = to.with_file_name(format!(
@@ -398,6 +488,7 @@ fn put_program(from: &Path, to: &Path) -> Result<(), String> {
     ));
     std::fs::copy(from, &beside)
         .and_then(|_| std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o755)))
+        .and_then(|()| std::fs::File::open(&beside)?.sync_all())
         .and_then(|()| std::fs::rename(&beside, to))
         .map_err(|err| {
             let _ = std::fs::remove_file(&beside);
@@ -457,9 +548,16 @@ fn device(p: &Path) -> Option<u64> {
     std::fs::metadata(p).ok().map(|m| m.dev())
 }
 
+/// How much room the backup of what's installed now takes in the cache: every file that would be
+/// copied there.
+fn backup_size(e: &Entry) -> u64 {
+    local::installed_files(e).iter().filter_map(|f| f.symlink_metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum()
+}
+
 /// Space and permission, checked before anything is downloaded: the download and what's in it
-/// in the cache (about four times the archive), and the program where it goes (three times).
-fn room(cache: &Path, bin_dir: &Path, archive: u64) -> Result<(), String> {
+/// in the cache (about four times the archive) with the backup of what's installed now, and the
+/// program where it goes (three times the archive).
+fn room(cache: &Path, bin_dir: &Path, archive: u64, backup: u64) -> Result<(), String> {
     let not_yours = || t!("error-not-yours", path = bin_dir.display().to_string(), program = crate::host().title);
     std::fs::create_dir_all(bin_dir).map_err(|_| not_yours())?;
     use std::os::unix::ffi::OsStrExt;
@@ -469,13 +567,13 @@ fn room(cache: &Path, bin_dir: &Path, archive: u64) -> Result<(), String> {
         return Err(not_yours());
     }
     const SLACK: u64 = 8_000_000;
-    let (need_cache, need_bin) = (archive * 4 + SLACK, archive * 3 + SLACK);
+    let (need_cache, need_bin) = (archive.saturating_mul(4).saturating_add(backup).saturating_add(SLACK), archive.saturating_mul(3).saturating_add(SLACK));
     let short = |dir: &Path, need: u64, free: u64| t!("error-no-space", path = dir.display().to_string(), need = size(need), free = size(free));
     if device(cache).is_some() && device(cache) == device(bin_dir) {
         if let Some(free) = free_bytes(cache)
-            && free < need_cache + need_bin
+            && free < need_cache.saturating_add(need_bin)
         {
-            return Err(short(cache, need_cache + need_bin, free));
+            return Err(short(cache, need_cache.saturating_add(need_bin), free));
         }
         return Ok(());
     }
@@ -604,7 +702,7 @@ fn fetch_once(url: &str, part: &Path, total: u64, set: &dyn Fn(Stage)) -> Result
                 let _ = std::fs::remove_file(part);
                 Fail::Again(t!("retry-from-start").into())
             }
-            (_, 404 | 410) => Fail::Stop(t!("error-download-missing").into()),
+            (_, 404 | 410) => Fail::Stop(gone()),
             (_, 408 | 429 | 500..=599) => Fail::Again(t!("retry-server-answered", code = code.to_string())),
             (_, 400..=499) => Fail::Stop(t!("error-server-refused", code = code.to_string())),
             (Some(6 | 7 | 18 | 28 | 35 | 52 | 55 | 56 | 92), _) => Fail::Again(crate::releases::curl_failure(status.code(), &err, crate::releases::DOWNLOAD_SERVER)),
@@ -674,8 +772,31 @@ fn find_installer(dir: &Path) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
+/// The size of everything in a folder: what an installer is about to put in place.
+fn folder_size(dir: &Path) -> u64 {
+    let mut total = 0;
+    for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        match f.file_type() {
+            Ok(t) if t.is_dir() => total += folder_size(&f.path()),
+            Ok(t) if t.is_file() => total += f.metadata().map(|m| m.len()).unwrap_or(0),
+            _ => {}
+        }
+    }
+    total
+}
+
+/// Whether a command that failed, having printed `said`, failed because the disk is full. The
+/// words for it come in the person's language from cp and tar and in English from Rivet's own
+/// programs, and an installer's last line is its own ("Couldn't put…"), so every line is looked
+/// at, and so is the room left where `putting` bytes were going: less than that is a full disk
+/// whatever was said.
+fn disk_full(said: &str, into: &Path, putting: u64) -> bool {
+    said.contains("No space left") || (putting > 0 && free_bytes(into).is_some_and(|free| free < putting))
+}
+
 /// Run the archive's installer, into the same folder Rivet Manager looks in, given a few
-/// minutes. Its output goes to `log`; when it fails, the last line says why.
+/// minutes. Its output goes to `log`; when it fails, the last line says why, unless the disk
+/// is full (what's in `folder` is what it had to put in place).
 fn run_installer(installer: &Path, folder: &Path, log: &Path) -> Result<(), String> {
     let out = std::fs::File::create(log).map_err(|err| t!("error-install", error = err.to_string()))?;
     let err = out
@@ -688,16 +809,22 @@ fn run_installer(installer: &Path, folder: &Path, log: &Path) -> Result<(), Stri
         .stdin(Stdio::null())
         .stdout(out)
         .stderr(err)
+        // In a group of its own, so running out of time stops what it started with it.
+        .process_group(0)
         .spawn()
         .map_err(|err| t!("error-start-installer", error = err.to_string()))?;
     let start = Instant::now();
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break s,
-            Ok(None) if start.elapsed() < INSTALLER_TIME => {
+            Ok(None) if start.elapsed() < installer_time() => {
                 std::thread::sleep(Duration::from_millis(100))
             }
             _ => {
+                // The shell and everything it started (cp, the app adding its launcher entry):
+                // left running, they would go on writing under the version put back.
+                // SAFETY: kill on the process group this child leads.
+                unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(t!("error-installer-timeout").into());
@@ -715,7 +842,7 @@ fn run_installer(installer: &Path, folder: &Path, log: &Path) -> Result<(), Stri
         .unwrap_or("")
         .trim()
         .to_string();
-    Err(if line.contains("No space left") {
+    Err(if disk_full(&text, &local::bin_home(), folder_size(folder)) {
         t!("error-disk-full").into()
     } else if line.is_empty() {
         t!("error-installer-failed").into()
@@ -735,11 +862,34 @@ pub(crate) fn forget_backup(id: &str) {
     let _ = std::fs::remove_dir_all(backup_dir(id));
 }
 
-/// What a file was: copied into the backup, or a link to somewhere.
+/// The version an install or a build of this app was putting in when it was cut off (its window
+/// closed by force, the power went, putting things back failed): its backup is still here, and
+/// no job holds the app. Some(None) for a backup from before backups said what they were for.
+pub fn interrupted(e: &Entry) -> Option<Option<Version>> {
+    let into = backup_dir(&e.id);
+    if !into.join("saved").is_file() {
+        return None;
+    }
+    // A job at work on the app has its backup here too: only one nobody holds was left behind.
+    let _free = lock(&e.id).ok()?;
+    Backup::load(&into).map(|b| b.to)
+}
+
+/// Written through to the disk, so a power cut after this can't leave it empty.
+fn synced(p: &Path) -> std::io::Result<()> {
+    std::fs::File::open(p)?.sync_all()
+}
+
+/// What a file was: copied into the backup (and how big the copy is, once backups said), or a
+/// link to somewhere.
 enum Saved {
-    Copy(PathBuf),
+    Copy(PathBuf, Option<u64>),
     Link(PathBuf),
 }
+
+/// What a backup's list starts with since it says what the job was installing and how big each
+/// copy is. One from before starts with the version that was there.
+const LIST: &[u8] = b"rivet-backup 2";
 
 /// What the app had on this computer before an install or a build, kept to put back if it fails.
 pub struct Backup {
@@ -748,16 +898,21 @@ pub struct Backup {
     /// The version that was there; None when it wasn't installed.
     had: Option<Version>,
     existed: bool,
+    /// The version the job that holds it is installing, when it's known.
+    to: Option<Version>,
     into: PathBuf,
 }
 
 impl Backup {
-    pub fn take(e: &Entry) -> Result<Backup, String> {
+    /// Keep what the app has now, before a job that installs `to`.
+    pub fn take(e: &Entry, to: Option<&Version>) -> Result<Backup, String> {
         let into = backup_dir(&e.id);
         // A job before this one stopped before it was over (its window closed, rivetctl
         // stopped, or putting things back failed): what's here now may be half of an install,
-        // so what that job kept is what this one goes back to.
-        if let Some(b) = Backup::load(&into) {
+        // so what that job kept is what this one goes back to. It's this job's backup now.
+        if let Some(mut b) = Backup::load(&into) {
+            b.to = to.cloned();
+            b.write().map_err(|err| t!("error-backup", error = err.to_string()))?;
             return Ok(b);
         }
         let _ = std::fs::remove_dir_all(&into);
@@ -769,7 +924,11 @@ impl Backup {
         let program = [Some(bin.clone()).filter(|p| p.is_file()), old, was].into_iter().flatten().next();
         let existed = program.is_some();
         let files = if existed { local::installed_files(e) } else { Vec::new() };
-        let keep = |err: std::io::Error, f: &Path| t!("error-backup-file", path = f.display().to_string(), error = err.to_string());
+        // Half a backup is none: it goes, rather than staying in the cache (a full disk).
+        let keep = |err: std::io::Error, f: &Path| {
+            let _ = std::fs::remove_dir_all(&into);
+            t!("error-backup-file", path = f.display().to_string(), error = err.to_string())
+        };
         std::fs::create_dir_all(&into).map_err(|err| t!("error-backup", error = err.to_string()))?;
         let mut saved = Vec::new();
         for (i, f) in files.into_iter().enumerate() {
@@ -777,17 +936,21 @@ impl Backup {
                 Saved::Link(std::fs::read_link(&f).map_err(|err| keep(err, &f))?)
             } else {
                 let copy = into.join(i.to_string());
-                std::fs::copy(&f, &copy).map_err(|err| keep(err, &f))?;
-                Saved::Copy(copy)
+                let size = std::fs::copy(&f, &copy).and_then(|n| synced(&copy).map(|()| n)).map_err(|err| keep(err, &f))?;
+                Saved::Copy(copy, Some(size))
             };
             saved.push((f, s));
         }
-        let b = Backup { saved, had: program.and_then(|p| local::version_of(&p)), existed, into };
-        b.write().map_err(|err| t!("error-backup", error = err.to_string()))?;
+        let b = Backup { saved, had: program.and_then(|p| local::version_of(&p)), existed, to: to.cloned(), into };
+        b.write().map_err(|err| {
+            let _ = std::fs::remove_dir_all(&b.into);
+            t!("error-backup", error = err.to_string())
+        })?;
         Ok(b)
     }
 
-    /// The list of what's kept, written last: a backup without one was never finished.
+    /// The list of what's kept, written last and through to the disk: a backup without one was
+    /// never finished.
     fn write(&self) -> std::io::Result<()> {
         use std::os::unix::ffi::OsStrExt;
         let mut out: Vec<u8> = Vec::new();
@@ -795,21 +958,30 @@ impl Backup {
             out.extend_from_slice(b);
             out.push(0);
         };
-        field(self.had.as_ref().map(|v| v.to_string()).unwrap_or_default().as_bytes());
+        let version = |v: &Option<Version>| v.as_ref().map(|v| v.to_string()).unwrap_or_default();
+        field(LIST);
+        field(version(&self.had).as_bytes());
         field(if self.existed { b"1" } else { b"0" });
+        field(version(&self.to).as_bytes());
         for (orig, s) in &self.saved {
-            let (kind, what) = match s {
-                Saved::Copy(p) => (b"copy", p),
-                Saved::Link(p) => (b"link", p),
+            let (kind, what, size) = match s {
+                Saved::Copy(p, size) => (b"copy", p, *size),
+                Saved::Link(p) => (b"link", p, None),
             };
             field(kind);
             field(what.as_os_str().as_bytes());
             field(orig.as_os_str().as_bytes());
+            field(size.map(|n| n.to_string()).unwrap_or_default().as_bytes());
         }
         let list = self.into.join("saved");
         let part = self.into.join("saved.part");
-        std::fs::write(&part, out)?;
-        std::fs::rename(part, list)
+        let mut f = std::fs::File::create(&part)?;
+        f.write_all(&out)?;
+        f.sync_all()?;
+        std::fs::rename(part, list)?;
+        // The folder's own entry for it, where the system can.
+        let _ = synced(&self.into);
+        Ok(())
     }
 
     fn load(into: &Path) -> Option<Backup> {
@@ -817,19 +989,26 @@ impl Backup {
         let text = std::fs::read(into.join("saved")).ok()?;
         let mut fields = text.split(|b| *b == 0);
         let path = |b: &[u8]| PathBuf::from(std::ffi::OsStr::from_bytes(b));
-        let had = Version::parse(&String::from_utf8_lossy(fields.next()?));
+        let version = |b: &[u8]| Version::parse(&String::from_utf8_lossy(b));
+        let first = fields.next()?;
+        let sized = first == LIST;
+        let had = version(if sized { fields.next()? } else { first });
         let existed = fields.next()? == b"1";
+        let to = if sized { version(fields.next()?) } else { None };
         let mut saved = Vec::new();
         while let Some(kind) = fields.next().filter(|k| !k.is_empty()) {
             let (what, orig) = (path(fields.next()?), path(fields.next()?));
+            let size = if sized { String::from_utf8_lossy(fields.next()?).parse::<u64>().ok() } else { None };
             let s = match kind {
-                b"copy" if what.is_file() => Saved::Copy(what),
+                // A copy that's gone, or isn't the size it was written at (a power cut, a full
+                // disk), is nothing to put back over a program.
+                b"copy" if std::fs::metadata(&what).is_ok_and(|m| m.is_file() && size.is_none_or(|n| m.len() == n)) => Saved::Copy(what, size),
                 b"link" => Saved::Link(what),
                 _ => return None,
             };
             saved.push((orig, s));
         }
-        Some(Backup { saved, had, existed, into: into.to_path_buf() })
+        Some(Backup { saved, had, existed, to, into: into.to_path_buf() })
     }
 
     /// The job worked: the backup goes.
@@ -850,7 +1029,9 @@ impl Backup {
                 .parent()
                 .map_or(Ok(()), std::fs::create_dir_all)
                 .and_then(|()| match s {
-                    Saved::Copy(copy) => std::fs::copy(copy, &tmp).map(|_| ()),
+                    // As a second name for the copy where that can be, which needs no room on a
+                    // full disk; copied where the backup is on another one.
+                    Saved::Copy(copy, _) => std::fs::hard_link(copy, &tmp).or_else(|_| std::fs::copy(copy, &tmp).map(|_| ())),
                     Saved::Link(to) => std::os::unix::fs::symlink(to, &tmp),
                 })
                 .and_then(|()| std::fs::rename(&tmp, orig));
@@ -928,12 +1109,37 @@ fn quiet(cmd: &mut Command, what: Doing) -> Result<(), String> {
         .unwrap_or("")
         .trim()
         .to_string();
-    Err(what.failed(Some(line.clone()).filter(|l| !l.is_empty()), line.contains("No space left")))
+    Err(what.failed(Some(line.clone()).filter(|l| !l.is_empty()), text.contains("No space left")))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    thread_local! {
+        /// How long this thread's installers are given, in milliseconds, in place of INSTALLER_TIME.
+        pub(super) static INSTALLER_MS: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// An installer that runs out of time is stopped with everything it started, so nothing
+    /// goes on writing after the old version is put back.
+    #[test]
+    fn an_installer_out_of_time_stops_with_what_it_started() {
+        let dir = std::env::temp_dir().join(format!("rivet-install-timeout-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (script, mark) = (dir.join("install.sh"), dir.join("ran-on"));
+        std::fs::write(&script, format!("(sleep 2; touch '{}') &\nsleep 30\n", mark.display())).unwrap();
+        INSTALLER_MS.with(|m| m.set(Some(300)));
+        let started = Instant::now();
+        let said = run_installer(&script, &dir, &dir.join("install.log"));
+        INSTALLER_MS.with(|m| m.set(None));
+        assert_eq!(said, Err(t!("error-installer-timeout").into()));
+        assert!(started.elapsed() < Duration::from_secs(10), "it didn't wait for the installer");
+        std::thread::sleep(Duration::from_millis(3000));
+        assert!(!mark.exists(), "what the installer started ran on");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// A program that says it's `says` when asked its version.
     fn program(p: &Path, says: &str) {
@@ -990,7 +1196,8 @@ mod tests {
         launcher("rivet-welcome");
         let icon = data.join("icons/hicolor/scalable/apps/rivet-welcome.svg");
         std::fs::write(&icon, "<svg/>").unwrap();
-        let backup = Backup::take(manager).unwrap();
+        let backup = Backup::take(manager, Version::parse("0.5.1").as_ref()).unwrap();
+        assert_eq!(interrupted(manager), Some(Version::parse("0.5.1")), "nobody holds the app, so it reads as cut off");
         program(&bin.join("rivet-manager"), "Rivet Manager 0.5.1");
         launcher("rivet-manager");
         std::fs::remove_file(bin.join("rivet-welcome")).unwrap();
@@ -1001,6 +1208,7 @@ mod tests {
         assert!(entry("rivet-welcome").is_file() && icon.is_file(), "with its launcher entry and icon");
         assert!(!bin.join("rivet-manager").exists() && !entry("rivet-manager").exists(), "what the update added went");
         assert!(!backup_dir(&manager.id).exists(), "the backup goes once it's all back");
+        assert_eq!(interrupted(manager), None);
 
         // Rivet Reader, its library with it, and a job that stopped halfway.
         let reader = k.iter().find(|e| e.id == "reader").unwrap();
@@ -1008,24 +1216,103 @@ mod tests {
         std::fs::create_dir_all(&lib).unwrap();
         program(&bin.join("rivet-reader"), "Rivet Reader 0.2.0");
         std::fs::write(lib.join("libpdfium.so"), "old").unwrap();
-        drop(Backup::take(reader).unwrap());
+        drop(Backup::take(reader, Version::parse("0.3.0").as_ref()).unwrap());
         program(&bin.join("rivet-reader"), "Rivet Reader 0.3.0");
         std::fs::write(lib.join("libpdfium.so"), "half").unwrap();
         std::fs::write(lib.join("libnew.so"), "new").unwrap();
-        let backup = Backup::take(reader).unwrap();
+        // What it was installing is known, so the app can say its install didn't finish; while
+        // a job holds the app, its backup is that job's and nothing was cut off.
+        assert_eq!(interrupted(reader), Some(Version::parse("0.3.0")));
+        let held = lock(&reader.id).unwrap();
+        assert_eq!(interrupted(reader), None);
+        drop(held);
+        let backup = Backup::take(reader, Version::parse("0.3.1").as_ref()).unwrap();
+        assert_eq!(interrupted(reader), Some(Version::parse("0.3.1")), "the next job's now");
         assert!(backup.restore(reader, "it broke".into()).ends_with("Rivet Reader 0.2.0 is back as it was"));
         assert_eq!(local::version_of(&bin.join("rivet-reader")), Version::parse("0.2.0"));
         assert_eq!(std::fs::read_to_string(lib.join("libpdfium.so")).unwrap(), "old");
         assert!(!lib.join("libnew.so").exists());
+        assert_eq!(interrupted(reader), None);
+
+        // A copy that isn't the size it was written at is nothing to put back: the backup is
+        // no use, and the next job keeps what's there now.
+        drop(Backup::take(reader, None).unwrap());
+        let kept = backup_dir(&reader.id);
+        assert!(Backup::load(&kept).is_some_and(|b| b.to.is_none() && b.had == Version::parse("0.2.0")));
+        let copy = std::fs::read_dir(&kept).unwrap().flatten().map(|f| f.path()).find(|p| p.file_name().is_some_and(|n| n != "saved")).unwrap();
+        std::fs::write(&copy, "cut short").unwrap();
+        assert!(Backup::load(&kept).is_none() && interrupted(reader).is_none());
+        drop(Backup::take(reader, None).unwrap());
+        assert!(Backup::load(&kept).is_some(), "taken again from what's there");
+        // A list from before lists said what they were for is still read.
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let program = bin.join("rivet-reader");
+            let fields: [&[u8]; 5] = [b"0.2.0", b"1", b"copy", copy.as_os_str().as_bytes(), program.as_os_str().as_bytes()];
+            std::fs::write(kept.join("saved"), fields.iter().flat_map(|f| f.iter().copied().chain([0u8])).collect::<Vec<u8>>()).unwrap();
+        }
+        assert!(Backup::load(&kept).is_some_and(|b| b.to.is_none() && b.existed && b.had == Version::parse("0.2.0") && b.saved.len() == 1));
+        assert_eq!(interrupted(reader), Some(None));
+        forget_backup(&reader.id);
 
         // Nothing there before: nothing is left.
         let notes = k.iter().find(|e| e.id == "notes").unwrap();
-        let backup = Backup::take(notes).unwrap();
+        let backup = Backup::take(notes, None).unwrap();
         program(&bin.join("rivet-notes"), "Rivet Notes 0.3.0");
         launcher("rivet-notes");
         assert_eq!(backup.restore(notes, "it broke".into()), "it broke. Nothing was left installed");
         assert!(!bin.join("rivet-notes").exists() && !entry("rivet-notes").exists());
+
+        // Copies an installer never got to move in (it was stopped halfway) are found beside
+        // the program and among its libraries, and nothing else is.
+        let stale = [bin.join(".rivet-reader.rivet-new-4242"), lib.join("libpdfium.so.rivet-new-4242")];
+        for f in stale.iter().chain(&[bin.join(".rivet-reader.rivet-new-"), bin.join(".rivet-notes.rivet-new-7"), lib.join("libother.so")]) {
+            std::fs::write(f, "half").unwrap();
+        }
+        let mut found = local::unfinished_copies(reader);
+        found.sort();
+        assert_eq!(found, stale);
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// An edge build named by a list read before the night's build replaced it: the list is
+    /// asked for again and the build that's there now is the one. A release with a version of
+    /// its own, and an edge release that still holds the same build, are left as they failed.
+    #[test]
+    fn an_edge_build_that_was_replaced_is_looked_for_again() {
+        let root = std::env::temp_dir().join(format!("rivet-install-replaced-{}", std::process::id()));
+        let (list, cache) = (root.join("releases.json"), root.join("cache"));
+        if !crate::in_its_own_process("install::tests::an_edge_build_that_was_replaced_is_looked_for_again", &[("RIVET_WELCOME_RELEASES", list.as_os_str()), ("XDG_CACHE_HOME", cache.as_os_str()), ("RIVET_WELCOME_INSTALLED", "".as_ref())]) {
+            let _ = std::fs::remove_dir_all(&root);
+            return;
+        }
+        let list = PathBuf::from(std::env::var_os("RIVET_WELCOME_RELEASES").unwrap());
+        std::fs::create_dir_all(list.parent().unwrap().join("cache")).unwrap();
+        let notes = catalog::known().into_iter().find(|e| e.id == "notes").unwrap();
+        let build = |v: &str| format!("{}-{v}-{}-{}.tar.gz", notes.dist, catalog::arch(), catalog::os());
+        let json = |tag: &str, v: &str| {
+            let name = build(v);
+            serde_json::json!([{"tag_name": tag, "name": "Rivet Notes", "prerelease": true, "assets": [
+                {"name": name, "browser_download_url": format!("https://example.com/{name}"), "size": 10},
+                {"name": format!("{name}.sha256"), "browser_download_url": format!("https://example.com/{name}.sha256"), "size": 10},
+            ]}])
+            .to_string()
+        };
+        let (edge, last, tonight) = (catalog::edge_tag(&notes), "0.7.1-edge.20261225.g1111111", "0.7.1-edge.20261226.g2222222");
+        let read = crate::releases::parse(&json(&edge, last)).unwrap().remove(0);
+        assert_eq!(catalog::archive(&notes, &read).unwrap().0.name, build(last));
+        // The same build is still the one there: nothing else to try.
+        std::fs::write(&list, json(&edge, last)).unwrap();
+        assert!(replaced(&notes, &read).is_none());
+        // Tonight's build took its place.
+        std::fs::write(&list, json(&edge, tonight)).unwrap();
+        let now = replaced(&notes, &read).expect("the build there now");
+        assert_eq!(catalog::release_version(&notes, &now), Version::parse(tonight));
+        // A release with a version of its own never changes what it holds.
+        let tag = format!("{}0.7.0", notes.tag_prefix);
+        let full = crate::releases::parse(&json(&tag, "0.7.0")).unwrap().remove(0);
+        std::fs::write(&list, json(&tag, "0.7.1")).unwrap();
+        assert!(replaced(&notes, &full).is_none());
     }
 
     /// An update picked from a list made earlier looks again once it has the app's lock: an app
@@ -1044,6 +1331,8 @@ mod tests {
         assert_eq!(still_wanted(files, &v("0.5.0"), Some(&v("0.5.0"))), Ok(None), "installing it again");
         assert_eq!(still_wanted(files, &v("0.6.0"), Some(&v("0.4.0"))), Ok(None));
         assert!(still_wanted(notes, &v("0.4.0"), Some(&v("0.3.0"))).unwrap_err().contains("kept at 0.3.0"));
+        let withdrawn = Entry { yanked: vec![v("0.5.0")], ..files.clone() };
+        assert_eq!(still_wanted(&withdrawn, &v("0.4.1"), Some(&v("0.4.0"))), Ok(None), "0.5.0 was withdrawn, so the older one goes in");
     }
 
     /// The installer puts each library in beside the old one and moves it in, so a Rivet Reader
@@ -1070,6 +1359,26 @@ mod tests {
         assert_eq!(std::fs::read_dir(&lib).unwrap().count(), 1, "nothing left beside it");
         assert_eq!(local::version_of(&bin.join("rivet-reader")), Version::parse("0.3.0"));
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// A compositor's program goes in whole: over the one that's there, runnable, with nothing
+    /// left beside it.
+    #[test]
+    fn a_program_is_moved_in_whole() {
+        let dir = std::env::temp_dir().join(format!("rivet-install-put-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        let (new, to) = (dir.join("new"), dir.join("bin/softcore"));
+        program(&to, "softcore 0.8.0");
+        program(&new, "softcore 0.9.0");
+        put_program(&new, &to).unwrap();
+        assert_eq!(local::version_of(&to), Version::parse("0.9.0"));
+        assert_eq!(std::fs::read_dir(dir.join("bin")).unwrap().count(), 1, "nothing left beside it");
+        // Nowhere to put it: the one that's there stays, and nothing is left beside it.
+        assert!(put_program(&dir.join("missing"), &to).is_err());
+        assert_eq!(local::version_of(&to), Version::parse("0.9.0"));
+        assert_eq!(std::fs::read_dir(dir.join("bin")).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1101,6 +1410,28 @@ mod tests {
             assert!(verify(&f, &s).unwrap_err().contains("isn't valid"), "{junk}");
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Installs started together take turns: one past the number that run at once says it's
+    /// waiting, and goes when one of them is over.
+    #[test]
+    fn installs_take_turns() {
+        let held: Vec<Turn> = (0..AT_ONCE).map(|_| Turn::wait(&|_| {})).collect();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let waiter = std::thread::spawn(move || {
+            let _turn = Turn::wait(&|s| {
+                let _ = tx.send(s);
+            });
+        });
+        assert_eq!(rx.recv_timeout(Duration::from_secs(20)), Ok(Stage::Queued));
+        assert!(!waiter.is_finished(), "it waits while they run");
+        assert_eq!(Stage::Queued.label(), "Waiting for its turn…");
+        assert!(!Stage::Queued.finished() && Stage::Queued.fraction() == 0.0);
+        drop(held);
+        waiter.join().unwrap();
+        // Nothing is left held: as many as run at once start without a wait.
+        let again: Vec<Turn> = (0..AT_ONCE).map(|_| Turn::wait(&|_| panic!("a free turn doesn't wait"))).collect();
+        drop(again);
     }
 
     #[test]
@@ -1155,6 +1486,27 @@ mod tests {
         // A program with every library it links: only EGL could be missing.
         let sh = std::path::PathBuf::from("/bin/sh");
         assert!(missing_libraries(&sh).iter().all(|m| m.starts_with("EGL")));
+    }
+
+    /// A full disk is said as one, whatever language cp said it in and though the installer's
+    /// own last line is another, and the room an install needs counts the backup it takes.
+    #[test]
+    fn a_full_disk_is_seen() {
+        let dir = std::env::temp_dir().join(format!("rivet-install-full-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("unpacked/lib")).unwrap();
+        std::fs::write(dir.join("unpacked/program"), [0u8; 700]).unwrap();
+        std::fs::write(dir.join("unpacked/lib/one.so"), [0u8; 300]).unwrap();
+        assert_eq!(folder_size(&dir.join("unpacked")), 1000);
+        let last = "Couldn't put rivet-notes in /home/sam/.local/bin.";
+        assert!(disk_full(&format!("cp: error writing '/home/sam/.local/bin/.rivet-notes.rivet-new-7': No space left on device\n{last}"), &dir, 0));
+        assert!(!disk_full(last, &dir, 0) && !disk_full(last, &dir, 1));
+        // In another language, by the room that's left where it was going.
+        assert!(disk_full(&format!("cp: Fehler beim Schreiben: Auf dem Gerät ist kein Speicherplatz mehr verfügbar\n{last}"), &dir, u64::MAX));
+        assert!(room(&dir, &dir, 1000, 0).is_ok());
+        let short = room(&dir, &dir, 1000, u64::MAX / 2).unwrap_err();
+        assert!(short.starts_with("there isn't enough free space in"), "{short}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Anything that isn't a compositor has no login-screen step.

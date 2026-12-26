@@ -1,0 +1,1 @@
+- An app whose installed version was withdrawn is offered the newest good version on your channel, even when that's an older one, and says its version was withdrawn. Nothing was offered before when the fix was on another channel.

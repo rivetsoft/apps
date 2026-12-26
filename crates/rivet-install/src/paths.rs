@@ -21,6 +21,15 @@ pub fn data() -> PathBuf {
     pick(&rivet_xdg::places::data_home())
 }
 
+/// Write a file so a reader never sees half of it and a full disk leaves the one that was there:
+/// written beside its place, then moved in.
+pub(crate) fn write_whole(p: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = p.with_extension(format!("part-{}", std::process::id()));
+    std::fs::write(&tmp, bytes).and_then(|()| std::fs::rename(&tmp, p)).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
+}
+
 /// The folder in `base`: the new one, or the old one while it hasn't moved.
 fn pick(base: &Path) -> PathBuf {
     let new = base.join(NAME);

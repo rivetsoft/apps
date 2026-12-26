@@ -186,7 +186,7 @@ fn cli_list(o: &Opts) -> ExitCode {
         let [s, a, e] = w.offered(&r.entry);
         let mut mark = match (r.update(), r.pinned.is_some()) {
             _ if r.needs_client().is_some() => format!("  {}", r.needs_client().unwrap_or_default()),
-            (Some((_, v)), _) => format!("  update: {}", v.short()),
+            (Some((_, v)), _) => format!("  update: {}{}", v.short(), r.withdrawn_note().map(|n| format!(" ({n})")).unwrap_or_default()),
             (None, true) => r
                 .available()
                 .map(|(_, v)| format!("  update waiting: {} (kept)", v.short()))
@@ -204,6 +204,9 @@ fn cli_list(o: &Opts) -> ExitCode {
                 })
                 .unwrap_or_default(),
         };
+        if let Some(note) = r.interrupted_note() {
+            mark = format!("  {note}");
+        }
         if r.installed.is_some() && r.session.is_some_and(|s| !s.shown()) {
             mark.push_str("  not on the login screen yet");
         }

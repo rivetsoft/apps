@@ -33,6 +33,7 @@ use crate::settings::{self, Channel, Settings};
 use crate::state::{self, Row};
 
 mod building;
+mod closing;
 mod cloud;
 mod plugins;
 mod intro;
@@ -352,6 +353,8 @@ pub struct ManagerApp {
     filter: Filter,
     /// Builds from source: the question before one, and each one's progress.
     building: building::Building,
+    /// The question before closing over an install or a system update.
+    closing: closing::Closing,
 }
 
 impl ManagerApp {
@@ -413,6 +416,7 @@ impl ManagerApp {
             appmenu: if demo { AppMenu::inert() } else { AppMenu::start() },
             quick: None,
             building: Default::default(),
+            closing: Default::default(),
             search: std::env::var("RIVET_MANAGER_SEARCH").ok().filter(|_| demo).unwrap_or_default(),
             filter: match std::env::var("RIVET_MANAGER_FILTER").ok().filter(|_| demo).as_deref() {
                 Some("installed") => Filter::Installed,
@@ -778,7 +782,7 @@ impl ManagerApp {
 
     /// The keys, while no question or Quick Actions is up.
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        if self.confirm_remove.is_some() || self.quick.is_some() || self.building.asking() {
+        if self.confirm_remove.is_some() || self.quick.is_some() || self.building.asking() || self.closing.asking() {
             return;
         }
         let hits = self.s.keys.take(ctx, |s| s == Scope::Window || !ctx.egui_wants_keyboard_input());
@@ -1229,7 +1233,9 @@ impl ManagerApp {
         } else {
             match (&row.installed, &row.latest) {
                 (Some(inst), latest) => {
-                    if inst.running != Running::No {
+                    if let Some(to) = row.interrupted.as_ref().filter(|_| inst.ours) {
+                        (t!("card-interrupted", version = to.to_string()), st.warning)
+                    } else if inst.running != Running::No {
                         match inst.running {
                             Running::AppImage => (t!("card-running-appimage").to_string(), weak),
                             _ => (t!("card-running-from", folder = inst.path.parent().map(|d| d.display().to_string()).unwrap_or_default()), weak),
@@ -1239,6 +1245,8 @@ impl ManagerApp {
                             local::Source::Elsewhere => (t!("card-left-alone", origin = capital(&inst.origin())), weak),
                             _ => (t!("card-updated-there", origin = capital(&inst.origin())), weak),
                         }
+                    } else if let Some(withdrawn) = row.withdrawn_note() {
+                        (withdrawn, st.warning)
                     } else if row.pinned.is_some() {
                         match row.available() {
                             Some((_, new)) => (t!("card-kept-new", version = day_or_version(new)), weak),
@@ -1318,13 +1326,15 @@ impl ManagerApp {
                 acts.push(None);
             }
             if let Some((_, new)) = row.update() {
-                let label = if row.leaves_edge() {
+                let label = if row.leaves_edge() || row.goes_back() {
                     t!("card-switch-to", version = new.to_string())
                 } else if new.edge().is_some() {
                     t!("card-update").to_string()
                 } else {
                     t!("card-update-to", version = new.to_string())
                 };
+                // Cut off halfway: the same version may be what goes in.
+                let label = if row.interrupted.is_some() { t!("card-reinstall").to_string() } else { label };
                 slots.push(Slot::Button(label, true));
                 acts.push(Some(Act::Install(i)));
             } else if row.installed.is_none() && row.latest.is_some() {
@@ -2024,6 +2034,7 @@ impl eframe::App for ManagerApp {
         }
         self.quick_actions(&ctx);
         self.build_dialogs(&ctx);
+        self.close_dialogs(&ctx);
         let v = ctx.global_style().visuals.clone();
         if let Some(mut at) = self.intro {
             let frame = egui::Frame::new().fill(v.panel_fill).inner_margin(egui::Margin::same(18));

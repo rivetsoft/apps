@@ -108,8 +108,6 @@ page-number = Page { $page }
 
 ## The toolbar and status bar.
 
-# A tooltip with the keys that do the same after it. $tip is one of the tips; $keys is a key, such as "Ctrl+O".
-tip-with-keys = { $tip } ({ $keys })
 tip-sidebar = Sidebar
 tip-open = Open a document
 tip-find = Find
