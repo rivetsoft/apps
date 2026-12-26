@@ -24,6 +24,10 @@ const ACTION: Duration = Duration::from_secs(60);
 const CHANGE_AFTER: Duration = Duration::from_millis(300);
 /// The most requests one plugin may have waiting for the app at once; more are refused.
 const MAX_ASKS: usize = 16;
+/// The most files one plugin has problems kept for at once; more are left out until it clears
+/// some. A file's name is at most a path's length.
+const MAX_DIAGNOSED: usize = 64;
+const MAX_PATH: usize = 4096;
 
 /// A plugin with something for this app.
 #[derive(Clone, Debug)]
@@ -451,13 +455,30 @@ impl Host {
         }
     }
 
+    /// Makes a change to the settings file as it is now, not as this app last read it. Another
+    /// app, Rivet Manager or rivetctl may have changed it since, and writing this app's older
+    /// copy back would undo that: a plugin turned off there would be on again. True when what
+    /// the person chose had changed there, and the plugins need looking at again ([Host::scan]).
+    fn change(&mut self, f: impl FnOnce(&mut State)) -> bool {
+        let mut elsewhere = false;
+        if let Some(now) = self.state_path.as_deref().and_then(State::read) {
+            elsewhere = now.chosen_differs(&self.state);
+            self.state = now;
+        }
+        f(&mut self.state);
+        self.save();
+        elsewhere
+    }
+
     /// Turns a plugin on or off, for every app. Turned off, it's no longer allowed to run without
     /// a sandbox, and asks again.
     pub fn set_on(&mut self, id: &str, on: bool) {
-        self.state.turn(id, on);
-        if !on {
-            self.state.allow_unsandboxed(id, false);
-        }
+        let elsewhere = self.change(|s| {
+            s.turn(id, on);
+            if !on {
+                s.allow_unsandboxed(id, false);
+            }
+        });
         for p in self.plugins.iter_mut().filter(|p| p.manifest.id == id) {
             p.on = on;
         }
@@ -465,7 +486,9 @@ impl Host {
             self.running.remove(id);
             self.forget_stopped();
         }
-        self.save();
+        if elsewhere {
+            self.scan();
+        }
     }
 
     /// What holds the plugins' programs here.
@@ -487,9 +510,11 @@ impl Host {
 
     /// Lets a plugin run without a sandbox, where there's none, for every app; or not.
     pub fn allow_unsandboxed(&mut self, id: &str, allow: bool) {
-        self.state.allow_unsandboxed(id, allow);
+        let elsewhere = self.change(|s| s.allow_unsandboxed(id, allow));
         self.running.remove(id);
-        self.save();
+        if elsewhere {
+            self.scan();
+        }
     }
 
     pub fn value(&self, id: &str, key: &str) -> &str {
@@ -499,7 +524,7 @@ impl Host {
     /// Changes one of a plugin's settings. Its program starts again to see it, unless it speaks
     /// API 3 and the app tells it (`settings/changed`).
     pub fn set_value(&mut self, id: &str, key: &str, value: &str) {
-        self.state.set(id, key, value);
+        let elsewhere = self.change(|s| s.set(id, key, value));
         let settings = self.settings_of(id);
         let told = self.apis.get(id).is_some_and(|a| *a >= 3)
             && self.capabilities.iter().any(|c| c == caps::SETTINGS_CHANGED)
@@ -507,7 +532,9 @@ impl Host {
         if !told {
             self.running.remove(id);
         }
-        self.save();
+        if elsewhere {
+            self.scan();
+        }
     }
 
     /// A plugin's settings as `initialize` and `settings/changed` send them.
@@ -670,7 +697,7 @@ impl Host {
         }
         let mut out = Vec::new();
         let mut shown = false;
-        let mut stored = false;
+        let mut stored: Vec<(String, String, Option<String>)> = Vec::new();
         let ids: Vec<String> = self.running.keys().cloned().collect();
         for id in ids {
             let Some(m) = self.manifest(&id).cloned() else { continue };
@@ -722,7 +749,7 @@ impl Host {
                             _ => {
                                 if self.state.stored(&id, &key) != value {
                                     self.state.store(&id, &key, value);
-                                    stored = true;
+                                    stored.push((id.clone(), key.clone(), value.map(String::from)));
                                 }
                                 Ok(json!({"ok": true}))
                             }
@@ -745,11 +772,11 @@ impl Host {
                     }
                     (methods::STATUS_CLEAR, None) => shown |= self.statuses.remove(&(id.clone(), s("id"))).is_some(),
                     (methods::DIAGNOSTICS, None) => {
-                        if let Some(d) = Diagnostics::from_json(&msg.params) {
+                        if let Some(d) = Diagnostics::from_json(&msg.params).filter(|d| d.file.len() <= MAX_PATH) {
                             let key = (id.clone(), PathBuf::from(&d.file));
                             if d.items.is_empty() {
                                 shown |= self.diagnostics.remove(&key).is_some();
-                            } else {
+                            } else if self.diagnostics.contains_key(&key) || self.diagnostics.keys().filter(|(p, _)| *p == id).count() < MAX_DIAGNOSED {
                                 shown = true;
                                 self.diagnostics.insert(key, d);
                             }
@@ -767,8 +794,16 @@ impl Host {
                 shown |= before != (self.statuses.len(), self.diagnostics.len());
             }
         }
-        if stored {
-            self.save();
+        // What the plugins stored goes into the file as it is now: a plugin's own values, and
+        // nothing else of this app's copy. One turned off elsewhere meanwhile stops here.
+        if !stored.is_empty()
+            && self.change(|s| {
+                for (id, key, value) in &stored {
+                    s.store(id, key, value.as_deref());
+                }
+            })
+        {
+            self.scan();
         }
         if shown {
             out.push(Incoming::Shown);

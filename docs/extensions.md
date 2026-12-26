@@ -195,8 +195,8 @@ Messages are JSON-RPC 2.0 objects, one per line. The app's requests:
 
 and a notification, `exit`, when it's done with the program (it should exit when its input closes
 too). The plugin may send the notification `refresh` with `{"panel": ID}`, and the app asks for
-that panel's rows again. An error answer's `message` is shown to the person as it is, so write it
-for them.
+that panel's rows again. An error answer's `message` is shown to the person as it is (its first
+300 characters), so write it for them.
 
 **context** is where the call comes from: `file` (the open note's or file's path), `folder` (the
 vault, or Edit's open folder), `language` (Edit's language id: `rust`, `python`, `shellscript`,
@@ -220,7 +220,10 @@ would run is shown in its folder instead, for the person to open.
 
 **Limits.** A panel has 5 seconds, a format 10, a command or click 30, a Files action 60; then the
 call fails with a message saying it took too long, and the program keeps running for the next.
-A line longer than 16 MB is skipped.
+A line longer than 16 MB is skipped. Of what a program sends on its own, 1,024 messages (32 MB)
+wait for the app at once: more are dropped, and a request among them is answered with an error.
+A program that stops reading its input is stopped once 64 MB wait for it. A filter may print
+64 MB, and one plugin's problems are kept for 64 files at a time.
 
 ## Permissions and sandboxing
 
