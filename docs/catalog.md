@@ -16,6 +16,8 @@ flowchart LR
     C --> B["crates/rivet-install/catalog.json<br/>(built in)"]
     C --> P["catalog.yml on main:<br/>catalog.json + .sig + icons"]
     P --> R["rolling 'catalog' release"]
+    G["GitHub's releases"] --> I["catalog.yml:<br/>releases.json + .sig"]
+    I --> R
     R --> F["rivet-install's feed<br/>ETag, every 6 hours"]
     F --> K["~/.cache/rivet-manager/catalog"]
     K --> U["Rivet Manager, rivetctl"]
@@ -133,6 +135,55 @@ so without this, serving one again would undo every hold made or lifted since.
 `RIVET_CATALOG_URL` fetches from another address (a test server), and `RIVET_CATALOG_KEY` adds a
 public key. A run against a stand-in GitHub (`RIVET_WELCOME_API`) or a releases file never fetches
 the published catalog unless `RIVET_CATALOG_URL` is set.
+
+## The index of releases
+
+The catalog says which apps there are; the **index of releases** says what there is to install.
+It's a second signed file on the same release:
+
+    https://github.com/rivetsoft/apps/releases/download/catalog/releases.json
+    https://github.com/rivetsoft/apps/releases/download/catalog/releases.json.sig
+
+Rivet Manager and rivetctl used to read GitHub's own list of releases, 100 a page and five pages
+at most. That list holds every release ever made, so an app with no release among the newest
+500 would have dropped out of it, and each check that found something new cost several of the
+60 requests an hour GitHub gives a computer that isn't signed in. The index is one request that
+counts against no limit, and it holds only what can be installed.
+
+- **What's in it.** Every published release that still has downloads
+  (`utilities/lib/release_index.py`): each app's releases, its edge release, and the bridge
+  releases under an old name. Drafts, the `catalog` and `arch` releases, and releases whose
+  downloads were pruned are left out. Of each release it keeps what the apps read: the tag, the
+  name, whether it's a pre-release, when it came out, its page, and each download's name, address
+  and size. Release notes aren't in it. The file is
+  `{ "index": 1, "generated": "…", "commit": "…", "releases": [ … ] }`, with the releases as
+  GitHub's API lists them, so the same code reads both.
+- **When it's made.** The `index` job of `catalog.yml` runs when a release is published, after
+  the Edge builds, Release and Prune workflows, when an edge build asks for it (each one does,
+  as soon as it has replaced its build), and every hour in case one of those was missed. A run
+  that finds the same releases as the published index publishes nothing, so the file changes
+  when the releases do, and once a day besides.
+- **Signing.** The same key as the catalog and the same check (`feed::KEYS`). The job fails
+  without the key: an unsigned index is never taken.
+- **Reading it.** `rivet-install`'s `index` asks for it with the last answer's ETag and date, so
+  an unchanged index is a 304. A new one is taken when its signature checks out, its format is
+  one this program reads, and it wasn't made before the last one taken (an old index's
+  signature stays good, and serving it again would hide every release since). From the published
+  index, a download that isn't in rivetsoft/apps's releases is left out. The list is kept where
+  it always was, `~/.cache/rivet-manager/releases.json`, with `releases-index.json` beside it
+  for the ETag and when the index was made.
+- **When it can't be used.** No answer, a 404, a signature that doesn't check out, a newer
+  format, an older file, or one made more than 3 days ago: GitHub's list is read page by page,
+  as before, and the index is asked for whole at the next check. Nothing is said about it; the
+  check just costs what it used to. The 3 days are how the apps notice that the job has stopped:
+  it makes the index again each day, so an older one is missing whatever came out since.
+- **The gap after an edge build.** For the minute or so between an edge build replacing the last
+  one and the index naming it, the index names a download that's gone.
+
+A fork's releases (`RIVET_WELCOME_REPO`) and a stand-in GitHub (`RIVET_WELCOME_API`) have no
+index, so they're read page by page. `RIVET_RELEASES_URL` reads an index from another address
+(a test server), checked with `RIVET_CATALOG_KEY` as the catalog is; the rivetctl end-to-end run
+does.
 
 ## Versions: schema and min_client
 

@@ -275,8 +275,9 @@ fn api_base() -> String {
         .unwrap_or_else(|| "https://api.github.com".to_string())
 }
 
-/// Pages of releases read at most: 100 a page, newest first, and the apps are released in
-/// rounds, so the newest release of every app is well inside this.
+/// Pages of releases read at most, when the index can't be used: 100 a page, newest first. An
+/// app with no release among the newest 500 isn't found this way, which is why the index is
+/// asked first.
 const MAX_PAGES: usize = 5;
 
 /// One answer from the API.
@@ -561,13 +562,45 @@ pub fn check() -> Result<Vec<Release>, String> {
     check_repo(&repo())
 }
 
-/// The repository's releases, asked for with the last answer's tag and kept in the cache.
+/// The cached list is current as of now.
+fn touch(file: &std::path::Path) {
+    if let Ok(f) = std::fs::File::options().append(true).open(file) {
+        let _ = f.set_modified(SystemTime::now());
+    }
+}
+
+/// The repository's releases, kept in the cache: from the signed index on the catalog release
+/// (`index`), and from GitHub's own list, asked for with the last answer's tag, when the index
+/// can't be used.
 fn check_repo(repo: &str) -> Result<Vec<Release>, String> {
     let file = cache_file();
     let etag_file = etag_file();
     let cached = std::fs::read_to_string(&file)
         .ok()
         .and_then(|t| parse(&t).ok());
+    let index = crate::index::Index::here(repo);
+    if let Some(i) = &index {
+        match i.fetch(cached.is_some(), crate::index::now()) {
+            Ok(crate::index::Got::Unchanged) => {
+                touch(&file);
+                return Ok(cached.unwrap_or_default());
+            }
+            Ok(crate::index::Got::List(json, mark)) => {
+                if let Ok(list) = parse(&json) {
+                    // GitHub's tag was for its own list, which this one replaces.
+                    if write_whole(&file, &json) {
+                        let _ = std::fs::remove_file(&etag_file);
+                        i.keep(&mark);
+                    } else {
+                        i.forget();
+                    }
+                    return Ok(list);
+                }
+            }
+            // No index to use: GitHub's list, below.
+            Err(_) => {}
+        }
+    }
     let etag = cached
         .as_ref()
         .and_then(|_| std::fs::read_to_string(&etag_file).ok())
@@ -576,14 +609,16 @@ fn check_repo(repo: &str) -> Result<Vec<Release>, String> {
     match fetch_remote(repo, etag.as_deref())? {
         None => {
             // Unchanged: the cached list is current as of now.
-            if let Ok(f) = std::fs::File::options().append(true).open(&file) {
-                let _ = f.set_modified(SystemTime::now());
-            }
+            touch(&file);
             Ok(cached.unwrap_or_default())
         }
         Some((json, tag)) => {
             let list = parse(&json)?;
             keep(&file, &etag_file, &json, tag.as_deref());
+            // The list kept is GitHub's now, so the index is asked for whole next time.
+            if let Some(i) = &index {
+                i.forget();
+            }
             Ok(list)
         }
     }
