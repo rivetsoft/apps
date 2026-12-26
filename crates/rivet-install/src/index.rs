@@ -57,7 +57,8 @@ pub(crate) fn now() -> u64 {
 /// A time as CI writes it, `2026-12-22T07:00:00Z`, in seconds since 1970.
 fn seconds(stamp: &str) -> Option<u64> {
     let n = |from: usize, to: usize| stamp.get(from..to)?.parse::<u64>().ok();
-    if stamp.len() != 20 || !stamp.ends_with('Z') {
+    let marks = [(4, b'-'), (7, b'-'), (10, b'T'), (13, b':'), (16, b':'), (19, b'Z')];
+    if stamp.len() != 20 || !marks.iter().all(|(at, mark)| stamp.as_bytes()[*at] == *mark) {
         return None;
     }
     let (y, m, d, h, min, s) = (n(0, 4)?, n(5, 7)?, n(8, 10)?, n(11, 13)?, n(14, 16)?, n(17, 19)?);
