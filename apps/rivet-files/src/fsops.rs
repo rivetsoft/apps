@@ -214,6 +214,24 @@ pub fn unique_new_name(dir: &Path, base: &str) -> PathBuf {
 /// Split "archive.tar.gz" into ("archive", ".tar.gz"); folders have no extension.
 pub use rivet_xdg::places::split_name;
 
+/// Give `dst` the modified time `meta` has, a link's own included: a copy of a photo is as old
+/// as the photo, and a folder moved to another drive still sorts by date. A folder gets its time
+/// once everything is in it, since each file put there changes it. Where the time can't be set
+/// (some network shares), the copy keeps the time it was made.
+fn keep_modified(dst: &Path, meta: &std::fs::Metadata) {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::MetadataExt;
+    let Ok(path) = std::ffi::CString::new(dst.as_os_str().as_bytes()) else { return };
+    // SAFETY: an all-zero timespec is a valid one.
+    let mut times: [libc::timespec; 2] = unsafe { std::mem::zeroed() };
+    // The time it was last opened is left as it is: it has just been made.
+    times[0].tv_nsec = libc::UTIME_OMIT;
+    times[1].tv_sec = meta.mtime() as _;
+    times[1].tv_nsec = meta.mtime_nsec() as _;
+    // SAFETY: utimensat(2) with a path that ends in a zero byte and two timespecs.
+    unsafe { libc::utimensat(libc::AT_FDCWD, path.as_ptr(), times.as_ptr(), libc::AT_SYMLINK_NOFOLLOW) };
+}
+
 pub(crate) fn copy_recursive(src: &Path, dst: &Path, p: &Progress) -> std::io::Result<()> {
     if p.cancel.load(Ordering::Relaxed) {
         return Err(std::io::Error::other(t!("op-error-cancelled")));
@@ -235,24 +253,6 @@ pub(crate) fn copy_recursive(src: &Path, dst: &Path, p: &Progress) -> std::io::R
     }
     keep_modified(dst, &meta);
     Ok(())
-}
-
-/// Give `dst` the modified time `meta` has, a link's own included: a copy of a photo is as old
-/// as the photo, and a folder moved to another drive still sorts by date. A folder gets its time
-/// once everything is in it, since each file put there changes it. Where the time can't be set
-/// (some network shares), the copy keeps the time it was made.
-fn keep_modified(dst: &Path, meta: &std::fs::Metadata) {
-    use std::os::unix::ffi::OsStrExt;
-    use std::os::unix::fs::MetadataExt;
-    let Ok(path) = std::ffi::CString::new(dst.as_os_str().as_bytes()) else { return };
-    // SAFETY: an all-zero timespec is a valid one.
-    let mut times: [libc::timespec; 2] = unsafe { std::mem::zeroed() };
-    // The time it was last opened is left as it is: it has just been made.
-    times[0].tv_nsec = libc::UTIME_OMIT;
-    times[1].tv_sec = meta.mtime() as _;
-    times[1].tv_nsec = meta.mtime_nsec() as _;
-    // SAFETY: utimensat(2) with a path that ends in a zero byte and two timespecs.
-    unsafe { libc::utimensat(libc::AT_FDCWD, path.as_ptr(), times.as_ptr(), libc::AT_SYMLINK_NOFOLLOW) };
 }
 
 pub(crate) fn move_path(src: &Path, dst: &Path, p: &Progress) -> std::io::Result<()> {
