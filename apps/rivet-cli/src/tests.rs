@@ -255,6 +255,17 @@ fn the_built_in_catalog_matches_the_workspace() {
     let builtin = std::fs::read_to_string(root().join("crates/rivet-install/catalog.json")).unwrap();
     assert!(json == builtin, "crates/rivet-install/catalog.json is out of date: run rivet catalog");
     assert!(crate::catalog::problems(&ws).is_empty(), "{:?}", crate::catalog::problems(&ws));
+    // An installer that needs a newer copy of itself could never update to it; one that needs
+    // a newer copy of the other can.
+    for (id, client, stuck) in [("manager", "manager", true), ("rivetctl", "rivetctl", true), ("manager", "rivetctl", false), ("notes", "manager", false)] {
+        let mut ws = workspace();
+        ws.projects.iter_mut().find(|p| p.meta.id == id).unwrap().meta.release.min_client.insert(client.into(), "99.0.0".into());
+        let found = crate::catalog::problems(&ws).join("\n");
+        assert_eq!(found.contains("itself"), stuck, "{id} needs {client}: {found}");
+        if stuck {
+            assert!(crate::catalog::run(&ws, &["--check".into()]).unwrap_err().contains("itself"), "rivet catalog fails on it");
+        }
+    }
     let v: serde_json::Value = serde_json::from_str(&json).unwrap();
     let apps = v["apps"].as_array().unwrap();
     assert_eq!(apps.len(), ws.projects.iter().filter(|p| p.meta.release.channel != Channel::Unreleased).count());
