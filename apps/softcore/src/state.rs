@@ -625,9 +625,22 @@ impl State {
     }
 
     pub fn remove_output(&mut self, output: &Output) {
+        // The shell's surfaces there were made for that display: they are told to close, and
+        // the shell makes new ones where it wants them.
+        let layers: Vec<LayerSurface> = layer_map_for_output(output).layers().cloned().collect();
+        for layer in layers {
+            layer.layer_surface().send_close();
+        }
         self.outputs.retain(|o| o != output);
         self.layout.remove_monitor(&output.name());
         self.lock.surfaces.retain(|(o, _)| o != output);
+        self.blur.outputs.remove(&output.name());
+        self.zoom.forget(&output.name());
+        let displays: Vec<_> = self.outputs.iter().map(Self::output_geometry).map(|g| (g.loc.x, g.loc.y, g.size.w, g.size.h)).collect();
+        if let Some((x, y)) = crate::lid::pointer_after((self.pointer_pos.x, self.pointer_pos.y), &displays) {
+            self.pointer_pos = (x, y).into();
+            self.update_pointer_focus();
+        }
         self.queue_redraw();
     }
 

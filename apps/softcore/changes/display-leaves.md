@@ -1,0 +1,2 @@
+- When a display is unplugged or turned off, the pointer moves to a display that's still there, instead of being lost off screen until the mouse moves.
+- Panels and other shell surfaces on a display that's gone are told to close, instead of staying open for a display that isn't there.
