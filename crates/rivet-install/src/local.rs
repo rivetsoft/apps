@@ -134,9 +134,20 @@ pub fn find(bin: &str) -> Option<PathBuf> {
         .find(|p| is_exe(p))
 }
 
+/// How long a program is given to say its version: one that's listed, and one just installed,
+/// which the disk may be reading for the first time while another install writes to it.
+const ASKED: Duration = Duration::from_secs(4);
+const NEW: Duration = Duration::from_secs(30);
+
 /// What `PROGRAM --version` says, given a few seconds. None when it isn't a Rivet app.
 pub fn version_of(path: &Path) -> Option<Version> {
-    parse_version_line(&version_text(path)?)
+    parse_version_line(&version_text(path, ASKED)?)
+}
+
+/// The same for a program an install or a build just put there, given longer: a slow answer
+/// then would read as a program that doesn't start, and put the old version back.
+pub fn version_of_new(path: &Path) -> Option<Version> {
+    parse_version_line(&version_text(path, NEW)?)
 }
 
 /// Whether the program at `path` is another app's under the name that app's program had before
@@ -160,7 +171,7 @@ pub fn name_taken(e: &Entry) -> Result<(), String> {
 /// Whether `PROGRAM --version` names the app (`Rivet Files 0.12.0`), so a program of another
 /// app by the same name is never taken for it.
 fn says_it_is(path: &Path, e: &Entry) -> bool {
-    version_text(path).is_some_and(|out| {
+    version_text(path, ASKED).is_some_and(|out| {
         out.lines()
             .next()
             .and_then(|l| l.trim().strip_prefix(e.title.as_str()))
@@ -168,7 +179,7 @@ fn says_it_is(path: &Path, e: &Entry) -> bool {
     })
 }
 
-fn version_text(path: &Path) -> Option<String> {
+fn version_text(path: &Path, given: Duration) -> Option<String> {
     let mut child = Command::new(path)
         .arg("--version")
         .stdin(Stdio::null())
@@ -180,7 +191,7 @@ fn version_text(path: &Path) -> Option<String> {
     loop {
         match child.try_wait() {
             Ok(Some(_)) => break,
-            Ok(None) if start.elapsed() < Duration::from_secs(4) => {
+            Ok(None) if start.elapsed() < given => {
                 std::thread::sleep(Duration::from_millis(20))
             }
             _ => {

@@ -45,6 +45,8 @@ pub enum Stage {
     },
     /// Another build has the source: this one starts after it.
     Waiting,
+    /// As many installs as run at once are under way: this one starts when one of them is over.
+    Queued,
     /// A build the person stopped; what was installed is still there.
     Cancelled,
     /// The installer failed: the previous version is going back.
@@ -75,7 +77,7 @@ impl Stage {
             }
             Stage::Downloading { .. } | Stage::Retrying { .. } => 0.0,
             Stage::Building { done, total } if *total > 0 => 0.92 * (*done as f32 / *total as f32).min(1.0),
-            Stage::Building { .. } | Stage::Waiting => 0.0,
+            Stage::Building { .. } | Stage::Waiting | Stage::Queued => 0.0,
             Stage::Checking => 0.88,
             Stage::Installing => 0.94,
             Stage::RollingBack | Stage::Listing => 0.97,
@@ -93,6 +95,7 @@ impl Stage {
             Stage::Building { done, total } if *total > 0 => t!("stage-building-of", done = *done, total = *total),
             Stage::Building { .. } => t!("stage-building").into(),
             Stage::Waiting => t!("stage-waiting").into(),
+            Stage::Queued => t!("stage-queued").into(),
             Stage::Cancelled => t!("build-cancelled").into(),
             Stage::Checking => t!("stage-checking").into(),
             Stage::Installing => t!("stage-installing").into(),
@@ -111,8 +114,43 @@ pub fn size(b: u64) -> String {
 
 pub type Progress = Arc<Mutex<Stage>>;
 
+/// How many installs started with [`start`] run at once. Update All starts one for every app
+/// with an update: each checks the disk's free space for itself and asks its new program its
+/// version, so all of them at once could fill a disk each had room on, or be too slow to answer.
+const AT_ONCE: usize = 2;
+
+/// How many are running, and the word that one is over.
+static RUNNING: (Mutex<usize>, std::sync::Condvar) = (Mutex::new(0), std::sync::Condvar::new());
+
+/// One of the installs that run at once, until it's dropped.
+struct Turn;
+
+impl Turn {
+    /// Wait for a turn; `set` hears [`Stage::Queued`] when there's a wait.
+    fn wait(set: &dyn Fn(Stage)) -> Turn {
+        let (running, over) = &RUNNING;
+        let mut n = running.lock().unwrap_or_else(|e| e.into_inner());
+        if *n >= AT_ONCE {
+            set(Stage::Queued);
+        }
+        while *n >= AT_ONCE {
+            n = over.wait(n).unwrap_or_else(|e| e.into_inner());
+        }
+        *n += 1;
+        Turn
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        let (running, over) = &RUNNING;
+        *running.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
+        over.notify_one();
+    }
+}
+
 /// Install this release, picked from a row that saw `saw` installed (see [`update`]), on a thread
-/// of its own; `wake` is called whenever the stage changes.
+/// of its own, [`AT_ONCE`] of them at a time; `wake` is called whenever the stage changes.
 pub fn start(e: &Entry, r: &Release, saw: Option<&Version>, wake: impl Fn() + Send + 'static) -> Progress {
     let p: Progress = Arc::new(Mutex::new(Stage::Downloading { got: 0, total: 0 }));
     let (e, r, saw, p2) = (e.clone(), r.clone(), saw.cloned(), p.clone());
@@ -125,6 +163,8 @@ pub fn start(e: &Entry, r: &Release, saw: Option<&Version>, wake: impl Fn() + Se
                 }
                 wake();
             };
+            let _turn = Turn::wait(&set);
+            set(Stage::Downloading { got: 0, total: 0 });
             let end = match update(&e, &r, saw.as_ref(), &set) {
                 Ok(v) => match list_on_login(&e, &set) {
                     Ok(()) => Stage::Done(v),
@@ -305,7 +345,7 @@ fn install_from(
     let bin = local::bin_home().join(&e.bin);
     let outcome = run_installer(&installer, &folder, &dir.join("install.log")).and_then(|()| {
         // The program that's there now should be the new one.
-        match local::version_of(&bin) {
+        match local::version_of_new(&bin) {
             Some(v) if v == *want => {
                 // Rivet Files' old `rivet` goes now that `rivet-files` is in.
                 let _ = local::remove_old_program(e);
@@ -366,7 +406,7 @@ fn install_compositor(
     let backup = Backup::take(e, Some(want))?;
     let bin = local::bin_home().join(&e.bin);
     let outcome = put_program(&program, &bin)
-        .and_then(|()| match local::version_of(&bin) {
+        .and_then(|()| match local::version_of_new(&bin) {
             Some(v) if v == *want => Ok(v),
             Some(v) => Err(t!("error-wrong-version", got = v.to_string(), want = want.to_string())),
             None => Err(t!("error-doesnt-start", path = bin.display().to_string())),
@@ -1189,6 +1229,28 @@ mod tests {
             assert!(verify(&f, &s).unwrap_err().contains("isn't valid"), "{junk}");
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Installs started together take turns: one past the number that run at once says it's
+    /// waiting, and goes when one of them is over.
+    #[test]
+    fn installs_take_turns() {
+        let held: Vec<Turn> = (0..AT_ONCE).map(|_| Turn::wait(&|_| {})).collect();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let waiter = std::thread::spawn(move || {
+            let _turn = Turn::wait(&|s| {
+                let _ = tx.send(s);
+            });
+        });
+        assert_eq!(rx.recv_timeout(Duration::from_secs(20)), Ok(Stage::Queued));
+        assert!(!waiter.is_finished(), "it waits while they run");
+        assert_eq!(Stage::Queued.label(), "Waiting for its turn…");
+        assert!(!Stage::Queued.finished() && Stage::Queued.fraction() == 0.0);
+        drop(held);
+        waiter.join().unwrap();
+        // Nothing is left held: as many as run at once start without a wait.
+        let again: Vec<Turn> = (0..AT_ONCE).map(|_| Turn::wait(&|_| panic!("a free turn doesn't wait"))).collect();
+        drop(again);
     }
 
     #[test]
