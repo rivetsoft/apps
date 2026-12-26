@@ -235,6 +235,7 @@ fn main() {
         .insert_source(Timer::from_duration(Duration::from_secs(2)), |_, _, state| {
             state.check_files();
             state.watch_lock();
+            udev::unstick(state);
             TimeoutAction::ToDuration(Duration::from_secs(2))
         })
         .expect("a timer");
