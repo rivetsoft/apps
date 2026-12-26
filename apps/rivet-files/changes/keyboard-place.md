@@ -1,0 +1,2 @@
+- The arrow keys go on from the item you were on after the folder changes or is sorted another way. Before, they went on from whatever had taken its place in the list, so Shift with an arrow could select a neighbor you never chose.
+- After you rename, paste or make an item, the arrow keys move from it instead of starting at the top.

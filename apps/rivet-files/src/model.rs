@@ -331,17 +331,40 @@ impl Tab {
                 return;
             }
         }
+        let marks = self.marks();
         self.entries = entries;
         self.indexed = None;
         if !self.selected.is_empty() {
             let keep: HashSet<&Path> = self.entries.iter().map(|e| e.path.as_path()).collect();
             self.selected.retain(|p| keep.contains(p.as_path()));
         }
-        self.resort(db, settings);
+        self.sort(db, settings);
+        self.put_marks(marks);
         self.last_check = Instant::now();
     }
 
+    /// Filter and sort the list again. The keyboard's place and a Shift range's start stay on
+    /// their items, wherever those are in the new order.
     pub fn resort(&mut self, db: &MimeDb, s: &Settings) {
+        let marks = self.marks();
+        self.sort(db, s);
+        self.put_marks(marks);
+    }
+
+    /// The items `cursor` and `anchor` are on. Both are places in `visible`, which a new
+    /// order or a new list would leave pointing at whatever took the place.
+    fn marks(&self) -> [Option<PathBuf>; 2] {
+        [self.cursor, self.anchor].map(|at| at.and_then(|i| self.visible.get(i)).and_then(|&e| self.entries.get(e)).map(|e| e.path.clone()))
+    }
+
+    /// Put `cursor` and `anchor` back on their items, or drop the one whose item is gone or
+    /// no longer shown.
+    fn put_marks(&mut self, [cursor, anchor]: [Option<PathBuf>; 2]) {
+        self.cursor = cursor.and_then(|p| self.visible_index_of(&p));
+        self.anchor = anchor.and_then(|p| self.visible_index_of(&p));
+    }
+
+    fn sort(&mut self, db: &MimeDb, s: &Settings) {
         let f = self.filter.to_lowercase();
         let show_hidden = s.show_hidden || matches!(self.loc, Location::Search { .. });
         // The filter (global / folder / folder & subfolders) that applies here, if any.
@@ -421,7 +444,6 @@ impl Tab {
             if s.sort_desc { o.reverse() } else { o }
         });
         self.visible = vis;
-        self.anchor = self.anchor.filter(|&a| a < self.visible.len());
         self.view_change = next_change();
         self.index();
     }
@@ -633,6 +655,42 @@ mod tests {
         assert_eq!(c("élan", "zebra"), Greater);
         assert_eq!(c("éa", "éb"), Less);
         assert_eq!(c("", ""), Equal);
+    }
+    /// The keyboard's place and a Shift range's start stay on their items when the folder is
+    /// read again or sorted another way, and go with an item that is gone.
+    #[test]
+    fn the_keyboards_place_follows_its_item() {
+        use super::*;
+        let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("rivet-place-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for n in ["b.txt", "c.txt", "d.txt"] {
+            std::fs::write(dir.join(n), "x").unwrap();
+        }
+        let db = crate::mime::MimeDb::load();
+        let mut s = crate::settings::Settings::default();
+        let mut t = Tab::new(Location::Dir(dir.clone()));
+        t.reload(&db, &s);
+        let at = |t: &Tab, i: Option<usize>| i.map(|i| t.entries[t.visible[i]].name.clone());
+        (t.cursor, t.anchor) = (Some(1), Some(2));
+        // A file that sorts first arrives, as a download does.
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        t.reload(&db, &s);
+        assert_eq!((t.cursor, t.anchor), (Some(2), Some(3)));
+        s.sort_desc = !s.sort_desc;
+        t.resort(&db, &s);
+        assert_eq!((at(&t, t.cursor), at(&t, t.anchor)), (Some("c.txt".into()), Some("d.txt".into())));
+        assert_ne!(t.cursor, Some(2));
+        // Filtered out of the list, or deleted: nothing takes its place.
+        t.filter = "d".into();
+        t.resort(&db, &s);
+        assert_eq!((t.cursor, at(&t, t.anchor)), (None, Some("d.txt".into())));
+        t.filter.clear();
+        std::fs::remove_file(dir.join("d.txt")).unwrap();
+        t.reload(&db, &s);
+        assert_eq!((t.cursor, t.anchor), (None, None));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
     #[test]
     fn selection_found_through_the_index() {
