@@ -87,6 +87,9 @@ pub fn spawn_move_pairs(pairs: Vec<(PathBuf, PathBuf)>, role: u8) -> Arc<Progres
     let pp = p.clone();
     std::thread::spawn(move || {
         for (src, dst) in pairs {
+            if pp.cancel.load(Ordering::Relaxed) {
+                break;
+            }
             *pp.current.lock().unwrap_or_else(|e| e.into_inner()) = src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             let target = if dst.symlink_metadata().is_ok() { unique_target(dst.parent().unwrap_or(Path::new("/")), &dst) } else { dst };
             if let Some(parent) = target.parent() {
@@ -97,6 +100,8 @@ pub fn spawn_move_pairs(pairs: Vec<(PathBuf, PathBuf)>, role: u8) -> Arc<Progres
                     pp.created.lock().unwrap_or_else(|e| e.into_inner()).push(target.clone());
                     pp.done.lock().unwrap_or_else(|e| e.into_inner()).push((src, target));
                 }
+                // Stopped by Cancel: that isn't something that went wrong.
+                Err(_) if pp.cancel.load(Ordering::Relaxed) => {}
                 Err(e) => pp.errors.lock().unwrap_or_else(|e| e.into_inner()).push(format!("{}: {e}", src.display())),
             }
             pp.done_items.fetch_add(1, Ordering::Relaxed);
@@ -126,7 +131,7 @@ pub fn spawn_op_role(kind: OpKind, sources: Vec<PathBuf>, dest: Option<PathBuf>,
                         Err(std::io::Error::other(t!("op-error-copy-into-itself")))
                     } else {
                         let target = unique_target(d, &src);
-                        copy_recursive(&src, &target, &pp).map(|_| Some(target))
+                        copy_whole(&src, &target, &pp).map(|_| Some(target))
                     }
                 }
                 OpKind::Move => {
@@ -155,6 +160,8 @@ pub fn spawn_op_role(kind: OpKind, sources: Vec<PathBuf>, dest: Option<PathBuf>,
                     }
                 }
                 Ok(None) => {}
+                // Stopped by Cancel: that isn't something that went wrong.
+                Err(_) if pp.cancel.load(Ordering::Relaxed) => {}
                 Err(e) => pp.errors.lock().unwrap_or_else(|e| e.into_inner()).push(format!(
                     "{}: {}",
                     src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
@@ -230,17 +237,31 @@ pub(crate) fn copy_recursive(src: &Path, dst: &Path, p: &Progress) -> std::io::R
         }
         let _ = std::fs::set_permissions(dst, meta.permissions());
     } else {
-        let n = std::fs::copy(src, dst)?;
+        // A file that stopped partway (a full disk, a drive pulled out) is taken away again:
+        // under its own name it would pass for the whole file.
+        let n = std::fs::copy(src, dst).inspect_err(|_| {
+            let _ = std::fs::remove_file(dst);
+        })?;
         p.bytes_done.fetch_add(n, Ordering::Relaxed);
     }
     Ok(())
+}
+
+/// Copy `src` to `dst`, which isn't there yet. Stopped by Cancel, what was made of it so far
+/// is taken away again: half a folder under the folder's own name would pass for all of it.
+pub(crate) fn copy_whole(src: &Path, dst: &Path, p: &Progress) -> std::io::Result<()> {
+    copy_recursive(src, dst, p).inspect_err(|_| {
+        if p.cancel.load(Ordering::Relaxed) {
+            let _ = remove_recursive(dst);
+        }
+    })
 }
 
 pub(crate) fn move_path(src: &Path, dst: &Path, p: &Progress) -> std::io::Result<()> {
     match std::fs::rename(src, dst) {
         Ok(()) => Ok(()),
         Err(e) if e.raw_os_error() == Some(libc::EXDEV) => {
-            copy_recursive(src, dst, p)?;
+            copy_whole(src, dst, p)?;
             remove_recursive(src)
         }
         Err(e) => Err(e),
@@ -381,6 +402,31 @@ mod tests {
         std::fs::create_dir(a.join("Untitled Folder")).unwrap();
         assert_eq!(unique_new_name(&a, "Untitled Folder"), a.join("Untitled Folder 2"));
         assert_eq!(human_size(1500), "1.5 kB");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Cancel partway through a folder: nothing is reported as having gone wrong, and the copy is
+    /// either all there or not there at all.
+    #[test]
+    fn a_cancelled_copy_leaves_no_half_made_folder() {
+        let root = std::env::temp_dir().join(format!("rivet-cancel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (from, to) = (root.join("from/Photos"), root.join("to"));
+        std::fs::create_dir_all(&from).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        for i in 0..2000 {
+            std::fs::write(from.join(format!("{i}.txt")), "picture").unwrap();
+        }
+        let p = spawn_op(OpKind::Copy, vec![from.clone()], Some(to.clone()));
+        while p.bytes_done.load(Ordering::Relaxed) == 0 && !p.finished.load(Ordering::Acquire) {
+            std::thread::yield_now();
+        }
+        p.cancel.store(true, Ordering::Relaxed);
+        wait(&p);
+        assert_eq!(*p.errors.lock().unwrap(), Vec::<String>::new());
+        let copied = std::fs::read_dir(to.join("Photos")).map(|d| d.count()).unwrap_or(0);
+        assert!(copied == 0 || copied == 2000, "{copied} of 2000 files left behind");
+        assert_eq!(copied == 2000, p.done.lock().unwrap().len() == 1);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

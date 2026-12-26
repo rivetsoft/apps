@@ -1,0 +1,3 @@
+- Stopping a copy or a move to another drive takes away the folder it was partway through, instead of leaving half of it under the folder's own name, and no longer reports the stop as something that went wrong.
+- A file whose copy fails partway, on a full disk or a drive pulled out, no longer leaves a cut-off file under its name.
+- Cancel now stops an undo of a move too.
