@@ -1,14 +1,14 @@
 //! File-type icons from Material Design Icons (Pictogrammers, https://pictogrammers.com/library/mdi/,
-//! Apache License 2.0): one glyph per kind of file, each in its own colour from an expanded
+//! Apache License 2.0): one glyph per kind of file, each in its own color from an expanded
 //! palette, nudged a little toward the desktop's accent so they sit in the theme.
 //!
-//! Only the shapes are kept here (24×24 path data); the colour is put in when drawn.
+//! Only the shapes are kept here (24×24 path data); the color is put in when drawn.
 
 use eframe::egui::Color32;
 
 use crate::palette::mix;
 
-/// One kind of file: its glyph and its own colour.
+/// One kind of file: its glyph and its own color.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Kind {
     pub key: &'static str,
@@ -20,7 +20,7 @@ const fn rgb(hex: u32) -> Color32 {
     Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 
-/// The palette: a colour per family of files.
+/// The palette: a color per family of files.
 pub mod colors {
     use super::{Color32, rgb};
     pub const RUST: Color32 = rgb(0xce7b4e);
@@ -140,7 +140,7 @@ pub fn for_file(name: &str) -> Kind {
     }
 }
 
-/// A folder's kind, by its name; `accent` is the folders' colour.
+/// A folder's kind, by its name; `accent` is the folders' color.
 pub fn for_folder(name: &str, open: bool, accent: Color32) -> Kind {
     let lower = name.to_lowercase();
     let path = match lower.as_str() {
@@ -153,7 +153,7 @@ pub fn for_folder(name: &str, open: bool, accent: Color32) -> Kind {
     Kind { key: "folder", path, color: accent }
 }
 
-/// A kind's colour in the theme: its own, moved a little toward the accent, and a touch darker
+/// A kind's color in the theme: its own, moved a little toward the accent, and a touch darker
 /// on light backgrounds (so yellows still read) or lighter on dark ones.
 pub fn tint(base: Color32, accent: Color32, dark: bool) -> Color32 {
     let c = mix(base, accent, 0.14);

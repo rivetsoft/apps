@@ -1,5 +1,5 @@
-//! Live desktop colours. Theme generators such as matugen, pywal-style tools,
-//! Noctalia or DankMaterialShell write GTK colour files (`@define-color name value;`).
+//! Live desktop colors. Theme generators such as matugen, pywal-style tools,
+//! Noctalia or DankMaterialShell write GTK color files (`@define-color name value;`).
 //! Rivet reads the same files (following `@import`s), and polls them so a new
 //! wallpaper/scheme restyles the window within a second. A Rivet-specific file,
 //! ~/.config/rivet/colors.css, takes priority so matugen can target Rivet directly.
@@ -120,7 +120,7 @@ pub fn surface(accent: Color32, chosen: Option<Color32>, tint: bool, dark: bool)
     Some(mix(base, accent, if dark { 0.12 } else { 0.07 }))
 }
 
-/// Does an app show the desktop's palette? When it follows the desktop's colours, and always
+/// Does an app show the desktop's palette? When it follows the desktop's colors, and always
 /// when a palette was chosen in Rivet: that one is for every Rivet app.
 pub fn follows(pal: Option<&Palette>, follow_desktop_colors: bool) -> bool {
     follow_desktop_colors || pal.is_some_and(|p| p.is_chosen())
@@ -131,18 +131,18 @@ pub fn shown(pal: Option<&Palette>, follow_desktop_colors: bool) -> Option<&Pale
     pal.filter(|_| follows(pal, follow_desktop_colors))
 }
 
-/// The Rivet colour file matugen (or any tool) can write to.
+/// The Rivet color file matugen (or any tool) can write to.
 pub fn rivet_colors_file() -> PathBuf {
     places::config_home().join("rivet/colors.css")
 }
 
-/// The palette chosen in Rivet (one of the built-in schemes), for desktops without a colour
+/// The palette chosen in Rivet (one of the built-in schemes), for desktops without a color
 /// generator. Only Rivet writes it; while it's there it comes before every other file.
 pub fn chosen_file() -> PathBuf {
     places::config_home().join("rivet/palette.css")
 }
 
-/// Make `css` the chosen palette (None: no chosen palette, so the generated colours show
+/// Make `css` the chosen palette (None: no chosen palette, so the generated colors show
 /// again). Written only when it differs. True when something changed.
 pub fn set_chosen(css: Option<&str>) -> std::io::Result<bool> {
     let p = chosen_file();
@@ -167,8 +167,8 @@ pub fn set_chosen(css: Option<&str>) -> std::io::Result<bool> {
     }
 }
 
-/// A style, an accent and a surface as a colour file: what an app's own look is, for the other
-/// apps to follow. `surface` is the colour of bars and panels (None: the usual grey); content
+/// A style, an accent and a surface as a color file: what an app's own look is, for the other
+/// apps to follow. `surface` is the color of bars and panels (None: the usual grey); content
 /// wells and pop-ups are small steps from it.
 pub fn own_css(dark: bool, accent: Color32, surface: Option<Color32>) -> String {
     let fg = if dark { Color32::from_gray(0xd6) } else { Color32::from_gray(0x2a) };
@@ -190,7 +190,7 @@ pub fn own_css(dark: bool, accent: Color32, surface: Option<Color32>) -> String 
     t
 }
 
-/// A palette from a colour file's text (no imports followed).
+/// A palette from a color file's text (no imports followed).
 pub fn from_css(css: &str) -> Option<Palette> {
     let mut defs = HashMap::new();
     for stmt in strip_comments(css).split(';') {
@@ -203,7 +203,7 @@ pub fn from_css(css: &str) -> Option<Palette> {
     build(&defs, Path::new(""))
 }
 
-/// Files that may hold desktop colours, most specific first.
+/// Files that may hold desktop colors, most specific first.
 fn candidates() -> Vec<PathBuf> {
     let c = places::config_home();
     vec![
@@ -237,8 +237,8 @@ fn strip_comments(s: &str) -> String {
 }
 
 /// Collect `@define-color` entries from a CSS file and everything it imports.
-/// A colour file that ships inside an installed GTK theme holds that theme's fixed
-/// defaults; generated colours (matugen, Noctalia, ...) live in the config folder.
+/// A color file that ships inside an installed GTK theme holds that theme's fixed
+/// defaults; generated colors (matugen, Noctalia, ...) live in the config folder.
 fn is_theme_default(path: &Path) -> bool {
     let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let s = real.to_string_lossy();
@@ -312,7 +312,7 @@ fn parse_color(v: &str, defs: &HashMap<String, String>, depth: usize) -> Option<
         }
         return None;
     }
-    // alpha(@x, 0.5), shade(@x, 1.1), mix(@a, @b, t): use the first colour argument.
+    // alpha(@x, 0.5), shade(@x, 1.1), mix(@a, @b, t): use the first color argument.
     if let (Some(open), Some(close)) = (v.find('('), v.rfind(')')) {
         let inner = &v[open + 1..close];
         let first = inner.split(',').next().unwrap_or("");
@@ -436,7 +436,7 @@ fn tokenize(t: &str) -> Vec<Tok> {
     }
 }
 
-/// Learn colour values by lining a matugen template up with the file it produced.
+/// Learn color values by lining a matugen template up with the file it produced.
 fn learn(template: &str, output: &str, found: &mut HashMap<(String, String), Color32>) {
     let toks = tokenize(template);
     let mut cur = 0usize;
@@ -584,7 +584,7 @@ fn matugen_palette(watched: &mut Vec<PathBuf>) -> Option<(Palette, SystemTime)> 
 /// Read the current desktop palette. Returns it plus every file worth watching.
 pub fn load() -> (Option<Palette>, Vec<PathBuf>) {
     let mut watched: Vec<PathBuf> = Vec::new();
-    // Priority: Rivet's own file, then generated colours in the config folder (first
+    // Priority: Rivet's own file, then generated colors in the config folder (first
     // candidate wins), and only then the fixed defaults of an installed GTK theme.
     let mut user_layers: Vec<(PathBuf, HashMap<String, String>)> = Vec::new();
     let mut theme_layers: Vec<(PathBuf, HashMap<String, String>)> = Vec::new();
@@ -615,7 +615,7 @@ pub fn load() -> (Option<Palette>, Vec<PathBuf>) {
     let gtk = source.as_ref().and_then(|src| build(&merged, src));
     // Rivet's own files: the chosen palette and the one written for it.
     let rivet_file = user_layers.iter().take(2).any(|(_, d)| !d.is_empty());
-    // When were the generated GTK colours last written (theme defaults don't count)?
+    // When were the generated GTK colors last written (theme defaults don't count)?
     let gtk_time = watched
         .iter()
         .filter(|p| !is_theme_default(p) && p.extension().is_some_and(|e| e == "css"))
@@ -640,7 +640,7 @@ pub fn load() -> (Option<Palette>, Vec<PathBuf>) {
     (found, watched)
 }
 
-/// Polls the colour and settings files; `changed()` is true once per change.
+/// Polls the color and settings files; `changed()` is true once per change.
 pub struct Watcher {
     files: Vec<PathBuf>,
     sig: Vec<Option<(SystemTime, u64, Option<PathBuf>)>>,
@@ -683,7 +683,7 @@ impl Watcher {
     }
 }
 
-/// A matugen template for Rivet's own colour file.
+/// A matugen template for Rivet's own color file.
 pub const MATUGEN_TEMPLATE: &str = "/* Rivet Files colors — generated by matugen */
 @define-color accent_bg_color {{colors.primary.default.hex}};
 @define-color accent_fg_color {{colors.on_primary.default.hex}};
@@ -707,7 +707,7 @@ pub const MATUGEN_TEMPLATE: &str = "/* Rivet Files colors — generated by matug
 ";
 
 /// Whether the template matugen has is an older one of ours (one from before it gave the
-/// secondary and tertiary colours, say). False when there is none, or it isn't ours.
+/// secondary and tertiary colors, say). False when there is none, or it isn't ours.
 pub fn matugen_template_outdated() -> bool {
     let tfile = places::config_home().join("matugen/templates/rivet-colors.css");
     std::fs::read_to_string(tfile).is_ok_and(|t| t.starts_with("/* Rivet Files colors") && t != MATUGEN_TEMPLATE)

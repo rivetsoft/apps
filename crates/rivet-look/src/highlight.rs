@@ -353,10 +353,10 @@ fn looks_like_char_or_string(b: &[u8], i: usize, rust: bool) -> bool {
     matches!(close.map(|p| b[i + 1 + p]), Some(b'\''))
 }
 
-/// Rivet's default code palette: a colour per kind of token, one set for dark backgrounds and
+/// Rivet's default code palette: a color per kind of token, one set for dark backgrounds and
 /// one for light. `colors` mixes the theme into these, so code always has distinct, familiar
 /// hues (keywords, strings, numbers, functions, types) that still lean toward the desktop's
-/// colours. Every Rivet app that highlights code goes through `colors`, so they all match.
+/// colors. Every Rivet app that highlights code goes through `colors`, so they all match.
 pub mod defaults {
     use super::Color32;
     /// (keyword, string, number, function, type) on dark backgrounds.
@@ -377,10 +377,10 @@ pub mod defaults {
     ];
 }
 
-/// Lean a colour toward the theme: its hue turns toward the nearest of the theme's colours
-/// (most of the way when near, up to `cap` degrees; only a nudge when far, so a colour stays in
-/// its family), and it takes on the theme's saturation and brightness (the near colour's, or the
-/// theme's average). Rivet Edit's code colours and Rivet Terminal's sixteen both go through this,
+/// Lean a color toward the theme: its hue turns toward the nearest of the theme's colors
+/// (most of the way when near, up to `cap` degrees; only a nudge when far, so a color stays in
+/// its family), and it takes on the theme's saturation and brightness (the near color's, or the
+/// theme's average). Rivet Edit's code colors and Rivet Terminal's sixteen both go through this,
 /// so a theme shapes them alike. Greys are left alone.
 pub fn lean(c: Color32, trio: [Color32; 3], cap: f32) -> Color32 {
     use crate::builtin_icons::{from_hsv, to_hsv};
@@ -411,8 +411,8 @@ pub fn lean(c: Color32, trio: [Color32; 3], cap: f32) -> Color32 {
 }
 
 
-/// Highlight colours for code: Rivet's default palette mixed with the theme's three palette
-/// colours (keywords and types toward the primary, strings toward the secondary, numbers and
+/// Highlight colors for code: Rivet's default palette mixed with the theme's three palette
+/// colors (keywords and types toward the primary, strings toward the secondary, numbers and
 /// functions toward the tertiary), then kept readable on `bg`.
 pub fn colors(text: Color32, bg: Color32, primary: Color32, secondary: Color32, tertiary: Color32) -> Colors {
     let lum = crate::palette::luminance;
@@ -430,7 +430,7 @@ pub fn colors(text: Color32, bg: Color32, primary: Color32, secondary: Color32, 
     };
     let mix = crate::palette::mix;
     let base = if dark { defaults::DARK } else { defaults::LIGHT };
-    // Each default colour leans toward the theme the same way Rivet Terminal's colours do.
+    // Each default color leans toward the theme the same way Rivet Terminal's colors do.
     let trio = [primary, secondary, tertiary];
     let tinted: Vec<Color32> = (0..5).map(|i| readable(lean(base[i], trio, 34.0))).collect();
     Colors {

@@ -1,9 +1,9 @@
-//! The terminal's colours: the background, text, cursor, selection and the sixteen ANSI
-//! colours, from the app's theme or from one of the shared colour schemes.
+//! The terminal's colors: the background, text, cursor, selection and the sixteen ANSI
+//! colors, from the app's theme or from one of the shared color schemes.
 //!
-//! Both start from Rivet's own sixteen colours and lean them toward the theme (the way code
-//! colours do): programs still get a red that reads as red, but it sits in the desktop's
-//! colours. A scheme gives its own colours to the hues it has (its keywords, strings, numbers,
+//! Both start from Rivet's own sixteen colors and lean them toward the theme (the way code
+//! colors do): programs still get a red that reads as red, but it sits in the desktop's
+//! colors. A scheme gives its own colors to the hues it has (its keywords, strings, numbers,
 //! functions and types) and the rest are tinted toward it.
 
 use alacritty_terminal::vte::ansi::{Color, NamedColor, Rgb};
@@ -87,7 +87,7 @@ fn hue_gap(a: f32, b: f32) -> f32 {
     d.min(360.0 - d)
 }
 
-/// Push a colour away from the background until it reads well.
+/// Push a color away from the background until it reads well.
 fn readable(c: Color32, bg: Color32) -> Color32 {
     let dark = luminance(bg) < 0.5;
     let mut c = c;
@@ -101,24 +101,24 @@ fn readable(c: Color32, bg: Color32) -> Color32 {
 }
 
 impl TermColors {
-    /// From the app's theme, the way Rivet Edit colours code by default: Rivet's default code
+    /// From the app's theme, the way Rivet Edit colors code by default: Rivet's default code
     /// palette tinted toward the accent (`rivet_look::highlight::colors`, shared by every Rivet
-    /// app that shows code), so the terminal's colours match the editor's.
+    /// app that shows code), so the terminal's colors match the editor's.
     pub fn from_theme(bg: Color32, fg: Color32, accent: Color32) -> TermColors {
         use rivet_look::builtin_icons::{derive_secondary, derive_tertiary};
         Self::from_theme_trio(bg, fg, [accent, derive_secondary(accent), derive_tertiary(accent)])
     }
 
-    /// The same from the theme's three colours (the desktop palette's primary, secondary and
-    /// tertiary when it has them). Each of the six hues then leans toward whichever theme colour
+    /// The same from the theme's three colors (the desktop palette's primary, secondary and
+    /// tertiary when it has them). Each of the six hues then leans toward whichever theme color
     /// is nearest to it, so a new wallpaper or accent shows in the terminal, while red stays
     /// reddish, blue bluish and so on.
     pub fn from_theme_trio(bg: Color32, fg: Color32, trio: [Color32; 3]) -> TermColors {
         let [p, s, t3] = trio;
         let dark = luminance(bg) < 0.5;
         // Rivet's plain default code palette (the same one Rivet Edit starts from), mapped onto
-        // the sixteen; then each colour leans toward the theme through the same function Rivet
-        // Edit's code colours use (`highlight::lean`), so a theme shapes both alike.
+        // the sixteen; then each color leans toward the theme through the same function Rivet
+        // Edit's code colors use (`highlight::lean`), so a theme shapes both alike.
         let d = if dark { rivet_look::highlight::defaults::DARK } else { rivet_look::highlight::defaults::LIGHT };
         let plain = rivet_look::highlight::Colors { text: fg, keyword: d[0], string: d[1], number: d[2], comment: mix(fg, bg, 0.45), function: d[3], type_: d[4], punct: mix(fg, bg, 0.3) };
         let mut t = Self::from_code(bg, fg, dark, &plain);
@@ -138,22 +138,22 @@ impl TermColors {
         t
     }
 
-    /// From a colour scheme: its background, text and syntax colours.
+    /// From a color scheme: its background, text and syntax colors.
     pub fn from_scheme(s: &Scheme) -> TermColors {
         Self::from_code(s.bg(), s.fg(), s.dark, &s.colors())
     }
 
-    /// The sixteen from a set of code colours: each ANSI hue takes the code colour nearest it
+    /// The sixteen from a set of code colors: each ANSI hue takes the code color nearest it
     /// (keywords, strings, numbers, functions, types); the hues it lacks come from Rivet's
-    /// sixteen, leaning toward the code colours.
+    /// sixteen, leaning toward the code colors.
     fn from_code(bg: Color32, fg: Color32, dark: bool, c: &rivet_look::highlight::Colors) -> TermColors {
         let own = [c.keyword, c.string, c.number, c.function, c.type_];
         let base = if dark { BASE_DARK } else { BASE_LIGHT };
-        // The scheme's average colour, to tint what it doesn't have.
+        // The scheme's average color, to tint what it doesn't have.
         let avg = own.iter().fold((0u32, 0u32, 0u32), |a, c| (a.0 + c.r() as u32, a.1 + c.g() as u32, a.2 + c.b() as u32));
         let avg = Color32::from_rgb((avg.0 / 5) as u8, (avg.1 / 5) as u8, (avg.2 / 5) as u8);
         let mut ansi = base;
-        // Red, yellow, green, cyan, blue, magenta: each takes the nearest code colour, the
+        // Red, yellow, green, cyan, blue, magenta: each takes the nearest code color, the
         // closest pairs first (so a yellowish green still goes to green when yellow has gold).
         let slots = [(1usize, 0.0f32), (3, 55.0), (2, 115.0), (6, 180.0), (4, 220.0), (5, 290.0)];
         let mut pairs: Vec<(usize, usize, f32)> = Vec::new();
@@ -186,7 +186,7 @@ impl TermColors {
         TermColors { bg, fg, cursor: accent, selection: mix(bg, accent, if dark { 0.35 } else { 0.28 }), ansi }
     }
 
-    /// A colour index 0..256: the sixteen, the 6×6×6 cube, then 24 greys.
+    /// A color index 0..256: the sixteen, the 6×6×6 cube, then 24 greys.
     pub fn indexed(&self, i: u8) -> Color32 {
         match i {
             0..=15 => self.ansi[i as usize],
@@ -202,7 +202,7 @@ impl TermColors {
         }
     }
 
-    /// A cell's colour, with the colours a program set (OSC 4/10/11) taking over.
+    /// A cell's color, with the colors a program set (OSC 4/10/11) taking over.
     pub fn resolve(&self, c: Color, set: &dyn Fn(usize) -> Option<Rgb>) -> Color32 {
         let from = |r: Rgb| Color32::from_rgb(r.r, r.g, r.b);
         match c {
@@ -219,7 +219,7 @@ impl TermColors {
                     NamedColor::Cursor => self.cursor,
                     NamedColor::DimForeground => mix(self.fg, self.bg, 0.35),
                     _ if i < 16 => self.ansi[i],
-                    // The dim ones: the normal colour, toward the background.
+                    // The dim ones: the normal color, toward the background.
                     _ => {
                         let k = (i.saturating_sub(NamedColor::DimBlack as usize)) % 8;
                         mix(self.ansi[k], self.bg, 0.35)
@@ -243,7 +243,7 @@ mod tests {
         // Red stays a true red even when the theme's orange numbers are near it.
         assert!(t.ansi[1].r() > 180 && t.ansi[1].g() < 140, "{:?}", t.ansi[1]);
         // The theme shows: a blue accent makes blue bluer than an orange one does, and the
-        // colours differ between themes (they used to stay all but the same).
+        // colors differ between themes (they used to stay all but the same).
         let b = TermColors::from_theme(rgb(0x1e1e1e), rgb(0xeeeeee), rgb(0x3584e4));
         let to_accent = |c: Color32| hue_gap(hue_of(c).unwrap(), hue_of(rgb(0x3584e4)).unwrap());
         assert!(to_accent(b.ansi[4]) < to_accent(t.ansi[4]), "{:?} {:?}", b.ansi[4], t.ansi[4]);
@@ -257,7 +257,7 @@ mod tests {
         let s = Scheme::by_name("Dracula").unwrap();
         let d = TermColors::from_scheme(s);
         assert_eq!(d.bg, s.bg());
-        // Dracula's yellow string colour is its yellow.
+        // Dracula's yellow string color is its yellow.
         assert_eq!(d.ansi[3], rgb(0xf1fa8c));
         let none = |_| None;
         assert_eq!(d.resolve(Color::Named(NamedColor::Background), &none), s.bg());

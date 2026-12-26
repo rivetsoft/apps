@@ -1,4 +1,4 @@
-//! How long a frame of a full, colourful screen takes, and how fast output streams in while
+//! How long a frame of a full, colorful screen takes, and how fast output streams in while
 //! frames are drawn. `cargo run --release -p rivet-term --example draw_bench`
 use std::time::{Duration, Instant};
 
@@ -14,7 +14,7 @@ fn main() {
         )),
         ..Default::default()
     };
-    // A screen of short coloured words, like `ls --color` or a compiler's output.
+    // A screen of short colored words, like `ls --color` or a compiler's output.
     let script = r#"i=0; while [ $i -lt 400 ]; do j=0; line=""; while [ $j -lt 20 ]; do line="$line\033[3$((j%8))mword$j\033[0m "; j=$((j+1)); done; printf "$line\n"; i=$((i+1)); done; sleep 30"#;
     let spawn = Spawn {
         program: Some(("sh".into(), vec!["-c".into(), script.into()])),
