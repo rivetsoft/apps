@@ -375,7 +375,8 @@ mod landlock {
 /// the compositor's own would each be a way out), no socket at all without `network`, no
 /// io_uring, which makes sockets without the call, and none of the kernel's keyrings, which
 /// come with the app's session whatever the sandbox hides (a Kerberos ticket is kept in one).
-/// Pipes and `socketpair` are untouched.
+/// No pair of datagram sockets either: one of those can be sent from to any datagram socket
+/// whose path is in reach. Pipes and `socketpair`'s other kinds are untouched.
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 mod seccomp {
     /// One instruction of a classic BPF program (the kernel's `sock_filter`).
@@ -400,11 +401,15 @@ mod seccomp {
     const ARCH: u32 = 0xC000_00B7;
     const ALLOW: u32 = 0x7fff_0000;
     const ERRNO: u32 = 0x0005_0000;
-    const LEN: usize = 14;
+    const LEN: usize = 18;
+    /// The part of a socket's type that says which kind it is (the kernel's SOCK_TYPE_MASK).
+    const TYPE: u32 = 0xf;
 
-    /// Reads the architecture and the call's number, then for `socket` its first argument.
+    /// Reads the architecture and the call's number, then for `socket` its first argument and
+    /// for `socketpair` its second.
     pub fn filter(network: bool) -> [Ins; LEN] {
         let ld = |k| Ins { code: 0x20, jt: 0, jf: 0, k };
+        let and = |k| Ins { code: 0x54, jt: 0, jf: 0, k };
         let jeq = |k, jt, jf| Ins { code: 0x15, jt, jf, k };
         let jge = |k, jt, jf| Ins { code: 0x35, jt, jf, k };
         let ret = |k| Ins { code: 0x06, jt: 0, jf: 0, k };
@@ -415,11 +420,15 @@ mod seccomp {
             deny,
             ld(0),
             // Another ABI's numbers (x32) would slip past the names below.
-            jge(0x4000_0000, 8, 0),
-            jeq(libc::SYS_io_uring_setup as u32, 7, 0),
-            jeq(libc::SYS_keyctl as u32, 6, 0),
-            jeq(libc::SYS_add_key as u32, 5, 0),
-            jeq(libc::SYS_request_key as u32, 4, 0),
+            jge(0x4000_0000, 12, 0),
+            jeq(libc::SYS_io_uring_setup as u32, 11, 0),
+            jeq(libc::SYS_keyctl as u32, 10, 0),
+            jeq(libc::SYS_add_key as u32, 9, 0),
+            jeq(libc::SYS_request_key as u32, 8, 0),
+            jeq(libc::SYS_socketpair as u32, 0, 3),
+            ld(24),
+            and(TYPE),
+            jeq(libc::SOCK_DGRAM as u32, 4, 3),
             jeq(libc::SYS_socket as u32, 0, 2),
             ld(16),
             jeq(libc::AF_UNIX as u32, 1, if network { 0 } else { 1 }),
@@ -492,6 +501,30 @@ mod tests {
             assert_eq!(says(kind, true, &try_socket("AF_INET")), "open", "{kind:?}");
             assert_eq!(says(kind, false, "import socket, subprocess\na, b = socket.socketpair()\na.send(b'x')\nprint(subprocess.run(['echo', b.recv(1).decode()], capture_output=True, text=True).stdout.strip())"), "x", "{kind:?}");
         }
+    }
+
+    /// A datagram socket can be sent to by its path from any other, a pair's included, so a pair
+    /// of them isn't made either: a socket in a folder the plugin was given stays out of reach.
+    #[test]
+    fn no_datagram_pair_to_send_from() {
+        if crate::manifest::which("python3").is_none() || !cfg!(any(target_arch = "x86_64", target_arch = "aarch64")) {
+            eprintln!("no python3: skipped");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("rivet-ext-sandbox-unit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("listening");
+        for kind in available() {
+            let _ = std::fs::remove_file(&path);
+            let listening = std::os::unix::net::UnixDatagram::bind(&path).unwrap();
+            listening.set_nonblocking(true).unwrap();
+            let send = format!("import socket\ntry:\n    a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)\n    a.sendto(b'out', '{}')\n    print('open')\nexcept OSError:\n    print('held')", path.display());
+            for network in [false, true] {
+                assert_eq!(says(kind, network, &send), "held", "{kind:?}, network {network}");
+            }
+            assert!(listening.recv(&mut [0; 8]).is_err(), "{kind:?}: nothing arrived");
+        }
+        let _ = std::fs::remove_file(&path);
     }
 
     /// What comes with the app's session, whatever the sandbox hides of its files: the
