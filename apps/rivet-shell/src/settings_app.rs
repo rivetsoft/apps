@@ -565,6 +565,17 @@ fn view_switch(ui: &mut egui::Ui, simple: &mut bool) {
     panel_editor::segmented(ui, simple, &[(true, t!("settings-simple")), (false, t!("settings-advanced"))]).on_hover_text(t!("settings-simple-folds-fine-controls-into-presets-advanced"));
 }
 
+/// A Keys row that lists several commands, as one row for each.
+fn one_command_rows(cmd: &str) -> Option<Vec<(&'static str, &'static str)>> {
+    Some(match cmd {
+        "rivet-shell msg volume up | down | mute" => vec![("rivet-shell msg volume up", t!("settings-volume-up")), ("rivet-shell msg volume down", t!("settings-volume-down")), ("rivet-shell msg volume mute", t!("settings-mute"))],
+        "rivet-shell msg brightness up | down" => vec![("rivet-shell msg brightness up", t!("settings-brightness-up")), ("rivet-shell msg brightness down", t!("settings-brightness-down"))],
+        "rivet-shell msg media play-pause | next | previous" => vec![("rivet-shell msg media play-pause", t!("settings-play-pause")), ("rivet-shell msg media next", t!("settings-next-track")), ("rivet-shell msg media previous", t!("settings-previous-track"))],
+        "rivet-shell msg wallpaper random | next | previous" => vec![("rivet-shell msg wallpaper random", t!("settings-random-wallpaper")), ("rivet-shell msg wallpaper next", t!("settings-next-wallpaper")), ("rivet-shell msg wallpaper previous", t!("settings-previous-wallpaper"))],
+        _ => return None,
+    })
+}
+
 fn hint(ui: &mut egui::Ui, text: &str) {
     // A choice whose label says it all passes "", and nothing is drawn.
     if text.is_empty() {
@@ -598,6 +609,7 @@ impl eframe::App for SettingsApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let live = self.shot.is_none();
+        shortcuts::settle(&ctx);
         // Changed from elsewhere since it was read here: read it again (twice a second, and not
         // mid-press, when a change of this window's own may be on its way).
         let now = ctx.input(|i| i.time);
@@ -1282,7 +1294,7 @@ impl SettingsApp {
         // Under Softcore, the keys it has for these; elsewhere, commands to bind to keys, for
         // people who set up their own compositor (Advanced only).
         let simple = self.s.settings_simple;
-        let rows = [
+        let mut rows = vec![
                 ("rivet-shell msg launcher", t!("settings-the-launcher")),
                 ("rivet-shell msg control-center", t!("settings-quick-settings")),
                 ("rivet-shell msg volume up | down | mute", t!("settings-volume")),
@@ -1294,14 +1306,18 @@ impl SettingsApp {
                 ("rivet-shell msg power", t!("settings-the-power-menu")),
                 ("rivet-shell msg lock", t!("settings-lock-the-screen")),
         ];
-        let cmds = rows.map(|(cmd, _)| cmd);
+        // Keys are given to one command each, so Softcore's rows are one each too.
+        if shortcuts::editable() {
+            rows = rows.into_iter().flat_map(|row| one_command_rows(row.0).unwrap_or_else(|| vec![row])).collect();
+        }
+        let cmds: Vec<&str> = rows.iter().map(|(cmd, _)| *cmd).collect();
         if simple && !shortcuts::any(&cmds) {
             return;
         }
         section(ui, "Keys", &mut |ui| {
             shortcuts::lead(ui, &cmds, t!("settings-bind-these-in-your-compositors-settings"));
             ui.add_space(6.0);
-            for (cmd, what) in rows {
+            for &(cmd, what) in &rows {
                 shortcuts::row(ui, simple, what, cmd);
             }
         });

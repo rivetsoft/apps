@@ -703,6 +703,23 @@ impl IdleInhibitHandler for State {
     }
 }
 
+/// How long an activation token is good for.
+const TOKEN_LIFE: std::time::Duration = std::time::Duration::from_secs(10);
+/// How many tokens are remembered at once. An app takes one per launch or notification.
+const TOKENS_KEPT: usize = 256;
+
+/// Tokens too old to be used are forgotten, and the oldest of too many: a program that asks
+/// for tokens without end would otherwise have Softcore remember every one.
+fn forget_old_tokens(tokens: &mut XdgActivationState) {
+    tokens.retain_tokens(|_, data| data.timestamp.elapsed() < TOKEN_LIFE);
+    let mut made: Vec<std::time::Instant> = tokens.tokens().map(|(_, data)| data.timestamp).collect();
+    if made.len() >= TOKENS_KEPT {
+        made.sort();
+        let oldest_kept = made[made.len() + 1 - TOKENS_KEPT];
+        tokens.retain_tokens(|_, data| data.timestamp >= oldest_kept);
+    }
+}
+
 impl XdgActivationHandler for State {
     fn activation_state(&mut self) -> &mut XdgActivationState {
         &mut self.xdg_activation_state
@@ -711,6 +728,7 @@ impl XdgActivationHandler for State {
     fn token_created(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData) -> bool {
         // A sandboxed app gets a token only while one of its own windows has the keyboard, and
         // for something the person did there: one in the background can't bring itself forward.
+        forget_old_tokens(&mut self.xdg_activation_state);
         let Some(id) = data.client_id.clone() else { return true };
         let trusted = self.dh.backend_handle().get_client_data(id.clone()).ok().is_none_or(|d| d.downcast_ref::<crate::state::ClientState>().is_none_or(|c| c.sandbox.is_none()));
         let focused = self.seat.get_keyboard().and_then(|k| k.current_focus()).and_then(|s| s.client()).is_some_and(|c| c.id() == id);
@@ -720,7 +738,7 @@ impl XdgActivationHandler for State {
     fn request_activation(&mut self, _token: XdgActivationToken, token_data: XdgActivationTokenData, surface: WlSurface) {
         // An app asked for one of its windows to come forward (a notification clicked, a file
         // opened in a running app). Recent requests only, so nothing steals the focus later.
-        if token_data.timestamp.elapsed().as_secs() < 10
+        if token_data.timestamp.elapsed() < TOKEN_LIFE
             && let Some(id) = self.win_for_surface(&surface)
         {
             self.layout.focus_window(id);
@@ -760,3 +778,31 @@ impl KeyboardShortcutsInhibitHandler for State {
 }
 
 smithay::delegate_dispatch2!(State);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn activation_tokens_are_forgotten_when_old_or_too_many() {
+        let display = smithay::reexports::wayland_server::Display::<State>::new().unwrap();
+        let mut tokens = XdgActivationState::new::<State>(&display.handle());
+        let now = Instant::now();
+        let made = |ago: Duration| XdgActivationTokenData { timestamp: now - ago, ..Default::default() };
+        // One long past use, one just past, one still good.
+        for secs in [60, 11, 1] {
+            tokens.create_external_token(made(Duration::from_secs(secs)));
+        }
+        forget_old_tokens(&mut tokens);
+        assert_eq!(tokens.tokens().count(), 1, "tokens too old to use were kept");
+        // A program that asks for thousands in a moment: Softcore never holds more than a few.
+        for i in 0..5000u64 {
+            forget_old_tokens(&mut tokens);
+            tokens.create_external_token(made(Duration::from_micros(5000 - i)));
+            assert!(tokens.tokens().count() <= TOKENS_KEPT, "{} tokens kept", tokens.tokens().count());
+        }
+        // The newest are the ones kept.
+        assert!(tokens.tokens().all(|(_, data)| now - data.timestamp < Duration::from_micros(TOKENS_KEPT as u64 + 1)));
+    }
+}

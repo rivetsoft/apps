@@ -1,0 +1,1 @@
+- **The picture reads as its file name** to a screen reader, instead of a nameless control.

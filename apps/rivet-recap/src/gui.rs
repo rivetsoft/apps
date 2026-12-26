@@ -1056,7 +1056,7 @@ impl RecapApp {
         let mut changed = false;
         card(ui, "Notes", Some(h), |ui| {
             egui::ScrollArea::vertical().id_salt("notes").auto_shrink([false, false]).show(ui, |ui| {
-                let r = ui.add(egui::TextEdit::multiline(&mut self.notes).frame(egui::Frame::NONE).desired_width(f32::INFINITY).desired_rows(8).font(ui_font(14.0)).hint_text("Type notes as the meeting goes."));
+                let r = ui.add(egui::TextEdit::multiline(&mut self.notes).frame(egui::Frame::NONE).desired_width(f32::INFINITY).desired_rows(8).font(ui_font(14.0)).hint_text("Type notes as the meeting goes.")).role(Role::MultilineTextInput, "Notes");
                 changed = r.changed();
             });
         });

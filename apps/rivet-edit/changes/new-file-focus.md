@@ -1,0 +1,1 @@
+- A new file takes the keyboard straight away, so you can start typing without clicking in it first.

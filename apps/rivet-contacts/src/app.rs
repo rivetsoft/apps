@@ -1016,7 +1016,8 @@ impl ContactsApp {
         if !kind.is_empty() {
             ui.painter().text(Pos2::new(r.right() - 8.0, r.center().y), egui::Align2::RIGHT_CENTER, kind, ui_font(12.0), v.weak_text_color());
         }
-        resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+        let name = if kind.is_empty() { value.to_string() } else { format!("{value}, {kind}") };
+        resp.role(Role::Button, name).on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
     }
 
     fn empty(&mut self, ui: &mut egui::Ui) {

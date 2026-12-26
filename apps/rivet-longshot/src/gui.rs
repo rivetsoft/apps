@@ -1024,7 +1024,7 @@ impl ViewApp {
             }
             let tex = ready.frames[frame].0.clone();
             ui.scope_builder(a11y::area(Role::Image, &item.name), |ui| {
-                self.stage.show(ui, stage_area, Shown { texture: &tex, size: [ready.width, ready.height], alpha: ready.alpha, vector: ready.vector });
+                let _ = self.stage.show(ui, stage_area, Shown { texture: &tex, size: [ready.width, ready.height], alpha: ready.alpha, vector: ready.vector }).role(Role::Image, &item.name);
             });
             if let Some(n) = &ready.note
                 && chrome

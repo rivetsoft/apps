@@ -1,0 +1,1 @@
+- A plugin command chosen from Quick Actions works on the text you had selected, so Change Case no longer asks you to select some text first.

@@ -13,6 +13,9 @@
 //! on when it first shows up, and then the one clicked. A window that cage stretches over every
 //! screen is cut along the screens' edges the same way, each part with the wallpaper of its own.
 //!
+//! A touchscreen works it as the pointer does: a tap is a click, and the first finger down
+//! chooses the screen the face is on (wl_touch, through `rivet_look::touch::Fingers`).
+//!
 //! Typing goes to the password. Tab walks the buttons (power, the player) with a ring round the
 //! one that has the keyboard, and Return or Space presses it. Each surface is in the screen
 //! reader's tree through an adapter of its own.
@@ -35,6 +38,7 @@ use smithay_client_toolkit::output::{OutputHandler, OutputState};
 use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, KeyboardHandler, Keysym, Modifiers, RawModifiers};
 use smithay_client_toolkit::seat::pointer::{CursorIcon, PointerEvent, PointerEventKind, PointerHandler, ThemeSpec, ThemedPointer};
+use smithay_client_toolkit::seat::touch::TouchHandler;
 use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
 use smithay_client_toolkit::session_lock::{SessionLock, SessionLockHandler, SessionLockState, SessionLockSurface, SessionLockSurfaceConfigure};
 use smithay_client_toolkit::shell::WaylandSurface;
@@ -43,9 +47,9 @@ use smithay_client_toolkit::shell::xdg::XdgShell;
 use smithay_client_toolkit::shell::xdg::window::{Window, WindowConfigure, WindowDecorations, WindowHandler};
 use smithay_client_toolkit::shm::slot::SlotPool;
 use smithay_client_toolkit::shm::{Shm, ShmHandler};
-use smithay_client_toolkit::{delegate_compositor, delegate_keyboard, delegate_layer, delegate_output, delegate_pointer, delegate_registry, delegate_seat, delegate_session_lock, delegate_shm, delegate_xdg_shell, delegate_xdg_window, registry_handlers};
+use smithay_client_toolkit::{delegate_compositor, delegate_keyboard, delegate_layer, delegate_output, delegate_pointer, delegate_registry, delegate_seat, delegate_session_lock, delegate_shm, delegate_touch, delegate_xdg_shell, delegate_xdg_window, registry_handlers};
 use wayland_client::globals::registry_queue_init;
-use wayland_client::protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface};
+use wayland_client::protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface, wl_touch};
 use wayland_client::{Connection, QueueHandle};
 
 use crate::face::{self, LockAct};
@@ -97,7 +101,10 @@ pub struct Screen {
 enum LMsg {
     Auth(Result<(), String>),
     Live(Live),
-    Bg { size: (u32, u32), pixels: Option<Vec<u8>> },
+    Bg {
+        size: (u32, u32),
+        pixels: Option<Vec<u8>>,
+    },
     /// A screen reader asked for something.
     Access,
 }
@@ -177,6 +184,10 @@ struct LSurf {
     tex: soft::Textures,
     pool: SlotPool,
     events: Vec<egui::Event>,
+    /// The fingers down on it.
+    fingers: rivet_look::touch::Fingers,
+    /// Where the mouse's pointer is on it, if it is.
+    pointer_at: Option<Pos2>,
     start: Instant,
     avatar: Option<egui::TextureHandle>,
     access: SurfAccess,
@@ -203,6 +214,9 @@ struct Lock {
     surfs: Vec<LSurf>,
     pointer: Option<ThemedPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
+    /// The touchscreen, and the surface each finger down landed on.
+    touch: Option<wl_touch::WlTouch>,
+    touch_on: std::collections::HashMap<i32, wl_surface::WlSurface>,
     /// The surface the keyboard is on, for the screen reader.
     kb_surface: Option<wl_surface::WlSurface>,
     /// The screen the face is on, once the pointer or a click chose one.
@@ -285,6 +299,8 @@ pub fn run(screen: Screen) -> Result<u8, String> {
         surfs: Vec::new(),
         pointer: None,
         keyboard: None,
+        touch: None,
+        touch_on: Default::default(),
         kb_surface: None,
         face_on: None,
         pointer_seen: false,
@@ -387,7 +403,10 @@ impl Lock {
             theme: Theme::new(true),
             tex: soft::Textures::default(),
             pool,
-            events: Vec::new(),
+            // A touchscreen there already: said before a finger lands, so the first drag is one.
+            events: self.touch.iter().map(|_| rivet_look::touch::known()).collect(),
+            fingers: Default::default(),
+            pointer_at: None,
             start: Instant::now(),
             avatar: None,
             access: SurfAccess::new({
@@ -897,6 +916,13 @@ impl SeatHandler for Lock {
             let surface = self.compositor.create_surface(qh);
             self.pointer = self.seat_state.get_pointer_with_theme(qh, &seat, self.shm.wl_shm(), surface, ThemeSpec::default()).ok();
         }
+        if cap == Capability::Touch && self.touch.is_none() {
+            self.touch = self.seat_state.get_touch(qh, &seat).ok();
+            for s in &mut self.surfs {
+                s.events.push(rivet_look::touch::known());
+                s.dirty = true;
+            }
+        }
         if cap == Capability::Keyboard && self.keyboard.is_none() {
             // Held keys repeat (Backspace, mostly).
             self.keyboard = self.seat_state.get_keyboard_with_repeat(qh, &seat, None, self.handle.clone(), Box::new(|l: &mut Lock, _, e| l.key(&e))).ok();
@@ -905,6 +931,14 @@ impl SeatHandler for Lock {
     fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat, cap: Capability) {
         if cap == Capability::Pointer {
             self.pointer = None;
+        }
+        if cap == Capability::Touch
+            && let Some(t) = self.touch.take()
+        {
+            self.fingers_taken();
+            if wayland_client::Proxy::version(&t) >= 3 {
+                t.release();
+            }
         }
         if cap == Capability::Keyboard
             && let Some(k) = self.keyboard.take()
@@ -950,12 +984,19 @@ impl PointerHandler for Lock {
                         let _ = p.set_cursor(&self.conn, CursorIcon::Default);
                     }
                     s.events.push(egui::Event::PointerMoved(pos));
+                    s.pointer_at = Some(pos);
                     if !std::mem::replace(&mut self.pointer_seen, true) {
                         face_to = Some((e.surface.clone(), pos));
                     }
                 }
-                PointerEventKind::Leave { .. } => s.events.push(egui::Event::PointerGone),
-                PointerEventKind::Motion { .. } => s.events.push(egui::Event::PointerMoved(pos)),
+                PointerEventKind::Leave { .. } => {
+                    s.pointer_at = None;
+                    s.events.push(egui::Event::PointerGone);
+                }
+                PointerEventKind::Motion { .. } => {
+                    s.pointer_at = Some(pos);
+                    s.events.push(egui::Event::PointerMoved(pos));
+                }
                 PointerEventKind::Press { button, .. } | PointerEventKind::Release { button, .. } if *button == 0x110 => {
                     let pressed = matches!(e.kind, PointerEventKind::Press { .. });
                     s.events.push(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() });
@@ -971,6 +1012,55 @@ impl PointerHandler for Lock {
         if let Some((surface, pos)) = face_to {
             self.face_to(&surface, pos);
         }
+    }
+}
+
+impl Lock {
+    /// Every finger is off the screen, or was taken back: nothing they pressed is clicked.
+    fn fingers_taken(&mut self) {
+        self.touch_on.clear();
+        for s in self.surfs.iter_mut().filter(|s| s.fingers.any()) {
+            s.fingers.cancel(s.pointer_at, &mut s.events);
+            s.dirty = true;
+        }
+    }
+}
+
+/// Fingers on the screen: a tap is a click, and a finger down puts the face on its screen, as
+/// a click does.
+impl TouchHandler for Lock {
+    fn down(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: u32, _: u32, surface: wl_surface::WlSurface, id: i32, position: (f64, f64)) {
+        let Some(s) = self.surfs.iter_mut().find(|s| s.role.wl_surface() == &surface) else { return };
+        let pos = Pos2::new(position.0 as f32, position.1 as f32);
+        let modifiers = egui::Modifiers { shift: self.mods.shift, ctrl: self.mods.ctrl, command: self.mods.ctrl, alt: self.mods.alt, ..Default::default() };
+        s.fingers.down(id, pos, modifiers, &mut s.events);
+        s.dirty = true;
+        self.touch_on.insert(id, surface.clone());
+        self.pointer_seen = true;
+        self.face_to(&surface, pos);
+    }
+
+    fn up(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: u32, _: u32, id: i32) {
+        let Some(surface) = self.touch_on.remove(&id) else { return };
+        let Some(s) = self.surfs.iter_mut().find(|s| s.role.wl_surface() == &surface) else { return };
+        let modifiers = egui::Modifiers { shift: self.mods.shift, ctrl: self.mods.ctrl, command: self.mods.ctrl, alt: self.mods.alt, ..Default::default() };
+        s.fingers.up(id, s.pointer_at, modifiers, &mut s.events);
+        s.dirty = true;
+    }
+
+    fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: u32, id: i32, position: (f64, f64)) {
+        let Some(surface) = self.touch_on.get(&id) else { return };
+        let Some(s) = self.surfs.iter_mut().find(|s| s.role.wl_surface() == surface) else { return };
+        s.fingers.moved(id, Pos2::new(position.0 as f32, position.1 as f32), &mut s.events);
+        s.dirty = true;
+    }
+
+    fn shape(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: i32, _: f64, _: f64) {}
+
+    fn orientation(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: i32, _: f64) {}
+
+    fn cancel(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch) {
+        self.fingers_taken();
     }
 }
 
@@ -993,6 +1083,7 @@ delegate_shm!(Lock);
 delegate_seat!(Lock);
 delegate_keyboard!(Lock);
 delegate_pointer!(Lock);
+delegate_touch!(Lock);
 delegate_layer!(Lock);
 delegate_session_lock!(Lock);
 delegate_xdg_shell!(Lock);

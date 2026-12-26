@@ -112,6 +112,11 @@ jobs:
       - name: Apps match the shared crates (check-app)
         run: python3 utilities/lib/check-app.py all
 
+      # Each app's main screens and Preferences, drawn with their sample data: a control a
+      # person can click or Tab to that a screen reader can't name fails (docs/accessibility.md).
+      - name: Every control has a name (access-check)
+        run: python3 utilities/lib/access-check.py
+
       # A new app from `rivet-dev new` builds, passes clippy and check-app, and draws its window,
       # so the template never falls behind the crates. Made in this throwaway checkout only.
       - name: A new app from the generator builds

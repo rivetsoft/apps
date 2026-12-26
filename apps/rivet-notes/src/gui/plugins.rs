@@ -44,6 +44,9 @@ pub(super) struct Plugins {
     /// What the plugins were last told about: the note, when it was last changed and saved,
     /// the vault, and whether the window had the keyboard.
     told: Told,
+    /// The selection while the note last had the keyboard, and the text it was in. The
+    /// editor drops its selection once the keyboard is elsewhere (Quick Actions, a menu).
+    selected: Option<(u64, usize, usize)>,
     /// API 3's questions: code blocks, links and tags, suggestions and hovers.
     pub(super) asks: super::asks::Asks,
 }
@@ -83,7 +86,7 @@ impl Plugins {
         if let Some(ctx) = ctx {
             host.set_waker(move || ctx.request_repaint());
         }
-        Plugins { host, shown: HashMap::new(), calls: Vec::new(), version: 1, told: Told::default(), asks: Default::default() }
+        Plugins { host, shown: HashMap::new(), calls: Vec::new(), version: 1, told: Told::default(), selected: None, asks: Default::default() }
     }
 }
 
@@ -99,9 +102,21 @@ impl NotesApp {
     /// (which rivet-ext sends only to plugins allowed to read).
     pub(super) fn plugin_context(&self, ctx: &egui::Context) -> Context {
         let Some(d) = self.doc.as_ref() else { return Context { folder: self.vault.clone(), ..Default::default() } };
-        let len = d.body.chars().count();
-        let selection = egui::TextEdit::load_state(ctx, egui::Id::unique("note-body")).and_then(|s| s.cursor.char_range()).map(|r| (r.primary.index.0.min(r.secondary.index.0).min(len), r.primary.index.0.max(r.secondary.index.0).min(len)));
+        let selection = self.note_selection(ctx, &d.body);
         Context { file: Some(d.path.clone()), folder: self.vault.clone(), text: Some(d.body.clone()), selection, language: Some("markdown".into()), version: self.plugins.version }
+    }
+
+    /// The note's selection as (start, end) characters: the editor's, or with the keyboard
+    /// elsewhere, the one it had when the note last had it.
+    fn note_selection(&self, ctx: &egui::Context, body: &str) -> Option<(usize, usize)> {
+        if !ctx.memory(|m| m.has_focus(egui::Id::unique("note-body")))
+            && let Some((of, a, b)) = self.plugins.selected
+            && of == hash(body)
+        {
+            return Some((a, b));
+        }
+        let len = body.chars().count();
+        egui::TextEdit::load_state(ctx, egui::Id::unique("note-body")).and_then(|s| s.cursor.char_range()).map(|r| (r.primary.index.0.min(r.secondary.index.0).min(len), r.primary.index.0.max(r.secondary.index.0).min(len)))
     }
 
     /// Tells the plugins listening what happened since the last frame (API 2): a note opened,
@@ -167,6 +182,9 @@ impl NotesApp {
 
     /// Once a frame: notices plugins turned on elsewhere, and takes the answers that came.
     pub(super) fn plugins_tick(&mut self, ctx: &egui::Context) {
+        if ctx.memory(|m| m.has_focus(egui::Id::unique("note-body"))) {
+            self.plugins.selected = self.doc.as_ref().and_then(|d| self.note_selection(ctx, &d.body).map(|(a, b)| (hash(&d.body), a, b)));
+        }
         if self.plugins.host.refresh() {
             self.plugins.shown.clear();
         }
@@ -243,6 +261,7 @@ impl NotesApp {
         if let Some(t) = o.copy {
             ctx.copy_text(t);
         }
+        let selected = self.doc.as_ref().and_then(|d| self.note_selection(ctx, &d.body));
         if let Some(d) = self.doc.as_mut() {
             if let Some(t) = o.replace {
                 d.body = t;
@@ -251,7 +270,7 @@ impl NotesApp {
                 d.edited_at = ctx.input(|i| i.time);
             } else if let Some(t) = o.insert {
                 let len = d.body.chars().count();
-                let (a, b) = egui::TextEdit::load_state(ctx, egui::Id::unique("note-body")).and_then(|s| s.cursor.char_range()).map(|r| (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0))).unwrap_or((len, len));
+                let (a, b) = selected.unwrap_or((len, len));
                 let (a, b) = (super::journal::byte_of(&d.body, a.min(len)), super::journal::byte_of(&d.body, b.min(len)));
                 d.body.replace_range(a..b, &t);
                 d.dirty = true;

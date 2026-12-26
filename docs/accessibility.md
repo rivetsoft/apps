@@ -13,7 +13,7 @@ each heading; the on-screen keyboard came in the round after (below).
 
 | Need | Rivet Shell | Softcore | The apps |
 | --- | --- | --- | --- |
-| Screen reader | Every layer surface has its own AccessKit adapter (`access_surface`); Settings uses eframe's. | Draws its own title bars, tabs, switcher and overview, which no screen reader sees. | AccessKit on in every app with a window; the shared controls are named and checked (`rivet-kit/tests/access.rs`). Hand-drawn controls are named app by app, unevenly. |
+| Screen reader | Every layer surface has its own AccessKit adapter (`access_surface`); Settings uses eframe's. | Draws its own title bars, tabs, switcher and overview, which no screen reader sees. | AccessKit on in every app with a window; the shared controls are named and checked (`rivet-kit/tests/access.rs`). Each app's own controls on its main screens and Preferences are named and checked (`access-check`), and read through a real AT-SPI bus (`atspi-e2e`). |
 | High contrast | Follows the desktop's wish through `rivet-look`. No switch of its own. | Tells GTK, Qt and Firefox through its portal, but only when the GTK theme's name says high contrast. Glass turns solid. | `theme::apply` draws every edge and strengthens text, in every style; backgrounds and the accent stay as they were. |
 | Text size | Its own Small, Medium, Large for the shell only. | Title bars follow the look. | Each app follows the desktop font's size (GTK settings or gsettings) or its own Text size. Nothing makes every app bigger at once. |
 | Reduce motion | Its pop-ups and slides stop when the desktop asks. | Stops sliding when `gtk-enable-animations` is off; its own Animations switch turns everything off. Its portal doesn't say `reduced-motion`. | egui's animations, smooth scrolling and Rivet's own slides stop when the desktop asks. |
@@ -25,10 +25,12 @@ each heading; the on-screen keyboard came in the round after (below).
 
 ### Gaps, and the first round
 
-- **Screen reader.** Run the apps under a real AT-SPI bus and fix what reads as "unknown" or
-  nameless, starting with Rivet Files, Rivet Shell's Settings and Rivet Manager. Later: the
-  rest of the apps, Softcore's own surfaces (switcher, overview, title bar tabs), and a check
-  per app like `rivet-kit/tests/access.rs`.
+- **Screen reader.** Done for the apps: every app's main screens and Preferences have a check
+  per app (`access-check`), and Calc, Files, Manager, Notes and Edit read through a real
+  AT-SPI bus, with Orca (`atspi-e2e`). Still to do: dialogs and pages the checks
+  don't open; the links inside formatted text (a message, an event's notes), which read as the
+  text around them and can't be reached one by one; and Softcore's own surfaces (switcher,
+  overview, title bar tabs).
 - **Magnifier.** A Softcore zoom that follows the pointer and the focused window, on
   Softcore's own keys (Super+Alt+8, Super+Alt+=, Super+Alt+-, as in GNOME), so it works
   without the shell, and `rivet-shell msg zoom` for scripts, which drives Softcore's zoom or
@@ -140,9 +142,41 @@ keyboard.
 - `RIVET_SHOT_ACCESS=out.txt` with any app's `--screenshot` writes the tree of that screen and
   the nameless controls in it beside the picture, so a page that only a check can open (a
   Settings page, a Manager view) can be read too.
+- `rivet-dev access-check [APP…]` draws every app's main screens and its Preferences with
+  their sample data (the scenes are listed in `utilities/lib/access-check.py`) and fails on a
+  nameless control in any of them; CI runs it. `--show` lists what each scene has, `-v` the
+  whole tree with where each node is. A new screen worth checking gets a scene there.
+- `rivet-dev atspi-e2e [APP…]` reads apps through a real AT-SPI bus, the way Orca does: a
+  headless Softcore on a private D-Bus session with its own AT-SPI bus, told a screen reader is
+  listening, so no window opens on any screen and nothing of the running desktop is touched.
+  `utilities/lib/atspi-read.py` then checks through libatspi that the app is on the bus, its
+  window is called by its title, no control a person can reach is nameless or "unknown", and a
+  button pressed through AT-SPI reaches the app. It needs at-spi2-core, dbus and PyGObject with
+  Atspi's typelib (not pyatspi), and Softcore's libraries, so CI doesn't run it yet.
+  `ORCA=orca` runs Orca 51 in the same session, its speech written to its debug log, and
+  prints what it says as the keyboard moves through the first few buttons. Calc, Files,
+  Manager, Notes and Edit pass, with Orca saying "Menu button", "Show history (F9) button",
+  "Open the parent folder button", "Go to a file… button, Ctrl+P" and so on.
 - In a live session, make the apps build the tree (`gdbus call --session --dest org.a11y.Bus
   --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set org.a11y.Status
   IsEnabled '<true>'`, or start Orca), then read it with a pyatspi script or Accerciser.
+
+### What it costs
+
+AccessKit waits on the bus until something asks, and egui builds no tree until then. Measured
+in December 2026 on release builds in a headless Softcore, three runs each: the AT-SPI bus
+saying nobody listens, then a reader walking every node (`atspi-read.py`), PSS five seconds
+after the window is up:
+
+| Program | Window up, nobody listening | With a reader | PSS, nobody listening | With the whole tree read |
+| --- | ---: | ---: | ---: | ---: |
+| Rivet Calc | 122 ms | 122 ms | 67.7 MB | 67.6 MB |
+| Rivet Files | 123 ms | 125 ms | 76.8 MB | 77.6 MB |
+| Rivet Shell (panel, dock, wallpaper) | | | 37.0 MB | 38.0 MB |
+
+Nobody listening costs nothing measurable, and a screen reader adds under a megabyte, the
+tree and the bus connection, in Files and in the shell's three surfaces. There is nothing to
+make lazier.
 
 ## Rivet Shell's surfaces
 
@@ -227,13 +261,17 @@ Touch works across the desktop, with no setting to turn on.
 
 - **Rivet Shell's own surfaces** (the panels, the dock, the launcher, quick settings and the
   other pop-ups, notifications, the power dialog, the Start Menu and the on-screen keyboard)
-  take `wl_touch` (`apps/rivet-shell/src/touch.rs`). A tap is a click. A long press, eight
+  take `wl_touch` (`crates/rivet-look/src/touch.rs`, `Fingers`). A tap is a click. A long press, eight
   tenths of a second, opens what a right click opens. A drag scrolls a list. A notification
   swiped to the side goes off the screen, and one in the list is removed; the list's Clear
   buttons, which otherwise show under the pointer, are there to tap once a finger has been
   used. A finger on a panel or the dock that hides counts as the pointer being there. The
   hot corner is the pointer's; Softcore's edge swipes are the finger's way to the overview.
-  The lock screen and the login screen get taps as clicks from the compositor.
+  The lock screen and the login screen (`rivet-lockscreen`) take `wl_touch` the same way: a
+  tap on the password, a power button or the player is a click, and the first finger down
+  puts the face on its display. Rivet Shell's on-screen keyboard can't show on the lock
+  screen (nothing of the session is drawn while the screens are locked), so typing the
+  password still takes a keyboard.
 - **Softcore** gives each touch to the app under it, or clicks for an app that doesn't take
   touch, keeps three fingers for the strip, the workspaces and the overview, and a swipe
   in from the top or bottom edge for the overview and the launcher. A pen gets pressure,
@@ -243,11 +281,13 @@ Touch works across the desktop, with no setting to turn on.
   right-click menu, a drag to scroll, and two fingers to zoom where an app zooms. The
   shared widgets that counted on a hovering pointer don't with a finger
   (`crates/rivet-look/src/touch.rs`): a tab's × closes it only once the tab is open and the
-  × shows, and the gaps between panes are wide enough to take hold of.
-- **Not yet.** Text selection handles. Swiping the lock screen away. A tablet's pad keys.
-  Hover-only hints (tooltips) have no finger equivalent. In an app, a list scrolls under a drag
-  once a finger has touched the window: a drag that is the very first touch doesn't (egui
-  learns of the touchscreen from it). The shell's surfaces know from the start.
+  × shows, and the gaps between panes are wide enough to take hold of. egui lets a list be
+  dragged only once it knows of a touchscreen, and judges what a press takes hold of by the
+  frame before; so a window's very first touch gets a frame of its own and the pointer it
+  presses follows in the next (`FirstTouch`), and that first drag scrolls like the rest.
+- **Not yet.** Text selection handles. Swiping the lock screen away. An on-screen keyboard on
+  the lock screen. A tablet's pad keys. Hover-only hints (tooltips) have no finger
+  equivalent.
 
 ## What AccessKit doesn't carry yet
 

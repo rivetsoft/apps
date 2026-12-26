@@ -129,6 +129,18 @@ enum Mode {
 }
 
 impl Touches {
+    /// Who the fingers down now are going to, for `softcore msg debug touch`: the app's own
+    /// touch, the pointer for an app without it, Softcore, or not yet known (an edge).
+    pub fn going_to(&self) -> &'static str {
+        match self.mode {
+            Mode::Apps => "touch",
+            Mode::Pointer { .. } => "pointer",
+            Mode::Edge { .. } => "edge",
+            Mode::Softcore => "softcore",
+            Mode::Done => "nobody",
+        }
+    }
+
     fn place(&mut self, slot: TouchSlot, pos: Point<f64, Logical>) -> Option<Point<f64, Logical>> {
         match self.at.iter_mut().find(|(s, _)| *s == slot) {
             Some((_, p)) => Some(std::mem::replace(p, pos)),

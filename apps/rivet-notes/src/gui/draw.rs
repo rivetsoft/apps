@@ -2974,6 +2974,23 @@ mod tests {
     }
 
     #[test]
+    fn quick_actions_keep_the_selection() {
+        for live in [false, true] {
+            let mut e = Editor::new("qa-selection", "Plant tomatoes.\n");
+            e.app.s.live_mode = live;
+            e.select(0, 5);
+            let sel = |e: &Editor| e.app.plugin_context(&e.ctx).selection;
+            assert_eq!(sel(&e), Some((0, 5)), "before, live {live}");
+            key(&mut e, egui::Key::P, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT);
+            assert!(e.app.quick.is_some());
+            assert_eq!(sel(&e), Some((0, 5)), "with Quick Actions open, live {live}");
+            type_text(&mut e, "bread");
+            key(&mut e, egui::Key::Enter, egui::Modifiers::NONE);
+            assert_eq!(sel(&e), Some((0, 5)), "after choosing, live {live}");
+        }
+    }
+
+    #[test]
     fn ctrl_q_closes_the_window() {
         let mut e = Editor::new("quit", "Some words\n");
         // The screenshot closes the window once it's taken.

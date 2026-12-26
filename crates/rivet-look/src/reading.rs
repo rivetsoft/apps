@@ -123,6 +123,8 @@ pub fn placed(ui: &mut Ui, id: Id, rect: Rect, origin: Pos2, galley: Arc<Galley>
 fn show(ui: &mut Ui, resp: &Response, origin: Pos2, mut galley: Arc<Galley>, links: &[Link]) -> Option<String> {
     let color = ui.visuals().text_color();
     let ctx = ui.ctx().clone();
+    // It takes clicks (for its links and selecting), so a screen reader lists it: as the text it is.
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, galley.text()));
     let all = ctx.data_mut(|d| {
         let drawing = d.get_temp_mut_or_default::<Drawing>(drawing_id());
         if drawing.id.is_some() {

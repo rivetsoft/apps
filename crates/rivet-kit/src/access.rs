@@ -63,12 +63,13 @@ fn hidden(update: &TreeUpdate) -> std::collections::HashSet<NodeId> {
     out
 }
 
-/// Every node with its role and name, one per line, for reading what a window says.
+/// Every node with its role, name and where it is, one per line, for reading what a window says.
 pub fn describe(update: &TreeUpdate) -> String {
     let mut out = String::new();
     for (id, n) in &update.nodes {
         let name = n.label().or(n.value()).unwrap_or("");
-        out.push_str(&format!("{id:?} {:?} {name:?}\n", n.role()));
+        let at = n.bounds().filter(|b| b.x0.is_finite()).map(|b| format!(" at {:.0},{:.0} {:.0}×{:.0}", b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0)).unwrap_or_default();
+        out.push_str(&format!("{id:?} {:?} {name:?}{at}\n", n.role()));
     }
     out
 }

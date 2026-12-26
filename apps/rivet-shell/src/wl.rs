@@ -157,8 +157,8 @@ struct Surf {
     left_at: Option<Instant>,
     /// Where the mouse's pointer is on it, while it is.
     pointer_at: Option<Pos2>,
-    /// The fingers down on it (touch.rs).
-    fingers: crate::touch::Fingers,
+    /// The fingers down on it (rivet_look::touch).
+    fingers: rivet_look::touch::Fingers,
     // ---- a sub panel's
     /// When the pointer came onto it.
     entered: Option<Instant>,
@@ -782,7 +782,7 @@ impl Shell {
             kit,
             tex,
             pool,
-            events: self.touch.iter().map(|_| crate::touch::known()).collect(),
+            events: self.touch.iter().map(|_| rivet_look::touch::known()).collect(),
             modifiers: egui::Modifiers::NONE,
             start,
             // A sub panel starts rolled up, unless it was left open.
@@ -3429,7 +3429,7 @@ impl SeatHandler for Shell {
         if cap == Capability::Touch && self.touch.is_none() {
             self.touch = self.seat_state.get_touch(qh, &seat).ok();
             for s in &mut self.surfs {
-                s.events.push(crate::touch::known());
+                s.events.push(rivet_look::touch::known());
                 s.dirty = true;
             }
         }
@@ -3570,7 +3570,7 @@ impl Shell {
     }
 }
 
-/// Fingers on a touchscreen (touch.rs has what egui makes of them). A finger down on a panel
+/// Fingers on a touchscreen (rivet_look::touch has what egui makes of them). A finger down on a panel
 /// or the dock counts as the pointer being there, so one that hides stays out while it's used.
 impl smithay_client_toolkit::seat::touch::TouchHandler for Shell {
     fn down(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, serial: u32, _: u32, surface: wl_surface::WlSurface, id: i32, position: (f64, f64)) {
