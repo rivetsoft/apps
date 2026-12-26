@@ -318,7 +318,16 @@ impl Tab {
                 }
             }
             Location::Search { .. } => {
-                // Results arrive from the search thread; keep current list.
+                // Results arrive from the search thread; the list stays, less what has since
+                // been moved, renamed or deleted.
+                let found = self.entries.len();
+                self.entries.retain(|e| e.path.symlink_metadata().is_ok());
+                if self.entries.len() != found {
+                    self.indexed = None;
+                    let keep: HashSet<&Path> = self.entries.iter().map(|e| e.path.as_path()).collect();
+                    self.selected.retain(|p| keep.contains(p.as_path()));
+                    self.resort(db, settings);
+                }
                 return;
             }
         }
@@ -549,42 +558,60 @@ pub fn inspect_all(paths: Vec<PathBuf>, db: &MimeDb) -> Vec<Entry> {
 pub fn spawn_search(root: PathBuf, query: String, show_hidden: bool, ctx: eframe::egui::Context) -> Receiver<Vec<PathBuf>> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let q = query.to_lowercase();
-        let mut stack = vec![root];
-        let mut batch = Vec::new();
-        let mut total = 0;
-        let mut last = Instant::now();
-        while let Some(d) = stack.pop() {
-            let Ok(rd) = std::fs::read_dir(&d) else { continue };
-            for e in rd.flatten() {
-                let name = e.file_name().to_string_lossy().to_string();
-                if !show_hidden && name.starts_with('.') {
-                    continue;
-                }
-                let ft = e.file_type().ok();
-                if ft.map(|t| t.is_dir()).unwrap_or(false) {
-                    stack.push(e.path());
-                }
-                if name.to_lowercase().contains(&q) {
-                    batch.push(e.path());
-                    total += 1;
-                }
-            }
-            if !batch.is_empty() && last.elapsed().as_millis() > 150 {
-                if tx.send(std::mem::take(&mut batch)).is_err() {
-                    return;
-                }
+        search(root, &query, show_hidden, std::time::Duration::from_millis(150), |batch| {
+            let found = !batch.is_empty();
+            let waiting = tx.send(batch).is_ok();
+            if waiting && found {
                 ctx.request_repaint();
-                last = Instant::now();
             }
-            if total > 5000 {
-                break;
-            }
-        }
-        let _ = tx.send(batch);
+            waiting
+        });
         ctx.request_repaint();
     });
     rx
+}
+
+/// Walk the folders below `root` for names holding `query`, handing what was found to `found`
+/// at most once every `every`, and once more at the end. A batch is handed over when it is
+/// empty too: `found` says false once nobody is waiting for results (the search was left, or
+/// another began), and the walk ends there instead of reading the rest of the disk for no one.
+/// Returns how many folders it read.
+fn search(root: PathBuf, query: &str, show_hidden: bool, every: std::time::Duration, mut found: impl FnMut(Vec<PathBuf>) -> bool) -> usize {
+    let q = query.to_lowercase();
+    let mut stack = vec![root];
+    let mut batch = Vec::new();
+    let mut total = 0;
+    let mut read = 0;
+    let mut last = Instant::now();
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        read += 1;
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if !show_hidden && name.starts_with('.') {
+                continue;
+            }
+            let ft = e.file_type().ok();
+            if ft.map(|t| t.is_dir()).unwrap_or(false) {
+                stack.push(e.path());
+            }
+            if name.to_lowercase().contains(&q) {
+                batch.push(e.path());
+                total += 1;
+            }
+        }
+        if last.elapsed() >= every {
+            if !found(std::mem::take(&mut batch)) {
+                return read;
+            }
+            last = Instant::now();
+        }
+        if total > 5000 {
+            break;
+        }
+    }
+    found(batch);
+    read
 }
 
 #[cfg(test)]
@@ -648,6 +675,53 @@ mod tests {
         assert_eq!(t.anchor, Some(2));
         std::fs::remove_dir_all(&dir).unwrap();
     }
+    /// A search that nobody is waiting on stops at the next hand-over, with or without matches,
+    /// and one that is waited on reads every folder.
+    #[test]
+    fn a_search_left_behind_stops() {
+        use std::time::Duration;
+        let dir = std::env::temp_dir().join(format!("rivet-search-left-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for n in 0..20 {
+            std::fs::create_dir_all(dir.join(format!("folder {n}/inner"))).unwrap();
+        }
+        std::fs::write(dir.join("folder 7/inner/Holiday.JPG"), "x").unwrap();
+        assert_eq!(super::search(dir.clone(), "nothing is called this", false, Duration::ZERO, |_| false), 1);
+        let mut all = Vec::new();
+        let read = super::search(dir.clone(), "holiday", false, Duration::ZERO, |batch| {
+            all.extend(batch);
+            true
+        });
+        assert_eq!((read, all), (41, vec![dir.join("folder 7/inner/Holiday.JPG")]));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Search results that have since been deleted or renamed leave the list, and the selection.
+    #[test]
+    fn search_results_that_are_gone_leave_the_list() {
+        use super::*;
+        let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("rivet-search-gone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = crate::mime::MimeDb::load();
+        let s = crate::settings::Settings::default();
+        let mut t = Tab::new(Location::Search { root: dir.clone(), query: "report".into() });
+        for n in ["report 1.txt", "report 2.txt", "report 3.txt"] {
+            std::fs::write(dir.join(n), "x").unwrap();
+            t.entries.push(Entry::from_path(dir.join(n), &db).unwrap());
+        }
+        t.resort(&db, &s);
+        t.selected = [dir.join("report 1.txt"), dir.join("report 2.txt")].into_iter().collect();
+        std::fs::remove_file(dir.join("report 2.txt")).unwrap();
+        std::fs::rename(dir.join("report 3.txt"), dir.join("summary.txt")).unwrap();
+        t.reload(&db, &s);
+        let shown: Vec<&str> = t.visible.iter().map(|&i| t.entries[i].name.as_str()).collect();
+        assert_eq!(shown, ["report 1.txt"]);
+        assert_eq!(t.selected_paths(), [dir.join("report 1.txt")]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// A pipe named like a picture is a pipe, so nothing tries to draw or preview it.
     #[test]
     fn a_pipe_is_not_what_its_name_says() {
