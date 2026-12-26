@@ -204,6 +204,9 @@ fn cli_list(o: &Opts) -> ExitCode {
                 })
                 .unwrap_or_default(),
         };
+        if let Some(note) = r.interrupted_note() {
+            mark = format!("  {note}");
+        }
         if r.installed.is_some() && r.session.is_some_and(|s| !s.shown()) {
             mark.push_str("  not on the login screen yet");
         }

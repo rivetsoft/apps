@@ -113,6 +113,8 @@ restore-some-left = { $error }. Some of it is still there ({ $detail })
 # $app is the app with the version it had, like "Rivet Files 0.7.0", or just its name.
 restore-back = { $error }. { $app } is back as it was
 restore-failed = { $error }. Putting { $app } back didn't work either ({ $detail }): install it again
+# An install or update of $app that was cut off before it was over (the window closed by force, the power went). $version is the version that was going in.
+interrupted-note = Installing { $app } { $version } didn't finish. Install it again to fix it.
 
 ## Installing a compositor (Softcore), which also goes on the login screen.
 

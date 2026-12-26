@@ -1,0 +1,3 @@
+- Closing the window while apps are installing or updating, or while a system update runs, asks first and then closes once they're done, instead of cutting them off.
+- An app whose install was cut off (the power went, Rivet Manager was stopped) says so on its card, with Reinstall. Update All and the tray put it right too.
+- The copy kept for putting the previous version back is checked before it's used, and going back no longer needs free space on a full disk.

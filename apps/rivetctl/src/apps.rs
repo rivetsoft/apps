@@ -371,6 +371,7 @@ pub fn row_json(w: &World, r: &Row) -> Value {
         "offered": { "stable": stable, "alpha": alpha, "edge": edge },
         "update": r.update().map(|(_, v)| v.to_string()),
         "needs": r.needs_client(),
+        "interrupted": r.interrupted.as_ref().map(|v| v.to_string()),
         "pinned": r.pinned.as_ref().map(|v| v.to_string()),
         "update_waiting": r.pinned.as_ref().and(r.available()).map(|(_, v)| v.to_string()),
         "withdrawn": r.withdrawn().is_some(),

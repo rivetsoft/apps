@@ -1,0 +1,2 @@
+- An app whose install was cut off says so in the list, and `rivetctl update` installs it again.
+- The copy kept for putting the previous version back is checked before it's used, and going back no longer needs free space on a full disk.

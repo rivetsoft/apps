@@ -20,13 +20,18 @@ pub struct Row {
     pub session: Option<crate::session::Status>,
     /// Kept at this version (`pin`): its update is shown but never counted or installed.
     pub pinned: Option<Version>,
+    /// An install or update of it was cut off before it was over (the window closed by force,
+    /// the power went): the version that was going in. What's here may be half of it, so it's
+    /// offered again whatever version the program says it is.
+    pub interrupted: Option<Version>,
 }
 
 impl Row {
     /// The release to update to, when there's a newer one, it's ours to update and the app
-    /// isn't kept at its version.
+    /// isn't kept at its version. An app whose install was cut off goes in again, at the version
+    /// it's kept at when it's kept.
     pub fn update(&self) -> Option<&(Release, Version)> {
-        self.available().filter(|_| self.pinned.is_none())
+        self.available().filter(|l| self.pinned.as_ref().is_none_or(|p| self.interrupted.is_some() && *p == l.1))
     }
 
     /// The update there is, whether or not the app is kept at its version: what "kept at 0.6.0,
@@ -37,6 +42,10 @@ impl Row {
     pub fn available(&self) -> Option<&(Release, Version)> {
         let i = self.installed.as_ref()?;
         let l = self.latest.as_ref()?;
+        // Cut off halfway: what the channel has goes in again, whatever the program says it is.
+        if self.interrupted.is_some() && i.ours {
+            return Some(l);
+        }
         let have_edge = i.version.as_ref().is_some_and(|v| v.edge().is_some());
         let newer = match &i.version {
             None => true,
@@ -108,6 +117,12 @@ impl Row {
     pub fn is_manager(&self) -> bool {
         self.entry.kind == Kind::Manager
     }
+
+    /// "Installing Rivet Notes 0.7.1 didn't finish. Install it again to fix it.", for an app
+    /// whose install was cut off.
+    pub fn interrupted_note(&self) -> Option<String> {
+        self.interrupted.as_ref().map(|v| rivet_i18n::t!("interrupted-note", app = self.entry.title.as_str(), version = v.to_string()))
+    }
 }
 
 /// Every app, with what's installed (each program is asked its version, side by side), and what
@@ -145,6 +160,9 @@ fn rows_of(releases: &[Release], channel: Channel, held: bool) -> Vec<Row> {
             // An app that needs a newer Rivet Manager or rivetctl is listed with nothing to install.
             let latest = catalog::latest(&entry, releases, channel).filter(|_| entry.needs_client.is_none()).map(|(r, v)| (r.clone(), v));
             let pinned = installed.as_ref().and(pins.get(&entry.id).cloned());
+            // Checks pretend what's installed, so nothing of theirs was cut off. A backup from
+            // before backups said what they were for names what would go in now.
+            let interrupted = if local::pretending() { None } else { crate::install::interrupted(&entry).and_then(|to| to.or_else(|| latest.as_ref().map(|l| l.1.clone()))) };
             Row {
                 session: (entry.kind == Kind::Compositor && crate::session::supported()).then(crate::session::status),
                 entry,
@@ -153,6 +171,7 @@ fn rows_of(releases: &[Release], channel: Channel, held: bool) -> Vec<Row> {
                 channel,
                 own_channel: mine.is_some(),
                 pinned,
+                interrupted,
             }
         })
         .collect()
@@ -208,6 +227,7 @@ mod tests {
             own_channel: false,
             session: None,
             pinned: None,
+            interrupted: None,
         }
     }
 
@@ -336,6 +356,35 @@ mod tests {
         let mut e = keep("notes", "0.2.1-edge.20261126.g1111111");
         e.latest.as_mut().unwrap().1 = Version::parse("0.2.1-edge.20261127.g2222222").unwrap();
         assert!(e.update().is_none() && e.available().is_some() && !e.leaves_edge());
+    }
+
+    /// An app whose install was cut off is offered again though its program says it's the
+    /// newest, so Update All, the tray and rivetctl update put it right.
+    #[test]
+    fn an_app_cut_off_halfway_goes_in_again() {
+        let cut = |have: &str| {
+            let mut r = row("files", Some((have, true)));
+            r.interrupted = Version::parse("0.14.1");
+            r
+        };
+        assert!(row("files", Some(("0.14.1", true))).update().is_none());
+        let again = cut("0.14.1");
+        assert_eq!(again.update().map(|l| l.1.to_string()).as_deref(), Some("0.14.1"));
+        assert_eq!(update_names(std::slice::from_ref(&again)), ["Rivet Files 0.14.1"]);
+        assert_eq!(again.interrupted_note().as_deref(), Some("Installing Rivet Files 0.14.1 didn't finish. Install it again to fix it."));
+        // A build from source newer than the release, cut off: the release goes in.
+        assert!(cut("0.15.0").update().is_some());
+        // Kept at the version that was going in, it goes in again; kept at another, it waits.
+        let mut kept = cut("0.14.1");
+        kept.pinned = Version::parse("0.14.1");
+        assert!(kept.update().is_some());
+        kept.pinned = Version::parse("0.14.0");
+        assert!(kept.update().is_none() && kept.available().is_some());
+        // From a package: never ours to install over.
+        let mut packaged = cut("0.14.1");
+        packaged.installed.as_mut().unwrap().ours = false;
+        assert!(packaged.update().is_none());
+        assert!(row("files", Some(("0.14.1", true))).interrupted_note().is_none());
     }
 
     #[test]

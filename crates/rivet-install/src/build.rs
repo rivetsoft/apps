@@ -620,7 +620,7 @@ fn run(e: &Entry, want: &Want, log: Option<&mut dyn FnMut(&str)>, cancel: Option
         Want::Release { version, .. } => Some(version.clone()),
         Want::Reference(_) => std::fs::read_to_string(&manifest).ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("version = ")).and_then(|v| Version::parse(v.trim().trim_matches('"')))),
     };
-    let backup = install::Backup::take(e)?;
+    let backup = install::Backup::take(e, want_version.as_ref())?;
     say(log, &format!("Building {} from {reference} ({short})…", e.title));
     let mut cmd = Command::new("sh");
     if to_terminal {
