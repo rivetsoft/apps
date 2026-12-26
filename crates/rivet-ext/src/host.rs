@@ -166,6 +166,19 @@ impl Outcome {
     }
 }
 
+/// The path a plugin asked the app to open, when it's really inside one of `within` (the vault,
+/// the open folder): `..` and links are followed first, so a path that only reads as inside one
+/// isn't taken. An app that keeps a plugin to a folder opens what this gives and nothing else,
+/// or a plugin that reads the open text could have any file opened for it.
+pub fn inside(path: &Path, within: &[&Path]) -> Option<PathBuf> {
+    let real = path.canonicalize().ok()?;
+    if !within.iter().filter_map(|w| w.canonicalize().ok()).any(|w| real.starts_with(w)) {
+        return None;
+    }
+    let plain = path.components().all(|c| matches!(c, std::path::Component::RootDir | std::path::Component::Normal(_)));
+    Some(if plain { path.to_path_buf() } else { real })
+}
+
 /// A row in a plugin's panel: the same shape as a Rivet Shell plugin's menu rows.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Row {
@@ -965,5 +978,34 @@ impl Host {
         let need = paths.iter().map(|p| Grant { path: p.clone(), write }).collect();
         let paths: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
         self.call(id, "action", json!({"action": action, "paths": paths}), ACTION, need)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A plugin's `open` is taken only where it really leads: not through `..`, and not through
+    /// a link that leaves the folder.
+    #[test]
+    fn inside_follows_dots_and_links() {
+        let t = std::env::temp_dir().join(format!("rivet-ext-inside-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        let (vault, other) = (t.join("vault"), t.join("other"));
+        std::fs::create_dir_all(vault.join("sub")).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(vault.join("sub/note.md"), "a").unwrap();
+        std::fs::write(other.join("secret"), "b").unwrap();
+        std::os::unix::fs::symlink(other.join("secret"), vault.join("link.md")).unwrap();
+        let within = [vault.as_path()];
+        assert_eq!(inside(&vault.join("sub/note.md"), &within), Some(vault.join("sub/note.md")));
+        assert_eq!(inside(&vault.join("sub/../sub/note.md"), &within), vault.join("sub/note.md").canonicalize().ok());
+        assert_eq!(inside(&vault.join("../other/secret"), &within), None);
+        assert_eq!(inside(&vault.join("link.md"), &within), None);
+        assert_eq!(inside(&other.join("secret"), &within), None);
+        assert_eq!(inside(&vault.join("gone.md"), &within), None);
+        assert_eq!(inside(&other.join("secret"), &[vault.as_path(), other.as_path()]), Some(other.join("secret")));
+        assert_eq!(inside(&vault.join("sub/note.md"), &[]), None);
+        let _ = std::fs::remove_dir_all(&t);
     }
 }

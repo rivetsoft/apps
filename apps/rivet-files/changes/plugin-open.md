@@ -1,0 +1,1 @@
+- A plugin's action can ask Files to open a folder or a document. A program, a script or anything else that would run is shown in its folder instead, chosen, for you to open.

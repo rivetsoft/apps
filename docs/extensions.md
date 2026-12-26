@@ -213,6 +213,11 @@ open, an absolute path), and, only for a plugin with `permissions=write`, `repla
 text's new whole text) and `insert` (put in at the cursor, over the selection). A change from a
 plugin without `write` is left out.
 
+`open` is held to what the plugin was given. Notes opens a note in the vault, and Edit a file in
+the open folder or beside the open file, wherever `..` or a link in the path really leads. Files
+goes to a folder and opens a document in its app; a program, a script or anything else that
+would run is shown in its folder instead, for the person to open.
+
 **Limits.** A panel has 5 seconds, a format 10, a command or click 30, a Files action 60; then the
 call fails with a message saying it took too long, and the program keeps running for the next.
 A line longer than 16 MB is skipped.
