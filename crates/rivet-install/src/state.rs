@@ -32,7 +32,8 @@ impl Row {
     /// The update there is, whether or not the app is kept at its version: what "kept at 0.6.0,
     /// 0.7.0 is out" names. An edge build is replaced by any other edge build (they're told apart
     /// by commit), and by the channel's release once the channel isn't Edge any more, even
-    /// though that's older.
+    /// though that's older. A version that was withdrawn is replaced by the newest good one the
+    /// channel has, which is older when the fix went out on another channel.
     pub fn available(&self) -> Option<&(Release, Version)> {
         let i = self.installed.as_ref()?;
         let l = self.latest.as_ref()?;
@@ -40,9 +41,25 @@ impl Row {
         let newer = match &i.version {
             None => true,
             Some(v) if l.1.edge().is_some() => *v < l.1 || (have_edge && *v != l.1),
-            Some(v) => have_edge || *v < l.1,
+            Some(v) => have_edge || *v < l.1 || (*v != l.1 && self.entry.yanked.contains(v)),
         };
         (i.ours && newer).then_some(l)
+    }
+
+    /// The installed version, when it was withdrawn (`yanked`) and it's ours to replace.
+    pub fn withdrawn(&self) -> Option<&Version> {
+        let i = self.installed.as_ref()?;
+        i.version.as_ref().filter(|v| i.ours && self.entry.yanked.contains(v))
+    }
+
+    /// The update goes back from a withdrawn version to an older one.
+    pub fn goes_back(&self) -> bool {
+        self.withdrawn().is_some_and(|v| self.update().is_some_and(|l| l.1 < *v))
+    }
+
+    /// "0.5.0 was withdrawn because of a problem", for an app that has a withdrawn version.
+    pub fn withdrawn_note(&self) -> Option<String> {
+        self.withdrawn().map(|v| rivet_i18n::t!("withdrawn", version = v.to_string()))
     }
 
     /// A newer release of an app installed some other way (a package, Flatpak), whose update is
@@ -229,6 +246,35 @@ mod tests {
             update_names(&rows),
             ["Rivet Files 0.14.1", "Rivet Notes 0.7.1"]
         );
+    }
+
+    /// A withdrawn version is left for the newest good one the channel has: the fix when it's
+    /// there, else the version before, which nothing offered until now.
+    #[test]
+    fn a_withdrawn_version_goes_to_the_newest_good_one() {
+        let on = |have: &str, yanked: &[&str]| {
+            let mut r = row("files", Some((have, true)));
+            r.entry.yanked = yanked.iter().filter_map(|v| Version::parse(v)).collect();
+            r
+        };
+        // The demo list's newest Rivet Files is 0.14.1.
+        let ahead = on("0.14.2", &["0.14.2"]);
+        assert_eq!(ahead.update().map(|l| l.1.to_string()).as_deref(), Some("0.14.1"));
+        assert!(ahead.goes_back() && !ahead.leaves_edge());
+        assert_eq!(ahead.withdrawn_note().as_deref(), Some("0.14.2 was withdrawn because of a problem"));
+        assert_eq!(update_names(std::slice::from_ref(&ahead)), ["Rivet Files 0.14.1"]);
+        // Newer than released and not withdrawn (a build from source): left alone, as before.
+        assert!(on("0.14.2", &[]).update().is_none() && on("0.14.2", &["0.14.0"]).withdrawn().is_none());
+        // The fix is out on this channel: an update like any other.
+        let behind = on("0.14.0", &["0.14.0"]);
+        assert!(behind.update().is_some() && !behind.goes_back() && behind.withdrawn().is_some());
+        // Kept there, it waits; from a package, it's the package's to replace.
+        let mut kept = ahead.clone();
+        kept.pinned = Version::parse("0.14.2");
+        assert!(kept.update().is_none() && kept.available().is_some() && !kept.goes_back());
+        let mut packaged = ahead;
+        packaged.installed.as_mut().unwrap().ours = false;
+        assert!(packaged.update().is_none() && packaged.withdrawn().is_none() && packaged.withdrawn_note().is_none());
     }
 
     #[test]

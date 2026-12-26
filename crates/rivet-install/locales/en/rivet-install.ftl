@@ -240,6 +240,8 @@ error-start = couldn't start it: { $error }
 error-remove = couldn't remove { $path }: { $error }
 # Shown in an app's row: this program is too old to install the app. $version is the oldest that can.
 needs-client = Needs { $program } { $version } or newer
+# Shown in an app's row: the installed version, $version, was pulled after it came out.
+withdrawn = { $version } was withdrawn because of a problem
 
 ## Settings files written by Rivet Manager and rivetctl. Clauses after "Couldn't save: ".
 

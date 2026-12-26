@@ -188,6 +188,7 @@ error-name-taken = { $path } é o { $app } de antes de o programa ser renomeado,
 error-start = não foi possível iniciar: { $error }
 error-remove = não foi possível remover { $path }: { $error }
 needs-client = Precisa do { $program } { $version } ou mais recente
+withdrawn = { $version } foi retirada por causa de um problema
 
 ## Settings files written by Rivet Manager and rivetctl. Clauses after "Couldn't save: ".
 

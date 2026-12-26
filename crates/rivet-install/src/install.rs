@@ -223,7 +223,8 @@ pub(crate) fn still_wanted(e: &Entry, want: &Version, saw: Option<&Version>) -> 
     match now {
         n if n.as_ref() == saw => Ok(None),
         Some(n) if n == *want => Ok(Some(n)),
-        Some(n) if n > *want => Err(t!("error-newer-installed", version = n.to_string())),
+        // A withdrawn version is left for an older one.
+        Some(n) if n > *want && !e.yanked.contains(&n) => Err(t!("error-newer-installed", version = n.to_string())),
         _ => Ok(None),
     }
 }
@@ -1044,6 +1045,8 @@ mod tests {
         assert_eq!(still_wanted(files, &v("0.5.0"), Some(&v("0.5.0"))), Ok(None), "installing it again");
         assert_eq!(still_wanted(files, &v("0.6.0"), Some(&v("0.4.0"))), Ok(None));
         assert!(still_wanted(notes, &v("0.4.0"), Some(&v("0.3.0"))).unwrap_err().contains("kept at 0.3.0"));
+        let withdrawn = Entry { yanked: vec![v("0.5.0")], ..files.clone() };
+        assert_eq!(still_wanted(&withdrawn, &v("0.4.1"), Some(&v("0.4.0"))), Ok(None), "0.5.0 was withdrawn, so the older one goes in");
     }
 
     /// The installer puts each library in beside the old one and moves it in, so a Rivet Reader

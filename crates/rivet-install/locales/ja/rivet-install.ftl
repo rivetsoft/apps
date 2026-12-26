@@ -167,6 +167,7 @@ error-name-taken = { $path }はプログラム名が変わる前の{ $app }の�
 error-start = 起動できませんでした: { $error }
 error-remove = { $path }を削除できませんでした: { $error }
 needs-client = { $program } { $version }以降が必要です
+withdrawn = { $version } は問題があったため取り下げられました
 
 ## Settings files written by Rivet Manager and rivetctl. Clauses after "Couldn't save: ".
 
