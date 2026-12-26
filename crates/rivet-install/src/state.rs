@@ -262,7 +262,7 @@ mod tests {
         assert_eq!(ahead.update().map(|l| l.1.to_string()).as_deref(), Some("0.14.1"));
         assert!(ahead.goes_back() && !ahead.leaves_edge());
         assert_eq!(ahead.withdrawn_note().as_deref(), Some("0.14.2 was withdrawn because of a problem"));
-        assert_eq!(update_names(&[ahead.clone()]), ["Rivet Files 0.14.1"]);
+        assert_eq!(update_names(std::slice::from_ref(&ahead)), ["Rivet Files 0.14.1"]);
         // Newer than released and not withdrawn (a build from source): left alone, as before.
         assert!(on("0.14.2", &[]).update().is_none() && on("0.14.2", &["0.14.0"]).withdrawn().is_none());
         // The fix is out on this channel: an update like any other.
