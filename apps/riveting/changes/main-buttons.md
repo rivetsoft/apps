@@ -1,0 +1,1 @@
+- The main button of a window or page (Add Your First Rivet…, Make Room, Add Routine and the rest) is drawn like every other app's in each style: Glass's lit pane, Aged Beige's dark edge, and the same color of words.
