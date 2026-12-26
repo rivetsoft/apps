@@ -199,7 +199,7 @@ const INSTALLER_TIME: Duration = Duration::from_secs(300);
 
 /// The whole job, blocking. `set` hears each stage. The installed version when it worked.
 pub fn run(e: &Entry, r: &Release, set: &dyn Fn(Stage)) -> Result<Version, String> {
-    job(e, r, None, set)
+    job_or_newer(e, r, None, set)
 }
 
 /// The same for an install or update picked from a list made before the app's lock was taken
@@ -207,7 +207,37 @@ pub fn run(e: &Entry, r: &Release, set: &dyn Fn(Stage)) -> Result<Version, Strin
 /// looks again, and installs nothing over an app kept at another version since, or over a newer
 /// version installed in the meantime.
 pub fn update(e: &Entry, r: &Release, saw: Option<&Version>, set: &dyn Fn(Stage)) -> Result<Version, String> {
-    job(e, r, Some(saw), set)
+    job_or_newer(e, r, Some(saw), set)
+}
+
+/// The job, and once more when the download is gone because the release has another by now: an
+/// app's edge release is one release whose build is replaced each night, so a list read before
+/// then names a download that isn't there any more.
+fn job_or_newer(e: &Entry, r: &Release, saw: Option<Option<&Version>>, set: &dyn Fn(Stage)) -> Result<Version, String> {
+    match job(e, r, saw, set) {
+        Err(err) if err == gone() => match replaced(e, r) {
+            Some(now) => job(e, &now, saw, set),
+            None => Err(err),
+        },
+        other => other,
+    }
+}
+
+/// What a download that isn't in its release any more is answered with.
+fn gone() -> String {
+    t!("error-download-missing").into()
+}
+
+/// The edge release `r` as it is now, when the list is asked for again and its build is another
+/// one. Nothing for any other release, whose downloads don't change, or for an app kept at a
+/// version, which goes to no other.
+fn replaced(e: &Entry, r: &Release) -> Option<Release> {
+    if r.tag != catalog::edge_tag(e) || crate::pin::all().contains_key(&e.id) {
+        return None;
+    }
+    let was = catalog::archive(e, r)?.0.name.clone();
+    let now = crate::releases::check().ok()?.into_iter().find(|n| n.tag == r.tag)?;
+    (catalog::archive(e, &now)?.0.name != was).then_some(now)
 }
 
 /// What's installed now, against what the list saw: Some(version) when the release wanted is
@@ -604,7 +634,7 @@ fn fetch_once(url: &str, part: &Path, total: u64, set: &dyn Fn(Stage)) -> Result
                 let _ = std::fs::remove_file(part);
                 Fail::Again(t!("retry-from-start").into())
             }
-            (_, 404 | 410) => Fail::Stop(t!("error-download-missing").into()),
+            (_, 404 | 410) => Fail::Stop(gone()),
             (_, 408 | 429 | 500..=599) => Fail::Again(t!("retry-server-answered", code = code.to_string())),
             (_, 400..=499) => Fail::Stop(t!("error-server-refused", code = code.to_string())),
             (Some(6 | 7 | 18 | 28 | 35 | 52 | 55 | 56 | 92), _) => Fail::Again(crate::releases::curl_failure(status.code(), &err, crate::releases::DOWNLOAD_SERVER)),
@@ -1026,6 +1056,46 @@ mod tests {
         assert_eq!(backup.restore(notes, "it broke".into()), "it broke. Nothing was left installed");
         assert!(!bin.join("rivet-notes").exists() && !entry("rivet-notes").exists());
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// An edge build named by a list read before the night's build replaced it: the list is
+    /// asked for again and the build that's there now is the one. A release with a version of
+    /// its own, and an edge release that still holds the same build, are left as they failed.
+    #[test]
+    fn an_edge_build_that_was_replaced_is_looked_for_again() {
+        let root = std::env::temp_dir().join(format!("rivet-install-replaced-{}", std::process::id()));
+        let (list, cache) = (root.join("releases.json"), root.join("cache"));
+        if !crate::in_its_own_process("install::tests::an_edge_build_that_was_replaced_is_looked_for_again", &[("RIVET_WELCOME_RELEASES", list.as_os_str()), ("XDG_CACHE_HOME", cache.as_os_str()), ("RIVET_WELCOME_INSTALLED", "".as_ref())]) {
+            let _ = std::fs::remove_dir_all(&root);
+            return;
+        }
+        let list = PathBuf::from(std::env::var_os("RIVET_WELCOME_RELEASES").unwrap());
+        std::fs::create_dir_all(list.parent().unwrap().join("cache")).unwrap();
+        let notes = catalog::known().into_iter().find(|e| e.id == "notes").unwrap();
+        let build = |v: &str| format!("{}-{v}-{}-{}.tar.gz", notes.dist, catalog::arch(), catalog::os());
+        let json = |tag: &str, v: &str| {
+            let name = build(v);
+            serde_json::json!([{"tag_name": tag, "name": "Rivet Notes", "prerelease": true, "assets": [
+                {"name": name, "browser_download_url": format!("https://example.com/{name}"), "size": 10},
+                {"name": format!("{name}.sha256"), "browser_download_url": format!("https://example.com/{name}.sha256"), "size": 10},
+            ]}])
+            .to_string()
+        };
+        let (edge, last, tonight) = (catalog::edge_tag(&notes), "0.7.1-edge.20261225.g1111111", "0.7.1-edge.20261226.g2222222");
+        let read = crate::releases::parse(&json(&edge, last)).unwrap().remove(0);
+        assert_eq!(catalog::archive(&notes, &read).unwrap().0.name, build(last));
+        // The same build is still the one there: nothing else to try.
+        std::fs::write(&list, json(&edge, last)).unwrap();
+        assert!(replaced(&notes, &read).is_none());
+        // Tonight's build took its place.
+        std::fs::write(&list, json(&edge, tonight)).unwrap();
+        let now = replaced(&notes, &read).expect("the build there now");
+        assert_eq!(catalog::release_version(&notes, &now), Version::parse(tonight));
+        // A release with a version of its own never changes what it holds.
+        let tag = format!("{}0.7.0", notes.tag_prefix);
+        let full = crate::releases::parse(&json(&tag, "0.7.0")).unwrap().remove(0);
+        std::fs::write(&list, json(&tag, "0.7.1")).unwrap();
+        assert!(replaced(&notes, &full).is_none());
     }
 
     /// An update picked from a list made earlier looks again once it has the app's lock: an app
