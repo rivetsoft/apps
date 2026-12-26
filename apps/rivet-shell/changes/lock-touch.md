@@ -1,1 +1,1 @@
-- **The lock screen works by touch.** Tap the power buttons, the player, or anywhere on another display to move the lock screen there.
+- **The lock screen takes taps.** Tap the power buttons or the player, or tap another display to move the lock screen there.

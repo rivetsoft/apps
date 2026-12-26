@@ -1,1 +1,1 @@
-- **The login screen works by touch.** Tap the power buttons, the desktop to start, or anywhere on another display to move the login screen there.
+- **The login screen takes taps.** Tap the power buttons, pick the desktop to start, or tap another display to move the login screen there.
