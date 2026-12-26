@@ -206,14 +206,13 @@ impl App {
                 close |= rivet_look::toolbar::icon_button(ui, back.as_ref(), "<", "Close", true, false, true, Vec2::splat(28.0)).clicked();
                 ui.label(RichText::new(format!("{}'s screen", view.name)).strong().size(15.0 * rivet_look::fonts::scale()));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let primary = |text: &str| egui::Button::new(RichText::new(text).color(theme::on(accent))).fill(accent);
                     if view.shown.phase != Phase::Watching {
                         return;
                     }
                     let (take, back) = match &view.shown.holder {
-                        Holder::Here => (false, ui.add(primary("Hand Back")).clicked()),
+                        Holder::Here => (false, ui.add(rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Hand Back").color(ui.visuals().selection.stroke.color)))).clicked()),
                         Holder::Elsewhere(_) => (ui.button("Take Over Here").clicked(), ui.button("Hand Back").clicked()),
-                        Holder::Rivet => (ui.add(primary("Take Over")).clicked(), false),
+                        Holder::Rivet => (ui.add(rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Take Over").color(ui.visuals().selection.stroke.color)))).clicked(), false),
                     };
                     if take {
                         asks.push(Ask::TakeOver);
@@ -254,7 +253,7 @@ impl App {
                     }
                     ui.add(egui::Label::new(view.shown.sentence.as_str()).wrap());
                     ui.add_space(12.0);
-                    if view.shown.phase == Phase::Asleep && ui.add(egui::Button::new(RichText::new("Wake Computer").color(theme::on(accent))).fill(accent)).clicked() {
+                    if view.shown.phase == Phase::Asleep && ui.add(rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Wake Computer").color(ui.visuals().selection.stroke.color)))).clicked() {
                         asks.push(Ask::Wake);
                     }
                     if view.shown.phase == Phase::Ended && ui.button("Watch Again").clicked() {

@@ -4,7 +4,7 @@
 //! same card shows on every device and an answer on one closes it on the others.
 
 use eframe::egui::{self, RichText, Sense, Stroke, Vec2};
-use rivet_look::theme::{self, r_md};
+use rivet_look::theme::r_md;
 use rivet_team::board::Suggestion;
 use rivet_team::desk::{Conv, NewRivet, Offer, Rivet};
 use serde_json::json;
@@ -18,7 +18,6 @@ impl App {
         let v = ui.visuals().clone();
         let accent = v.selection.bg_fill;
         let weak = v.weak_text_color();
-        let on = theme::on(accent);
         let mut answer: Option<(String, bool)> = None;
         for o in offers {
             let from = self.settings.desk.rivet(&o.from).cloned();
@@ -53,7 +52,7 @@ impl App {
                             ui.add(egui::Label::new(RichText::new(format!("Once it's made, {name} asks it: \u{201c}{}\u{201d}", o.first)).small().color(weak)).wrap());
                         }
                         ui.horizontal(|ui| {
-                            if ui.add(egui::Button::new(RichText::new("Make Rivet").color(on)).fill(accent)).on_hover_text(format!("Add {} to the sidebar", o.new.name)).clicked() {
+                            if ui.add(rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Make Rivet").color(ui.visuals().selection.stroke.color)))).on_hover_text(format!("Add {} to the sidebar", o.new.name)).clicked() {
                                 answer = Some((o.id.clone(), true));
                             }
                             if ui.button("No Thanks").clicked() {
