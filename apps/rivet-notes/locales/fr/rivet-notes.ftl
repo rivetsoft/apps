@@ -109,6 +109,7 @@ msg-location-copied = Emplacement copié
 msg-open-folder-failed = Impossible d’ouvrir le dossier : { $error }
 msg-folder-failed = Impossible de créer le dossier : { $error }
 msg-bullet-gone = Cette puce n’est plus dans cette note.
+msg-block-moved = Ce bloc a été déplacé vers { $note }.
 msg-no-block = Il n’y a ici aucun bloc vers lequel créer un lien.
 msg-block-id-failed = Impossible d’ajouter un identifiant de bloc à cette note. Vérifiez que vous pouvez y écrire.
 msg-hide = Masquer le message

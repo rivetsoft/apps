@@ -82,6 +82,24 @@ pub(super) fn keys(ctx: &egui::Context, id: egui::Id, body: &mut String, folds: 
     // move it, or join it to the line above, do nothing.
     if let Some(z) = zoom.and_then(|z| all.iter().find(|x| x.line == z)) {
         let on_title = first == z.line;
+        // Ctrl+A on the title takes the title's words; again, everything in the zoom.
+        if on_title && last == z.line && take(Key::A, false, false, true) {
+            let start = line_start(body, z.line);
+            let line = body[start..].split('\n').next().unwrap_or("");
+            let line = rivet_md::block_id(line).map_or(line, |(before, _)| before).trim_end();
+            let words = (start + z.text_at).min(start + line.len());
+            let hashes = body[words..start + line.len()].bytes().take_while(|b| *b == b'#').count();
+            let words = if (1..=6).contains(&hashes) && body[words + hashes..].starts_with(' ') { words + hashes + 1 } else { words };
+            let mut title = (words, start + line.len());
+            if (lo, hi) == title {
+                let end = body.split('\n').take(z.end + 1).map(|l| l.len() + 1).sum::<usize>().saturating_sub(1);
+                title = (words, end.min(body.len()));
+            }
+            let (a, b) = (char_of(body, title.0), char_of(body, title.1));
+            state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(a), egui::text::CCursor::new(b))));
+            state.store(ctx, id);
+            return false;
+        }
         let top_child = |x: &outline::Bullet| x.depth == z.depth + 1;
         let swallow = (on_title && (take(Key::Tab, false, true, false) || take(Key::Tab, false, false, false) || take(Key::ArrowUp, true, false, false) || take(Key::ArrowDown, true, false, false) || take(Key::ArrowUp, false, true, true) || take(Key::ArrowDown, false, true, true)))
             || (on_title && lo == hi && lo <= line_start(body, z.line) + z.text_at && take(Key::Backspace, false, false, false))
@@ -275,6 +293,18 @@ pub(super) type Cards = HashMap<(String, String), Option<Card>>;
 /// Cards worked out for the vault's state and the links they were worked out for.
 pub(super) type LinkCards = (u64, Vec<(String, String)>, Cards);
 
+/// A line's words as they read, without their Markdown.
+pub(super) fn plain_words(line: &str) -> String {
+    rivet_md::inlines(line)
+        .into_iter()
+        .map(|i| match i {
+            rivet_md::Inline::Text(t, _) | rivet_md::Inline::Link(t, _, _) => t,
+            rivet_md::Inline::Tag(t) => format!("#{t}"),
+            rivet_md::Inline::Image { alt, .. } => alt,
+        })
+        .collect()
+}
+
 /// The card for the block `section` names in a note's text.
 pub(crate) fn card(title: &str, body: &str, section: &str) -> Option<Card> {
     let line = outline::find(body, section)?;
@@ -324,13 +354,27 @@ impl super::NotesApp {
         }
         let mut out = Cards::new();
         for (target, section) in &want {
-            let Some(n) = crate::vault::resolve(&self.notes, &d.path, target) else { continue };
+            let Some(n) = self.link_home(target, Some(section)) else { continue };
             let text = if n.path == d.path { Some(d.body.clone()) } else { std::fs::read_to_string(&n.path).ok().map(|t| crate::vault::split(&t).1.to_string()) };
             let Some(text) = text else { continue };
             out.insert((target.to_lowercase(), section.clone()), card(&n.title, &text, section));
         }
         self.link_cards = Some((self.notes_gen, want, out.clone()));
         out
+    }
+
+    /// Where a link in the open note leads (the open note's own text counts before it's saved).
+    pub(super) fn link_home(&self, target: &str, section: Option<&str>) -> Option<&crate::vault::Note> {
+        let d = self.doc.as_ref();
+        let from = d.map(|d| d.path.clone()).or_else(|| self.vault.clone()).unwrap_or_default();
+        let named = crate::vault::resolve(&self.notes, &from, target);
+        if let (Some(n), Some(d), Some(s)) = (named, d, section)
+            && n.path == d.path
+            && outline::find(&d.body, s).is_some()
+        {
+            return named;
+        }
+        crate::vault::link_home(&self.notes, &from, target, section)
     }
 
     /// The open note's bullets other notes link to: each block ID with the linking notes'
@@ -347,7 +391,7 @@ impl super::NotesApp {
         for n in self.notes.iter().filter(|n| n.path != path) {
             for l in &n.links {
                 if let Some(id) = l.section.as_deref().and_then(|s| s.strip_prefix('^'))
-                    && crate::vault::resolve(&self.notes, &n.path, &l.target).is_some_and(|t| t.path == path)
+                    && crate::vault::link_home(&self.notes, &n.path, &l.target, l.section.as_deref()).is_some_and(|t| t.path == path)
                 {
                     let v = m.entry(id.to_string()).or_default();
                     if !v.contains(&n.title) {

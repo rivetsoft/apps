@@ -1,0 +1,1 @@
+- The first step of a window sliding after a rest now matches the display's refresh, so on a fast display (120 or 144 Hz) a slide no longer starts with a jump.

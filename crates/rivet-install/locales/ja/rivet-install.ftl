@@ -332,6 +332,7 @@ system-pacnew = 変更した設定ファイル{ $count }件の横に、マージ
 system-locked-by = { $program }がパッケージマネージャーを使用中です。終わってからもう一度お試しください。
 system-lock-stale = パッケージマネージャーのロックが残っています。何もインストールしていなければ、ターミナルで{ $command }を実行してから、もう一度お試しください。
 system-declined = パスワードが入力されなかったため、何も更新されませんでした。
+system-declined-partway = 2回目のパスワードが入力されなかったため、キーリングだけが更新されました。残りを完了するには、ターミナルで{ $command }を実行してください。
 system-cant-ask = ここでは{ $program }からパスワードを求められません。ターミナルで{ $command }を実行してください。
 system-failed = アップデートが止まりました：{ $detail }。完了するには、ターミナルで{ $command }を実行してください。
 system-failed-plain = アップデートが止まりました。理由を確認するには、ターミナルで{ $command }を実行してください。

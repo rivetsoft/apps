@@ -1,0 +1,1 @@
+- `rivet catalog` and `rivet check` fail when Rivet Manager's or rivetctl's own `min-client` names itself, which no older copy could ever update to.

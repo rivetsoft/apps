@@ -59,6 +59,12 @@ impl Zoom {
         self.level > ON || self.target > ON
     }
 
+    /// A display has gone: its view and its picture go with it.
+    pub fn forget(&mut self, output: &str) {
+        self.views.remove(output);
+        self.pictures.remove(output);
+    }
+
     /// The level after a change: `(target, last)`, where `last` is what turning it on goes back to.
     pub fn changed(target: f64, last: f64, change: ZoomChange, step: f64, max: f64) -> (f64, f64) {
         let on = target > ON;

@@ -1407,10 +1407,7 @@ impl MailApp {
 
     /// A tooltip's words, with the action's key now after them when it has one.
     pub(super) fn tip(&self, text: &str, a: &rivet_look::keys::Action) -> String {
-        match self.s.keys.shown(a) {
-            k if k.is_empty() => text.to_string(),
-            k => format!("{text} ({k})"),
-        }
+        self.s.keys.tip(text, a)
     }
 
     /// Quick Actions: every action, with its keys now.

@@ -1,0 +1,2 @@
+- Renaming a file or folder to the same name in other capitals ("photo.jpg" to "Photo.JPG") works on FAT and exFAT sticks and cards. Before, Rename and the name field in Properties said the name was already used, and only renaming several items at once got through.
+- Renaming never replaces a broken link that already has the name.

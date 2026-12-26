@@ -109,6 +109,7 @@ msg-location-copied = 已复制位置
 msg-open-folder-failed = 无法打开文件夹：{ $error }
 msg-folder-failed = 无法创建文件夹：{ $error }
 msg-bullet-gone = 该条目已不在此笔记中。
+msg-block-moved = 该块已移到 { $note }。
 msg-no-block = 这里没有可链接的块。
 msg-block-id-failed = 无法为该笔记添加块 ID。请检查你是否有权写入。
 msg-hide = 隐藏消息

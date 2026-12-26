@@ -2,6 +2,7 @@
 """Tests for rivet copy: each rule finds what it's for, the words on main pass, and every place
 the source is written to is found. Run: python3 utilities/lib/rivet-copy-test.py"""
 import os
+import re
 import sys
 import unittest
 
@@ -56,6 +57,20 @@ class Writing(unittest.TestCase):
         self.assertEqual(rc.lower_first("Markdown notes in plain folders"), "Markdown notes in plain folders")
         self.assertEqual(rc.lower_first("Read PDFs"), "read PDFs")
         self.assertEqual(rc.lower_first("A code editor"), "a code editor")
+
+    def test_fluent_help_banners_are_found(self):
+        def banner(text):
+            m = re.search(rc.FLUENT_BANNER, text, re.M)
+            return m.group(1) if m else None
+
+        self.assertEqual(banner("help-title = Rivet Color: pick colors\n"), "pick colors")
+        self.assertEqual(banner("help =\n    rivet-ftp: copy files\n\n    Usage:\n"), "copy files")
+        self.assertEqual(banner("cli-help-about = Rivet Shell: a panel\n"), "a panel")
+        self.assertEqual(banner("cli-help = Rivet Files { $version }: the file manager\n"), "the file manager")
+        self.assertIsNone(banner("help-usage = Usage: rivet-color [OPTIONS]\n"))
+        catalogs = {os.path.relpath(p.path, rc.ROOT) for p in rc.places(SRC) if p.what == "--help banner" and p.path.endswith(".ftl")}
+        for app in ("rivet-fetch", "rivet-files", "rivet-ftp", "rivet-notes", "rivet-shell", "rivet-terminal"):
+            self.assertTrue(any(c.startswith(f"apps/{app}/locales/en/") for c in catalogs), app)
 
     def test_pkgdesc_quotes(self):
         self.assertEqual(rc.sh_quote("Clip and mark up screenshots"), "'Clip and mark up screenshots'")

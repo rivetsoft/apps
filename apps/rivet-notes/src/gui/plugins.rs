@@ -279,7 +279,9 @@ impl NotesApp {
                 self.caret_at = Some((path, a + t.len()));
             }
         }
-        if let Some(p) = o.open.filter(|p| p.is_file() && self.vault.as_ref().is_some_and(|v| p.starts_with(v))) {
+        // Only a note in the vault, where `..` or a link in the path really leads.
+        let vault = self.vault.clone();
+        if let Some(p) = o.open.and_then(|p| rivet_ext::host::inside(&p, vault.as_deref().as_slice())).filter(|p| p.is_file()) {
             self.open_note(&p);
         }
         if let Some(m) = o.message {

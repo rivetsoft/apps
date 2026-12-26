@@ -1224,10 +1224,7 @@ impl RecapApp {
 
 /// A tooltip's words, with the action's key now after them when it has one.
 fn tip(text: &str, map: &rivet_look::keys::Keymap, a: &Action) -> String {
-    match map.shown(a) {
-        k if k.is_empty() => text.to_string(),
-        k => format!("{text} ({k})"),
-    }
+    map.tip(text, a)
 }
 
 /// How a phase reads in the list and on a meeting's page: its words and their color.

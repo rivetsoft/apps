@@ -144,6 +144,7 @@ keys-taken-by-desktop = Dein Desktop nutzt diese Tasten.
 keys-needs-ctrl-or-alt = Nimm Ctrl oder Alt dazu, damit Tippen es nie auslöst.
 keys-needs-shift = Nimm Shift dazu: Programme im Terminal nutzen Ctrl und einen Buchstaben.
 keys-taken-by-softcore = Softcore nutzt diese Tasten.
+keys-tip = { $tip } ({ $keys })
 quick-actions-hint = Befehl oder Option eingeben …
 quick-actions-none = Keine passenden Befehle
 quick-choose = wählen

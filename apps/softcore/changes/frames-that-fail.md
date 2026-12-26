@@ -1,0 +1,3 @@
+- A frame the display refused is drawn again in full, instead of leaving the part that changed as it was until something else moved.
+- A display that never answers for a frame no longer stops showing anything new: after a moment Softcore draws it again.
+- The log says when a display is plugged in and the GPU has nothing left to drive it with.

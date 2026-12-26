@@ -2,7 +2,7 @@
 
 ## The command line: rivet-gauge --help. Keep the commands and FILE.png as they are.
 
-help-title = Rivet Gauge: see what the computer is busy with, and end what hogs it
+help-title = Rivet Gauge: watch the processor, memory, disks and network, and end processes that hog them
 help-usage = Usage:
 help-open = Open the window
 help-screenshot = Draw the window with sample data and save it

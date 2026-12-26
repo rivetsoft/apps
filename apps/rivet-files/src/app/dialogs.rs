@@ -196,17 +196,21 @@ impl RivetApp {
                     } else {
                         let target = path.with_file_name(new);
                         if target != *path {
-                            if target.exists() {
-                                next = Some(Dialog::Message(t!("error-name-used-title").into(), t!("error-name-used-folder", name = new)));
-                            } else if let Err(e) = std::fs::rename(&*path, &target) {
-                                next = Some(Dialog::Message(t!("error-rename-title").into(), t!("error-rename", name = new, error = e.to_string())));
-                            } else {
-                                self.history.record(crate::undo::Step::Renamed(path.clone(), target.clone()));
-                                let t = &mut self.tabs[self.active];
-                                t.reload(&self.mime, &self.s);
-                                t.selected.clear();
-                                t.selected.insert(target.clone());
-                                t.scroll_to = Some(target);
+                            match crate::rename::one(path, &target) {
+                                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                                    next = Some(Dialog::Message(t!("error-name-used-title").into(), t!("error-name-used-folder", name = new)));
+                                }
+                                Err(e) => {
+                                    next = Some(Dialog::Message(t!("error-rename-title").into(), t!("error-rename", name = new, error = e.to_string())));
+                                }
+                                Ok(()) => {
+                                    self.history.record(crate::undo::Step::Renamed(path.clone(), target.clone()));
+                                    let t = &mut self.tabs[self.active];
+                                    t.reload(&self.mime, &self.s);
+                                    t.selected.clear();
+                                    t.selected.insert(target.clone());
+                                    t.scroll_to = Some(target);
+                                }
                             }
                         }
                         close = true;
@@ -962,20 +966,23 @@ impl RivetApp {
             }
             self.reload_all();
         }
-        if let Some(n) = rename {
+        if rename.is_some() && fsops::in_trash(&path) {
+            // As with Rename: an item in the Trash keeps the name its note goes by.
+            st.name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        } else if let Some(n) = rename {
             let n = n.trim().to_string();
             if !n.is_empty() && !n.contains('/') {
                 let target = path.with_file_name(&n);
                 if target != path {
-                    if target.exists() {
-                        self.message(t!("error-name-used-title"), &t!("error-already-exists", name = n.as_str()));
-                        return open;
-                    }
-                    match std::fs::rename(&path, &target) {
+                    match crate::rename::one(&path, &target) {
                         Ok(()) => {
                             self.history.record(crate::undo::Step::Renamed(path.clone(), target.clone()));
                             st.path = target;
                             self.reload_all();
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                            self.message(t!("error-name-used-title"), &t!("error-already-exists", name = n.as_str()));
+                            return open;
                         }
                         Err(e) => {
                             self.message(t!("error-could-not-rename-title"), &e.to_string());

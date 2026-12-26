@@ -332,3 +332,55 @@ fn a_filter_runs_in_the_sandbox() {
     assert_eq!(formatted(&h.format("sly", "upper", &ctx, (4, true)).wait().unwrap()).as_deref(), Some("FN MAIN\n"));
     let _ = std::fs::remove_dir_all(&t);
 }
+
+/// Answers `initialize`, then stores a value each time a command is chosen.
+const KEEPER: &str = r#"#!/bin/sh
+read -r line
+printf '{"jsonrpc":"2.0","id":0,"result":{"api":3}}\n'
+while read -r line; do
+  id=$(printf %s "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  case "$line" in
+    *'"command"'*) printf '{"jsonrpc":"2.0","id":"s","method":"storage/set","params":{"key":"k","value":"v"}}\n{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id" ;;
+  esac
+done
+"#;
+
+/// The settings file is every app's: what a plugin stores through one app goes into the file as
+/// it is now, so a plugin turned off in another app (or by Rivet Manager) stays off.
+#[test]
+fn what_a_plugin_stores_never_undoes_a_switch_made_elsewhere() {
+    use rivet_ext::protocol::caps;
+    use rivet_ext::state::State;
+    let t = temp("stored");
+    let state = t.join("settings");
+    plugin(&t.join("plugins"), "keeper", "api=3\nprogram=./run.sh\ncommand.go=notes|Go", KEEPER);
+    let mut h = Host::with("notes", "0.8.0", vec![t.join("plugins")], Some(state.clone()));
+    h.set_capabilities(&[caps::PANELS, caps::STORAGE]);
+    h.set_data_root(t.join("data"));
+    h.set_on("keeper", true);
+    if h.plugins()[0].no_sandbox {
+        h.allow_unsandboxed("keeper", true);
+    }
+    let answer = h.command("keeper", "go", &Context::default());
+    // Another app turns it off, and turns another on, before this one looks at the file again.
+    let mut elsewhere = State::load(&state);
+    elsewhere.turn("keeper", false);
+    elsewhere.allow_unsandboxed("keeper", false);
+    elsewhere.turn("other", true);
+    elsewhere.save(&state).unwrap();
+    answer.wait().unwrap();
+    h.poll();
+    let now = State::load(&state);
+    assert!(!now.is_on("keeper") && now.is_on("other"), "{}", now.text());
+    assert_eq!(now.stored("keeper", "k"), Some("v"));
+    assert!(!h.plugins()[0].on, "and it's off here too");
+    assert!(h.manifest("keeper").is_none());
+    // A switch made here is added to the file as it is now, too.
+    let mut elsewhere = State::load(&state);
+    elsewhere.turn("third", true);
+    elsewhere.save(&state).unwrap();
+    h.set_on("keeper", true);
+    let now = State::load(&state);
+    assert!(now.is_on("keeper") && now.is_on("other") && now.is_on("third"), "{}", now.text());
+    let _ = std::fs::remove_dir_all(&t);
+}

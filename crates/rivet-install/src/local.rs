@@ -195,12 +195,16 @@ fn version_text(path: &Path) -> Option<String> {
     Some(out)
 }
 
-/// "Rivet Files 0.7.0", "rivet-notes 0.2.0" or "softcore 0.1.0" → the version (another program
-/// that happens to have the same name doesn't say "rivet" or "softcore").
+/// The programs whose names don't say "rivet", which say their own name before their version.
+const OTHER_NAMES: [&str; 2] = ["softcore ", "gaugectl "];
+
+/// "Rivet Files 0.7.0", "rivet-notes 0.2.0", "softcore 0.1.0" or "gaugectl 0.1.0" → the version
+/// (another program that happens to have the same name doesn't say "rivet", "softcore" or
+/// "gaugectl").
 pub fn parse_version_line(out: &str) -> Option<Version> {
     let line = out.lines().next()?.trim();
     let lower = line.to_lowercase();
-    if !lower.contains("rivet") && !lower.starts_with("softcore ") {
+    if !lower.contains("rivet") && !OTHER_NAMES.iter().any(|n| lower.starts_with(n)) {
         return None;
     }
     line.split_whitespace().last().and_then(Version::parse)
@@ -737,6 +741,19 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
+    /// An install is checked by asking the new program its version, and a program whose answer
+    /// isn't read is taken for one that doesn't start and put back: gaugectl's wasn't, so it
+    /// could never be installed or built here. Every program in the catalog says its name or
+    /// its title before its version.
+    #[test]
+    fn every_program_in_the_catalog_has_a_version_line_that_reads() {
+        for e in crate::catalog::known() {
+            for name in [&e.bin, &e.title] {
+                assert_eq!(parse_version_line(&format!("{name} 1.2.3\n")), Version::parse("1.2.3"), "{name}");
+            }
+        }
+    }
+
     #[test]
     fn where_installs_came_from() {
         let at = |p: &str| Installed {
@@ -776,7 +793,9 @@ mod tests {
             parse_version_line("softcore 0.1.0\n"),
             Version::parse("0.1.0")
         );
+        assert_eq!(parse_version_line("gaugectl 0.1.0\n"), Version::parse("0.1.0"));
         assert_eq!(parse_version_line("softcorex 0.1.0"), None);
+        assert_eq!(parse_version_line("gaugectlx 0.1.0"), None);
         assert_eq!(parse_version_line("rivet 2.1 (some other program)"), None);
         assert_eq!(parse_version_line("GNU coreutils 9.4"), None);
         assert_eq!(parse_version_line(""), None);

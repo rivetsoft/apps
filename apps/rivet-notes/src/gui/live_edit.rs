@@ -548,6 +548,19 @@ fn format(s: &live::St, hl: Option<Color32>, look: &LiveLook) -> TextFormat {
     }
 }
 
+/// The words of an "N links" count.
+fn link_count(p: &egui::Painter, count: usize, look: &LiveLook) -> std::sync::Arc<egui::Galley> {
+    p.layout_no_wrap(t!("bullet-links", count = count), rivet_look::fonts::ui_font(11.0), look.weak)
+}
+
+/// An "N links" count in `r`, naming the linking notes under the pointer (in `hit`).
+#[allow(clippy::too_many_arguments)]
+fn paint_link_count(ui: &egui::Ui, p: &egui::Painter, hit: Rect, r: Rect, words: std::sync::Arc<egui::Galley>, id: &str, from: &[String], look: &LiveLook) {
+    p.rect_filled(r, rivet_look::theme::r_sm(), look.weak.gamma_multiply(0.14));
+    p.galley(r.min + Vec2::new(6.0, 2.0), words, look.weak);
+    ui.interact(hit, egui::Id::unique(("bullet-links", id)), egui::Sense::hover()).on_hover_text(from.join("\n"));
+}
+
 /// A bullet-journal signifier drawn in its box's place.
 pub(super) fn sign_mark(p: &egui::Painter, r: Rect, sign: rivet_md::Sign, accent: Color32, weak: Color32) {
     use rivet_md::Sign;
@@ -679,14 +692,9 @@ pub(super) fn decorate(ui: &egui::Ui, text: &str, raw: Option<(usize, usize)>, h
                 // Other notes linking to this bullet: how many, with their names on hover.
                 if let Some(from) = look.linked.get(id).filter(|v| !v.is_empty()) {
                     let a = at(c);
-                    let font = rivet_look::fonts::ui_font(11.0);
-                    let label = t!("bullet-links", count = from.len());
-                    let g = p.layout_no_wrap(label, font, look.weak);
+                    let g = link_count(&p, from.len(), look);
                     let r = Rect::from_min_size(Pos2::new(a.left() + 8.0, a.center().y - g.size().y / 2.0 - 2.0), g.size() + Vec2::new(12.0, 4.0));
-                    p.rect_filled(r, rivet_look::theme::r_sm(), look.weak.gamma_multiply(0.14));
-                    p.galley(r.min + Vec2::new(6.0, 2.0), g, look.weak);
-                    let resp = ui.interact(r.intersect(out.text_clip_rect), egui::Id::unique(("bullet-links", id)), egui::Sense::hover());
-                    resp.on_hover_text(from.join("\n"));
+                    paint_link_count(ui, &p, r.intersect(out.text_clip_rect), r, g, id, from, look);
                 }
             }
             Deco::View { at: c, key } => {
@@ -787,6 +795,37 @@ pub(super) fn decorate(ui: &egui::Ui, text: &str, raw: Option<(usize, usize)>, h
                 p.line_segment([Pos2::new(x, y0), Pos2::new(x, y1)], Stroke::new(1.0, col));
                 nodes.guides.push(line);
             }
+        }
+    }
+    // A code block's or table's ID is on a line of its own, which takes no room: its count goes
+    // at the top of the block (left of a code block's language), or after a table's first row.
+    if !look.linked.is_empty() {
+        for (id, from) in text.split('\n').filter_map(crate::outline::id_line).filter_map(|id| look.linked.get_key_value(id)).filter(|(_, v)| !v.is_empty()) {
+            let Some(first) = crate::outline::find(text, &format!("^{id}")) else { continue };
+            let Some(block) = crate::outline::block_at(text, first) else { continue };
+            let byte: usize = text.split_inclusive('\n').take(first).map(str::len).sum();
+            if l.st.get(byte).is_some_and(|s| s.fold) {
+                continue;
+            }
+            let g = link_count(&p, from.len(), look);
+            let size = g.size() + Vec2::new(12.0, 4.0);
+            let min = match block.kind {
+                crate::outline::Kind::Code => {
+                    let line = text[byte..].split('\n').next().unwrap_or("").trim_start();
+                    let font = rivet_look::fonts::ui_font(11.0);
+                    let lang = p.layout_no_wrap(line.trim_start_matches(['`', '~']).trim().to_lowercase(), font.clone(), look.weak).size().x + 18.0;
+                    let copy = p.layout_no_wrap(t!("text-copy").into(), font, look.weak).size().x + 30.0;
+                    let right = (out.galley_pos.x + out.galley.rect.width() + 10.0).max(out.response.response.rect.right());
+                    Pos2::new(right - lang.max(copy) - size.x, at(starts[first]).top() - 1.0)
+                }
+                crate::outline::Kind::Table => {
+                    let end = at(line_end(first));
+                    Pos2::new(end.right() + 8.0, end.center().y - size.y / 2.0)
+                }
+                _ => continue,
+            };
+            let r = Rect::from_min_size(min, size);
+            paint_link_count(ui, &p, r.intersect(out.text_clip_rect.expand2(Vec2::new(12.0, 0.0))), r, g, id, from, look);
         }
     }
     ui.painter().set(under, egui::Shape::Vec(glows));
