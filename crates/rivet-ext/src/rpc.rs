@@ -278,7 +278,7 @@ impl Process {
             Sent::Yes => true,
             Sent::Closed => false,
             Sent::Full => {
-                let _ = self.child.kill();
+                crate::sandbox::stop(&mut self.child);
                 false
             }
         }
