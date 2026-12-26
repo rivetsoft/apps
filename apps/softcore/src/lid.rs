@@ -23,9 +23,44 @@ pub fn identity(name: &str, make: &str, model: &str, serial: &str) -> String {
     if known(serial) { format!("{} {} {}", make.trim(), model.trim(), serial.trim()) } else { name.to_string() }
 }
 
+/// Where the pointer goes when a display has gone, given the displays left (x, y, width,
+/// height): the middle of the one nearest to it. None when it is still on one of them, or
+/// when none is left, and it stays where it is.
+pub fn pointer_after(pos: (f64, f64), displays: &[(i32, i32, i32, i32)]) -> Option<(f64, f64)> {
+    let away = |&(x, y, w, h): &(i32, i32, i32, i32)| {
+        let dx = (x as f64 - pos.0).max(pos.0 - (x + w) as f64).max(0.0);
+        let dy = (y as f64 - pos.1).max(pos.1 - (y + h) as f64).max(0.0);
+        dx * dx + dy * dy
+    };
+    let on = |&(x, y, w, h): &(i32, i32, i32, i32)| pos.0 >= x as f64 && pos.0 < (x + w) as f64 && pos.1 >= y as f64 && pos.1 < (y + h) as f64;
+    if displays.iter().any(on) {
+        return None;
+    }
+    displays.iter().min_by(|a, b| away(a).total_cmp(&away(b))).map(|&(x, y, w, h)| (x as f64 + w as f64 / 2.0, y as f64 + h as f64 / 2.0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pointer_moves_to_the_middle_of_the_nearest_display_left() {
+        let left = (0, 0, 1280, 800);
+        let below = (0, 800, 1280, 1024);
+        // It was on a display on the right, level with the first.
+        assert_eq!(pointer_after((1500.0, 300.0), &[left, below]), Some((640.0, 400.0)));
+        // Down and to the right, nearer the one below.
+        assert_eq!(pointer_after((1500.0, 1500.0), &[left, below]), Some((640.0, 1312.0)));
+        // At the right edge of the first, which isn't on it.
+        assert_eq!(pointer_after((1280.0, 10.0), &[left]), Some((640.0, 400.0)));
+    }
+
+    #[test]
+    fn the_pointer_stays_on_a_display_still_there_or_with_none_left() {
+        assert_eq!(pointer_after((10.0, 10.0), &[(0, 0, 1280, 800)]), None);
+        assert_eq!(pointer_after((-100.0, 900.0), &[(-1920, 0, 1920, 1080)]), None);
+        assert_eq!(pointer_after((1500.0, 300.0), &[]), None);
+    }
 
     #[test]
     fn the_panel_goes_off_only_with_the_lid_closed_and_another_display_there() {
