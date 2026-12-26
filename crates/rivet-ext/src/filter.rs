@@ -75,7 +75,7 @@ fn filter(mut c: Command, prog: &str, text: &str, limit: Duration) -> Answer {
             break s;
         }
         if start.elapsed() > limit {
-            let _ = child.kill();
+            crate::sandbox::stop(&mut child);
             let _ = child.wait();
             return Err(t!("formatter-too-long", program = prog, seconds = limit.as_secs()));
         }

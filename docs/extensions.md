@@ -180,7 +180,8 @@ plugin's folder, with `RIVET_PLUGIN`, `RIVET_PLUGIN_DIR`, `RIVET_APP` and each s
 `RIVET_SET_KEY` in its environment. It keeps it running while the app runs, and stops it when the
 plugin is turned off, a setting changes (it starts again with the new one) or the app closes. A
 program that stops is started again on the next call, at most five times a minute; after that its
-calls say it's paused. Its standard error goes to the app's, for its author.
+calls say it's paused. What it prints on its standard error is passed on to the app's, for its
+author, with control characters taken out.
 
 Messages are JSON-RPC 2.0 objects, one per line. The app's requests:
 
@@ -244,6 +245,11 @@ On Linux its program runs in a sandbox too (built, `sandbox`), which holds it to
   socket, so it can't reach the session bus, Wayland, X11 or the compositor's own socket, and
   without `network` it can make no socket at all (on x86-64 and ARM64). From Linux 6.12 Landlock
   also keeps it from signalling programs outside the sandbox.
+- **Nothing of the session.** Under either, the program has a session of its own, with no
+  terminal of the app's (its standard error is a pipe the app reads), and the filter keeps it
+  from the kernel's keyrings. Under Landlock, `/dev` holds `null`, `zero`, `full`, `random` and
+  `urandom` and nothing else, as bubblewrap's does, and the program and what it started end with
+  the app.
 - **The files its calls name** are a Files action's paths, and the open note or file with its vault
   or folder for a plugin with `read`; read-only, and changeable with `write` too. A call that names
   something the running program can't reach starts it again with that added.

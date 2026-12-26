@@ -93,6 +93,22 @@ pub fn temp_dir(id: &str) -> PathBuf {
     base.join("rivet-plugins").join(id)
 }
 
+/// Stops a program started with [command] or [command_for], and what it started. Under
+/// Landlock it leads a process group of its own, which is stopped whole; bubblewrap's ends with
+/// bubblewrap. A program with no sandbox has no group of its own, and only it is stopped.
+pub fn stop(child: &mut std::process::Child) {
+    // Only while it still runs: once it has been waited for, its id can be another program's.
+    #[cfg(target_os = "linux")]
+    if matches!(child.try_wait(), Ok(None)) {
+        // SAFETY: it hasn't been waited for, so its id is still its own, and a group with that
+        // id is one it made.
+        unsafe {
+            libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL);
+        }
+    }
+    let _ = child.kill();
+}
+
 /// The environment a sandboxed program gets, before its own.
 fn base_env(tmp: &Path) -> Vec<(String, String)> {
     let mut env: Vec<(String, String)> = ["PATH", "HOME", "LANG", "LANGUAGE", "LC_ALL", "LC_MESSAGES", "LC_CTYPE", "TZ"].iter().filter_map(|k| std::env::var(k).ok().map(|v| (k.to_string(), v))).collect();
@@ -266,7 +282,11 @@ mod landlock {
 
     pub fn rules(dir: &Path, tmp: &Path, network: bool, grants: &[Grant]) -> Vec<Rule> {
         let rule = |p: &Path, access| CString::new(p.as_os_str().as_bytes()).ok().map(|path| Rule { path, access });
-        let mut out: Vec<Rule> = SYSTEM.iter().chain(["/proc", "/sys", "/dev"].iter()).filter_map(|s| rule(Path::new(s), READ)).collect();
+        let mut out: Vec<Rule> = SYSTEM.iter().chain(["/proc", "/sys"].iter()).filter_map(|s| rule(Path::new(s), READ)).collect();
+        // /dev by its names only, and the few devices every program needs, as bubblewrap's own
+        // /dev has them. The rest are the person's: what's typed into their terminals, other
+        // programs' shared memory, the camera and the microphone.
+        out.extend(rule(Path::new("/dev"), READ_DIR));
         out.extend(["/dev/null", "/dev/zero", "/dev/urandom", "/dev/random", "/dev/full"].iter().filter_map(|s| rule(Path::new(s), READ_FILE | WRITE_FILE)));
         if network {
             out.extend(rule(Path::new("/run/systemd/resolve"), READ));
@@ -311,6 +331,11 @@ mod landlock {
         // SAFETY: plain Landlock system calls on memory owned here and file descriptors opened
         // here, each closed before returning.
         unsafe {
+            // A session of its own and an end with the app's, as bubblewrap's --new-session and
+            // --die-with-parent give it: no terminal of the app's to read or type into, and one
+            // process group to stop.
+            libc::setsid();
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL as libc::c_ulong, 0, 0, 0);
             if libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 {
                 return Err(std::io::Error::last_os_error());
             }
@@ -347,8 +372,10 @@ mod landlock {
 }
 
 /// The system call filter both sandboxes add: no Unix socket (the session bus, Wayland, X11 and
-/// the compositor's own would each be a way out), no socket at all without `network`, and no
-/// io_uring, which makes sockets without the call. Pipes and `socketpair` are untouched.
+/// the compositor's own would each be a way out), no socket at all without `network`, no
+/// io_uring, which makes sockets without the call, and none of the kernel's keyrings, which
+/// come with the app's session whatever the sandbox hides (a Kerberos ticket is kept in one).
+/// Pipes and `socketpair` are untouched.
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 mod seccomp {
     /// One instruction of a classic BPF program (the kernel's `sock_filter`).
@@ -373,7 +400,7 @@ mod seccomp {
     const ARCH: u32 = 0xC000_00B7;
     const ALLOW: u32 = 0x7fff_0000;
     const ERRNO: u32 = 0x0005_0000;
-    const LEN: usize = 11;
+    const LEN: usize = 14;
 
     /// Reads the architecture and the call's number, then for `socket` its first argument.
     pub fn filter(network: bool) -> [Ins; LEN] {
@@ -388,8 +415,11 @@ mod seccomp {
             deny,
             ld(0),
             // Another ABI's numbers (x32) would slip past the names below.
-            jge(0x4000_0000, 5, 0),
-            jeq(libc::SYS_io_uring_setup as u32, 4, 0),
+            jge(0x4000_0000, 8, 0),
+            jeq(libc::SYS_io_uring_setup as u32, 7, 0),
+            jeq(libc::SYS_keyctl as u32, 6, 0),
+            jeq(libc::SYS_add_key as u32, 5, 0),
+            jeq(libc::SYS_request_key as u32, 4, 0),
             jeq(libc::SYS_socket as u32, 0, 2),
             ld(16),
             jeq(libc::AF_UNIX as u32, 1, if network { 0 } else { 1 }),
@@ -462,6 +492,41 @@ mod tests {
             assert_eq!(says(kind, true, &try_socket("AF_INET")), "open", "{kind:?}");
             assert_eq!(says(kind, false, "import socket, subprocess\na, b = socket.socketpair()\na.send(b'x')\nprint(subprocess.run(['echo', b.recv(1).decode()], capture_output=True, text=True).stdout.strip())"), "x", "{kind:?}");
         }
+    }
+
+    /// What comes with the app's session, whatever the sandbox hides of its files: the
+    /// kernel's keyrings, the terminals the person types into, and the session itself.
+    #[test]
+    fn no_keyring_and_no_terminal_of_the_persons() {
+        if crate::manifest::which("python3").is_none() || !cfg!(any(target_arch = "x86_64", target_arch = "aarch64")) {
+            eprintln!("no python3: skipped");
+            return;
+        }
+        // A terminal of the test's own, standing in for one the person has open.
+        let mut name: [libc::c_char; 128] = [0; 128];
+        // SAFETY: plain calls on a descriptor opened here and a buffer of the length given.
+        let master = unsafe { libc::posix_openpt(libc::O_RDWR | libc::O_NOCTTY) };
+        let made = master >= 0 && unsafe { libc::grantpt(master) == 0 && libc::unlockpt(master) == 0 && libc::ptsname_r(master, name.as_mut_ptr(), name.len()) == 0 };
+        assert!(made, "no terminal to try");
+        // SAFETY: ptsname_r wrote a string that ends inside the buffer.
+        let terminal = unsafe { std::ffi::CStr::from_ptr(name.as_ptr()) }.to_string_lossy().into_owned();
+        // Held by the filter (EACCES), or by whatever holds the tests themselves (EPERM, ENOSYS).
+        let keyring = format!("import ctypes\nlibc = ctypes.CDLL(None, use_errno=True)\nprint('held' if libc.syscall({}, 0, -3, 0) < 0 and ctypes.get_errno() in (13, 1, 38) else 'open')", libc::SYS_keyctl);
+        let read_terminal = format!("import os\ntry:\n    os.close(os.open('{terminal}', os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK))\n    print('open')\nexcept OSError:\n    print('held')");
+        let session = "import os\nprint('own' if os.getsid(0) == os.getpid() else 'shared')";
+        for kind in available() {
+            for network in [false, true] {
+                assert_eq!(says(kind, network, &keyring), "held", "{kind:?}, network {network}");
+            }
+            assert_eq!(says(kind, false, &read_terminal), "held", "{kind:?}");
+            // bubblewrap's is a new session too, led by the process it keeps above the program.
+            if matches!(kind, Kind::Landlock(_)) {
+                assert_eq!(says(kind, false, session), "own", "{kind:?}");
+            }
+            assert_eq!(says(kind, false, "print(open('/dev/urandom', 'rb').read(4) != b'' and open('/dev/null', 'w').write('x'))"), "1", "{kind:?}");
+        }
+        // SAFETY: opened above.
+        unsafe { libc::close(master) };
     }
 
     #[test]
