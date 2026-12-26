@@ -1272,12 +1272,7 @@ impl RivetApp {
                     prefs::card(ui, t!("prefs-folders"), |ui| {
                 egui::Grid::new("prefs-views").num_columns(2).spacing([18.0, 10.0]).min_col_width(110.0).show(ui, |ui| {
                     ui.label(t!("prefs-default-view"));
-                    ui.horizontal(|ui| {
-                        changed |= ui.selectable_value(&mut self.s.view, ViewMode::Icons, keys::ICONS.words()).changed();
-                        changed |= ui.selectable_value(&mut self.s.view, ViewMode::List, keys::LIST.words()).changed();
-                        changed |= ui.selectable_value(&mut self.s.view, ViewMode::Compact, keys::COMPACT.words()).changed();
-                        changed |= ui.selectable_value(&mut self.s.view, ViewMode::Columns, keys::COLUMNS.words()).changed();
-                    });
+                    changed |= rivet_look::widgets::segmented(ui, &mut self.s.view, &[(ViewMode::Icons, keys::ICONS.words()), (ViewMode::List, keys::LIST.words()), (ViewMode::Compact, keys::COMPACT.words()), (ViewMode::Columns, keys::COLUMNS.words())]).changed();
                     ui.end_row();
                 });
                 ui.add_space(4.0);
@@ -1287,9 +1282,7 @@ impl RivetApp {
                 ui.horizontal(|ui| {
                     ui.label(t!("prefs-sidebar-icons"));
                     ui.add_space(10.0);
-                    for (size, label) in [(0.0, t!("prefs-off")), (16.0, t!("prefs-small")), (20.0, t!("prefs-medium")), (24.0, t!("prefs-large"))] {
-                        changed |= ui.selectable_value(&mut self.s.sidebar_icon, size, label).changed();
-                    }
+                    changed |= rivet_look::widgets::segmented(ui, &mut self.s.sidebar_icon, &[(0.0, t!("prefs-off")), (16.0, t!("prefs-small")), (20.0, t!("prefs-medium")), (24.0, t!("prefs-large"))]).changed();
                 });
                     });
                 }

@@ -1,0 +1,1 @@
+- In Preferences, the choices on the Accounts, Reading, Writing and Appearance pages (Check every, Mark as read and the rest) are each one control with the chosen option lit, as Light or dark is on the Appearance page, where each option was a word of its own.

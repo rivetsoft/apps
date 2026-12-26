@@ -251,16 +251,10 @@ impl CalendarApp {
         prefs::card(ui, t!("days-and-times"), |ui| {
             prefs::grid(ui, "calendar-days", |ui| {
                 ui.label(t!("weeks-start-on"));
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.s.monday_first, true, rivet_cal::face::weekday_name(0, true));
-                    ui.selectable_value(&mut self.s.monday_first, false, rivet_cal::face::weekday_name(6, true));
-                });
+                rivet_look::widgets::segmented(ui, &mut self.s.monday_first, &[(true, &rivet_cal::face::weekday_name(0, true)), (false, &rivet_cal::face::weekday_name(6, true))]);
                 ui.end_row();
                 ui.label(t!("times"));
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.s.clock_24, true, "14:00");
-                    ui.selectable_value(&mut self.s.clock_24, false, "2 PM"); // check-app: allow (a time, as the 12-hour clock writes it)
-                });
+                rivet_look::widgets::segmented(ui, &mut self.s.clock_24, &[(true, "14:00"), (false, "2 PM")]); // check-app: allow (a time, as the 12-hour clock writes it)
                 ui.end_row();
             });
             ui.add_space(6.0);

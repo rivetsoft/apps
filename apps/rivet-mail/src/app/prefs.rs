@@ -276,18 +276,10 @@ impl MailApp {
                     section(ui, "Checking for mail", &mut |ui| {
                         grid(ui, "mail-check", &mut |ui| {
                             ui.label("Check every");
-                            ui.horizontal(|ui| {
-                                for m in [5, 10, 15, 30, 60] {
-                                    ui.selectable_value(&mut self.s.check_minutes, m, format!("{m} min"));
-                                }
-                            });
+                            rivet_look::widgets::segmented(ui, &mut self.s.check_minutes, &[(5, "5 min"), (10, "10 min"), (15, "15 min"), (30, "30 min"), (60, "60 min")]);
                             ui.end_row();
                             ui.label("First check brings down");
-                            ui.horizontal(|ui| {
-                                for (n, label) in [(200, "200"), (500, "500"), (2000, "2,000"), (10_000, "10,000")] {
-                                    ui.selectable_value(&mut self.s.first_sync, n, label);
-                                }
-                            });
+                            rivet_look::widgets::segmented(ui, &mut self.s.first_sync, &[(200, "200"), (500, "500"), (2000, "2,000"), (10_000, "10,000")]);
                             ui.end_row();
                         });
                         ui.add_space(4.0);
@@ -296,11 +288,7 @@ impl MailApp {
                 }
                 Page::Reading => {
                     section(ui, "Pictures from the internet", &mut |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.selectable_value(&mut self.s.pictures, Pictures::Ask, "Ask each time");
-                            ui.selectable_value(&mut self.s.pictures, Pictures::Known, "From people I write to");
-                            ui.selectable_value(&mut self.s.pictures, Pictures::Always, "Always show");
-                        });
+                        rivet_look::widgets::segmented_rows(ui, &mut self.s.pictures, &[(Pictures::Ask, "Ask each time"), (Pictures::Known, "From people I write to"), (Pictures::Always, "Always show")], ui.available_width());
                         ui.add_space(4.0);
                         hint(
                             ui,
@@ -312,11 +300,7 @@ impl MailApp {
                         );
                     });
                     section(ui, "Mark as read", &mut |ui| {
-                        ui.horizontal(|ui| {
-                            ui.selectable_value(&mut self.s.mark_read, MarkRead::Now, "Right away");
-                            ui.selectable_value(&mut self.s.mark_read, MarkRead::Later, "After 3 seconds");
-                            ui.selectable_value(&mut self.s.mark_read, MarkRead::Never, "Never");
-                        });
+                        rivet_look::widgets::segmented(ui, &mut self.s.mark_read, &[(MarkRead::Now, "Right away"), (MarkRead::Later, "After 3 seconds"), (MarkRead::Never, "Never")]);
                         if self.s.mark_read == MarkRead::Never {
                             ui.add_space(4.0);
                             hint(ui, "Use Mark as Read on the toolbar.");
@@ -353,10 +337,7 @@ impl MailApp {
                         ui.checkbox(&mut self.s.quote, "Quote the message you reply to");
                         ui.add_space(6.0);
                         ui.label("Write replies and forwards");
-                        ui.horizontal_wrapped(|ui| {
-                            ui.selectable_value(&mut self.s.reply_window, false, "Under the conversation");
-                            ui.selectable_value(&mut self.s.reply_window, true, "In a window");
-                        });
+                        rivet_look::widgets::segmented_rows(ui, &mut self.s.reply_window, &[(false, "Under the conversation"), (true, "In a window")], ui.available_width());
                         ui.add_space(4.0);
                         hint(ui, "The Pop out and Pop in buttons on a reply move it between the two while you write.");
                     });
@@ -387,10 +368,7 @@ impl MailApp {
                 Page::Appearance => {
                     prefs::appearance(ui, pal.as_ref(), &mut self.s.look);
                     section(ui, "Conversation list", &mut |ui| {
-                        ui.horizontal(|ui| {
-                            ui.selectable_value(&mut self.s.compact, false, "Comfortable");
-                            ui.selectable_value(&mut self.s.compact, true, "Compact");
-                        });
+                        rivet_look::widgets::segmented(ui, &mut self.s.compact, &[(false, "Comfortable"), (true, "Compact")]);
                         ui.add_space(4.0);
                         hint(ui, "Compact leaves out the line of each conversation's newest message.");
                         ui.add_space(6.0);
