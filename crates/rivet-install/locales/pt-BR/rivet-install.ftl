@@ -371,6 +371,7 @@ system-pacnew = { $count ->
 system-locked-by = { $program } está usando o gerenciador de pacotes. Tente de novo quando ele terminar.
 system-lock-stale = Um gerenciador de pacotes deixou a trava para trás. Se nada estiver sendo instalado, execute { $command } em um terminal e tente de novo.
 system-declined = A senha não foi informada, então nada foi atualizado.
+system-declined-partway = Só o chaveiro foi atualizado, porque a segunda senha não foi informada. Execute { $command } em um terminal para concluir o resto.
 system-cant-ask = { $program } não pode pedir sua senha aqui. Execute { $command } em um terminal.
 system-failed = A atualização parou: { $detail }. Execute { $command } em um terminal para concluí-la.
 system-failed-plain = A atualização parou. Execute { $command } em um terminal para ver o motivo.

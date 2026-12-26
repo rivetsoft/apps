@@ -57,7 +57,10 @@ One Update covers the packages, then Flatpak's apps.
 - **A keyring first.** When `archlinux-keyring`, `cachyos-keyring`, `rivet-keyring` or another
   `-keyring` package is among the updates, `pacman -Sy --needed --noconfirm -- KEYRINGS` runs
   before the rest, since new packages may be signed with keys only the new keyring has. That is a
-  second command, so the password is asked for twice that time.
+  second command, so the password is asked for twice that time. A second password that isn't
+  given leaves the keyring in and pacman's lists refreshed with the rest as it was, so it says
+  **Only the keyring was updated** with `sudo pacman -Syu` to finish, never that nothing was
+  updated.
 - **A question pacman would ask** (a conflict, a replacement it won't make by default) stops the
   update with pacman's own last line and `sudo pacman -Syu` to finish it in a terminal.
 - **The lock.** `db.lck` with a package manager running (pacman, pamac, yay, paru, PackageKit,

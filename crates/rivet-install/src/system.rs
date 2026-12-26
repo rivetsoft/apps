@@ -723,6 +723,9 @@ pub enum Problem {
     Locked(Lock),
     /// The password window was closed, or the password was wrong.
     Declined,
+    /// The keyring went in, then the second password wasn't given: the command that does the
+    /// rest.
+    Partway(String),
     /// Nothing here can ask for a password: the command to run instead.
     CantAsk(String),
     /// It ran and failed: its last words, and the command that finishes the job by hand.
@@ -737,9 +740,20 @@ impl Problem {
             Problem::Locked(Lock::Stale(f)) => t!("system-lock-stale", command = format!("sudo rm {}", f.display())),
             Problem::Locked(Lock::Free) => String::new(),
             Problem::Declined => t!("system-declined").into(),
+            Problem::Partway(c) => t!("system-declined-partway", command = c.as_str()),
             Problem::CantAsk(c) => t!("system-cant-ask", program = crate::host().title, command = c.as_str()),
             Problem::Failed(detail, c) if detail.is_empty() => t!("system-failed-plain", command = c.as_str()),
             Problem::Failed(detail, c) => t!("system-failed", detail = detail.as_str(), command = c.as_str()),
+        }
+    }
+
+    /// The same problem once the keyring is in. A password not given then leaves pacman's
+    /// lists refreshed and the keyring new with the rest as it was, which isn't "nothing was
+    /// updated": the rest has to follow.
+    fn after_keyring(self, by_hand: &str) -> Problem {
+        match self {
+            Problem::Declined => Problem::Partway(by_hand.to_string()),
+            other => other,
         }
     }
 }
@@ -917,7 +931,8 @@ pub fn update(env: &Env, p: &Platform, found: &Check, ask: Ask, said: &dyn Fn(St
                 held => return Err(Problem::Locked(held)),
             }
             let pacman = path("pacman", "sudo pacman -Syu")?;
-            if !found.keyrings.is_empty() {
+            let keyring = !found.keyrings.is_empty();
+            if keyring {
                 // The new packages may be signed with keys only the new keyring has.
                 said(Step::Keyring);
                 let mut argv = vec![pacman.clone(), "-Sy".into(), "--needed".into(), "--noconfirm".into(), "--".into()];
@@ -925,7 +940,7 @@ pub fn update(env: &Env, p: &Platform, found: &Check, ask: Ask, said: &dyn Fn(St
                 root(argv, &format!("sudo pacman -Sy --needed {}", found.keyrings.join(" ")), &mut log)?;
             }
             said(Step::Packages);
-            root(vec![pacman, "-Syu".into(), "--noconfirm".into()], "sudo pacman -Syu", &mut log)?;
+            root(vec![pacman, "-Syu".into(), "--noconfirm".into()], "sudo pacman -Syu", &mut log).map_err(|e| if keyring { e.after_keyring("sudo pacman -Syu") } else { e })?;
         }
         Some(Backend::PackageKit) if packages > 0 => {
             said(Step::Packages);

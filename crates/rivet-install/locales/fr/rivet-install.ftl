@@ -371,6 +371,7 @@ system-pacnew = { $count ->
 system-locked-by = { $program } utilise le gestionnaire de paquets. Réessayez quand il a terminé.
 system-lock-stale = Un gestionnaire de paquets a laissé son verrou. Si rien ne s'installe, exécutez { $command } dans un terminal, puis réessayez.
 system-declined = Le mot de passe n'a pas été donné, donc rien n'a été mis à jour.
+system-declined-partway = Seul le trousseau de clés a été mis à jour, car le second mot de passe n'a pas été donné. Exécutez { $command } dans un terminal pour terminer le reste.
 system-cant-ask = { $program } ne peut pas demander votre mot de passe ici. Exécutez { $command } dans un terminal.
 system-failed = La mise à jour s'est arrêtée : { $detail }. Exécutez { $command } dans un terminal pour la terminer.
 system-failed-plain = La mise à jour s'est arrêtée. Exécutez { $command } dans un terminal pour voir pourquoi.

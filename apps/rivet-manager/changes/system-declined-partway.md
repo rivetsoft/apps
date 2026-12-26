@@ -1,0 +1,1 @@
+- A system update with a keyring in it no longer says nothing was updated when the second password isn't given: the keyring is in by then, so it says so and names the command that finishes the rest.
