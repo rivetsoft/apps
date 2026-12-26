@@ -629,6 +629,42 @@ mod tests {
         assert_eq!(c("éa", "éb"), Less);
         assert_eq!(c("", ""), Equal);
     }
+    /// The keyboard's place and a Shift range's start stay on their items when the folder is
+    /// read again or sorted another way, and go with an item that is gone.
+    #[test]
+    fn the_keyboards_place_follows_its_item() {
+        use super::*;
+        let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("rivet-place-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for n in ["b.txt", "c.txt", "d.txt"] {
+            std::fs::write(dir.join(n), "x").unwrap();
+        }
+        let db = crate::mime::MimeDb::load();
+        let mut s = crate::settings::Settings::default();
+        let mut t = Tab::new(Location::Dir(dir.clone()));
+        t.reload(&db, &s);
+        let at = |t: &Tab, i: Option<usize>| i.map(|i| t.entries[t.visible[i]].name.clone());
+        (t.cursor, t.anchor) = (Some(1), Some(2));
+        // A file that sorts first arrives, as a download does.
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        t.reload(&db, &s);
+        assert_eq!((t.cursor, t.anchor), (Some(2), Some(3)));
+        s.sort_desc = !s.sort_desc;
+        t.resort(&db, &s);
+        assert_eq!((at(&t, t.cursor), at(&t, t.anchor)), (Some("c.txt".into()), Some("d.txt".into())));
+        assert_ne!(t.cursor, Some(2));
+        // Filtered out of the list, or deleted: nothing takes its place.
+        t.filter = "d".into();
+        t.resort(&db, &s);
+        assert_eq!((t.cursor, at(&t, t.anchor)), (None, Some("d.txt".into())));
+        t.filter.clear();
+        std::fs::remove_file(dir.join("d.txt")).unwrap();
+        t.reload(&db, &s);
+        assert_eq!((t.cursor, t.anchor), (None, None));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
     #[test]
     fn selection_found_through_the_index() {
         use super::*;
@@ -670,43 +706,6 @@ mod tests {
         assert_eq!(t.anchor, Some(2));
         std::fs::remove_dir_all(&dir).unwrap();
     }
-    /// The keyboard's place and a Shift range's start stay on their items when the folder is
-    /// read again or sorted another way, and go with an item that is gone.
-    #[test]
-    fn the_keyboards_place_follows_its_item() {
-        use super::*;
-        let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let dir = std::env::temp_dir().join(format!("rivet-place-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        for n in ["b.txt", "c.txt", "d.txt"] {
-            std::fs::write(dir.join(n), "x").unwrap();
-        }
-        let db = crate::mime::MimeDb::load();
-        let mut s = crate::settings::Settings::default();
-        let mut t = Tab::new(Location::Dir(dir.clone()));
-        t.reload(&db, &s);
-        let at = |t: &Tab, i: Option<usize>| i.map(|i| t.entries[t.visible[i]].name.clone());
-        (t.cursor, t.anchor) = (Some(1), Some(2));
-        // A file that sorts first arrives, as a download does.
-        std::fs::write(dir.join("a.txt"), "x").unwrap();
-        t.reload(&db, &s);
-        assert_eq!((t.cursor, t.anchor), (Some(2), Some(3)));
-        s.sort_desc = !s.sort_desc;
-        t.resort(&db, &s);
-        assert_eq!((at(&t, t.cursor), at(&t, t.anchor)), (Some("c.txt".into()), Some("d.txt".into())));
-        assert_ne!(t.cursor, Some(2));
-        // Filtered out of the list, or deleted: nothing takes its place.
-        t.filter = "d".into();
-        t.resort(&db, &s);
-        assert_eq!((t.cursor, at(&t, t.anchor)), (None, Some("d.txt".into())));
-        t.filter.clear();
-        std::fs::remove_file(dir.join("d.txt")).unwrap();
-        t.reload(&db, &s);
-        assert_eq!((t.cursor, t.anchor), (None, None));
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
     /// A pipe named like a picture is a pipe, so nothing tries to draw or preview it.
     #[test]
     fn a_pipe_is_not_what_its_name_says() {
