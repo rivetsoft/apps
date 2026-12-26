@@ -1,0 +1,1 @@
+- In Glass and Aged Beige, the tray icon is the Modern one, as the app's icon already was. Only Retro draws the Retro one.

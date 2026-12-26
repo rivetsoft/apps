@@ -36,7 +36,8 @@ impl Shown {
             Shown::Recording => (RECORDING, RECORDING_MODERN),
             Shown::Transcribing => (TRANSCRIBING, TRANSCRIBING_MODERN),
         };
-        if style == rivet_look::style::Style::Modern { modern } else { retro }
+        // Retro alone has pictures of its own; Glass and Aged Beige draw Modern's, as the apps' icons do.
+        if style == rivet_look::style::Style::Retro { retro } else { modern }
     }
 }
 
