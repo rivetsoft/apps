@@ -352,6 +352,37 @@ mod tests {
         }
     }
 
+    /// A copy is as old as what it was copied from: files, the folders around them and links.
+    #[test]
+    fn copies_keep_their_modified_times() {
+        use std::time::{Duration, SystemTime};
+        let root = std::env::temp_dir().join(format!("rivet-dates-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (album, to) = (root.join("Album"), root.join("to"));
+        std::fs::create_dir_all(album.join("2019")).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        std::fs::write(album.join("2019/beach.jpg"), "sand").unwrap();
+        std::os::unix::fs::symlink("2019/beach.jpg", album.join("favorite")).unwrap();
+        // Oldest last: setting a file's time doesn't change its folder's, and nothing is added after.
+        let day = |n: u64| SystemTime::UNIX_EPOCH + Duration::from_secs(1_500_000_000 + n * 86_400);
+        let set = |p: &Path, t: SystemTime| std::fs::File::open(p).unwrap().set_modified(t).unwrap();
+        set(&album.join("2019/beach.jpg"), day(1));
+        set(&album.join("2019"), day(2));
+        set(&album, day(3));
+        let modified = |p: &Path| std::fs::symlink_metadata(p).unwrap().modified().unwrap();
+        let link_made = modified(&album.join("favorite"));
+
+        let p = spawn_op(OpKind::Copy, vec![album.clone()], Some(to.clone()));
+        wait(&p);
+        assert_eq!(*p.errors.lock().unwrap(), Vec::<String>::new());
+        assert_eq!(modified(&to.join("Album/2019/beach.jpg")), day(1));
+        assert_eq!(modified(&to.join("Album/2019")), day(2));
+        assert_eq!(modified(&to.join("Album")), day(3));
+        assert_eq!(modified(&to.join("Album/favorite")), link_made);
+        assert_eq!(std::fs::read_to_string(to.join("Album/favorite")).unwrap(), "sand");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     #[test]
     fn names_and_copies() {
         assert_eq!(split_name("photo.jpg", false), ("photo".into(), ".jpg".into()));
@@ -400,37 +431,6 @@ mod tests {
         std::fs::create_dir(a.join("Untitled Folder")).unwrap();
         assert_eq!(unique_new_name(&a, "Untitled Folder"), a.join("Untitled Folder 2"));
         assert_eq!(human_size(1500), "1.5 kB");
-        std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    /// A copy is as old as what it was copied from: files, the folders around them and links.
-    #[test]
-    fn copies_keep_their_modified_times() {
-        use std::time::{Duration, SystemTime};
-        let root = std::env::temp_dir().join(format!("rivet-dates-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let (album, to) = (root.join("Album"), root.join("to"));
-        std::fs::create_dir_all(album.join("2019")).unwrap();
-        std::fs::create_dir_all(&to).unwrap();
-        std::fs::write(album.join("2019/beach.jpg"), "sand").unwrap();
-        std::os::unix::fs::symlink("2019/beach.jpg", album.join("favorite")).unwrap();
-        // Oldest last: setting a file's time doesn't change its folder's, and nothing is added after.
-        let day = |n: u64| SystemTime::UNIX_EPOCH + Duration::from_secs(1_500_000_000 + n * 86_400);
-        let set = |p: &Path, t: SystemTime| std::fs::File::open(p).unwrap().set_modified(t).unwrap();
-        set(&album.join("2019/beach.jpg"), day(1));
-        set(&album.join("2019"), day(2));
-        set(&album, day(3));
-        let modified = |p: &Path| std::fs::symlink_metadata(p).unwrap().modified().unwrap();
-        let link_made = modified(&album.join("favorite"));
-
-        let p = spawn_op(OpKind::Copy, vec![album.clone()], Some(to.clone()));
-        wait(&p);
-        assert_eq!(*p.errors.lock().unwrap(), Vec::<String>::new());
-        assert_eq!(modified(&to.join("Album/2019/beach.jpg")), day(1));
-        assert_eq!(modified(&to.join("Album/2019")), day(2));
-        assert_eq!(modified(&to.join("Album")), day(3));
-        assert_eq!(modified(&to.join("Album/favorite")), link_made);
-        assert_eq!(std::fs::read_to_string(to.join("Album/favorite")).unwrap(), "sand");
         std::fs::remove_dir_all(&root).unwrap();
     }
 }
