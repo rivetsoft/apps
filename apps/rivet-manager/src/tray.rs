@@ -269,8 +269,9 @@ pub fn run() -> ExitCode {
                     g.system = found.as_ref().map(|(summary, _)| summary.clone());
                 }
                 changed(&st);
-                if let Some((summary, signature)) = found {
-                    tell_system(&conn, &summary, &signature, &system_notice);
+                match found {
+                    Some((summary, signature)) => tell_system(&conn, &summary, &signature, &system_notice),
+                    None => close_notice(&conn, &system_notice),
                 }
             }
             Some(Cmd::Quit) => {
@@ -460,6 +461,13 @@ fn tell_system(conn: &Connection, summary: &str, signature: &str, notice: &Arc<M
     }
     let _ = std::fs::write(&file, signature);
     notify_with(conn, t!("notify-system"), summary, notice, &["default", t!("notify-open"), "update", t!("notify-system-update")]);
+}
+
+fn close_notice(conn: &Connection, notice: &Arc<Mutex<u32>>) {
+    let id = notice.lock().map(|mut n| std::mem::take(&mut *n)).unwrap_or(0);
+    if id != 0 {
+        let _ = conn.call_method(Some("org.freedesktop.Notifications"), "/org/freedesktop/Notifications", Some("org.freedesktop.Notifications"), "CloseNotification", &id);
+    }
 }
 
 fn notify(conn: &Connection, summary: &str, body: &str, notice: &Arc<Mutex<u32>>) {
