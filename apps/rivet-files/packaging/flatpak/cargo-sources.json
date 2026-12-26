@@ -2,8 +2,8 @@
     {
         "type": "git",
         "url": "https://github.com/rivetsoft/smithay",
-        "commit": "27acc1efc75489fbb127aae41892e415ae7c5e85",
-        "dest": "flatpak-cargo/git/smithay-27acc1e"
+        "commit": "35ee914fa6be1373268679dc9c562aff687a294d",
+        "dest": "flatpak-cargo/git/smithay-35ee914"
     },
     {
         "type": "archive",
@@ -5780,7 +5780,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/smithay-27acc1e/.\" \"cargo/vendor/smithay\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/smithay-35ee914/.\" \"cargo/vendor/smithay\""
         ]
     },
     {
@@ -5850,7 +5850,7 @@
     {
         "type": "shell",
         "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/smithay-27acc1e/smithay-drm-extras\" \"cargo/vendor/smithay-drm-extras\""
+            "cp -r --reflink=auto \"flatpak-cargo/git/smithay-35ee914/smithay-drm-extras\" \"cargo/vendor/smithay-drm-extras\""
         ]
     },
     {
@@ -8740,7 +8740,7 @@
     },
     {
         "type": "inline",
-        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/rivetsoft/smithay\"]\ngit = \"https://github.com/rivetsoft/smithay\"\nreplace-with = \"vendored-sources\"\nrev = \"27acc1efc75489fbb127aae41892e415ae7c5e85\"\n",
+        "contents": "[source.vendored-sources]\ndirectory = \"cargo/vendor\"\n\n[source.crates-io]\nreplace-with = \"vendored-sources\"\n\n[source.\"https://github.com/rivetsoft/smithay\"]\ngit = \"https://github.com/rivetsoft/smithay\"\nreplace-with = \"vendored-sources\"\nrev = \"35ee914fa6be1373268679dc9c562aff687a294d\"\n",
         "dest": "cargo",
         "dest-filename": "config"
     }

@@ -34,6 +34,7 @@ mod ipc;
 mod layout;
 mod lease;
 mod lid;
+mod limits;
 mod mesh;
 mod output_management;
 mod output_power;
@@ -199,6 +200,7 @@ fn main() {
     }
     // Which copy started is what tells an old session from an updated one in the log.
     tracing::info!("softcore {} from {}", env!("CARGO_PKG_VERSION"), std::env::current_exe().map_or_else(|_| "an unknown place".into(), |p| p.display().to_string()));
+    limits::raise();
     // Programs Softcore starts aren't waited for; this lets them go when they finish.
     unsafe {
         libc::signal(libc::SIGCHLD, libc::SIG_IGN);

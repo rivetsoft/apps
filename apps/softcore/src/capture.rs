@@ -87,10 +87,21 @@ impl State {
                 let win = self.wins.get(id)?;
                 let scale = win.output.as_deref().and_then(|n| self.output_named(n)).map(|o| o.current_scale().fractional_scale()).unwrap_or(1.0);
                 let size = win.window.geometry().size.to_f64().to_physical(scale).to_i32_round::<i32>();
-                (size.w > 0 && size.h > 0).then_some(size)
+                drawable(size).then_some(size)
             }
         }
     }
+}
+
+/// The most pixels across or down that Softcore draws a picture of a window at: its closing
+/// effect, a floating window's picture, a capture. More than any display shows.
+pub const LARGEST_PICTURE: i32 = 8192;
+
+/// Whether a picture of this size can be made. A window says how large it is, and with a
+/// viewport it can say two billion pixels: a texture that size is refused by a GPU, and
+/// overruns the stack in Mesa's software renderer.
+pub fn drawable(size: Size<i32, Physical>) -> bool {
+    (1..=LARGEST_PICTURE).contains(&size.w) && (1..=LARGEST_PICTURE).contains(&size.h)
 }
 
 /// Draw a source into memory and read it back, alpha as drawn (`Shot::make_opaque` for a
@@ -333,12 +344,21 @@ impl ImageCopyCaptureHandler for State {
     }
 
     fn new_session(&mut self, session: Session) {
+        // Smithay keeps every session it was asked for until told to let the dead ones go,
+        // each with the canvas Softcore drew for it: a program that takes a picture a second
+        // would otherwise leave a display's worth of memory behind each time.
+        self.image_copy_capture_state.cleanup();
         self.captures.sessions.push(session);
     }
 
     fn session_destroyed(&mut self, session: SessionRef) {
         self.captures.sessions.retain(|s| *s != session);
         self.captures.waiting.retain(|(s, _)| *s != session);
+        self.image_copy_capture_state.cleanup();
+    }
+
+    fn cursor_session_destroyed(&mut self, _session: smithay::wayland::image_copy_capture::CursorSessionRef) {
+        self.image_copy_capture_state.cleanup();
     }
 
     fn frame(&mut self, session: &SessionRef, frame: Frame) {
@@ -351,6 +371,16 @@ impl ImageCopyCaptureHandler for State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_is_made_only_at_a_size_a_texture_can_be() {
+        let size = |w, h| Size::<i32, Physical>::from((w, h));
+        assert!(drawable(size(1, 1)) && drawable(size(3840, 2160)) && drawable(size(LARGEST_PICTURE, LARGEST_PICTURE)));
+        // What a window with a viewport can claim to be: nothing is drawn into at that size.
+        for (w, h) in [(0, 0), (0, 100), (LARGEST_PICTURE + 1, 100), (100, 100_000), (1 << 24, 1 << 24), (i32::MAX, i32::MAX)] {
+            assert!(!drawable(size(w, h)), "{w}x{h}");
+        }
+    }
 
     #[test]
     fn damage_is_told_in_the_buffer_s_pixels_as_drawn() {

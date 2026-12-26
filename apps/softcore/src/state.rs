@@ -1220,6 +1220,7 @@ impl State {
     pub fn start(&self, command: &str) -> Option<std::process::Child> {
         let mut c = std::process::Command::new("sh");
         c.arg("-c").arg(command);
+        crate::limits::restore(&mut c);
         c.env("WAYLAND_DISPLAY", &self.socket).env("SOFTCORE_SOCKET", self.ipc.path()).env("XDG_CURRENT_DESKTOP", "softcore").env("XDG_SESSION_DESKTOP", "softcore").env("XDG_SESSION_TYPE", "wayland");
         // Under Glass, what shows through is kept to a band of lightness: Rivet's apps may then
         // make their surfaces clearer (rivet-look's `glass::banded`).

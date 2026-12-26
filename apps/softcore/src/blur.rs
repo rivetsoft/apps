@@ -198,6 +198,9 @@ fn one(renderer: &mut GlesRenderer, from: &GlesTexture, to: &mut GlesTexture, pr
 
 impl Backdrop {
     fn new(renderer: &mut GlesRenderer, size: Size<i32, Physical>, scale: f64, how: How) -> Option<Backdrop> {
+        if !crate::capture::drawable(size) {
+            return None;
+        }
         let mut make = |by: i32| -> Option<GlesTexture> { renderer.create_buffer(Fourcc::Abgr8888, ((size.w / by).max(1), (size.h / by).max(1)).into()).ok() };
         let sharp = make(1)?;
         let small = (1..=steps(how.strength).0).map(|i| make(1 << i)).collect::<Option<Vec<_>>>()?;
