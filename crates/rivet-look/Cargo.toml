@@ -3,7 +3,7 @@ name = "rivet-look"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "The look shared by Rivet apps: desktop colours, fonts, icon themes, Rivet's own icons, code colours and the egui theme"
+description = "The look shared by Rivet apps: desktop colors, fonts, icon themes, Rivet's own icons, code colors and the egui theme"
 license = "MIT OR Apache-2.0"
 publish = false
 

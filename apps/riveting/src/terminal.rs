@@ -377,8 +377,7 @@ impl App {
                     }
                     ui.add(egui::Label::new(view.shown.sentence.as_str()).wrap());
                     ui.add_space(12.0);
-                    let primary = |text: &str| egui::Button::new(RichText::new(text).color(theme::on(accent))).fill(accent);
-                    if view.shown.phase == Phase::Asleep && ui.add(primary("Wake Computer")).clicked() {
+                    if view.shown.phase == Phase::Asleep && ui.add(rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Wake Computer").color(ui.visuals().selection.stroke.color)))).clicked() {
                         let feed = view.fresh(&ctx, size);
                         view.link.ask(Ask::Wake(feed, size.cols, size.lines));
                     }
