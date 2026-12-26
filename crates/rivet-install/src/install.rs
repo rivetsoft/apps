@@ -21,6 +21,7 @@ use crate::releases::{Asset, Release, Version};
 use crate::{local, session};
 use rivet_i18n::t;
 use std::io::{Read, Seek, Write};
+use std::os::unix::process::CommandExt;
 
 /// Where a job is.
 #[derive(Clone, Debug, PartialEq)]
@@ -197,6 +198,15 @@ const TRIES: u32 = 4;
 /// The longest an app's installer is given (a release's takes a second or two).
 const INSTALLER_TIME: Duration = Duration::from_secs(300);
 
+/// [`INSTALLER_TIME`], or what a check gives the installer it runs.
+fn installer_time() -> Duration {
+    #[cfg(test)]
+    if let Some(ms) = tests::INSTALLER_MS.with(|m| m.get()) {
+        return Duration::from_millis(ms);
+    }
+    INSTALLER_TIME
+}
+
 /// The whole job, blocking. `set` hears each stage. The installed version when it worked.
 pub fn run(e: &Entry, r: &Release, set: &dyn Fn(Stage)) -> Result<Version, String> {
     job(e, r, None, set)
@@ -246,6 +256,11 @@ fn job(e: &Entry, r: &Release, saw: Option<Option<&Version>>, set: &dyn Fn(Stage
         return Ok(v);
     }
     local::name_taken(e)?;
+    // Copies an installer that was stopped halfway never moved in: with the app's lock held,
+    // nothing is writing them now.
+    for left in local::unfinished_copies(e) {
+        let _ = std::fs::remove_file(left);
+    }
     let dir = work_dir(e);
     std::fs::create_dir_all(&dir)
         .map_err(|err| t!("error-make-folder", path = dir.display().to_string(), error = err.to_string()))?;
@@ -688,16 +703,22 @@ fn run_installer(installer: &Path, folder: &Path, log: &Path) -> Result<(), Stri
         .stdin(Stdio::null())
         .stdout(out)
         .stderr(err)
+        // In a group of its own, so running out of time stops what it started with it.
+        .process_group(0)
         .spawn()
         .map_err(|err| t!("error-start-installer", error = err.to_string()))?;
     let start = Instant::now();
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break s,
-            Ok(None) if start.elapsed() < INSTALLER_TIME => {
+            Ok(None) if start.elapsed() < installer_time() => {
                 std::thread::sleep(Duration::from_millis(100))
             }
             _ => {
+                // The shell and everything it started (cp, the app adding its launcher entry):
+                // left running, they would go on writing under the version put back.
+                // SAFETY: kill on the process group this child leads.
+                unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(t!("error-installer-timeout").into());
@@ -935,6 +956,31 @@ fn quiet(cmd: &mut Command, what: Doing) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    thread_local! {
+        /// How long this thread's installers are given, in milliseconds, in place of INSTALLER_TIME.
+        pub(super) static INSTALLER_MS: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// An installer that runs out of time is stopped with everything it started, so nothing
+    /// goes on writing after the old version is put back.
+    #[test]
+    fn an_installer_out_of_time_stops_with_what_it_started() {
+        let dir = std::env::temp_dir().join(format!("rivet-install-timeout-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (script, mark) = (dir.join("install.sh"), dir.join("ran-on"));
+        std::fs::write(&script, format!("(sleep 2; touch '{}') &\nsleep 30\n", mark.display())).unwrap();
+        INSTALLER_MS.with(|m| m.set(Some(300)));
+        let started = Instant::now();
+        let said = run_installer(&script, &dir, &dir.join("install.log"));
+        INSTALLER_MS.with(|m| m.set(None));
+        assert_eq!(said, Err(t!("error-installer-timeout").into()));
+        assert!(started.elapsed() < Duration::from_secs(10), "it didn't wait for the installer");
+        std::thread::sleep(Duration::from_millis(3000));
+        assert!(!mark.exists(), "what the installer started ran on");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A program that says it's `says` when asked its version.
     fn program(p: &Path, says: &str) {
         let _ = std::fs::remove_file(p);
@@ -1025,6 +1071,16 @@ mod tests {
         launcher("rivet-notes");
         assert_eq!(backup.restore(notes, "it broke".into()), "it broke. Nothing was left installed");
         assert!(!bin.join("rivet-notes").exists() && !entry("rivet-notes").exists());
+
+        // Copies an installer never got to move in (it was stopped halfway) are found beside
+        // the program and among its libraries, and nothing else is.
+        let stale = [bin.join(".rivet-reader.rivet-new-4242"), lib.join("libpdfium.so.rivet-new-4242")];
+        for f in stale.iter().chain(&[bin.join(".rivet-reader.rivet-new-"), bin.join(".rivet-notes.rivet-new-7"), lib.join("libother.so")]) {
+            std::fs::write(f, "half").unwrap();
+        }
+        let mut found = local::unfinished_copies(reader);
+        found.sort();
+        assert_eq!(found, stale);
         let _ = std::fs::remove_dir_all(&home);
     }
 
