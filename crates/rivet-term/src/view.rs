@@ -45,7 +45,7 @@ pub struct Style {
     pub cursor: CursorStyle,
     /// Room around the text, in points.
     pub padding: f32,
-    /// Bold text in the bright colours (as many terminals do).
+    /// Bold text in the bright colors (as many terminals do).
     pub bold_is_bright: bool,
     /// Flash on the bell.
     pub visual_bell: bool,
@@ -525,7 +525,7 @@ struct Span {
     color: Color32,
 }
 
-/// Plain ASCII text along a row (spaces included), in sections of one colour and slant.
+/// Plain ASCII text along a row (spaces included), in sections of one color and slant.
 struct Run {
     row: usize,
     col: usize,
@@ -614,7 +614,7 @@ struct Snapshot {
     runs: Vec<Run>,
     glyphs: Vec<Glyph>,
     offset: i32,
-    /// Row, column, character, its colour and background, wide.
+    /// Row, column, character, its color and background, wide.
     cursor: Option<(usize, usize, char, Color32, Color32, bool)>,
     cursor_shape: alacritty_terminal::vte::ansi::CursorShape,
     history: usize,
@@ -624,7 +624,7 @@ struct Snapshot {
     holders: Vec<Holder>,
 }
 
-/// Add columns `a..b` of `row` to the last span when they continue it in the same colour.
+/// Add columns `a..b` of `row` to the last span when they continue it in the same color.
 fn extend(spans: &mut Vec<Span>, row: usize, a: usize, b: usize, color: Color32) {
     if let Some(s) = spans.last_mut()
         && s.row == row
@@ -649,7 +649,7 @@ fn snapshot(session: &Session, style: &Style) -> Snapshot {
     let cur = content.cursor;
     let show_cursor = content.mode.contains(TermMode::SHOW_CURSOR) && offset == 0;
     let mut snap = Snapshot { bg, fills: Vec::new(), underlines: Vec::new(), doubles: Vec::new(), strikes: Vec::new(), runs: Vec::new(), glyphs: Vec::new(), offset, cursor: None, cursor_shape: cur.shape, history: 0, screen_lines: 0, marks: Default::default(), holders: Vec::new() };
-    // A cell's colours (before the selection), from its own and its look.
+    // A cell's colors (before the selection), from its own and its look.
     let colors_of = |cfg: Color, cbg: Color, flags: Flags| {
         let mut fg = c.resolve(cfg, &set);
         let mut bg = c.resolve(cbg, &set);
@@ -691,7 +691,7 @@ fn snapshot(session: &Session, style: &Style) -> Snapshot {
         if (ch == ' ' || ch == '\0') && cell.bg == blank && !selected && !flags.intersects(Flags::INVERSE | Flags::ALL_UNDERLINES) && !(show_cursor && cur.point == indexed.point) {
             continue;
         }
-        // Neighbouring cells mostly look the same: resolve their colours once.
+        // Neighbouring cells mostly look the same: resolve their colors once.
         let key = (cell.fg, cell.bg, flags & LOOK);
         if last.0 != key {
             last = (key, colors_of(cell.fg, cell.bg, flags));
