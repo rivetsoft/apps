@@ -1,0 +1,2 @@
+- A plugin that prints without end, or stops reading what the app sends it, no longer makes the app use more and more memory.
+- A plugin turned off in another app, Rivet Manager or rivetctl stays off when a plugin here saves something.
