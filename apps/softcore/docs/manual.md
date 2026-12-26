@@ -520,7 +520,9 @@ output.DP-1=vrr=off           # never; the default
 
 `softcore msg outputs` says whether a display can (`vrr_supported`) and whether it is now
 (`vrr_enabled`), with the setting (`vrr_setting`). On HDMI some drivers make the screen flicker
-as it turns on or off, so `vrr=on` suits HDMI better than `vrr=fullscreen`. With it on and a
+as it turns on or off, so `vrr=on` suits HDMI better than `vrr=fullscreen`. A display that has
+to be set again to switch it (`vrr_needs_modeset`) blanks for a moment each time, so there
+`vrr=fullscreen` leaves it off and only `vrr=on` turns it on, for good. With it on and a
 window with the whole display, the pointer moving alone doesn't make the display refresh, and
 frames are drawn as soon as they come, since the display waits for them.
 
