@@ -1841,6 +1841,10 @@ impl Shell {
         self.system_shown = shown;
         // Likewise the panel and the dock (open apps).
         let prev = std::mem::replace(&mut self.prev_status, st.clone());
+        // An input method came or went: the seat's place for one is its, or free again.
+        if prev.input.as_ref().map(|i| i.engine) != st.input.as_ref().map(|i| i.engine) {
+            self.sync_osk();
+        }
         let front = |s: &sys::Status| s.workspaces.iter().find(|w| w.active).map(|w| (w.key.clone(), w.label.clone()));
         if let Some((key, name)) = front(&st).filter(|f| Some(f) != front(&prev).as_ref()) {
             self.event("workspace", &[("key", &key), ("name", &name)]);
@@ -1856,6 +1860,7 @@ impl Shell {
         // The Now Playing item's progress line, each time it moves a step.
         let step = |s: &sys::Status| (s.media_pos.1 > 0).then(|| s.media_pos.0 * 400 / s.media_pos.1);
         let panel_changed = panel_changed || (self.s.media_progress && step(&st) != step(&prev) && self.s.panels.iter().any(|p| p.has("media")));
+        let panel_changed = panel_changed || st.input != prev.input;
         let dock_changed = st.running != prev.running;
         // The dock item in a panel shows open apps too.
         let panel_changed = panel_changed || (dock_changed && self.s.panels.iter().any(|p| p.has("dock")));
@@ -2161,13 +2166,23 @@ impl Shell {
     /// After the settings or the seat changed: listen for text fields or stop, and give the
     /// keyboard on screen its new shape.
     fn sync_osk(&mut self) {
-        let listen = self.s.osk && self.s.osk_auto;
+        // An input method's own program (fcitx5, IBus) has the seat's one place for it: the
+        // keyboard then comes up by hand.
+        let listen = self.s.osk && self.s.osk_auto && !crate::input_source::has_seat();
         if listen && self.im.is_none() {
             if let (Some(mgr), Some(seat)) = (&self.im_mgr, &self.seat) {
                 self.im = Some(mgr.get_input_method(seat, &self.qh, ()));
             }
         } else if !listen && let Some(im) = self.im.take() {
             im.destroy();
+            // fcitx5 came while the place was taken, and was turned away: once this has
+            // gone out, it is told to try again.
+            if self.s.osk && self.s.osk_auto && crate::input_source::found().fcitx5_running {
+                std::thread::spawn(|| {
+                    std::thread::sleep(std::time::Duration::from_millis(400));
+                    crate::input_source::retake();
+                });
+            }
             if self.osk.auto {
                 self.osk_show(false, false);
             }
@@ -3051,6 +3066,16 @@ impl Shell {
             }
             Act::KeepAwake(on) => self.set_awake(on),
             Act::Osk => self.osk_show(!self.osk.shown, false),
+            Act::InputSource(engine, id) => {
+                // The bus or a program answers in its own time: on a thread, then read again.
+                let live = self.live.clone();
+                std::thread::spawn(move || {
+                    if let Err(e) = crate::input_source::switch(engine, &id) {
+                        eprintln!("rivet-shell: input source: {e}");
+                    }
+                    live.refresh(true);
+                });
+            }
             Act::FloatingLayout => sys::toggle_floating(self.comp),
             Act::Dnd(on) => {
                 self.event("dnd", &[("on", if on { "true" } else { "false" })]);

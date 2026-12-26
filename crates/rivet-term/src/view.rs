@@ -73,6 +73,8 @@ struct Memo {
     wheel: f32,
     /// The mouse button a program was told is down (for its release).
     reported: Option<u8>,
+    /// What an input method is composing, shown at the cursor until it's committed.
+    preedit: String,
 }
 
 /// The size of one cell for this font.
@@ -345,7 +347,14 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, rect: Rect, session: &mut Session, 
                     }
                     Some(b)
                 }
-                egui::Event::Ime(egui::ImeEvent::Commit(t)) => Some(t.into_bytes()),
+                egui::Event::Ime(egui::ImeEvent::Commit(t)) => {
+                    memo.preedit.clear();
+                    (!t.is_empty()).then(|| t.into_bytes())
+                }
+                egui::Event::Ime(egui::ImeEvent::Preedit { text, .. }) => {
+                    memo.preedit = text;
+                    None
+                }
                 // Ctrl+C, Ctrl+X and Ctrl+V reach egui as clipboard commands; a terminal sends
                 // their control characters (copy and paste are Ctrl+Shift+C / V).
                 egui::Event::Copy => Some(vec![0x03]),
@@ -487,10 +496,14 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, rect: Rect, session: &mut Session, 
         out.secondary = resp.interact_pointer_pos();
     }
     out.response = Some(resp.clone());
+    if !focused {
+        memo.preedit.clear();
+    }
+    let preedit = memo.preedit.clone();
     ctx.data_mut(|d| d.insert_temp(id, memo));
     // ---- drawing
     let now = ctx.input(|i| i.time);
-    draw(ui, rect, inner, cell, session, style, focused, link, now);
+    draw(ui, rect, inner, cell, session, style, focused, link, now, &preedit);
     if !focused && resp.hovered() && !reporting {
         ctx.set_cursor_icon(egui::CursorIcon::Text);
     }
@@ -831,7 +844,7 @@ fn block_parts(ch: char) -> Option<Vec<[f32; 4]>> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw(ui: &egui::Ui, rect: Rect, inner: Rect, cell: Vec2, session: &Session, style: &Style, focused: bool, link: Option<(usize, usize, usize)>, now: f64) {
+fn draw(ui: &egui::Ui, rect: Rect, inner: Rect, cell: Vec2, session: &Session, style: &Style, focused: bool, link: Option<(usize, usize, usize)>, now: f64, preedit: &str) {
     let snap = snapshot(session, style);
     let p = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     let c = &style.colors;
@@ -925,6 +938,25 @@ fn draw(ui: &egui::Ui, rect: Rect, inner: Rect, cell: Vec2, session: &Session, s
                 p.rect_filled(Rect::from_min_size(pos + Vec2::new(0.0, cell.y - 2.0), Vec2::new(w, 2.0)), 0.0, c.cursor);
             }
         }
+    }
+    // What an input method is composing, over the cursor and underlined; its list of
+    // candidates goes by the end of it.
+    if focused {
+        let pos = snap.cursor.map(|(row, col, ..)| at(row, col)).unwrap_or(inner.min);
+        let mut caret = Rect::from_min_size(pos, Vec2::new(1.0, cell.y));
+        if !preedit.is_empty() {
+            let galley = p.layout_no_wrap(preedit.to_string(), font.clone(), c.fg);
+            let w = (galley.size().x / cell.x).ceil() * cell.x;
+            let pos = Pos2::new(pos.x.min(rect.right() - w).max(rect.left()), pos.y);
+            let r = Rect::from_min_size(pos, Vec2::new(w, cell.y));
+            p.rect_filled(r, 0.0, bg);
+            p.galley(Pos2::new(pos.x, pos.y + (cell.y - galley.size().y) / 2.0), galley, c.fg);
+            p.line_segment([r.left_bottom() - Vec2::new(0.0, 1.5), r.right_bottom() - Vec2::new(0.0, 1.5)], Stroke::new(1.0, c.fg));
+            caret = Rect::from_min_size(r.right_top(), Vec2::new(1.0, cell.y));
+            p.rect_filled(Rect::from_min_size(r.right_top() - Vec2::new(1.0, 0.0), Vec2::new(1.5, cell.y)), 0.0, c.cursor);
+        }
+        let to_global = ui.ctx().layer_transform_to_global(ui.layer_id()).unwrap_or_default();
+        ui.ctx().output_mut(|o| o.ime = Some(egui::output::IMEOutput { purpose: egui::IMEPurpose::Terminal, rect: to_global * rect, cursor_rect: to_global * caret, should_interrupt_composition: false }));
     }
     // Scrolled back: where in the history, on the right edge.
     let offset = snap.offset;

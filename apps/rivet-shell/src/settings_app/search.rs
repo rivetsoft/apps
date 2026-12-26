@@ -114,6 +114,7 @@ pub const INDEX: &[Entry] = &[
     e(Page::Accessibility, "Seeing", "High contrast", "accessibility a11y contrast vision low sight readable outline black white strong"),
     e(Page::Accessibility, "Seeing", "Larger text", "accessibility a11y text size font scale bigger large print zoom vision every app"),
     e(Page::Accessibility, "On-screen keyboard", "On-screen keyboard", "accessibility a11y osk virtual keyboard touch type click keys pointer mouse dwell hover sticky"),
+    e(Page::Desktop, "Input methods", "Input methods", "ime fcitx5 ibus chinese japanese korean pinyin mozc hangul cjk language keyboard typing xmodifiers"),
     e(Page::Accessibility, "Motion", "Reduce motion", "accessibility a11y animations animation motion sickness still stop slide fade bounce spring"),
     e(Page::Appearance, "Panels and dock", "Panel and dock look", "corners radius rounded opacity transparency outline border"),
     e(Page::Appearance, "Panels and dock", "Panel popups float or attach", "popup widget float floating attached adhere joined drawer calendar quick settings menu"),

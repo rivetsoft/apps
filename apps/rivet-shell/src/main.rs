@@ -46,6 +46,7 @@ mod overview;
 mod upower;
 mod netcfg;
 mod notes;
+mod input_source;
 mod osk;
 mod notes_pop;
 mod panels;

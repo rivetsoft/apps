@@ -58,6 +58,7 @@ pub const ITEMS: &[(&str, &str, &str)] = &[
     ("notifications", "Notifications", "A bell, with a dot when there are new notifications"),
     ("clipboard", "Clipboard", "What you copied lately. Click to copy something again."),
     ("keyboard", "Keyboard", "Shows or hides the on-screen keyboard."),
+    ("input-source", "Input Source", "The input method or keyboard layout in use. Click to switch."),
     ("quick-settings", "Quick Settings", "Sliders, toggles and the notification history"),
     ("power", "Power Menu", "Lock, suspend, log out, restart, shut down"),
     ("spacer", "Spacer", "Blank space between items. Add as many as you like, each with its own width."),

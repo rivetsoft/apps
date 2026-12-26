@@ -5,6 +5,7 @@ mod app_shortcuts;
 mod appearance;
 mod backend;
 mod blur;
+mod candidates;
 mod capture;
 mod chord;
 mod clip;

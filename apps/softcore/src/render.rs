@@ -276,8 +276,16 @@ pub fn surface_elements_as(renderer: &mut GlesRenderer, surface: &WlSurface, at:
 }
 
 /// A surface's menus and tooltips, which go above everything else of its window.
-fn popup_elements(renderer: &mut GlesRenderer, surface: &WlSurface, at: Point<i32, Logical>, scale: Scale<f64>, out: &mut Vec<Elem>) {
-    for (popup, offset) in PopupManager::popups_for_surface(surface) {
+/// An input method's list of candidates is put by the caret here, on the display (`display`, in
+/// the coordinates `at` is in).
+fn popup_elements(renderer: &mut GlesRenderer, surface: &WlSurface, at: Point<i32, Logical>, display: Rectangle<i32, Logical>, scale: Scale<f64>, out: &mut Vec<Elem>) {
+    for (popup, mut offset) in PopupManager::popups_for_surface(surface) {
+        if let smithay::desktop::PopupKind::InputMethod(list) = &popup {
+            let origin = at - popup.geometry().loc;
+            let size = smithay::desktop::utils::bbox_from_surface_tree(list.wl_surface(), (0, 0)).size;
+            offset = crate::candidates::place(list.text_input_rectangle(), size, Rectangle::new(display.loc - origin, display.size));
+            list.set_location(offset);
+        }
         surface_elements(renderer, popup.wl_surface(), at + offset - popup.geometry().loc, scale, 1.0, out);
     }
 }
@@ -316,7 +324,7 @@ fn layer_elements(state: &mut State, renderer: &mut GlesRenderer, output: &Outpu
     // Menus of every surface on the layer first, so a neighbour never covers one.
     let layers: Vec<_> = map.layers_on(layer).rev().filter_map(|l| map.layer_geometry(l).map(|g| (l.clone(), l.wl_surface().clone(), g, state.config.layer_rule(l.namespace())))).collect();
     for (_, surface, g, _) in &layers {
-        popup_elements(renderer, surface, g.loc, scale, out);
+        popup_elements(renderer, surface, g.loc, Rectangle::from_size(State::output_geometry(output).size), scale, out);
     }
     let look = state.ui.look(&state.config);
     for (l, surface, g, rule) in &layers {
@@ -809,7 +817,8 @@ fn window_elements(state: &mut State, renderer: &mut GlesRenderer, t: &Tile, sca
         let cut = edges.shape(state, outer, scale);
         if grow.is_none() {
             let from = out.len();
-            popup_elements(renderer, &surface, at, scale, out);
+            let display = win.output.as_deref().and_then(|name| state.outputs.iter().find(|o| o.name() == name)).map(|o| Rectangle::from_size(State::output_geometry(o).size)).unwrap_or_else(|| Rectangle::new(at, (i32::MAX / 2, i32::MAX / 2).into()));
+            popup_elements(renderer, &surface, at, display, scale, out);
             if let Some((shape, program)) = &cut {
                 let window = logical(outer).to_physical_precise_round(scale);
                 cut_from(out, from, |e| shape.cut_inside(program, e, scale, window));

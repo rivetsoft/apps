@@ -1,0 +1,3 @@
+- **Input sources on the panel.** The new Input Source item shows what the keyboard types with: fcitx5's or IBus's input method (拼, あ, 한), or the keyboard layout on Softcore. Click for the next one, right-click for the one before. It hides while there is only one.
+- Settings' Desktop page has an Input methods card: it says whether fcitx5 or IBus is installed and running, opens its setup window, and on Softcore starts it with the session, X11 apps included.
+- The on-screen keyboard no longer gets in the way of fcitx5 or IBus while one runs or is set to start: Chinese, Japanese and Korean typing keeps working, and the keyboard comes up from its panel item or Mod+Alt+K.

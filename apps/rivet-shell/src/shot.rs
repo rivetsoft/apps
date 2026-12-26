@@ -180,6 +180,7 @@ pub fn demo_status() -> Status {
         power: demo_power(),
         cpu: 23.0,
         mem: (6_700_000_000, 16_000_000_000),
+        input: Some(crate::input_source::fcitx_sources(&[("keyboard-us".into(), String::new()), ("pinyin".into(), String::new()), ("mozc".into(), String::new())], &[], "pinyin")),
     };
     // RIVET_SHELL_PLAYERS=0: nothing playing.
     if std::env::var("RIVET_SHELL_PLAYERS").as_deref() == Ok("0") {

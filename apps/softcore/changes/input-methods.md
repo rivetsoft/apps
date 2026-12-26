@@ -1,0 +1,3 @@
+- An input method's list of candidates (fcitx5, IBus) shows by the caret: under it, above it where there is no room beneath, and never off the display's edge. It used to sit in the window's corner for GTK and Rivet apps, whose carets have no width.
+- `softcore msg keyboard-layouts` lists the keyboard's layouts and the one in use, and `softcore msg keyboard-layout next` (or `prev`, or a number) switches. Rivet Shell's new Input Source item uses them.
+- With `--headless`, `softcore msg debug button CODE press|release` presses a pointer's button, for checks.

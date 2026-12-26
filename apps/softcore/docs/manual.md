@@ -271,10 +271,35 @@ Mod+Alt+K shows and hides Rivet Shell's on-screen keyboard (it runs `rivet-shell
 which types through the virtual keyboard Softcore gives trusted programs. Turn the keyboard
 on, and pick how it shows, in Rivet Shell's Settings, on the Accessibility page.
 
+### Input methods
+
+Chinese, Japanese and Korean are typed through an input method: fcitx5 (with
+`fcitx5-chinese-addons`, `fcitx5-mozc` or `fcitx5-hangul`) or IBus. Softcore gives it the
+keys of whatever text field has the keyboard and shows its list of candidates by the caret:
+under it, or above it at the bottom of the display.
+
+```
+spawn=fcitx5 -d
+env.XMODIFIERS=@im=fcitx
+```
+
+Rivet's apps, GTK and Qt reach the input method through Wayland's text input, so
+`GTK_IM_MODULE` and `QT_IM_MODULE` stay unset. `XMODIFIERS` is for X11 programs only (through
+xwayland-satellite), where fcitx5 draws its own list. Rivet Shell's Settings writes both
+lines from the Input methods card on its Desktop page, and its Input Source panel item shows
+and switches the input method in use.
+
+Only one input method can run at a time. Rivet Shell's on-screen keyboard comes up for text
+fields on its own only while no input method runs, so it never gets in the way of fcitx5 or
+IBus. While one runs, open the keyboard from its panel item or with Mod+Alt+K.
+
+Without an input method, `xkb_layout=us,de` gives the keyboard two layouts:
+`softcore msg keyboard-layout next` switches, and the same panel item shows which is in use.
+
 They apply to keyboards, not to on-screen or virtual keyboards. The modifiers are told by
 evdev's codes, so a layout that moves Ctrl to Caps Lock (`ctrl:nocaps`) isn't sticky there yet.
 With `--headless`, `softcore msg debug key CODE press|release` sends a key by its evdev code
-through them.
+through them. `debug button CODE press|release` presses a pointer's button (272 is the left one).
 
 ### Chords
 
@@ -1077,6 +1102,8 @@ view. A touchscreen or a pen still lands where it would unzoomed.
 softcore msg windows            # also: outputs, workspaces, layers, focused-window, focused-output
 softcore msg -j workspaces      # as one line of JSON
 softcore msg workspace-homes    # each workspace's display, and the display it belongs on
+softcore msg keyboard-layouts   # the keyboard's layouts by name, and which is in use
+softcore msg keyboard-layout next   # switch layout: next, prev, or its number from 0
 softcore msg lid                # whether the lid is closed, and the laptop's screen is on
 softcore msg action focus-workspace 2
 softcore msg action close-window --id 4

@@ -397,6 +397,8 @@ pub enum Act {
     KeepAwake(bool),
     /// Show or hide the on-screen keyboard.
     Osk,
+    /// Type with another input method or layout: who switches, and to which.
+    InputSource(crate::input_source::Engine, String),
     /// Float the windows of the workspace with the focus, or put them back in columns.
     FloatingLayout,
     NextProfile,

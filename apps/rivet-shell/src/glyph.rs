@@ -447,6 +447,9 @@ pub fn item(p: &egui::Painter, id: &str, c: Pos2, col: Color32, accent: Color32,
         "notifications" => bell(p, c, col, false),
         "clipboard" => clipboard(p, c, col),
         "keyboard" => keyboard(p, c, col),
+        "input-source" => {
+            p.text(c, egui::Align2::CENTER_CENTER, "あ", rivet_look::fonts::ui_font(13.0), col);
+        }
         "wallpaper" => picture(p, c, col),
         "quick-settings" => quick(p, c, col, quick_icon),
         "power" => power(p, c, col),

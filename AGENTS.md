@@ -44,7 +44,7 @@ app, or `--workspace` for everything.
 
 | Crate | What it holds |
 | --- | --- |
-| `rivet-look` | The shared look: live desktop colors, fonts (with color emoji from the system's emoji font, through epaint's `color_fonts`), icon themes, Rivet's own icons, code colors, the egui theme, in-app windows. |
+| `rivet-look` | The shared look: live desktop colors, fonts (with color emoji from the system's emoji font, through epaint's `color_fonts`), icon themes, Rivet's own icons, code colors, the egui theme, in-app windows. For input methods (fcitx5, IBus), `ime` drops the windowing library's reports that change nothing, which otherwise made a window with a text field draw itself over and over. |
 | `rivet-kit` | Checks and screenshots: the software renderer that draws a window in memory. Built optimised even in debug builds, so put pixel-heavy code here. Re-exports `rivet-mem` as `rivet_kit::mem`. |
 | `rivet-mem` | Memory hygiene with no interface: the allocator's setup (call `alloc::setup()` first in `main`), handing freed memory back, caches kept to a size in bytes, file bytes read once per process, and how much memory a process uses. Numbers in `docs/memory.md`. |
 | `rivet-xdg` | Desktop plumbing with no interface: XDG folders, bookmarks, drives, file types, default apps, launching, the trash, secrets in the keyring, and what an app had open, kept for the desktop to put back after a login (`session`: Files' tabs, Edit's folder and files). |

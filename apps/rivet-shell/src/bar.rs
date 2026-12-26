@@ -184,6 +184,7 @@ fn want(b: &Bar, id: &str) -> Option<(f32, bool)> {
         "notifications" => (if b.m.extra.notifying { SLOT } else { return None }, false),
         "clipboard" => (if b.m.extra.clip.is_some() { SLOT } else { return None }, false),
         "keyboard" => (SLOT, false),
+        "input-source" => (if st.input.as_ref().is_some_and(|i| i.list.len() > 1) { SLOT } else { return None }, false),
         "softcore" => (if b.m.compositor == crate::sys::Compositor::Softcore { SLOT } else { return None }, false),
         "dock" => (crate::dock_ui::width(&b.dock)?, false),
         "tray" => {
@@ -240,6 +241,7 @@ fn want_down(b: &Bar, id: &str) -> Option<(f32, bool)> {
         "notifications" => (if b.m.extra.notifying { SLOT } else { return None }, false),
         "clipboard" => (if b.m.extra.clip.is_some() { SLOT } else { return None }, false),
         "keyboard" => (SLOT, false),
+        "input-source" => (if st.input.as_ref().is_some_and(|i| i.list.len() > 1) { SLOT } else { return None }, false),
         "softcore" => (if b.m.compositor == crate::sys::Compositor::Softcore { SLOT } else { return None }, false),
         "ai" => {
             let n = ai_parts(b).len();
@@ -2011,6 +2013,23 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             glyph::keyboard(&p, r.center(), fg);
             if resp.on_hover_text(t!("bar-on-screen-keyboard")).clicked() {
                 b.acts.push(Act::Osk);
+            }
+        }
+        // The source in use by its few characters; a click goes to the next, a right-click
+        // to the one before.
+        "input-source" => {
+            let resp = b.button(ui, r, id);
+            if let Some(input) = &b.m.status.input
+                && let Some(now) = input.now()
+            {
+                p.text(r.center(), egui::Align2::CENTER_CENTER, &now.label, rivet_look::fonts::ui_font(12.5), fg);
+                let resp = resp.on_hover_text(&now.name);
+                let by = if resp.clicked() { 1 } else if resp.secondary_clicked() { -1 } else { 0 };
+                if by != 0
+                    && let Some(to) = input.step(by)
+                {
+                    b.acts.push(Act::InputSource(input.engine, to.id.clone()));
+                }
             }
         }
         "softcore" => {

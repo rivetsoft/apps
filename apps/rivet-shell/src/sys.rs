@@ -234,6 +234,8 @@ pub struct Status {
     pub cpu: f32,
     /// Memory used and total, in bytes.
     pub mem: (u64, u64),
+    /// What the keyboard types: the input method's sources, or the layouts (none: neither).
+    pub input: Option<crate::input_source::Sources>,
 }
 
 /// The latest status, and a counter bumped whenever it changes.
@@ -450,6 +452,8 @@ pub fn start(compositor: Compositor, wake: impl Fn() + Send + 'static) -> Live {
             // (the battery's health, devices' batteries).
             let bus = crate::upower::system();
             let mut power_details: (Option<u32>, Vec<crate::upower::Gadget>) = (None, Vec::new());
+            let mut input = crate::input_source::Reader::default();
+            let mut input_at = Instant::now() - Duration::from_secs(60);
             let long_ago = Instant::now() - Duration::from_secs(60);
             let (mut slow_at, mut tick_at, mut comp_at, mut audio_at, mut media_at) = (long_ago, long_ago, long_ago, long_ago, long_ago);
             // Where the track was when the player was last asked, to count on from.
@@ -503,6 +507,11 @@ pub fn start(compositor: Compositor, wake: impl Fn() + Send + 'static) -> Live {
                 } else if playing {
                     let now = media_from.0 + media_at.elapsed().as_secs() as u32;
                     next.media_pos = (if media_from.1 > 0 { now.min(media_from.1) } else { now }, media_from.1);
+                }
+                // Every couple of seconds, and at once when asked to look again (a switch).
+                if all || input_at.elapsed() >= Duration::from_millis(2500) {
+                    input_at = Instant::now();
+                    next.input = input.read(compositor);
                 }
                 if tick_at.elapsed() >= TICK {
                     tick_at = Instant::now();
