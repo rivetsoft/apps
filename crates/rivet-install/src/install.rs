@@ -430,7 +430,9 @@ fn install_compositor(
     }
 }
 
-/// Copied beside its place and moved in, so a copy that is running goes on running.
+/// Copied beside its place, written through to the disk and moved in, so a copy that is running
+/// goes on running, and a power cut just after leaves the old program or the new one, never an
+/// empty one under its name.
 fn put_program(from: &Path, to: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     let beside = to.with_file_name(format!(
@@ -439,6 +441,7 @@ fn put_program(from: &Path, to: &Path) -> Result<(), String> {
     ));
     std::fs::copy(from, &beside)
         .and_then(|_| std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o755)))
+        .and_then(|()| std::fs::File::open(&beside)?.sync_all())
         .and_then(|()| std::fs::rename(&beside, to))
         .map_err(|err| {
             let _ = std::fs::remove_file(&beside);
@@ -1198,6 +1201,26 @@ mod tests {
         assert_eq!(std::fs::read_dir(&lib).unwrap().count(), 1, "nothing left beside it");
         assert_eq!(local::version_of(&bin.join("rivet-reader")), Version::parse("0.3.0"));
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// A compositor's program goes in whole: over the one that's there, runnable, with nothing
+    /// left beside it.
+    #[test]
+    fn a_program_is_moved_in_whole() {
+        let dir = std::env::temp_dir().join(format!("rivet-install-put-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        let (new, to) = (dir.join("new"), dir.join("bin/softcore"));
+        program(&to, "softcore 0.8.0");
+        program(&new, "softcore 0.9.0");
+        put_program(&new, &to).unwrap();
+        assert_eq!(local::version_of(&to), Version::parse("0.9.0"));
+        assert_eq!(std::fs::read_dir(dir.join("bin")).unwrap().count(), 1, "nothing left beside it");
+        // Nowhere to put it: the one that's there stays, and nothing is left beside it.
+        assert!(put_program(&dir.join("missing"), &to).is_err());
+        assert_eq!(local::version_of(&to), Version::parse("0.9.0"));
+        assert_eq!(std::fs::read_dir(dir.join("bin")).unwrap().count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
