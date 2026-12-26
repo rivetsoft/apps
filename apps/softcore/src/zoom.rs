@@ -6,9 +6,11 @@ use std::collections::HashMap;
 
 use serde_json::{Value, json};
 use smithay::backend::renderer::ContextId;
+use smithay::backend::renderer::damage::OutputDamageTracker;
+use smithay::backend::renderer::element::Id;
 use smithay::backend::renderer::gles::GlesTexture;
 use smithay::output::Output;
-use smithay::utils::{Logical, Point, Rectangle, Size};
+use smithay::utils::{Logical, Physical, Point, Rectangle, Size};
 
 use crate::config::ZoomChange;
 use crate::layout::WinId;
@@ -44,8 +46,23 @@ pub struct Zoom {
     /// Each display's view: its top-left corner in the display's coordinates, and the level
     /// it was drawn at.
     views: HashMap<String, (Point<f64, Logical>, f64)>,
-    /// Each display's frame drawn at its usual size, kept to be drawn into again.
-    pub pictures: HashMap<String, (ContextId<GlesTexture>, GlesTexture)>,
+    /// Each display's frame drawn at its usual size, kept to be drawn into again, by the
+    /// display's name and whether the cursor and the panels are in it: a capture can ask for
+    /// the frame without them, and with a picture of its own it never makes the display's
+    /// look changed.
+    pub pictures: HashMap<(String, bool, bool), Picture>,
+}
+
+/// A display's frame drawn at its usual size. Only what changed is drawn into it again, and
+/// it takes a new name only then, so a display whose magnified picture didn't change isn't
+/// drawn again.
+pub struct Picture {
+    pub context: ContextId<GlesTexture>,
+    pub texture: GlesTexture,
+    pub size: Size<i32, Physical>,
+    pub scale: f64,
+    pub tracker: OutputDamageTracker,
+    pub id: Id,
 }
 
 impl Default for Zoom {
@@ -142,7 +159,7 @@ pub fn view(state: &mut State, output: &Output) -> Option<Rectangle<f64, Logical
     let level = state.zoom.level;
     if level <= ON {
         state.zoom.views.remove(&name);
-        state.zoom.pictures.remove(&name);
+        state.zoom.pictures.retain(|(n, _, _), _| *n != name);
         return None;
     }
     let geo = State::output_geometry(output);

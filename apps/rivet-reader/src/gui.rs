@@ -799,10 +799,7 @@ impl DocsApp {
 
     /// A tooltip's words, with the command's key now after them when it has one.
     fn tip(&self, text: &str, cmd: Cmd) -> String {
-        match self.key_of(cmd) {
-            k if k.is_empty() => text.to_string(),
-            k => t!("tip-with-keys", tip = text, keys = k),
-        }
+        rivet_look::keys::with_keys(text, &self.key_of(cmd))
     }
 
     /// A menu row that runs a command, with its key now beside it.
@@ -1147,7 +1144,7 @@ impl DocsApp {
                 edit.request_focus();
             }
             let n = self.find.hits.len();
-            let tip = |text: &str, fixed: &str, k: String| if k.is_empty() { t!("tip-with-keys", tip = text, keys = fixed) } else { t!("tip-with-keys", tip = text, keys = format!("{fixed}, {k}")) };
+            let tip = |text: &str, fixed: &str, k: String| if k.is_empty() { rivet_look::keys::with_keys(text, fixed) } else { rivet_look::keys::with_keys(text, &format!("{fixed}, {k}")) };
             if tool(ui, Glyph::Up, &tip(t!("find-previous"), "Shift+Enter", self.key_of(Cmd::FindPrevious)), n > 0, false).clicked() || (enter && back) {
                 self.find_step(false);
             }

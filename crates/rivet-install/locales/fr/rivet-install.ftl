@@ -79,6 +79,7 @@ restore-nothing-left = { $error }. Rien n’est resté installé
 restore-some-left = { $error }. Une partie est encore là ({ $detail })
 restore-back = { $error }. { $app } est revenu tel qu’il était
 restore-failed = { $error }. La remise en place de { $app } a échoué elle aussi ({ $detail }) : réinstallez-le
+interrupted-note = L’installation de { $app } { $version } ne s’est pas terminée. Réinstallez-le pour corriger cela.
 
 ## Installing a compositor (Softcore), which also goes on the login screen.
 
@@ -188,6 +189,7 @@ error-name-taken = { $path } est { $app } d’avant le renommage de son programm
 error-start = impossible de la lancer : { $error }
 error-remove = impossible de supprimer { $path } : { $error }
 needs-client = Nécessite { $program } { $version } ou plus récent
+withdrawn = { $version } a été retirée à cause d’un problème
 
 ## Settings files written by Rivet Manager and rivetctl. Clauses after "Couldn’t save: ".
 
@@ -331,6 +333,7 @@ build-needs-files = La compilation nécessite les fichiers de développement de 
 stage-building = Compilation depuis les sources…
 stage-building-of = Compilation… { $done } sur { $total }
 stage-waiting = En attente d'une autre compilation…
+stage-queued = En attente de son tour…
 build-cancelled = la compilation a été annulée
 build-needs-git = compiler depuis les sources demande git : installez-le, puis réessayez
 build-needs-rust = compiler depuis les sources demande cargo, de Rust : installez-le depuis rustup.rs, puis réessayez

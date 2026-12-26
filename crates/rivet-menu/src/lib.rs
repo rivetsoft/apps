@@ -372,7 +372,10 @@ pub fn check_row(ui: &mut egui::Ui, on: bool, label: &str, keys: &str) -> bool {
     let resp = ui.add(btn);
     let v = ui.visuals();
     let r = Rect::from_center_size(Pos2::new(resp.rect.left() + 13.0, resp.rect.center().y), Vec2::splat(13.0));
-    if on {
+    if rivet_look::theme::beige_drawn() {
+        // Aged Beige: a well with a tick, as its check boxes are, which shows on a lit row too.
+        rivet_look::beige::paint_check(ui.painter(), r, on, &rivet_look::beige::of(v));
+    } else if on {
         ui.painter().rect_filled(r, 3.0, v.selection.bg_fill);
         let c = r.center();
         let s = Stroke::new(1.6, v.selection.stroke.color);
@@ -394,7 +397,14 @@ pub fn radio_row(ui: &mut egui::Ui, on: bool, label: &str, keys: &str) -> bool {
     let resp = ui.add(btn).role(Role::RadioButton, label).selected(on);
     let v = ui.visuals();
     let c = Pos2::new(resp.rect.left() + 13.0, resp.rect.center().y);
-    if on {
+    if rivet_look::theme::beige_drawn() {
+        // Aged Beige: a round well with a dot, as its radio buttons are.
+        let b = rivet_look::beige::of(v);
+        ui.painter().circle(c, 6.5, b.well, rivet_look::beige::stroke(rivet_look::beige::Bevel::Sunken, &b));
+        if on {
+            ui.painter().circle_filled(c, 2.6, b.text);
+        }
+    } else if on {
         ui.painter().circle_filled(c, 6.5, v.selection.bg_fill);
         ui.painter().circle_filled(c, 2.6, v.selection.stroke.color);
     } else {

@@ -123,7 +123,6 @@ key-leave-full-screen-or-the-small-window = Sair da tela cheia ou da janela pequ
 
 ## The controls under the video. Tooltips, and names for screen readers.
 
-tip-with-keys = { $tip } ({ $keys })
 tip-play = Tocar
 tip-pause = Pausar
 tip-play-space = Tocar (Space)

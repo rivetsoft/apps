@@ -1,0 +1,1 @@
+- On a display that has to be set again to switch its variable refresh rate, `vrr=fullscreen` leaves it off instead of blanking the screen each time a window takes or leaves the whole display. `vrr=on` still keeps it on, and `softcore msg outputs` says which displays these are (`vrr_needs_modeset`).

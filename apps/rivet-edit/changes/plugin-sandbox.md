@@ -1,0 +1,1 @@
+- The plugin sandbox now keeps a plugin's program away from your terminals, your session's keyring, and devices such as the microphone.

@@ -114,7 +114,6 @@ msg-no-block = Il n’y a ici aucun bloc vers lequel créer un lien.
 msg-block-id-failed = Impossible d’ajouter un identifiant de bloc à cette note. Vérifiez que vous pouvez y écrire.
 msg-hide = Masquer le message
 msg-hide-tip = Cliquez pour masquer
-tip-keys = { $words } ({ $keys })
 top-of-vault = Racine du coffre
 
 ## The toolbar and the status bar.

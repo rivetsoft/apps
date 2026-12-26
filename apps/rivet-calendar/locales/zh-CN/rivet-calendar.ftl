@@ -114,7 +114,6 @@ keys-right = 右
 
 ## The toolbar.
 
-tip-with-keys = { $tip }（{ $keys }）
 tip-hide-sidebar = 隐藏侧边栏
 tip-show-sidebar = 显示侧边栏
 tip-previous = 上一个
