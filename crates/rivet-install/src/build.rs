@@ -665,7 +665,7 @@ fn run(e: &Entry, want: &Want, log: Option<&mut dyn FnMut(&str)>, cancel: Option
     } else if !ok {
         Err(t!("build-failed", app = e.title.as_str(), reference = reference.as_str(), commit = short.as_str()))
     } else {
-        match (local::version_of(&bin), want_version) {
+        match (local::version_of_new(&bin), want_version) {
             (None, _) => Err(t!("build-doesnt-start", path = bin.display().to_string())),
             (Some(v), Some(w)) if v != w => Err(t!("build-wrong-version", got = v.to_string(), want = w.to_string())),
             (Some(v), _) => Ok(v),
