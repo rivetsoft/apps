@@ -1,0 +1,1 @@
+- An app you installed that is later held back from release stays in the list, so you can still remove it.

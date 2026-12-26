@@ -127,7 +127,8 @@ impl Row {
 
 /// Every app, with what's installed (each program is asked its version, side by side), and what
 /// its channel offers: its per-app channel, else `channel` (the setting). A held app whose edge
-/// builds go out is listed to people on the Edge channel.
+/// builds go out is listed to people on the Edge channel. One installed here before it was held
+/// stays, with nothing offered, so it can still be removed.
 pub fn rows(releases: &[Release], channel: Channel) -> Vec<Row> {
     rows_of(releases, channel, false)
 }
@@ -140,25 +141,31 @@ pub fn rows_held(releases: &[Release], channel: Channel) -> Vec<Row> {
 fn rows_of(releases: &[Release], channel: Channel, held: bool) -> Vec<Row> {
     let own = crate::channel::own();
     let pins = crate::pin::all();
-    let entries: Vec<Entry> = catalog::discovered(releases, true)
+    // With each, whether it's offered; one that isn't is looked for all the same.
+    let entries: Vec<(Entry, bool)> = catalog::discovered(releases, true)
         .into_iter()
-        .filter(|e| listed(e, own.get(&e.id).copied().unwrap_or(channel), held))
+        .filter_map(|e| {
+            let c = own.get(&e.id).copied().unwrap_or(channel);
+            let offered = listed(&e, c, held);
+            (offered || listed(&e, c, true)).then_some((e, offered))
+        })
         .collect();
     let found: Vec<Option<Installed>> = std::thread::scope(|s| {
         let hs: Vec<_> = entries
             .iter()
-            .map(|e| s.spawn(move || local::detect(e)))
+            .map(|(e, _)| s.spawn(move || local::detect(e)))
             .collect();
         hs.into_iter().map(|h| h.join().ok().flatten()).collect()
     });
     entries
         .into_iter()
         .zip(found)
-        .map(|(entry, installed)| {
+        .filter(|((_, offered), installed)| *offered || installed.as_ref().is_some_and(|i| i.ours))
+        .map(|((entry, offered), installed)| {
             let mine = own.get(&entry.id).copied();
             let channel = mine.unwrap_or(channel);
             // An app that needs a newer Rivet Manager or rivetctl is listed with nothing to install.
-            let latest = catalog::latest(&entry, releases, channel).filter(|_| entry.needs_client.is_none()).map(|(r, v)| (r.clone(), v));
+            let latest = catalog::latest(&entry, releases, channel).filter(|_| offered && entry.needs_client.is_none()).map(|(r, v)| (r.clone(), v));
             let pinned = installed.as_ref().and(pins.get(&entry.id).cloned());
             // Checks pretend what's installed, so nothing of theirs was cut off. A backup from
             // before backups said what they were for names what would go in now.
@@ -425,6 +432,37 @@ mod tests {
                 .iter()
                 .any(|e| e.id == "greeter")
         );
+    }
+
+    /// Rivet Mail went in before it was held: still listed, to remove, and never offered a
+    /// release of it that turns up. The held apps that aren't installed stay out.
+    #[test]
+    fn an_installed_app_held_since_stays_listed() {
+        if !crate::in_its_own_process("state::tests::an_installed_app_held_since_stays_listed", &[("RIVET_WELCOME_INSTALLED", "mail=0.1.0".as_ref())]) {
+            return;
+        }
+        let mail = catalog::known().into_iter().find(|e| e.id == "mail").unwrap();
+        assert!(mail.held && !mail.edge_while_held);
+        let name = format!("{}-0.2.0-{}-linux.tar.gz", mail.dist, catalog::arch());
+        let list = vec![Release {
+            tag: format!("{}0.2.0", mail.tag_prefix),
+            name: "Rivet Mail 0.2.0".into(),
+            prerelease: false,
+            published: "2026-12-26T00:00:00Z".into(),
+            url: String::new(),
+            notes: String::new(),
+            assets: vec![crate::releases::Asset { url: format!("https://example.com/{name}"), name, size: 10 }],
+        }];
+        let held = |rows: &[Row]| rows.iter().filter(|r| r.entry.held).map(|r| r.entry.id.clone()).collect::<Vec<_>>();
+        let listed = rows(&list, Channel::Stable);
+        assert_eq!(held(&listed), ["mail"]);
+        let row = listed.iter().find(|r| r.entry.id == "mail").unwrap();
+        assert!(row.installed.as_ref().is_some_and(|i| i.ours));
+        assert!(row.latest.is_none() && row.update().is_none());
+        // Asked for with the held apps, it's offered what there is, as before.
+        let all = rows_held(&list, Channel::Stable);
+        assert!(held(&all).len() > 1);
+        assert!(all.iter().find(|r| r.entry.id == "mail").unwrap().update().is_some());
     }
 
     #[test]

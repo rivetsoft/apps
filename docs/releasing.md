@@ -292,7 +292,8 @@ and Riveting are held this way.
 - `release-all` (`--only` included), `ship` and `live` pass over it, and say so.
 - Rivet Manager knows it (`held: true` in the catalog, from `held = true` in its Cargo.toml) but never offers it, even when a
   release of it turns up. Its test `every_released_app_is_known` checks that the apps held
-  there are the ones with `HOLD=1`.
+  there are the ones with `HOLD=1`. One a person installed before it was held stays in their
+  list, with nothing offered, so they can still remove it.
 - CI still builds its portable release, so it keeps building the way a release would.
 - It gets no edge build: `edge-changed` leaves it out, `rivet release edge mail` refuses, and
   the Edge builds workflow fails if one is asked for. An app that should have edge builds while
