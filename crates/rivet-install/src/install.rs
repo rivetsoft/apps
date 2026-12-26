@@ -300,7 +300,7 @@ fn job(e: &Entry, r: &Release, saw: Option<Option<&Version>>, set: &dyn Fn(Stage
         }
     }
     let bin_dir = local::bin_home();
-    room(&dir, &bin_dir, asset.size)?;
+    room(&dir, &bin_dir, asset.size, backup_size(e))?;
     let file = dir.join(&asset.name);
     // A download that stopped keeps what came, so the next try carries on from there.
     fetch(asset, &file, set)?;
@@ -328,7 +328,9 @@ fn install_from(
     let unpacked = dir.join("unpacked");
     std::fs::create_dir_all(&unpacked).map_err(|err| err.to_string())?;
     quiet(
+        // In plain English, so a full disk is known by tar's words for it.
         Command::new("tar")
+            .env("LC_ALL", "C")
             .arg("-xzf")
             .arg(file)
             .arg("-C")
@@ -501,9 +503,16 @@ fn device(p: &Path) -> Option<u64> {
     std::fs::metadata(p).ok().map(|m| m.dev())
 }
 
+/// How much room the backup of what's installed now takes in the cache: every file that would be
+/// copied there.
+fn backup_size(e: &Entry) -> u64 {
+    local::installed_files(e).iter().filter_map(|f| f.symlink_metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum()
+}
+
 /// Space and permission, checked before anything is downloaded: the download and what's in it
-/// in the cache (about four times the archive), and the program where it goes (three times).
-fn room(cache: &Path, bin_dir: &Path, archive: u64) -> Result<(), String> {
+/// in the cache (about four times the archive) with the backup of what's installed now, and the
+/// program where it goes (three times the archive).
+fn room(cache: &Path, bin_dir: &Path, archive: u64, backup: u64) -> Result<(), String> {
     let not_yours = || t!("error-not-yours", path = bin_dir.display().to_string(), program = crate::host().title);
     std::fs::create_dir_all(bin_dir).map_err(|_| not_yours())?;
     use std::os::unix::ffi::OsStrExt;
@@ -513,13 +522,13 @@ fn room(cache: &Path, bin_dir: &Path, archive: u64) -> Result<(), String> {
         return Err(not_yours());
     }
     const SLACK: u64 = 8_000_000;
-    let (need_cache, need_bin) = (archive * 4 + SLACK, archive * 3 + SLACK);
+    let (need_cache, need_bin) = (archive.saturating_mul(4).saturating_add(backup).saturating_add(SLACK), archive.saturating_mul(3).saturating_add(SLACK));
     let short = |dir: &Path, need: u64, free: u64| t!("error-no-space", path = dir.display().to_string(), need = size(need), free = size(free));
     if device(cache).is_some() && device(cache) == device(bin_dir) {
         if let Some(free) = free_bytes(cache)
-            && free < need_cache + need_bin
+            && free < need_cache.saturating_add(need_bin)
         {
-            return Err(short(cache, need_cache + need_bin, free));
+            return Err(short(cache, need_cache.saturating_add(need_bin), free));
         }
         return Ok(());
     }
@@ -718,8 +727,31 @@ fn find_installer(dir: &Path) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
+/// The size of everything in a folder: what an installer is about to put in place.
+fn folder_size(dir: &Path) -> u64 {
+    let mut total = 0;
+    for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        match f.file_type() {
+            Ok(t) if t.is_dir() => total += folder_size(&f.path()),
+            Ok(t) if t.is_file() => total += f.metadata().map(|m| m.len()).unwrap_or(0),
+            _ => {}
+        }
+    }
+    total
+}
+
+/// Whether a command that failed, having printed `said`, failed because the disk is full. The
+/// words for it come in the person's language from cp and tar and in English from Rivet's own
+/// programs, and an installer's last line is its own ("Couldn't put…"), so every line is looked
+/// at, and so is the room left where `putting` bytes were going: less than that is a full disk
+/// whatever was said.
+fn disk_full(said: &str, into: &Path, putting: u64) -> bool {
+    said.contains("No space left") || (putting > 0 && free_bytes(into).is_some_and(|free| free < putting))
+}
+
 /// Run the archive's installer, into the same folder Rivet Manager looks in, given a few
-/// minutes. Its output goes to `log`; when it fails, the last line says why.
+/// minutes. Its output goes to `log`; when it fails, the last line says why, unless the disk
+/// is full (what's in `folder` is what it had to put in place).
 fn run_installer(installer: &Path, folder: &Path, log: &Path) -> Result<(), String> {
     let out = std::fs::File::create(log).map_err(|err| t!("error-install", error = err.to_string()))?;
     let err = out
@@ -759,7 +791,7 @@ fn run_installer(installer: &Path, folder: &Path, log: &Path) -> Result<(), Stri
         .unwrap_or("")
         .trim()
         .to_string();
-    Err(if line.contains("No space left") {
+    Err(if disk_full(&text, &local::bin_home(), folder_size(folder)) {
         t!("error-disk-full").into()
     } else if line.is_empty() {
         t!("error-installer-failed").into()
@@ -1026,7 +1058,7 @@ fn quiet(cmd: &mut Command, what: Doing) -> Result<(), String> {
         .unwrap_or("")
         .trim()
         .to_string();
-    Err(what.failed(Some(line.clone()).filter(|l| !l.is_empty()), line.contains("No space left")))
+    Err(what.failed(Some(line.clone()).filter(|l| !l.is_empty()), text.contains("No space left")))
 }
 
 #[cfg(test)]
@@ -1328,6 +1360,27 @@ mod tests {
         // A program with every library it links: only EGL could be missing.
         let sh = std::path::PathBuf::from("/bin/sh");
         assert!(missing_libraries(&sh).iter().all(|m| m.starts_with("EGL")));
+    }
+
+    /// A full disk is said as one, whatever language cp said it in and though the installer's
+    /// own last line is another, and the room an install needs counts the backup it takes.
+    #[test]
+    fn a_full_disk_is_seen() {
+        let dir = std::env::temp_dir().join(format!("rivet-install-full-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("unpacked/lib")).unwrap();
+        std::fs::write(dir.join("unpacked/program"), [0u8; 700]).unwrap();
+        std::fs::write(dir.join("unpacked/lib/one.so"), [0u8; 300]).unwrap();
+        assert_eq!(folder_size(&dir.join("unpacked")), 1000);
+        let last = "Couldn't put rivet-notes in /home/sam/.local/bin.";
+        assert!(disk_full(&format!("cp: error writing '/home/sam/.local/bin/.rivet-notes.rivet-new-7': No space left on device\n{last}"), &dir, 0));
+        assert!(!disk_full(last, &dir, 0) && !disk_full(last, &dir, 1));
+        // In another language, by the room that's left where it was going.
+        assert!(disk_full(&format!("cp: Fehler beim Schreiben: Auf dem Gerät ist kein Speicherplatz mehr verfügbar\n{last}"), &dir, u64::MAX));
+        assert!(room(&dir, &dir, 1000, 0).is_ok());
+        let short = room(&dir, &dir, 1000, u64::MAX / 2).unwrap_err();
+        assert!(short.starts_with("there isn't enough free space in"), "{short}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Anything that isn't a compositor has no login-screen step.
