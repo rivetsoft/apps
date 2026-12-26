@@ -192,15 +192,25 @@ struct Timing {
     pace: Pace,
     /// When its windows were last told their frame is done.
     told: Option<Instant>,
+    /// It was asked for in a pass, and skipped its turn: the next pass visits it.
+    skipped: bool,
     /// When the frame on its way was queued.
     queued_at: Option<Instant>,
     /// Frames in a row that couldn't be queued.
     failed: u32,
 }
 
+/// The displays a pass visits: every one, or those named; and those that skipped their turn.
+pub struct Visit {
+    pub all: bool,
+    pub named: Vec<String>,
+}
+
 /// What a display does in a pass over the displays.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Turn {
+    /// Nothing asked for it.
+    Unasked,
     /// Its frame before is still on its way: its turn comes when that is shown.
     Pending,
     /// It draws late, and its time hasn't come: closer to its refresh.
@@ -245,14 +255,20 @@ impl Timing {
         if self.direct { Pace::MARGIN } else { Pace::MARGIN_DRAWN }
     }
 
-    /// Its part in a pass at `now`. A display that draws has had its turn.
-    fn turn(&mut self, now: Instant, vrr: bool) -> Turn {
+    /// Its part in a pass at `now`, `asked` for or not. A display that draws has had its
+    /// turn; one asked for that can't take it yet keeps it for a later pass.
+    fn turn(&mut self, now: Instant, vrr: bool, asked: bool) -> Turn {
+        if !asked && !self.skipped {
+            return Turn::Unasked;
+        }
+        self.skipped = true;
         if self.pending {
             return Turn::Pending;
         }
         if self.deadline(now, vrr).is_some() {
             return Turn::NotYet;
         }
+        self.skipped = false;
         self.pace.passed = Some(now);
         Turn::Draw
     }
@@ -604,6 +620,11 @@ impl Udev {
     pub fn scanout(&self, name: &str) -> Option<(bool, bool, u64, bool, u64)> {
         let s = self.screens.values().find(|s| s.output.name() == name)?;
         Some((s.timing.direct, s.timing.late(s.surface.with_compositor(|c| c.vrr_enabled())), s.timing.pace.missed, s.timing.tearing, s.torn))
+    }
+
+    /// Whether a display skipped its turn and waits for another pass.
+    pub fn skipped(&self) -> bool {
+        self.active && self.screens.values().any(|s| s.timing.skipped && !s.timing.off)
     }
 
     /// Whether the next frame waits: for the TTY to be Softcore's again, or for every
@@ -1056,7 +1077,7 @@ impl Udev {
         Some(s.status.json())
     }
 
-    pub fn draw(&mut self, state: &mut State) {
+    pub fn draw(&mut self, state: &mut State, visit: &Visit) {
         if !self.active {
             return;
         }
@@ -1074,14 +1095,16 @@ impl Udev {
                 }
                 continue;
             }
+            // A display turned on draws, asked for or not.
+            let mut asked = visit.all || visit.named.iter().any(|n| *n == screen.output.name());
             if screen.timing.off {
                 screen.timing.off = false;
                 // Every pixel drawn again: the frame that turns it on has to show something.
                 screen.surface.reset_buffers();
                 tracing::info!("{}: on", screen.output.name());
+                asked = true;
             }
-            if screen.timing.turn(now, screen.surface.with_compositor(|c| c.vrr_enabled())) != Turn::Draw {
-                state.redraw = true;
+            if screen.timing.turn(now, screen.surface.with_compositor(|c| c.vrr_enabled()), asked) != Turn::Draw {
                 continue;
             }
             let fullscreen = state.fullscreen_window(&screen.output);
@@ -1146,7 +1169,7 @@ impl Udev {
                         // frame, which is asked for a few times and then left to the next change.
                         screen.surface.reset_buffers();
                         if screen.timing.refused() {
-                            state.redraw = true;
+                            state.queue_redraw_on(Some(screen.output.name()));
                         }
                     }
                 }
