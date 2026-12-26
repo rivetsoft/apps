@@ -1085,8 +1085,7 @@ impl State {
     /// Move everything that is sliding or fading on; true when a frame should be drawn.
     pub fn advance(&mut self) -> bool {
         let now = Instant::now();
-        // The first step of a slide after a rest is one frame long, however long the rest was.
-        let dt = now.duration_since(self.last_frame).as_secs_f64().min(if self.animating { 0.1 } else { 1.0 / 60.0 });
+        let dt = step(now.duration_since(self.last_frame).as_secs_f64(), self.animating, crate::backend::frame_gap(self).as_secs_f64());
         self.last_frame = now;
         let mut moving = self.layout.advance(dt);
         // Windows appearing, and going.
@@ -1596,4 +1595,25 @@ pub fn send_scale(surface: &WlSurface, output: &Output) {
         },
         |_, _, _| true,
     );
+}
+
+/// How far to move what slides on, `since` seconds after the last step. The first step after
+/// a rest is one refresh of the fastest display (`refresh`), however long the rest was; while
+/// moving, what passed, up to a tenth of a second.
+fn step(since: f64, animating: bool, refresh: f64) -> f64 {
+    since.min(if animating { 0.1 } else { refresh })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_step_after_a_rest_is_one_refresh() {
+        assert_eq!(step(5.0, false, 1.0 / 144.0), 1.0 / 144.0);
+        assert_eq!(step(5.0, false, 1.0 / 60.0), 1.0 / 60.0);
+        assert_eq!(step(0.002, false, 1.0 / 60.0), 0.002);
+        assert_eq!(step(0.03, true, 1.0 / 144.0), 0.03);
+        assert_eq!(step(5.0, true, 1.0 / 144.0), 0.1);
+    }
 }
