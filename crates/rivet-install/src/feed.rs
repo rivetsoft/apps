@@ -29,6 +29,10 @@ pub const KEYS: &[&str] = &["K9vgiUwzJZ4oi3w3C8yheNDSLbktptryebhDQ8MxPAs="];
 /// How long a check is good for, unless someone asks for one.
 pub const EVERY_SECS: u64 = 6 * 60 * 60;
 
+/// How long a check that failed is good for: one made offline at sign-in isn't the last word
+/// for the next six hours.
+pub const RETRY_SECS: u64 = 15 * 60;
+
 /// The most a catalog or an icon may be.
 const MAX_CATALOG: usize = 4 << 20;
 const MAX_ICON: usize = 512 << 10;
@@ -90,6 +94,8 @@ struct State {
     signed: bool,
     error: Option<String>,
     needs: Option<String>,
+    /// The last check failed, so the next one comes after RETRY_SECS.
+    retry: bool,
 }
 
 impl State {
@@ -99,25 +105,40 @@ impl State {
         };
         let s = |k: &str| v.get(k).and_then(Value::as_str).map(String::from);
         let n = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
-        State { url: s("url").unwrap_or_default(), etag: s("etag"), modified: s("modified"), checked: n("checked"), fetched: n("fetched"), signed: v.get("signed").and_then(Value::as_bool).unwrap_or(false), error: s("error"), needs: s("needs") }
+        State { url: s("url").unwrap_or_default(), etag: s("etag"), modified: s("modified"), checked: n("checked"), fetched: n("fetched"), signed: v.get("signed").and_then(Value::as_bool).unwrap_or(false), error: s("error"), needs: s("needs"), retry: v.get("retry").and_then(Value::as_bool).unwrap_or(false) }
     }
 
     fn write(&self, dir: &Path) {
-        let v = json!({ "url": self.url, "etag": self.etag, "modified": self.modified, "checked": self.checked, "fetched": self.fetched, "signed": self.signed, "error": self.error, "needs": self.needs });
+        let v = json!({ "url": self.url, "etag": self.etag, "modified": self.modified, "checked": self.checked, "fetched": self.fetched, "signed": self.signed, "error": self.error, "needs": self.needs, "retry": self.retry });
         write_whole(&dir.join("state.json"), v.to_string().as_bytes());
     }
 }
 
-fn write_whole(p: &Path, bytes: &[u8]) -> bool {
+/// A file written beside its place, to be moved in. None, with nothing left there, when it
+/// can't be written (a full disk).
+fn stage(p: &Path, bytes: &[u8]) -> Option<PathBuf> {
     if let Some(d) = p.parent() {
         let _ = std::fs::create_dir_all(d);
     }
     let tmp = p.with_extension(format!("part-{}", std::process::id()));
-    if std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, p).is_ok() {
-        return true;
+    if std::fs::write(&tmp, bytes).is_ok() {
+        return Some(tmp);
     }
     let _ = std::fs::remove_file(&tmp);
+    None
+}
+
+/// Move a staged file in. Whether it's there now; nothing is left beside it either way.
+fn move_in(tmp: &Path, p: &Path) -> bool {
+    if std::fs::rename(tmp, p).is_ok() {
+        return true;
+    }
+    let _ = std::fs::remove_file(tmp);
     false
+}
+
+fn write_whole(p: &Path, bytes: &[u8]) -> bool {
+    stage(p, bytes).is_some_and(|tmp| move_in(&tmp, p))
 }
 
 /// One answer: its status, ETag and Last-Modified (from the last response, after redirects),
@@ -280,13 +301,15 @@ impl Feed {
     pub fn refresh(&self, force: bool, now: u64) -> Result<Outcome, String> {
         let mut st = State::read(&self.dir);
         let have = self.dir.join("catalog.json").is_file() && st.url == self.url;
-        if !force && have && now.saturating_sub(st.checked) < EVERY_SECS {
+        let every = if st.retry { RETRY_SECS } else { EVERY_SECS };
+        if !force && have && now.saturating_sub(st.checked) < every {
             return Ok(Outcome::Recent);
         }
         if st.url != self.url {
             st = State { url: self.url.clone(), ..State::default() };
         }
         st.checked = now;
+        st.retry = false;
         // Only when the one kept can be used: a cache that was damaged is fetched whole again,
         // rather than left as it is by a 304.
         let cond = (have && self.load().is_some()).then_some((&st.etag, &st.modified));
@@ -311,6 +334,7 @@ impl Feed {
 
     fn failed(&self, mut st: State, e: String) -> String {
         st.error = Some(e.clone());
+        st.retry = true;
         st.write(&self.dir);
         e
     }
@@ -356,14 +380,29 @@ impl Feed {
         {
             return Err(self.failed(st, t!("catalog-older", made = made.as_str(), kept = kept.as_str())));
         }
-        // The signature first: a catalog is never here beside another one's signature, and one
-        // left without its own isn't used (load).
-        if let Some(s) = &sig
-            && !write_whole(&self.dir.join("catalog.json.sig"), s.as_bytes())
-        {
-            return Err(self.failed(st, t!("catalog-cant-keep", path = self.dir.display().to_string())));
-        }
-        if !write_whole(&self.dir.join("catalog.json"), text.as_bytes()) {
+        // Both are written beside their places before either is moved in, so a disk that fills
+        // on the second leaves the last catalog with its own signature, rather than a pair that
+        // doesn't match, which isn't used (load) and would bring back the built-in copy. Then the
+        // signature first: a catalog is never here beside another one's for longer than the two
+        // moves take.
+        let (cat, sig_file) = (self.dir.join("catalog.json"), self.dir.join("catalog.json.sig"));
+        let new_sig = sig.as_ref().map(|s| stage(&sig_file, s.as_bytes()));
+        let new_cat = stage(&cat, text.as_bytes());
+        let kept = match (new_cat, new_sig) {
+            (Some(c), None) => move_in(&c, &cat),
+            (Some(c), Some(Some(s))) => {
+                let moved = move_in(&s, &sig_file) && move_in(&c, &cat);
+                let _ = std::fs::remove_file(&c);
+                moved
+            }
+            (c, s) => {
+                for left in [c, s.flatten()].into_iter().flatten() {
+                    let _ = std::fs::remove_file(left);
+                }
+                false
+            }
+        };
+        if !kept {
             return Err(self.failed(st, t!("catalog-cant-keep", path = self.dir.display().to_string())));
         }
         match &sig {
@@ -642,6 +681,14 @@ mod tests {
         s.files.lock().unwrap().clear();
         assert!(f.refresh(true, 4).is_err());
         assert!(f.load().is_some(), "the last good one stays");
+        // A check that failed is tried again in minutes, not hours, and only then.
+        let before = s.hits.load(Ordering::SeqCst);
+        assert_eq!(f.refresh(false, 4 + 60), Ok(Outcome::Recent));
+        assert_eq!(s.hits.load(Ordering::SeqCst), before);
+        assert!(f.refresh(false, 4 + RETRY_SECS).is_err(), "asked again, and still not there");
+        publish(&s, 1, json!({}));
+        assert_eq!(f.refresh(false, 4 + 2 * RETRY_SECS), Ok(Outcome::Unchanged));
+        assert_eq!(f.refresh(false, 4 + 3 * RETRY_SECS), Ok(Outcome::Recent), "one that worked is good for hours again");
         // With none kept, the built-in copy is what's used.
         let v = catalog::vet(dead.load().unwrap_or_else(|| (*catalog::builtin()).clone()), &catalog::builtin());
         assert_eq!(v.apps.len(), catalog::builtin().apps.len());
@@ -723,6 +770,33 @@ mod tests {
         assert_eq!(f.load().unwrap().generated.as_deref(), Some("2026-12-24T00:00:00Z"));
         assert!(older("2026-12-22T07:00:00Z", "2026-12-22T07:00:01Z") && !older("2026-12-22T07:00:00Z", "2026-12-22T07:00:00Z"));
         assert!(!older("later", "2026-12-22T07:00:00Z") && !older("2026-12-22T07:00:00Z", "9") && !older("2026-12-22 07:00:00Z", "2026-12-23T07:00:00Z"), "only times as CI writes them are compared");
+        let _ = std::fs::remove_dir_all(&f.dir);
+    }
+
+    /// A newer catalog that can't be kept (a full disk) leaves the last one with its own
+    /// signature, still in use, and nothing beside them.
+    #[test]
+    fn a_catalog_that_cant_be_kept_leaves_the_last_pair() {
+        let s = Server::start();
+        let (k, public) = signer();
+        let mut f = feed(&s, "pair", "0.9.0");
+        f.keys = vec![public];
+        let put = |extra: Value| {
+            let text = publish(&s, 1, extra);
+            s.put("/c/catalog.json.sig", sign(&k, &text));
+        };
+        put(json!({}));
+        assert_eq!(f.refresh(true, 1), Ok(Outcome::Updated));
+        put(json!({ "generated": "2026-12-23T07:00:00Z" }));
+        // Something in the way of the new catalog where it's written before it's moved in.
+        let in_the_way = f.dir.join(format!("catalog.part-{}", std::process::id()));
+        std::fs::create_dir_all(in_the_way.join("x")).unwrap();
+        assert!(f.refresh(true, 2).unwrap_err().contains("couldn't keep the catalog"));
+        assert_eq!(f.load().unwrap().generated.as_deref(), Some("2026-12-22T07:00:00Z"), "the last one, with its own signature");
+        assert!(!f.dir.join(format!("catalog.json.part-{}", std::process::id())).exists(), "the new signature isn't left beside it");
+        std::fs::remove_dir_all(&in_the_way).unwrap();
+        assert_eq!(f.refresh(false, 2 + RETRY_SECS), Ok(Outcome::Updated));
+        assert_eq!(f.load().unwrap().generated.as_deref(), Some("2026-12-23T07:00:00Z"));
         let _ = std::fs::remove_dir_all(&f.dir);
     }
 
