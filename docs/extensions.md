@@ -385,8 +385,7 @@ What a list or a marketplace shows is read from the package's `plugin.conf` and 
 listing, so nothing has to be downloaded to show it: a listing has `id`, `name`, `description`,
 `author`, `homepage`, `license`, `requires` and (the apps') `apps` as now, and `cover`: the
 picture Get Plugins shows beside it, the https address of a 1280×720 PNG or WebP of at most 1 MiB.
-Unlike the rest, it isn't in `plugin.conf`, and every listing must have one (rivetsoft/plugins'
-README, Covers). An app reads it with [`Store::cover`](../crates/rivet-ext/src/store.rs), which
+Unlike the rest, it isn't in `plugin.conf`, and every listing must have one (see Covers in rivetsoft/plugins' README). An app reads it with [`Store::cover`](../crates/rivet-ext/src/store.rs), which
 downloads it on a thread, checks its header, and keeps it a week under the cache folder, so it
 shows offline; `rivet_ext::ui::cover` draws it. A listing may also have
 
