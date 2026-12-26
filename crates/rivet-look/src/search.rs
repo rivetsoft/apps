@@ -193,8 +193,17 @@ impl<'a> SearchBox<'a> {
             let focused = resp.has_focus() || (hold_focus && enabled);
             let hovered = ui.rect_contains_pointer(rect);
             let glass = crate::theme::glass_drawn() && !retro;
+            let beige = crate::theme::beige_drawn();
             let given = fill;
-            let fill = given.unwrap_or_else(|| if glass { crate::glass::well(&v).fill } else { mix(v.window_fill, v.text_color(), 0.04) });
+            let fill = given.unwrap_or_else(|| {
+                if glass {
+                    crate::glass::well(&v).fill
+                } else if beige {
+                    crate::beige::of(&v).well
+                } else {
+                    mix(v.window_fill, v.text_color(), 0.04)
+                }
+            });
             if has_text {
                 let c = ui.interact(clear_r, id.with("clear"), Sense::click()).role(Role::Button, "Clear the search");
                 if c.hovered() {
@@ -232,6 +241,11 @@ impl<'a> SearchBox<'a> {
                 shapes.push(Shape::Rect(RectShape::new(rect, radius, fill, edge, StrokeKind::Inside)));
             } else if glass {
                 shapes.extend(crate::glass::well_shapes(&v, rect, r_md(), given, hovered && enabled, focused));
+            } else if beige {
+                // Aged Beige: sunk into the face on the well color, as its other fields are, with
+                // no shadow and no change on focus.
+                let edge = crate::beige::stroke(crate::beige::Bevel::Sunken, &crate::beige::of(&v));
+                shapes.push(Shape::Rect(RectShape::new(rect, 0, fill, edge, StrokeKind::Inside)));
             } else {
                 let radius = r_md();
                 let shadow = egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 90 } else { 40 }) };
