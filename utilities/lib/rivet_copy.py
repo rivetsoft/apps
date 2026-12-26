@@ -188,6 +188,17 @@ def regex_place(path, what, pattern, want, flags=re.M):
     return Place(path, what, find, want)
 
 
+# The --help banner of an app whose words are in Fluent: "help-title = Name: short", or the same
+# as the first line of "help =", "cli-help-about" or "cli-help".
+FLUENT_BANNER = r"^(?:(?:help-title|cli-help-about|cli-help) = |help =\n[ \t]+)(?:\{[^}\n]*\}|[^:\n{])+: ([^\n]*)$"
+
+
+def fluent_banner(app_dir):
+    """The English catalog holding the app's --help banner, else its main catalog, else None."""
+    catalogs = sorted(glob.glob(os.path.join(app_dir, "locales", "en", "*.ftl")))
+    return next((p for p in catalogs if re.search(FLUENT_BANNER, read(p), re.M)), catalogs[0] if catalogs else None)
+
+
 def places(src, only=None):
     out = []
     for a in src.worded():
@@ -213,6 +224,10 @@ def places(src, only=None):
         main = os.path.join(a.dir, "src", "main.rs")
         if os.path.isfile(main) and re.search(r'const HELP: &str = "(?:\\\n)?[^:\n"]+: ', read(main)):
             out.append(regex_place(main, "--help banner", r'const HELP: &str = "(?:\\\n)?[^:\n"]+: ([^\n]*)\n', rust_str(lower_first(short))))
+        elif not (os.path.isfile(main) and "const HELP: &str" in read(main)):
+            catalog = fluent_banner(a.dir)
+            if catalog:
+                out.append(regex_place(catalog, "--help banner", FLUENT_BANNER, lower_first(short)))
         readme = os.path.join(a.dir, "README.md")
         if os.path.isfile(readme):
             out.append(regex_place(readme, "README lead", re.escape(LEAD[0]) + r"\n(.*?)\n" + re.escape(LEAD[1]), lead_block(c), re.S))
