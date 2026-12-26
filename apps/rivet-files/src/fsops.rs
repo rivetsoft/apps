@@ -233,7 +233,26 @@ pub(crate) fn copy_recursive(src: &Path, dst: &Path, p: &Progress) -> std::io::R
         let n = std::fs::copy(src, dst)?;
         p.bytes_done.fetch_add(n, Ordering::Relaxed);
     }
+    keep_modified(dst, &meta);
     Ok(())
+}
+
+/// Give `dst` the modified time `meta` has, a link's own included: a copy of a photo is as old
+/// as the photo, and a folder moved to another drive still sorts by date. A folder gets its time
+/// once everything is in it, since each file put there changes it. Where the time can't be set
+/// (some network shares), the copy keeps the time it was made.
+fn keep_modified(dst: &Path, meta: &std::fs::Metadata) {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::MetadataExt;
+    let Ok(path) = std::ffi::CString::new(dst.as_os_str().as_bytes()) else { return };
+    // SAFETY: an all-zero timespec is a valid one.
+    let mut times: [libc::timespec; 2] = unsafe { std::mem::zeroed() };
+    // The time it was last opened is left as it is: it has just been made.
+    times[0].tv_nsec = libc::UTIME_OMIT;
+    times[1].tv_sec = meta.mtime() as _;
+    times[1].tv_nsec = meta.mtime_nsec() as _;
+    // SAFETY: utimensat(2) with a path that ends in a zero byte and two timespecs.
+    unsafe { libc::utimensat(libc::AT_FDCWD, path.as_ptr(), times.as_ptr(), libc::AT_SYMLINK_NOFOLLOW) };
 }
 
 pub(crate) fn move_path(src: &Path, dst: &Path, p: &Progress) -> std::io::Result<()> {
@@ -381,6 +400,37 @@ mod tests {
         std::fs::create_dir(a.join("Untitled Folder")).unwrap();
         assert_eq!(unique_new_name(&a, "Untitled Folder"), a.join("Untitled Folder 2"));
         assert_eq!(human_size(1500), "1.5 kB");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A copy is as old as what it was copied from: files, the folders around them and links.
+    #[test]
+    fn copies_keep_their_modified_times() {
+        use std::time::{Duration, SystemTime};
+        let root = std::env::temp_dir().join(format!("rivet-dates-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (album, to) = (root.join("Album"), root.join("to"));
+        std::fs::create_dir_all(album.join("2019")).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        std::fs::write(album.join("2019/beach.jpg"), "sand").unwrap();
+        std::os::unix::fs::symlink("2019/beach.jpg", album.join("favorite")).unwrap();
+        // Oldest last: setting a file's time doesn't change its folder's, and nothing is added after.
+        let day = |n: u64| SystemTime::UNIX_EPOCH + Duration::from_secs(1_500_000_000 + n * 86_400);
+        let set = |p: &Path, t: SystemTime| std::fs::File::open(p).unwrap().set_modified(t).unwrap();
+        set(&album.join("2019/beach.jpg"), day(1));
+        set(&album.join("2019"), day(2));
+        set(&album, day(3));
+        let modified = |p: &Path| std::fs::symlink_metadata(p).unwrap().modified().unwrap();
+        let link_made = modified(&album.join("favorite"));
+
+        let p = spawn_op(OpKind::Copy, vec![album.clone()], Some(to.clone()));
+        wait(&p);
+        assert_eq!(*p.errors.lock().unwrap(), Vec::<String>::new());
+        assert_eq!(modified(&to.join("Album/2019/beach.jpg")), day(1));
+        assert_eq!(modified(&to.join("Album/2019")), day(2));
+        assert_eq!(modified(&to.join("Album")), day(3));
+        assert_eq!(modified(&to.join("Album/favorite")), link_made);
+        assert_eq!(std::fs::read_to_string(to.join("Album/favorite")).unwrap(), "sand");
         std::fs::remove_dir_all(&root).unwrap();
     }
 }
