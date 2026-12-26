@@ -226,7 +226,8 @@ pub fn draw_frame(state: &mut State) {
     // What was asked for, before `advance` takes it: every display while something moves.
     let (all, was) = (state.redraw, state.animating);
     let named = std::mem::take(&mut state.redraw_on);
-    if (state.advance() || !named.is_empty())
+    let skipped = matches!(&state.backend, Some(Backend::Udev(u)) if u.skipped());
+    if (state.advance() || !named.is_empty() || skipped)
         && let Some(mut backend) = state.backend.take()
     {
         let visit = crate::udev::Visit { all: all || was || state.animating, named };

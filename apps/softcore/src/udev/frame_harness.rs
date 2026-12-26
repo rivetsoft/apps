@@ -316,7 +316,8 @@ impl Loop {
         let named = std::mem::take(&mut self.named);
         let wanted = std::mem::take(&mut self.redraw);
         let was = std::mem::replace(&mut self.animating, moving);
-        if !(wanted || moving || was || !named.is_empty()) {
+        let skipped = self.displays.iter().any(|d| d.timing.skipped);
+        if !(wanted || moving || was || !named.is_empty() || skipped) {
             return;
         }
         let all = wanted || moving || was;
