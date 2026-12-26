@@ -80,7 +80,6 @@ keys-arrow-keys = Teclas de seta
 
 ## The toolbar.
 
-tip-with-keys = { $tip } ({ $keys })
 toolbar-picking = Capturando…
 tip-pick = Clique em qualquer lugar da tela para capturar a cor
 field-code = Código de cor

@@ -80,7 +80,6 @@ keys-arrow-keys = Teclas de flecha
 
 ## The toolbar.
 
-tip-with-keys = { $tip } ({ $keys })
 toolbar-picking = Tomando…
 tip-pick = Haz clic en cualquier parte de la pantalla para tomar su color
 field-code = Código de color

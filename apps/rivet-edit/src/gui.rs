@@ -1043,10 +1043,7 @@ impl EditApp {
 
     /// A tooltip's words, with the action's keys now after them when it has any.
     pub(crate) fn tip(&self, text: &str, a: &rivet_look::keys::Action) -> String {
-        match self.s.keys.shown(a) {
-            k if k.is_empty() => text.to_string(),
-            k => t!("tip-keys", words = text, keys = k),
-        }
+        self.s.keys.tip(text, a)
     }
 
     /// Do what an action does: from its keys, a menu, the command list or the right-click menu.

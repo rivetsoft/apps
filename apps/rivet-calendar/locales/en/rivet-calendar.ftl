@@ -158,8 +158,6 @@ keys-right = Right
 
 ## The toolbar.
 
-# A tooltip with the keys that do the same after it. $tip is one of the tips; $keys is a key, such as "Ctrl+O".
-tip-with-keys = { $tip } ({ $keys })
 tip-hide-sidebar = Hide the sidebar
 tip-show-sidebar = Show the sidebar
 # The arrows beside the title: the day, week or month before or after.

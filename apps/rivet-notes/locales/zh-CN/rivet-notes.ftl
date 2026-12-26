@@ -114,7 +114,6 @@ msg-no-block = 这里没有可链接的块。
 msg-block-id-failed = 无法为该笔记添加块 ID。请检查你是否有权写入。
 msg-hide = 隐藏消息
 msg-hide-tip = 点击隐藏
-tip-keys = { $words } ({ $keys })
 top-of-vault = 笔记库顶层
 
 ## The toolbar and the status bar.

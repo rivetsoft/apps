@@ -80,7 +80,6 @@ keys-arrow-keys = 方向键
 
 ## The toolbar.
 
-tip-with-keys = { $tip }（{ $keys }）
 toolbar-picking = 取色中…
 tip-pick = 单击屏幕上任意位置以获取其颜色
 field-code = 颜色代码

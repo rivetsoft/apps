@@ -84,7 +84,6 @@ keys-shift-click = Shift+clic
 
 ## The toolbar.
 
-tip-with-keys = { $tip } ({ $keys })
 toolbar-name = Barre d’outils
 tip-up = Dossier parent
 tip-open = Ouvrir une archive

@@ -173,8 +173,6 @@ state-not-connected = Not connected
 state-at = { $state }: { $address }
 tip-refresh = Reload
 tip-up = Up a folder
-# A tooltip and the keys that do the same.
-tip-with-keys = { $tip } ({ $keys })
 # Hint in the search field over a pane.
 filter-local = Filter this folder
 filter-server = Filter the server folder

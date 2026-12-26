@@ -146,7 +146,6 @@ menu-help = 帮助
 drop-to-open = 拖放到此处打开
 toolbar-menu = 菜单
 toolbar-sidebar = 侧边栏
-tip-keys = { $words }（{ $keys }）
 goto-file-in = 转到 { $workspace } 中的文件…
 goto-file = 转到文件…
 side-files = 文件

@@ -105,8 +105,6 @@ keys-shift-click = Shift+click
 
 ## The toolbar.
 
-# A tooltip with the keys that do the same after it. $tip is one of the tips; $keys is a key, such as "Ctrl+O".
-tip-with-keys = { $tip } ({ $keys })
 # The toolbar, for screen readers.
 toolbar-name = Toolbar
 tip-up = Up a folder

@@ -1479,17 +1479,14 @@ impl CalendarApp {
 
     /// A tooltip's words, with the action's key now after them when it has one.
     fn tip(&self, text: &str, a: &rivet_look::keys::Action) -> String {
-        match self.s.keys.shown(a) {
-            k if k.is_empty() => text.to_string(),
-            k => t!("tip-with-keys", tip = text, keys = k),
-        }
+        self.s.keys.tip(text, a)
     }
 
     /// A tooltip's words with a key that can't change, and the action's key now beside it.
     fn tip_beside(&self, text: &str, fixed: &str, a: &rivet_look::keys::Action) -> String {
         match self.s.keys.shown(a) {
-            k if k.is_empty() => t!("tip-with-keys", tip = text, keys = fixed),
-            k => t!("tip-with-keys", tip = text, keys = format!("{fixed}, {k}")),
+            k if k.is_empty() => rivet_look::keys::with_keys(text, fixed),
+            k => rivet_look::keys::with_keys(text, &format!("{fixed}, {k}")),
         }
     }
 
@@ -1886,7 +1883,7 @@ impl CalendarApp {
                 let shown = self.s.view;
                 let mut pick = None;
                 let keys: Vec<String> = crate::keys::VIEWS.iter().map(|(_, a)| self.s.keys.shown(a)).filter(|k| !k.is_empty()).collect();
-                let view_tip = if keys.is_empty() { t!("tip-view").to_string() } else { t!("tip-with-keys", tip = t!("tip-view"), keys = keys.join(", ")) };
+                let view_tip = rivet_look::keys::with_keys(t!("tip-view"), &keys.join(", "));
                 let map = &self.s.keys;
                 let choice = tb::choice_button(ui, view, chevron.as_ref(), &view_tip, |ui| {
                     let mut m = Menus::popup(ui);

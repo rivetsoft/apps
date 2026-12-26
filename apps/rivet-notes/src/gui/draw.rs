@@ -2651,7 +2651,7 @@ fn slot_header(ui: &mut egui::Ui, index: usize, slot: &crate::layout::Slot, open
         };
         let tex = rivet_look::icon::texture(ui.ctx(), icon, px);
         let key = side_key(ui.ctx(), &keys::SWITCH_PANELS);
-        let tip = if tabs && !key.is_empty() { t!("tip-keys", words = name, keys = key.as_str()) } else { name.to_string() };
+        let tip = if tabs { rivet_look::keys::with_keys(name, key.as_str()) } else { name.to_string() };
         let r = Rect::from_min_size(Pos2::new(x, rect.center().y - 13.0), Vec2::new(32.0, 26.0));
         let mut child = ui.new_child(egui::UiBuilder::new().id_salt(("panel-title", index, k)).max_rect(r));
         let resp = toolbar::icon_button(&mut child, tex.as_ref(), name, &tip, true, tabs && on, true, r.size()).interact(Sense::DRAG);

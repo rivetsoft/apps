@@ -82,7 +82,6 @@ page-number = 第 { $page } 页
 
 ## The toolbar and status bar.
 
-tip-with-keys = { $tip }（{ $keys }）
 tip-sidebar = 侧边栏
 tip-open = 打开文档
 tip-find = 查找

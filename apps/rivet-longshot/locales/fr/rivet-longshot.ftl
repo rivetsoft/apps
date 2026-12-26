@@ -80,7 +80,6 @@ key-leave-the-slideshow-or-full-screen = Quitter le diaporama ou le plein écran
 
 ## The toolbar: tooltips on its buttons.
 
-tip-with-keys = { $tip } ({ $keys })
 tip-open = Ouvrir une image
 tip-previous = Précédente
 tip-next = Suivante

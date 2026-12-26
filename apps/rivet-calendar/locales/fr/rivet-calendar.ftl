@@ -126,7 +126,6 @@ keys-right = Droite
 
 ## The toolbar.
 
-tip-with-keys = { $tip } ({ $keys })
 tip-hide-sidebar = Masquer la barre latérale
 tip-show-sidebar = Afficher la barre latérale
 tip-previous = Précédent

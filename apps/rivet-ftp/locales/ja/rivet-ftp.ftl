@@ -124,7 +124,6 @@ state-not-connected = 未接続
 state-at = { $state }：{ $address }
 tip-refresh = 再読み込み
 tip-up = 1つ上のフォルダーへ
-tip-with-keys = { $tip }（{ $keys }）
 filter-local = このフォルダーを絞り込む
 filter-server = サーバーのフォルダーを絞り込む
 column-name = 名前

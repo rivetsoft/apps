@@ -211,8 +211,6 @@ tip-tool = { $tool }. { $what }
 
 ## The toolbar and the bar at the bottom.
 
-# A tooltip with the keys that do the same after it. $tip is one of the tips; $keys is a key, such as "Ctrl+O".
-tip-with-keys = { $tip } ({ $keys })
 # Buttons with labels.
 toolbar-save = Save
 toolbar-copy = Copy

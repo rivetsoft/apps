@@ -108,8 +108,6 @@ key-leave-the-slideshow-or-full-screen = Leave the slideshow or full screen
 
 ## The toolbar: tooltips on its buttons.
 
-# A tooltip with the keys that do the same after it. $tip is one of the tips below; $keys is a key, such as "Ctrl+O".
-tip-with-keys = { $tip } ({ $keys })
 tip-open = Open a picture
 tip-previous = Previous
 tip-next = Next

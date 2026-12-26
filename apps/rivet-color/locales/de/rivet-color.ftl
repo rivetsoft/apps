@@ -80,7 +80,6 @@ keys-arrow-keys = Pfeiltasten
 
 ## The toolbar.
 
-tip-with-keys = { $tip } ({ $keys })
 toolbar-picking = Wird aufgenommen …
 tip-pick = Klicke irgendwo auf den Bildschirm, um seine Farbe aufzunehmen
 field-code = Farbcode
