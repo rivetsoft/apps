@@ -1773,11 +1773,8 @@ impl RivetApp {
                 }
             }
             Step::Renamed(old, new) => {
-                if old.symlink_metadata().is_ok() {
-                    self.message(t!("error-undo-rename-title"), &t!("error-already-exists", name = old.display().to_string()));
-                    return;
-                }
-                match std::fs::rename(&new, &old) {
+                match crate::rename::one(&new, &old) {
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => self.message(t!("error-undo-rename-title"), &t!("error-already-exists", name = old.display().to_string())),
                     Ok(()) => {
                         self.history.record_role(Step::Renamed(new, old.clone()), role);
                         self.reload_all();
