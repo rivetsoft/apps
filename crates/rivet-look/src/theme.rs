@@ -449,6 +449,9 @@ fn aged_beige(v: &mut egui::Visuals, accent: Color32, dark: bool) {
         w.fg_stroke.color = c.text;
         w.corner_radius = CornerRadius::ZERO;
     }
+    // What an app paints under the pointer itself (a row, a tab's close button) is the list's
+    // hover: on the face's own color it would not show. Buttons are drawn by `Buttons`.
+    v.widgets.hovered.weak_bg_fill = crate::list::hover_fill(v, c.face);
 }
 
 /// The surface of a window above the app: `fill` moved toward the text (dark) or white (light)
@@ -883,6 +886,20 @@ mod tests {
         let own = ACCENTS.iter().flat_map(|(c, _)| [true, false].map(|dark| (dark, Color32::from_rgb(c[0], c[1], c[2]), None)));
         let schemes = crate::schemes::SCHEMES.iter().filter_map(|s| palette::from_css(&s.palette_css())).map(|p| (p.is_dark(), p.accent.unwrap_or(Color32::GRAY), Some(p)));
         own.chain(schemes).collect()
+    }
+
+    #[test]
+    fn what_an_app_paints_under_the_pointer_shows_in_every_style() {
+        for style in Style::ALL {
+            for (dark, accent, pal) in looks() {
+                let v = visuals(dark, accent, pal.as_ref(), style, Strength::Calm);
+                let hover = v.widgets.hovered.weak_bg_fill;
+                assert!(hover != v.panel_fill && hover != v.window_fill, "{style:?} {accent:?} dark={dark}: a hover in the surface's own color");
+                if style == Style::Beige {
+                    assert_eq!(hover, crate::list::hover_fill(&v, v.panel_fill), "Aged Beige's hover is the list's");
+                }
+            }
+        }
     }
 
     #[test]
