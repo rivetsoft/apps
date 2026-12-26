@@ -73,6 +73,7 @@ restore-nothing-left = { $error }。没有留下任何已安装的内容
 restore-some-left = { $error }。仍有部分内容残留（{ $detail }）
 restore-back = { $error }。{ $app } 已恢复原样
 restore-failed = { $error }。恢复 { $app } 也失败了（{ $detail }）：请重新安装
+interrupted-note = { $app } { $version } 的安装没有完成。请重新安装来修复。
 
 ## Installing a compositor (Softcore), which also goes on the login screen.
 
@@ -167,6 +168,7 @@ error-name-taken = { $path } 是程序改名前的 { $app }，因此未安装任
 error-start = 无法启动：{ $error }
 error-remove = 无法删除 { $path }：{ $error }
 needs-client = 需要 { $program } { $version } 或更高版本
+withdrawn = { $version } 因存在问题已撤回
 
 ## Settings files written by Rivet Manager and rivetctl. Clauses after "Couldn't save: ".
 
@@ -301,6 +303,7 @@ build-needs-files = 构建需要 { $library } 的开发文件。请从系统软�
 stage-building = 正在从源代码构建…
 stage-building-of = 正在构建… { $done }/{ $total }
 stage-waiting = 正在等待另一个构建…
+stage-queued = 正在等待轮到它…
 build-cancelled = 构建已取消
 build-needs-git = 从源代码构建需要 git：请安装后重试
 build-needs-rust = 从源代码构建需要 Rust 的 cargo：请从 rustup.rs 安装后重试

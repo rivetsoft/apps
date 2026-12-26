@@ -138,7 +138,7 @@ pub fn set_own(id: &str, source: Option<bool>) -> Result<(), String> {
     if let Some(d) = p.parent() {
         std::fs::create_dir_all(d).map_err(failed)?;
     }
-    std::fs::write(&p, lines.concat()).map_err(failed)
+    crate::paths::write_whole(&p, lines.concat().as_bytes()).map_err(failed)
 }
 
 /// How many crates cargo compiles at once: half the processors, so a laptop stays usable and
@@ -620,7 +620,7 @@ fn run(e: &Entry, want: &Want, log: Option<&mut dyn FnMut(&str)>, cancel: Option
         Want::Release { version, .. } => Some(version.clone()),
         Want::Reference(_) => std::fs::read_to_string(&manifest).ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("version = ")).and_then(|v| Version::parse(v.trim().trim_matches('"')))),
     };
-    let backup = install::Backup::take(e)?;
+    let backup = install::Backup::take(e, want_version.as_ref())?;
     say(log, &format!("Building {} from {reference} ({short})…", e.title));
     let mut cmd = Command::new("sh");
     if to_terminal {
@@ -665,7 +665,7 @@ fn run(e: &Entry, want: &Want, log: Option<&mut dyn FnMut(&str)>, cancel: Option
     } else if !ok {
         Err(t!("build-failed", app = e.title.as_str(), reference = reference.as_str(), commit = short.as_str()))
     } else {
-        match (local::version_of(&bin), want_version) {
+        match (local::version_of_new(&bin), want_version) {
             (None, _) => Err(t!("build-doesnt-start", path = bin.display().to_string())),
             (Some(v), Some(w)) if v != w => Err(t!("build-wrong-version", got = v.to_string(), want = w.to_string())),
             (Some(v), _) => Ok(v),

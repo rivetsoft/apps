@@ -1214,7 +1214,7 @@ pub fn elements(state: &mut State, renderer: &mut GlesRenderer, output: &Output,
         return (out, clear);
     }
     match crate::zoom::view(state, output) {
-        Some(view) => match magnified(state, renderer, output, &out, clear, view) {
+        Some(view) => match magnified(state, renderer, output, (cursor, panels), &out, clear, view) {
             Some(e) => (vec![e], clear),
             None => (out, clear),
         },
@@ -1224,24 +1224,33 @@ pub fn elements(state: &mut State, renderer: &mut GlesRenderer, output: &Output,
 
 /// The frame drawn at its usual size into a picture, and the view's part of that picture
 /// drawn over the whole display.
-fn magnified(state: &mut State, renderer: &mut GlesRenderer, output: &Output, out: &[Elem], clear: [f32; 4], view: Rectangle<f64, Logical>) -> Option<Elem> {
-    let scale = Scale::from(output.current_scale().fractional_scale());
+fn magnified(state: &mut State, renderer: &mut GlesRenderer, output: &Output, (cursor, panels): (bool, bool), out: &[Elem], clear: [f32; 4], view: Rectangle<f64, Logical>) -> Option<Elem> {
+    let fraction = output.current_scale().fractional_scale();
+    let scale = Scale::from(fraction);
     let mode = output.current_mode().map(|m| output.current_transform().transform_size(m.size))?;
-    let name = output.name();
+    let key = (output.name(), cursor, panels);
     let context = renderer.context_id();
-    let kept = state.zoom.pictures.remove(&name).filter(|(c, t)| *c == context && t.size().w == mode.w && t.size().h == mode.h).map(|(_, t)| t);
-    let mut texture = match kept {
-        Some(t) => t,
-        None => renderer.create_buffer(Fourcc::Abgr8888, (mode.w, mode.h).into()).ok()?,
+    let kept = state.zoom.pictures.remove(&key).filter(|p| p.context == context && p.size == mode && p.scale == fraction);
+    // A kept picture holds what its tracker drew last, so only what changed since is drawn.
+    let (mut picture, age) = match kept {
+        Some(p) => (p, 1),
+        None => {
+            let texture = renderer.create_buffer(Fourcc::Abgr8888, (mode.w, mode.h).into()).ok()?;
+            (crate::zoom::Picture { context: context.clone(), texture, size: mode, scale: fraction, tracker: OutputDamageTracker::new(mode, scale, Transform::Normal), id: Id::new() }, 0)
+        }
     };
-    {
-        let mut fb = renderer.bind(&mut texture).ok()?;
-        OutputDamageTracker::new(mode, scale, Transform::Normal).render_output(renderer, &mut fb, 0, out, clear).ok()?;
+    let changed = {
+        let mut fb = renderer.bind(&mut picture.texture).ok()?;
+        picture.tracker.render_output(renderer, &mut fb, age, out, clear).ok()?.damage.is_some()
+    };
+    if changed {
+        picture.id = Id::new();
     }
-    state.zoom.pictures.insert(name, (context.clone(), texture.clone()));
+    let (id, texture) = (picture.id.clone(), picture.texture.clone());
+    state.zoom.pictures.insert(key, picture);
     let size = State::output_size(output);
     let src = Rectangle::<f64, Logical>::new((view.loc.x * scale.x, view.loc.y * scale.y).into(), (view.size.w * scale.x, view.size.h * scale.y).into());
-    Some(Elem::Texture(TextureRenderElement::from_static_texture(Id::new(), context, (0.0, 0.0), texture, 1, Transform::Normal, None, Some(src), Some(size), None, Kind::Unspecified)))
+    Some(Elem::Texture(TextureRenderElement::from_static_texture(id, context, (0.0, 0.0), texture, 1, Transform::Normal, None, Some(src), Some(size), None, Kind::Unspecified)))
 }
 
 fn scene(state: &mut State, renderer: &mut GlesRenderer, output: &Output, cursor: bool, panels: bool) -> (Vec<Elem>, [f32; 4]) {

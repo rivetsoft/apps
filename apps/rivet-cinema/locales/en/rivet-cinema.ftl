@@ -157,8 +157,6 @@ key-leave-full-screen-or-the-small-window = Leave full screen or the small windo
 
 ## The controls under the video. Tooltips, and names for screen readers.
 
-# A tooltip with the keys that do the same after it. $tip is one of the tips; $keys is a key, such as "Ctrl+O".
-tip-with-keys = { $tip } ({ $keys })
 tip-play = Play
 tip-pause = Pause
 # The big round button. Space is the key.

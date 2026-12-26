@@ -114,7 +114,6 @@ msg-no-block = Hier gibt es keinen Block, auf den verlinkt werden kann.
 msg-block-id-failed = Der Notiz konnte keine Block-ID hinzugefügt werden. Prüfe, ob du in sie schreiben darfst.
 msg-hide = Meldung ausblenden
 msg-hide-tip = Zum Ausblenden klicken
-tip-keys = { $words } ({ $keys })
 top-of-vault = Oberste Ebene des Vaults
 
 ## The toolbar and the status bar.

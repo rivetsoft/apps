@@ -146,7 +146,6 @@ menu-help = Ayuda
 drop-to-open = Suelta para abrir
 toolbar-menu = Menú
 toolbar-sidebar = Barra lateral
-tip-keys = { $words } ({ $keys })
 goto-file-in = Ir a un archivo en { $workspace }…
 goto-file = Ir a un archivo…
 side-files = Archivos

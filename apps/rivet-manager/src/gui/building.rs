@@ -79,8 +79,18 @@ impl Building {
         }
     }
 
-    fn running(&self) -> bool {
+    pub(super) fn running(&self) -> bool {
         self.runs.values().any(|r| r.ended.is_none())
+    }
+
+    /// The app is being built now.
+    pub(super) fn at_work(&self, id: &str) -> bool {
+        self.runs.get(id).is_some_and(|r| r.ended.is_none())
+    }
+
+    /// The window stays after all: it isn't closing once the builds have stopped.
+    pub(super) fn stay(&mut self) {
+        self.closing = false;
     }
 
     /// Look at how much room the build files take (`clean`: remove them first), off the thread

@@ -124,7 +124,6 @@ state-not-connected = 未连接
 state-at = { $state }：{ $address }
 tip-refresh = 重新加载
 tip-up = 向上一级文件夹
-tip-with-keys = { $tip }（{ $keys }）
 filter-local = 筛选此文件夹
 filter-server = 筛选服务器文件夹
 column-name = 名称

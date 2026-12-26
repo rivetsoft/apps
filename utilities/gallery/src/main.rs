@@ -7,6 +7,10 @@
 //! the Rivet scheme. Every scene is drawn in memory by rivet_kit's software renderer
 //! (`RIVET_SHOT_SCALE=2` for sharp pictures), and the anatomy pictures are then put together from
 //! those scenes with their parts outlined and numbered.
+//!
+//! `--style modern|retro|glass|beige` draws the components alone in that style, every one of
+//! them, as `NAME-STYLE-THEME.png`: for looking at a change to a shared part in all four styles.
+//! The pictures in docs/ are still light, dark and Retro.
 
 mod compose;
 mod icons;
@@ -20,9 +24,11 @@ const HELP: &str = "rivet-gallery: the pictures of the shared parts in docs/
 
 Usage:
   rivet-gallery OUT_DIR --theme light|dark [--retro] [--only NAME]
+  rivet-gallery OUT_DIR --theme light|dark --style modern|retro|glass|beige [--only NAME]
 
 OUT_DIR is docs/screenshots: the anatomy pictures go there, the components in components/.
-utilities/rivet-dev doc-pictures runs it for every theme in the Rivet scheme.";
+utilities/rivet-dev doc-pictures runs it for every theme in the Rivet scheme.
+--style draws the components alone, all of them, in one of the four styles.";
 
 fn main() -> ExitCode {
     rivet_kit::mem::alloc::setup();
@@ -30,6 +36,7 @@ fn main() -> ExitCode {
     let mut out = None;
     let mut theme = None;
     let mut retro = false;
+    let mut style = None;
     let mut only = None;
     let mut i = 0;
     while i < args.len() {
@@ -43,6 +50,14 @@ fn main() -> ExitCode {
                 theme = args.get(i).cloned();
             }
             "--retro" => retro = true,
+            "--style" => {
+                i += 1;
+                style = args.get(i).and_then(|s| rivet_look::style::Style::parse(s));
+                if style.is_none() {
+                    eprintln!("rivet-gallery: --style takes modern, retro, glass or beige\n\n{HELP}");
+                    return ExitCode::FAILURE;
+                }
+            }
             "--only" => {
                 i += 1;
                 only = args.get(i).cloned();
@@ -60,7 +75,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
     rivet_xdg::settings::hold();
-    let run = stage::Run { light: theme == "light", retro };
+    let run = stage::Run { light: theme == "light", retro, style };
     let parts = PathBuf::from(std::env::var("TMPDIR").unwrap_or_else(|_| "/tmp".into())).join(format!("rivet-gallery-{}{}", theme, if retro { "-retro" } else { "" }));
     let _ = std::fs::create_dir_all(&parts);
     let _ = std::fs::create_dir_all(out.join("components"));
@@ -71,6 +86,9 @@ fn main() -> ExitCode {
             stage::shoot(&run, c.size, &file, c.draw, c.input);
             println!("Saved {}", file.display());
         }
+    }
+    if run.style.is_some() {
+        return ExitCode::SUCCESS;
     }
     if wanted("icons") {
         icons::tiles(&run, &out, &parts);

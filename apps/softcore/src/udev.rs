@@ -45,6 +45,9 @@ struct Screen {
     vrr: VrrSupport,
     /// What windows on it are told about buffers.
     feedback: Option<crate::present::Feedback>,
+    /// Whether the log said that `vrr=fullscreen` stays off here, the display needing to be set
+    /// again to switch it.
+    vrr_told: bool,
     /// Frames shown torn, since Softcore started: a frame asked to tear may still wait for the
     /// refresh, when the display can't flip it at once.
     torn: u64,
@@ -568,10 +571,11 @@ impl Udev {
         free
     }
 
-    /// Whether the display shows something that follows what is drawn, and whether it is on.
-    pub fn vrr(&self, name: &str) -> Option<(bool, bool)> {
+    /// Whether the display shows something that follows what is drawn, whether it is on, and
+    /// whether switching it sets the display again.
+    pub fn vrr(&self, name: &str) -> Option<(bool, bool, bool)> {
         let s = self.screens.values().find(|s| s.output.name() == name)?;
-        Some((s.vrr != VrrSupport::NotSupported, s.surface.with_compositor(|c| c.vrr_enabled())))
+        Some((s.vrr != VrrSupport::NotSupported, s.surface.with_compositor(|c| c.vrr_enabled()), s.vrr == VrrSupport::RequiresModeset))
     }
 
     /// What windows on the display are told about buffers: the usual, and with the whole display.
@@ -853,6 +857,7 @@ impl Udev {
             surface,
             vrr,
             feedback,
+            vrr_told: false,
             torn: 0,
             timing: Timing::new(mode.refresh),
             connector: connector.handle(),
@@ -1158,11 +1163,11 @@ impl Screen {
             return;
         }
         let name = self.output.name();
-        let wanted = match state.config.outputs.iter().find(|r| r.name == name).and_then(|r| r.vrr) {
-            Some(softcore_settings::Vrr::On) => true,
-            Some(softcore_settings::Vrr::Fullscreen) => fullscreen,
-            _ => false,
-        };
+        let setting = state.config.outputs.iter().find(|r| r.name == name).and_then(|r| r.vrr);
+        if setting == Some(softcore_settings::Vrr::Fullscreen) && self.vrr == VrrSupport::RequiresModeset && !std::mem::replace(&mut self.vrr_told, true) {
+            tracing::info!("{name}: vrr=fullscreen leaves the variable refresh rate off here: switching it sets the display again, which blanks the screen. vrr=on keeps it on all the time.");
+        }
+        let wanted = vrr_wanted(setting, self.vrr, fullscreen);
         if self.surface.with_compositor(|c| c.vrr_enabled()) == wanted {
             return;
         }
@@ -1199,6 +1204,20 @@ fn change(off: bool, on: bool, same: bool) -> Change {
     }
 }
 
+/// Whether a display's variable refresh rate should be on now, from its `vrr` setting, what it
+/// can do and whether a window has the whole of it. Where switching it needs the display set
+/// again, which blanks the screen, only `vrr=on` turns it on: `vrr=fullscreen` would blank it
+/// each time a window took or left the whole display.
+fn vrr_wanted(setting: Option<softcore_settings::Vrr>, support: VrrSupport, fullscreen: bool) -> bool {
+    use softcore_settings::Vrr;
+    match (setting, support) {
+        (_, VrrSupport::NotSupported) => false,
+        (Some(Vrr::On), _) => true,
+        (Some(Vrr::Fullscreen), VrrSupport::Supported) => fullscreen,
+        _ => false,
+    }
+}
+
 /// CLOCK_MONOTONIC now, the clock the display's timestamps are on.
 fn monotonic_now() -> Duration {
     let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
@@ -1226,6 +1245,24 @@ mod tests {
         assert_eq!(change(true, true, false), Change::Off);
         assert_eq!(change(true, true, true), Change::Off);
         assert_eq!(change(true, false, false), Change::Off);
+    }
+
+    #[test]
+    fn vrr_fullscreen_stays_off_where_switching_sets_the_display_again() {
+        use softcore_settings::Vrr;
+        for fullscreen in [false, true] {
+            assert!(!vrr_wanted(Some(Vrr::Fullscreen), VrrSupport::RequiresModeset, fullscreen));
+            assert!(vrr_wanted(Some(Vrr::On), VrrSupport::RequiresModeset, fullscreen));
+            assert!(vrr_wanted(Some(Vrr::On), VrrSupport::Supported, fullscreen));
+            assert_eq!(vrr_wanted(Some(Vrr::Fullscreen), VrrSupport::Supported, fullscreen), fullscreen);
+            for setting in [None, Some(Vrr::Off), Some(Vrr::On), Some(Vrr::Fullscreen)] {
+                assert!(!vrr_wanted(setting, VrrSupport::NotSupported, fullscreen));
+            }
+            for support in [VrrSupport::Supported, VrrSupport::RequiresModeset] {
+                assert!(!vrr_wanted(None, support, fullscreen));
+                assert!(!vrr_wanted(Some(Vrr::Off), support, fullscreen));
+            }
+        }
     }
 
     #[test]

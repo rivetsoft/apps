@@ -57,12 +57,12 @@ pub struct IconTheme {
     chain: Vec<Theme>,
     found: HashMap<(String, u32), Option<PathBuf>>,
     textures: HashMap<(String, u32), Option<egui::TextureHandle>>,
-    /// When set, Rivet's own palette-coloured SVG icons answer first.
+    /// When set, Rivet's own palette-colored SVG icons answer first.
     builtin: Option<crate::builtin_icons::BuiltinColors>,
     /// When set, Rivet's own icons stand in for names the icon theme doesn't have.
     fallback: Option<crate::builtin_icons::BuiltinColors>,
     builtin_tex: HashMap<(&'static str, u32), egui::TextureHandle>,
-    /// Single-colour versions of icons, for drawing on the highlight colour.
+    /// Single-color versions of icons, for drawing on the highlight color.
     masks: HashMap<(String, u32), Option<egui::TextureHandle>>,
     /// Terminal mode: Nerd Font glyphs answer before anything else.
     nerd: Option<(std::sync::Arc<crate::nerd::NerdFont>, crate::nerd::NerdColors)>,
@@ -508,16 +508,16 @@ impl IconTheme {
         None
     }
 
-    /// Switch the built-in icon set on (with these colours) or off.
+    /// Switch the built-in icon set on (with these colors) or off.
     pub fn set_builtin(&mut self, colors: Option<crate::builtin_icons::BuiltinColors>) {
         if self.builtin != colors {
             self.builtin = colors;
-            self.builtin_tex.clear(); // recolour on next draw
+            self.builtin_tex.clear(); // recolor on next draw
             self.masks.clear();
         }
     }
 
-    /// Have Rivet's own icons (in these colours) stand in when the icon theme has none of the
+    /// Have Rivet's own icons (in these colors) stand in when the icon theme has none of the
     /// names asked for, as on a system with only hicolor; or not.
     pub fn set_fallback(&mut self, colors: Option<crate::builtin_icons::BuiltinColors>) {
         if self.fallback != colors {
@@ -527,7 +527,7 @@ impl IconTheme {
         }
     }
 
-    /// Switch terminal mode's Nerd Font glyphs on (with these colours) or off.
+    /// Switch terminal mode's Nerd Font glyphs on (with these colors) or off.
     pub fn set_nerd(&mut self, nerd: Option<(std::sync::Arc<crate::nerd::NerdFont>, crate::nerd::NerdColors)>) {
         let same = match (&self.nerd, &nerd) {
             (None, None) => true,
@@ -540,7 +540,7 @@ impl IconTheme {
         }
     }
 
-    /// The Nerd Font glyph for the first name that has one: in its kind's colour, or white
+    /// The Nerd Font glyph for the first name that has one: in its kind's color, or white
     /// (to be tinted) for symbolic icons and masks.
     fn nerd_texture(&mut self, ctx: &egui::Context, names: &[&str], px: u32, mask: bool) -> Option<Option<egui::TextureHandle>> {
         let (font, colors) = self.nerd.as_ref()?;
@@ -581,7 +581,7 @@ impl IconTheme {
         if let Some(t) = self.builtin_tex.get(&(key, px)) {
             return Some(t.clone());
         }
-        // Symbolic icons are white strokes, tinted when drawn, so the colours don't matter.
+        // Symbolic icons are white strokes, tinted when drawn, so the colors don't matter.
         let white = crate::builtin_icons::BuiltinColors { accent: egui::Color32::WHITE, bg: egui::Color32::BLACK, fg: egui::Color32::WHITE, dark: true };
         let t = render_svg(crate::builtin_icons::svg(key, &white).as_bytes(), px).map(|img| ctx.load_texture(format!("builtin:{key}:{px}"), img, egui::TextureOptions::LINEAR))?;
         self.builtin_tex.insert((key, px), t.clone());
@@ -627,7 +627,7 @@ impl IconTheme {
         let symbolic = name.ends_with("-symbolic") || path.to_string_lossy().contains("/symbolic/");
         let tex = load_image_file(&path, px).map(|mut img| {
             if symbolic {
-                // Symbolic icons are single-colour masks: make them white so tinting gives the exact text colour.
+                // Symbolic icons are single-color masks: make them white so tinting gives the exact text color.
                 for p in img.pixels.iter_mut() {
                     let a = p.a();
                     *p = egui::Color32::from_rgba_premultiplied(a, a, a, a);
@@ -649,7 +649,7 @@ impl IconTheme {
         t
     }
 
-    /// A single-colour (white, tint it) version of the first available icon: its shape,
+    /// A single-color (white, tint it) version of the first available icon: its shape,
     /// with a little shading kept so inner details such as document lines stay visible.
     pub fn mask(&mut self, ctx: &egui::Context, names: &[&str], px: u32) -> Option<egui::TextureHandle> {
         if let Some(t) = self.nerd_texture(ctx, names, px, true) {
@@ -690,7 +690,7 @@ impl IconTheme {
         None
     }
 
-    /// The single-colour version of Rivet's own icon for the first name it has one for.
+    /// The single-color version of Rivet's own icon for the first name it has one for.
     fn builtin_mask(&mut self, ctx: &egui::Context, names: &[&str], px: u32, colors: crate::builtin_icons::BuiltinColors) -> Option<Option<egui::TextureHandle>> {
         let key = names.iter().find_map(|n| crate::builtin_icons::lookup(n))?.0;
         let k = (format!("b:{key}"), px);
@@ -743,7 +743,7 @@ fn control(names: &[&str]) -> Option<crate::icon::Icon> {
     names.iter().find_map(|n| family(n)).filter(|i| matches!(i.group(), "controls" | "editing" | "media" | "sound"))
 }
 
-/// Turn a full-colour icon into a white silhouette (premultiplied), to tint. Its light parts are
+/// Turn a full-color icon into a white silhouette (premultiplied), to tint. Its light parts are
 /// solid and its dark parts faint, so the details still read once it's one color.
 pub fn to_mask(mut img: egui::ColorImage) -> egui::ColorImage {
     // How light each pixel is (its color, not counting how see-through it is).

@@ -123,7 +123,6 @@ key-leave-full-screen-or-the-small-window = Vollbild oder kleines Fenster verlas
 
 ## The controls under the video. Tooltips, and names for screen readers.
 
-tip-with-keys = { $tip } ({ $keys })
 tip-play = Abspielen
 tip-pause = Pause
 tip-play-space = Abspielen (Space)

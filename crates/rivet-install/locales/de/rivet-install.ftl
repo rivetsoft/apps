@@ -82,6 +82,7 @@ restore-nothing-left = { $error }. Es ist nichts installiert geblieben
 restore-some-left = { $error }. Ein Teil davon ist noch da ({ $detail })
 restore-back = { $error }. { $app } ist wieder wie vorher
 restore-failed = { $error }. Auch das Wiederherstellen von { $app } hat nicht geklappt ({ $detail }): installiere es noch einmal
+interrupted-note = Die Installation von { $app } { $version } wurde nicht abgeschlossen. Installiere es noch einmal, um das zu beheben.
 
 ## Installing a compositor (Softcore), which also goes on the login screen.
 
@@ -191,6 +192,7 @@ error-name-taken = { $path } ist { $app } aus der Zeit vor der Umbenennung seine
 error-start = es konnte nicht gestartet werden: { $error }
 error-remove = { $path } konnte nicht entfernt werden: { $error }
 needs-client = Braucht { $program } { $version } oder neuer
+withdrawn = { $version } wurde wegen eines Problems zurückgezogen
 
 ## Settings files written by Rivet Manager and rivetctl. Clauses after "Couldn't save: ".
 
@@ -334,6 +336,7 @@ build-needs-files = Zum Bauen sind die Entwicklerdateien von { $library } nötig
 stage-building = Wird aus dem Quellcode gebaut…
 stage-building-of = Wird gebaut… { $done } von { $total }
 stage-waiting = Wartet auf einen anderen Bau…
+stage-queued = Wartet, bis es an der Reihe ist…
 build-cancelled = der Bau wurde abgebrochen
 build-needs-git = zum Bauen aus dem Quellcode wird git gebraucht: installiere es und versuche es erneut
 build-needs-rust = zum Bauen aus dem Quellcode wird Rusts cargo gebraucht: installiere es von rustup.rs und versuche es erneut

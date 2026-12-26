@@ -80,7 +80,6 @@ keys-arrow-keys = 矢印キー
 
 ## The toolbar.
 
-tip-with-keys = { $tip }（{ $keys }）
 toolbar-picking = 取得中…
 tip-pick = 画面のどこかをクリックして色を取得
 field-code = カラーコード

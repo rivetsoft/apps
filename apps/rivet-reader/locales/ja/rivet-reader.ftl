@@ -82,7 +82,6 @@ page-number = { $page }ページ
 
 ## The toolbar and status bar.
 
-tip-with-keys = { $tip }（{ $keys }）
 tip-sidebar = サイドバー
 tip-open = ドキュメントを開く
 tip-find = 検索

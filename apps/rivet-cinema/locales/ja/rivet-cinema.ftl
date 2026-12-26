@@ -123,7 +123,6 @@ key-leave-full-screen-or-the-small-window = 全画面または小さいウィン
 
 ## The controls under the video. Tooltips, and names for screen readers.
 
-tip-with-keys = { $tip }（{ $keys }）
 tip-play = 再生
 tip-pause = 一時停止
 tip-play-space = 再生（Space）

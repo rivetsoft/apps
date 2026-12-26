@@ -114,7 +114,6 @@ keys-right = 右
 
 ## The toolbar.
 
-tip-with-keys = { $tip }（{ $keys }）
 tip-hide-sidebar = サイドバーを隠す
 tip-show-sidebar = サイドバーを表示
 tip-previous = 前へ
