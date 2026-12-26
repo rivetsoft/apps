@@ -88,11 +88,11 @@ impl Backend {
         }
     }
 
-    fn draw(&mut self, state: &mut State) {
+    fn draw(&mut self, state: &mut State, visit: &crate::udev::Visit) {
         match self {
             Backend::Winit(w) => w.draw(state),
             Backend::Headless(h) => h.draw(state),
-            Backend::Udev(u) => u.draw(state),
+            Backend::Udev(u) => u.draw(state, visit),
         }
     }
 }
@@ -223,10 +223,15 @@ pub fn start_frames(event_loop: &EventLoop<'static, State>) -> Result<(), String
 /// Move everything sliding on, and draw if anything changed.
 pub fn draw_frame(state: &mut State) {
     state.last_draw = Instant::now();
-    if state.advance()
+    // What was asked for, before `advance` takes it: every display while something moves.
+    let (all, was) = (state.redraw, state.animating);
+    let named = std::mem::take(&mut state.redraw_on);
+    let skipped = matches!(&state.backend, Some(Backend::Udev(u)) if u.skipped());
+    if (state.advance() || !named.is_empty() || skipped)
         && let Some(mut backend) = state.backend.take()
     {
-        backend.draw(state);
+        let visit = crate::udev::Visit { all: all || was || state.animating, named };
+        backend.draw(state, &visit);
         state.backend = Some(backend);
         // Windows that moved to another display are told what it wants now.
         crate::color::protocol::refresh_feedback(state);
@@ -317,6 +322,12 @@ pub(crate) fn next(timer: bool, wanted: bool, waiting: bool, why: Why, wait: imp
     if wait.is_zero() && why != Why::Drawn { Next::Draw } else { Next::Wait(wait) }
 }
 
+/// Whether anything asks for a frame: every display, some by name, something moving, or a
+/// display of Softcore's own that skipped its turn.
+fn wanted(state: &State) -> bool {
+    state.redraw || state.animating || !state.redraw_on.is_empty() || matches!(&state.backend, Some(Backend::Udev(u)) if u.skipped())
+}
+
 fn schedule(state: &mut State, why: Why) {
     let waiting = match &state.backend {
         None => return,
@@ -333,13 +344,13 @@ fn schedule(state: &mut State, why: Why) {
             _ => gap,
         }
     };
-    match next(state.frame_timer.is_some(), state.redraw || state.animating, waiting, why, wait) {
+    match next(state.frame_timer.is_some(), wanted(state), waiting, why, wait) {
         Next::Rest => {}
         Next::Draw => {
             draw_frame(state);
             // What drawing asked for in turn (a picker's pictures, a slide's next step) is a
             // frame later.
-            if state.redraw || state.animating {
+            if wanted(state) {
                 schedule(state, Why::Drawn);
             }
         }
@@ -387,7 +398,7 @@ pub fn init_winit(event_loop: &EventLoop<'static, State>, state: &mut State) -> 
             WinitEvent::Input(event) => state.process_input(event, Some(&output)),
             WinitEvent::Redraw => {
                 if let Some(mut backend) = state.backend.take() {
-                    backend.draw(state);
+                    backend.draw(state, &crate::udev::Visit { all: true, named: Vec::new() });
                     state.backend = Some(backend);
                 }
             }

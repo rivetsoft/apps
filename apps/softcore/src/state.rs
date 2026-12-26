@@ -189,6 +189,8 @@ pub struct State {
     /// A timer is set for a turning cursor's next frame.
     pub cursor_timer: std::cell::Cell<bool>,
     pub redraw: bool,
+    /// Displays asked to draw again by name, when not every one was (`redraw`).
+    pub redraw_on: Vec<String>,
     /// A picture to take once the next frame is drawn.
     pub screenshots: crate::shot::Wants,
     pub shots: crate::shot::Shots,
@@ -435,6 +437,7 @@ impl State {
             still_timer: std::cell::Cell::new(false),
             cursor_timer: std::cell::Cell::new(false),
             redraw: true,
+            redraw_on: Vec::new(),
             screenshots: Default::default(),
             shots: Default::default(),
             shooter: None,
@@ -515,6 +518,16 @@ impl State {
 
     pub fn queue_redraw(&mut self) {
         self.redraw = true;
+    }
+
+    /// Draw one display again (by name), or every display with `None`. Displays of Softcore's
+    /// own draw only those asked for; the others draw every display either way.
+    pub fn queue_redraw_on(&mut self, output: Option<String>) {
+        match output {
+            Some(name) if !self.redraw_on.contains(&name) => self.redraw_on.push(name),
+            Some(_) => {}
+            None => self.redraw = true,
+        }
     }
 
     /// Whether Mod is Alt (in a window of another desktop) or Super.
