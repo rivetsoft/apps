@@ -561,14 +561,14 @@ fn a_program_on_one_display_leaves_the_other_alone() {
     let mut l = Loop::new(&[game(60_000), still.clone()], Rule::Now);
     l.run(600);
     let s = l.stats(0);
-    assert_eq!(s.missed, 0, "\n::error::{s:?}");
+    assert_eq!(s.missed, 0, "\n::error::a_program_on_one_display_leaves_the_other_alone: {s:?}");
     // Drawn once, at the start, when every display is asked for.
-    assert!(l.displays[1].visits <= 1, "\n::error::the still display drawn {} times", l.displays[1].visits);
+    assert!(l.displays[1].visits <= 1, "\n::error::a_program_on_one_display_leaves_the_other_alone: the still display drawn {} times", l.displays[1].visits);
     // Before, each commit drew every display.
     let mut l = Loop::new(&[game(60_000), still.clone()], Rule::Now);
     l.per_display = false;
     l.run(600);
-    assert!(l.displays[1].visits > 500, "\n::error::the still display drawn {} times", l.displays[1].visits);
+    assert!(l.displays[1].visits > 500, "\n::error::a_program_on_one_display_leaves_the_other_alone: the still display drawn {} times", l.displays[1].visits);
     // A program asking for frames with nothing new: its commits leave the other display alone,
     // and the wake-up for its held callback (`pacing::arm`) still draws every display.
     let mut l = Loop::new(&[idle_program(60_000), still.clone()], Rule::Now);
@@ -577,7 +577,7 @@ fn a_program_on_one_display_leaves_the_other_alone() {
     let mut l = Loop::new(&[idle_program(60_000), still], Rule::Now);
     l.per_display = false;
     l.run(600);
-    assert!(new <= 610 && l.displays[1].visits > 1100, "\n::error::the still display drawn {new} times, {} before", l.displays[1].visits);
+    assert!(new <= 610 && l.displays[1].visits > 1100, "\n::error::a_program_on_one_display_leaves_the_other_alone: the still display drawn {new} times, {} before", l.displays[1].visits);
 }
 
 #[test]
@@ -585,5 +585,5 @@ fn a_display_that_skips_its_turn_gets_it_later() {
     // A game's commits ask for its display before its time, and the faster one's while its
     // frame is on its way: each takes its turn in a later pass, with nothing else asking.
     let (_, s) = play(&[game(60_000), Spec { phase: Duration::from_micros(3300), ..game(144_000) }], Rule::Now);
-    assert_eq!((s[0].missed, s[1].missed), (0, 0), "\n::error::{s:?}");
+    assert_eq!((s[0].missed, s[1].missed), (0, 0), "\n::error::a_display_that_skips_its_turn_gets_it_later: {s:?}");
 }
