@@ -1237,10 +1237,7 @@ impl NotesApp {
 
     /// A tooltip with the action's key now: "Graph (Ctrl+G)", or "Graph" with none.
     pub(super) fn tip(&self, words: &str, a: &rivet_look::keys::Action) -> String {
-        match self.s.keys.shown(a) {
-            k if k.is_empty() => words.to_string(),
-            k => format!("{words} ({k})"),
-        }
+        self.s.keys.tip(words, a)
     }
 
     /// Switch the sidebar's tabs (folders and tags); with no tabs, fold or open the last pane.

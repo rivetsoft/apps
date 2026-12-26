@@ -397,3 +397,11 @@ fn ctrl_shift_reads_the_layouts_symbol_without_shift() {
     // AZERTY's letters, as before.
     assert_eq!(on("fr", "", Key::A, Key::Q, "Ctrl+Shift+A").as_deref(), Some("Ctrl+Shift+A"));
 }
+
+#[test]
+fn a_tip_names_its_keys_only_when_there_are_some() {
+    let map = Keymap::new(&[CLOSE, UNDO]);
+    assert_eq!(with_keys("Back", ""), "Back");
+    let tip = map.tip("Close", &CLOSE);
+    assert!(tip.starts_with("Close") && tip.contains("Ctrl+W"), "{tip}");
+}

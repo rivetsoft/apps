@@ -290,6 +290,12 @@ pub fn list_text(chords: &[Chord]) -> String {
     chords.iter().map(Chord::to_string).collect::<Vec<_>>().join(", ")
 }
 
+/// `text` with `keys` after it in brackets, written the language's way ("Back (Alt+Left)");
+/// `text` alone when `keys` is empty. [Keymap::tip] is this for an action.
+pub fn with_keys(text: &str, keys: &str) -> String {
+    if keys.is_empty() { text.to_string() } else { t!("keys-tip", tip = text, keys = keys) }
+}
+
 /// The order a press is tried in against every action: digits by place first (AZERTY's 6 key
 /// types "-", and is Ctrl+6 where an action has Ctrl+6), then with Shift held the layout's
 /// symbol for the key without Shift, then what was typed before the key's place, each exactly
@@ -571,6 +577,12 @@ impl Keymap {
     /// The key a menu row shows: the action's first, or none.
     pub fn shown(&self, a: &Action) -> String {
         self.keys(a).first().map(Chord::to_string).unwrap_or_default()
+    }
+
+    /// A tooltip with the action's key after it, as a toolbar button shows it ("Back (Alt+Left)"),
+    /// or `text` alone while the action has no key.
+    pub fn tip(&self, text: &str, a: &Action) -> String {
+        with_keys(text, &self.shown(a))
     }
 
     /// Every key of the action, as the Keyboard page and Quick Actions write them.
