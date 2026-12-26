@@ -11,11 +11,13 @@ use rivet_look::icons::IconTheme;
 use rivet_look::live::{Appearance, LiveLook};
 use rivet_look::style::Style;
 
-/// Which pictures this run draws: light or dark, Modern or Retro.
+/// Which pictures this run draws: light or dark, Modern or Retro; or with `style`, the
+/// components alone in one of the four styles.
 #[derive(Clone, Copy)]
 pub struct Run {
     pub light: bool,
     pub retro: bool,
+    pub style: Option<Style>,
 }
 
 impl Run {
@@ -26,7 +28,16 @@ impl Run {
 
     /// After a component's name: its style and theme, always.
     pub fn component_suffix(&self) -> String {
-        format!("{}-{}", if self.retro { "-retro" } else { "" }, if self.light { "light" } else { "dark" })
+        let style = match self.drawn_in() {
+            Style::Modern => String::new(),
+            s => format!("-{}", s.name()),
+        };
+        format!("{style}-{}", if self.light { "light" } else { "dark" })
+    }
+
+    /// The style the scenes are drawn in.
+    pub fn drawn_in(&self) -> Style {
+        self.style.unwrap_or(if self.retro { Style::Retro } else { Style::Modern })
     }
 }
 
@@ -126,7 +137,7 @@ pub fn shoot(run: &Run, size: [f32; 2], out: &Path, draw: Draw, input: Vec<Input
     let mut shot = rivet_kit::Shot::new(out.to_path_buf());
     // Menus open at frame 10 and tips show half a second after the pointer rests.
     shot.after = 80;
-    let style = if run.retro { Style::Retro } else { Style::Modern };
+    let style = run.drawn_in();
     let k = kept.clone();
     rivet_kit::headless::run(size, move |cc| {
         let stage = Stage { ctx: cc.egui_ctx.clone(), icons: IconTheme::new("hicolor"), look, palette: None, marks: Vec::new(), spots: HashMap::new(), frame: 0 };
