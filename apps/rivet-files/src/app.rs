@@ -2307,7 +2307,12 @@ impl RivetApp {
         let mult = std::mem::replace(&mut self.vim_mult, 1).max(1) as isize;
         let unit = delta;
         delta *= mult;
-        let cur = self.tab().cursor.filter(|&c| c < n);
+        // From where the keyboard was, or else from the one item chosen some other way (just
+        // renamed, pasted or made).
+        let cur = self.tab().cursor.filter(|&c| c < n).or_else(|| {
+            let t = self.tab();
+            t.selected.iter().next().filter(|_| t.selected.len() == 1).and_then(|p| t.visible_index_of(p))
+        });
         let mut target: Option<usize> = None;
         if let Some(g) = self.vim_goto.take() {
             target = Some(g.clamp(1, n) - 1);
@@ -2330,9 +2335,10 @@ impl RivetApp {
             let t = self.tab_mut();
             let p = t.entries[t.visible[ti]].path.clone();
             if extend {
-                let a = t.anchor.unwrap_or(ti);
+                let a = t.anchor.or(cur).unwrap_or(ti);
                 let (lo, hi) = if a < ti { (a, ti) } else { (ti, a) };
                 t.selected = (lo..=hi).map(|i| t.entries[t.visible[i]].path.clone()).collect();
+                t.anchor = Some(a);
             } else {
                 t.selected.clear();
                 t.selected.insert(p.clone());
