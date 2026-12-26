@@ -18,8 +18,9 @@
 //!   window, or went again at once, is in no later session: it is never started twice. A
 //!   restore that Softcore itself didn't live through is not begun again unasked.
 //!
-//! The apps are started with `RIVET_SESSION_RESTORE=1`, so those that keep what they had open
-//! (`rivet_xdg::session`) open that again.
+//! The apps are started with `RIVET_SESSION_RESTORE` set to the run each window was
+//! (`rivet_xdg::session::instance`), or `1` for one kept before runs were, so those that keep
+//! what they had open (`rivet_xdg::session`) open what that run had again.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -57,6 +58,9 @@ pub struct Slot {
     pub command: Vec<String>,
     /// The windows of one program share a number: the program is started once for them all.
     pub group: u32,
+    /// Which run of that program it was (`rivet_xdg::session::instance`), for an app that
+    /// keeps what each of its runs had open.
+    pub instance: String,
     /// None: it was put away in the scratchpad.
     pub stand: Option<Stand>,
     pub focused: bool,
@@ -117,7 +121,7 @@ fn trying(file: &Path) -> PathBuf {
 
 impl Slot {
     fn to_json(&self) -> Value {
-        let mut v = json!({"app_id": self.app_id, "title": self.title, "command": self.command, "group": self.group, "focused": self.focused});
+        let mut v = json!({"app_id": self.app_id, "title": self.title, "command": self.command, "group": self.group, "instance": self.instance, "focused": self.focused});
         match &self.stand {
             None => v["scratchpad"] = json!(true),
             Some(s) => {
@@ -165,6 +169,7 @@ impl Slot {
             title: text("title"),
             command: v["command"].as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default(),
             group: v["group"].as_u64().unwrap_or(0) as u32,
+            instance: text("instance"),
             stand,
             focused: v["focused"].as_bool().unwrap_or(false),
         })
@@ -240,8 +245,10 @@ pub fn snapshot(state: &State) -> Vec<Slot> {
             programs.push(program);
             programs.len() - 1
         }) as u32;
-        let command = client.and_then(|c| c.get_credentials(&state.dh).ok()).map(|c| command_of(c.pid)).unwrap_or_default();
-        out.push(Slot { app_id, title, command, group, stand, focused: focused == Some(id) });
+        let pid = client.and_then(|c| c.get_credentials(&state.dh).ok()).map(|c| c.pid);
+        let command = pid.map(command_of).unwrap_or_default();
+        let instance = pid.and_then(|p| u32::try_from(p).ok()).filter(|p| *p > 1 && !command.is_empty()).map(rivet_xdg::session::instance).unwrap_or_default();
+        out.push(Slot { app_id, title, command, group, instance, stand, focused: focused == Some(id) });
     }
     out
 }
@@ -428,7 +435,8 @@ fn relaunch(state: &mut State) {
             continue;
         }
         tracing::info!("starting {} again", slot.app_id);
-        state.spawn(&format!("{}=1 exec {}", rivet_xdg::session::RESTORE, command.iter().map(|a| quoted(a)).collect::<Vec<_>>().join(" ")));
+        let run = if slot.instance.is_empty() { "1" } else { &slot.instance };
+        state.spawn(&format!("{}={} exec {}", rivet_xdg::session::RESTORE, quoted(run), command.iter().map(|a| quoted(a)).collect::<Vec<_>>().join(" ")));
         if !state.session.started.contains(&slot.app_id) {
             state.session.started.push(slot.app_id);
         }
@@ -547,6 +555,7 @@ mod tests {
             title: title.into(),
             command: vec![app.into(), "--new".into()],
             group,
+            instance: format!("{}-{column}", 100 + group),
             stand: Some(Stand { output: "Make Model 1".into(), output_name: "DP-1".into(), workspace: 1, workspace_name: None, column: Some(InColumn { column, row: 0, width: 0.3333, maximized: false, tabbed: true, height: Some(0.4) }), pos: None, size: None }),
             focused: column == 0,
         }
