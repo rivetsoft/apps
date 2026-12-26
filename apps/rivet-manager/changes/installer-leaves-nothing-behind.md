@@ -1,0 +1,1 @@
+- An installer that runs out of time is stopped along with everything it started, and half-copied files left by an install that was cut off are cleared before the next one.

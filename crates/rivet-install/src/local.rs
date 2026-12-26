@@ -428,6 +428,19 @@ fn own_folders(e: &Entry) -> Vec<PathBuf> {
     out
 }
 
+/// Copies an installer never got to move in, because it was stopped halfway (the power went,
+/// its time ran out): `.PROGRAM.rivet-new-PID` beside the program and `FILE.rivet-new-PID`
+/// among its libraries, as utilities/lib/install-app.sh names them.
+pub(crate) fn unfinished_copies(e: &Entry) -> Vec<PathBuf> {
+    let beside = format!(".{}.rivet-new-", e.bin);
+    let mut out: Vec<PathBuf> = std::fs::read_dir(bin_home()).into_iter().flatten().flatten().map(|f| f.path()).filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&beside))).collect();
+    for dir in own_folders(e) {
+        files_in(&dir, &mut out);
+    }
+    out.retain(|p| p.file_name().and_then(|n| n.to_str()).and_then(|n| n.rsplit_once(".rivet-new-")).is_some_and(|(_, pid)| !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit())));
+    out
+}
+
 /// The files and links in a folder and the folders in it (a link to a folder isn't followed).
 fn files_in(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(list) = std::fs::read_dir(dir) else { return };
