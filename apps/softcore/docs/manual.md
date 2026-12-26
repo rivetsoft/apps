@@ -705,8 +705,9 @@ output.eDP-1=off
 `tearing` is `on` or `off` (see *Tearing*); `hdr`, `icc` and `sdr-white` are about color
 (see *HDR and color profiles*). Anything left out stays the display's own choice, and a later
 line for the same display changes only what it names. A change applies as the
-file is saved: a display whose resolution changes, or that is turned off or on, is taken
-down and set up again, and its workspaces come straight back to it. A display turned off
+file is saved: a display whose mode changes switches to it in place, with its windows,
+panels and workspaces where they were. One that is turned off or on is taken down and set
+up again, and its workspaces come straight back to it. A display turned off
 is still listed by `softcore msg outputs`, so it can be turned on again.
 
 When a display goes away (unplugged, turned off, or a laptop's dock pulled out), its
