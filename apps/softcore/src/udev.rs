@@ -76,6 +76,10 @@ struct Screen {
     stale: bool,
     /// Frames queued for it, since Softcore started.
     frames: u64,
+    /// When the frame on its way was queued.
+    queued: Option<Instant>,
+    /// Frames in a row that couldn't be queued.
+    failed: u32,
 }
 
 /// When to draw a display's next frame. Drawn as late before the display refreshes as it
@@ -180,6 +184,15 @@ fn with_udev(state: &mut State, f: impl FnOnce(&mut Udev, &mut State)) {
             f(u, state);
         }
         state.backend = Some(backend);
+    }
+}
+
+/// Every so often: a display that has waited too long for word of its frame draws again.
+pub fn unstick(state: &mut State) {
+    let mut any = false;
+    with_udev(state, |u, _| any = u.unstick());
+    if any {
+        state.queue_redraw();
     }
 }
 
@@ -334,6 +347,7 @@ impl Udev {
     fn shown(&mut self, crtc: crtc::Handle, metadata: Option<DrmEventMetadata>) {
         let Some(s) = self.screens.get_mut(&crtc) else { return };
         s.pending = false;
+        s.queued = None;
         let now = Instant::now();
         let (at, when) = match metadata.as_ref().map(|m| m.time) {
             Some(DrmEventTime::Monotonic(t)) if !t.is_zero() => {
@@ -397,6 +411,25 @@ impl Udev {
     /// display to show the frame it has (its vblank draws the next).
     pub fn waiting(&self) -> bool {
         !self.active || (!self.screens.is_empty() && self.screens.values().all(|s| s.pending))
+    }
+
+    /// Displays that never said their frame was shown: each would wait for that word for
+    /// good, showing nothing new. The frame is let go and every pixel drawn again. Says
+    /// whether there was one.
+    fn unstick(&mut self) -> bool {
+        if !self.active {
+            return false;
+        }
+        let mut any = false;
+        for s in self.screens.values_mut().filter(|s| s.pending && s.queued.is_some_and(|at| at.elapsed() > Screen::STUCK)) {
+            tracing::warn!("{}: no word that its frame was shown: drawing it again", s.output.name());
+            s.pending = false;
+            s.queued = None;
+            let _ = s.surface.frame_submitted();
+            s.surface.reset_buffers();
+            any = true;
+        }
+        any
     }
 
     /// Take this Softcore's color tables off every display, while it still has them: before it
@@ -470,6 +503,7 @@ impl Udev {
                     self.gone(state, crtc);
                     changed = true;
                 }
+                DrmScanEvent::Connected { connector, crtc: None } => tracing::warn!("{} is plugged in, but the GPU has nothing left to drive it with: it stays dark", Self::name(&connector)),
                 _ => {}
             }
         }
@@ -629,6 +663,8 @@ impl Udev {
             off: false,
             stale: false,
             frames: 0,
+            queued: None,
+            failed: 0,
         };
         self.screens.insert(crtc, screen);
         self.apply_color(state, crtc);
@@ -885,11 +921,23 @@ impl Udev {
                 match screen.surface.queue_frame(Some(feedback)) {
                     Ok(()) => {
                         screen.pending = true;
+                        screen.queued = Some(Instant::now());
+                        screen.failed = 0;
                         screen.frames += 1;
                         screen.pace.drawn(started.elapsed());
                         screen.pace.expected = if screen.late(vrr) { screen.pace.next_refresh(Instant::now()) } else { None };
                     }
-                    Err(e) => tracing::warn!("couldn't show a frame on {}: {e}", screen.output.name()),
+                    Err(e) => {
+                        tracing::warn!("couldn't show a frame on {}: {e}", screen.output.name());
+                        // The frame is spent though it never reached the screen: what changed
+                        // in it would stay as it was. Every pixel is drawn again with the next
+                        // frame, which is asked for a few times and then left to the next change.
+                        screen.surface.reset_buffers();
+                        screen.failed = screen.failed.saturating_add(1);
+                        if screen.failed <= Screen::RETRIES {
+                            state.redraw = true;
+                        }
+                    }
                 }
             }
             render::frame_done(state, &screen.output, screen.lands());
@@ -899,6 +947,11 @@ impl Udev {
 }
 
 impl Screen {
+    /// How many frames in a row that couldn't be queued are asked for again.
+    const RETRIES: u32 = 3;
+    /// How long a display may go without saying its frame was shown.
+    const STUCK: Duration = Duration::from_secs(1);
+
     /// Whether this display's frames are drawn late: while a window has the whole of it at a
     /// fixed refresh rate, when there is little to put together. With the refresh rate following
     /// the game, the display waits for the frame instead, so it is drawn as soon as it comes.
