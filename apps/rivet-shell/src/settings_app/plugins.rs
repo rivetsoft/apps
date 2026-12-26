@@ -34,6 +34,8 @@ pub(super) struct Store {
     pub(super) open: bool,
     win: Option<rivet_look::windows::WinState>,
     show: Show,
+    /// The listings' covers, read as the window shows them.
+    covers: rivet_ext::ui::cover::Covers,
 }
 
 /// Which plugins the Get Plugins window lists.
@@ -151,6 +153,10 @@ impl SettingsApp {
         let (mut install, mut turn_on, mut retry) = (None::<Listing>, None::<String>, false);
         let mut win = self.store.win.take().unwrap_or_else(|| rivet_look::windows::WinState::new(71, Vec2::new(620.0, 520.0)));
         let (st, s) = (&mut self.store, &self.s);
+        if let Some(Ok(list)) = &st.list {
+            st.covers.load(ctx, list, plugin_store::cover);
+        }
+        let covers = st.covers.clone();
         let shown = rivet_look::windows::show(ctx, &mut win, &chrome, area, Vec2::new(460.0, 320.0), |ui| {
             let v = ui.visuals().clone();
             let accent = v.selection.bg_fill;
@@ -169,13 +175,18 @@ impl SettingsApp {
                 _ => Vec::new(),
             };
             egui::ScrollArea::vertical().auto_shrink([false, false]).max_height(ui.available_height() - 26.0).show(ui, |ui| {
-                let card = |ui: &mut egui::Ui, name: &str, official: bool, description: &str, author: &str, version: &str, buttons: &mut dyn FnMut(&mut egui::Ui)| {
+                // The cover at the card's start: a listing's own, or (for one that comes with the shell) its first letter on a tile.
+                let cover_w = (ui.available_width() * 0.2).clamp(88.0, 128.0);
+                let card = |ui: &mut egui::Ui, listing: &Listing, official: bool, author: &str, version: &str, buttons: &mut dyn FnMut(&mut egui::Ui)| {
+                    let (name, description) = (listing.name.as_str(), listing.description.as_str());
                     egui::Frame::NONE.fill(v.faint_bg_color).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
                             // The buttons keep the width they took last frame, so the text wraps before them.
                             let buttons_id = egui::Id::unique(("shell-store-buttons", name));
                             let buttons_w: f32 = ui.data(|d| d.get_temp(buttons_id)).unwrap_or(190.0);
+                            covers.show(ui, listing, cover_w);
+                            ui.add_space(10.0);
                             let text_w = (ui.available_width() - buttons_w - 12.0).max(160.0);
                             ui.vertical(|ui| {
                                 ui.set_width(text_w);
@@ -218,7 +229,8 @@ impl SettingsApp {
                     ui.label(egui::RichText::new(text).color(v.weak_text_color()).size(12.0 * rivet_look::fonts::scale()));
                 };
                 for m in &own {
-                    card(ui, &m.name, true, &m.description, &m.author, &m.version, &mut |ui| {
+                    let listing = Listing { id: m.id.clone(), name: m.name.clone(), description: m.description.clone(), ..Default::default() };
+                    card(ui, &listing, true, &m.author, &m.version, &mut |ui| {
                         // They come with the shell: nothing to install, only to turn on.
                         if s.plugins.contains(&m.id) {
                             state(ui, t!("set-plugins-on"));
@@ -229,7 +241,7 @@ impl SettingsApp {
                 }
                 for l in &shared {
                     let have = found.iter().find(|m| m.id == l.id);
-                    card(ui, &l.name, l.official, &l.description, &l.author, &l.version, &mut |ui| {
+                    card(ui, l, l.official, &l.author, &l.version, &mut |ui| {
                         if busy.as_deref() == Some(l.id.as_str()) {
                             super::controls::button_if(ui, false, super::controls::Icon::Download, t!("set-plugins-installing"));
                         } else if let Some(m) = have {
@@ -274,6 +286,7 @@ impl SettingsApp {
         st.win = Some(win);
         if retry {
             st.list = None;
+            st.covers.clear();
         }
         if let Some(id) = turn_on {
             self.s.plugins.retain(|p| p != &id);

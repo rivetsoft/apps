@@ -29,9 +29,15 @@ fn shell_store() -> Store {
         dir: user_dir(),
         kept: rivet_xdg::places::state_home().join("rivet-shell/revoked.json"),
         official_home: "https://github.com/rivetsoft/plugins/tree/main/shell/plugins/".into(),
+        covers: rivet_xdg::places::cache_home().join("rivet-shell/plugin-covers"),
         for_whom: Some("Rivet Shell".into()),
         agent: concat!("rivet-shell/", env!("CARGO_PKG_VERSION")).into(),
     }
+}
+
+/// A listing's cover as a file on this computer, read and kept (see [Store::cover]).
+pub fn cover(l: &Listing) -> Option<std::path::PathBuf> {
+    shell_store().cover(l)
 }
 
 /// The revocations last read (none when they never have been).

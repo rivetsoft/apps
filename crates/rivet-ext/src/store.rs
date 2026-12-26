@@ -27,6 +27,14 @@ pub const INDEX: &str = "https://raw.githubusercontent.com/rivetsoft/plugins/mai
 /// The biggest download taken: a plugin is a script or a small program.
 const MAX_BYTES: &str = "33554432";
 
+/// A plugin's cover, as rivetsoft/plugins holds every listing to: a PNG or WebP of exactly this
+/// size, no bigger than this.
+pub const COVER_SIZE: (u32, u32) = (1280, 720);
+pub const COVER_MAX_BYTES: usize = 1024 * 1024;
+
+/// How long a cover is kept before it's read again.
+const COVER_KEPT: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 3600);
+
 /// One release of a listed plugin, as pinned in the list.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Release {
@@ -99,6 +107,9 @@ pub struct Listing {
     pub categories: Vec<String>,
     pub tags: Vec<String>,
     pub permissions: Vec<Permission>,
+    /// Its cover, the picture shown for it: the address of a 1280×720 PNG or WebP (https, or
+    /// file:// in a list on this computer). Empty when its listing has none it could use.
+    pub cover: String,
     /// Its releases, newest first.
     pub releases: Vec<Release>,
     /// The app it needs (`"requires": {"program": "rivet-ftp", "name": "Rivet FTP"}`).
@@ -218,6 +229,7 @@ pub fn parse_list(text: &str, local: bool, official_home: &str, list: &str) -> R
         let official = !official_home.is_empty() && homepage.strip_prefix(official_home).is_some_and(|rest| rest == f("id"));
         let words = |k: &str| -> Vec<String> { r.get(k).and_then(|x| x.as_array()).into_iter().flatten().filter_map(|x| x.as_str()).map(|x| x.trim().to_lowercase()).filter(|x| !x.is_empty()).collect() };
         let link = |k: &str| Some(f(k)).filter(|u| u.starts_with("https://")).unwrap_or_default();
+        let cover = Some(f("cover")).filter(|u| address_ok(u, local) && cover_name_ok(u)).unwrap_or_default();
         let screenshots = r.get("screenshots").and_then(|x| x.as_array()).into_iter().flatten().filter_map(|s| {
             let g = |k: &str| s.get(k).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
             g("url").starts_with("https://").then(|| (g("url"), g("caption")))
@@ -237,6 +249,7 @@ pub fn parse_list(text: &str, local: bool, official_home: &str, list: &str) -> R
             categories: words("categories").into_iter().filter(|c| crate::manifest::CATEGORIES.contains(&c.as_str())).collect(),
             tags: words("tags"),
             permissions: words("permissions").iter().filter_map(|p| Permission::parse(p)).collect(),
+            cover,
             releases,
             requires: r.get("requires").and_then(requires),
             official,
@@ -248,6 +261,44 @@ pub fn parse_list(text: &str, local: bool, official_home: &str, list: &str) -> R
     }
     out.sort_by_key(|l| l.name.to_lowercase());
     Ok(out)
+}
+
+/// A cover's address ends in `.png` or `.webp`.
+fn cover_name_ok(url: &str) -> bool {
+    let u = url.to_ascii_lowercase();
+    u.ends_with(".png") || u.ends_with(".webp")
+}
+
+/// Whether these bytes are a cover: a PNG or WebP of exactly [COVER_SIZE], at most
+/// [COVER_MAX_BYTES], from its header.
+pub fn cover_ok(b: &[u8]) -> bool {
+    if b.len() > COVER_MAX_BYTES || b.len() < 30 {
+        return false;
+    }
+    let be = |at: usize| u32::from_be_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]);
+    let le16 = |at: usize| u16::from_le_bytes([b[at], b[at + 1]]) as u32;
+    let le24 = |at: usize| b[at] as u32 | (b[at + 1] as u32) << 8 | (b[at + 2] as u32) << 16;
+    let size = if b.starts_with(b"\x89PNG\r\n\x1a\n") && &b[12..16] == b"IHDR" {
+        Some((be(16), be(20)))
+    } else if &b[0..4] == b"RIFF" && &b[8..12] == b"WEBP" {
+        match &b[12..16] {
+            b"VP8X" => Some((1 + le24(24), 1 + le24(27))),
+            b"VP8 " => Some((le16(26) & 0x3fff, le16(28) & 0x3fff)),
+            b"VP8L" if b[20] == 0x2f => {
+                let bits = u32::from_le_bytes([b[21], b[22], b[23], b[24]]);
+                Some((1 + (bits & 0x3fff), 1 + ((bits >> 14) & 0x3fff)))
+            }
+            _ => None,
+        }
+    } else {
+        None
+    };
+    size == Some(COVER_SIZE)
+}
+
+/// A short, steady name for an address, so a cover's file changes when its address does.
+fn hash(text: &str) -> u64 {
+    text.bytes().fold(0xcbf29ce484222325, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))
 }
 
 /// The release to install from a listing: the newest that runs on each of these apps at these
@@ -309,6 +360,8 @@ pub struct Store {
     pub kept: PathBuf,
     /// The address an official plugin's folder is under.
     pub official_home: String,
+    /// Where listings' covers are kept once read, so they show offline.
+    pub covers: PathBuf,
     /// The one app the list is for, for a person ("Rivet Shell"); None for the apps' list.
     pub for_whom: Option<String>,
     /// Sent with each download.
@@ -327,6 +380,7 @@ impl Store {
             dir: crate::places::user_dir(),
             kept: rivet_xdg::places::state_home().join("rivet-plugins/revoked.json"),
             official_home: "https://github.com/rivetsoft/plugins/tree/main/apps/plugins/".into(),
+            covers: rivet_xdg::places::cache_home().join("rivet-plugins/covers"),
             for_whom: None,
             agent: concat!("rivet-ext/", env!("CARGO_PKG_VERSION")).into(),
         }
@@ -412,6 +466,42 @@ impl Store {
             return None;
         }
         list.iter().find(|r| r.covers(id, version)).map(|r| r.reason.as_str())
+    }
+
+    /// A listing's cover as a file on this computer: the one kept, while it's under a week old,
+    /// else read again from its address (at most [COVER_MAX_BYTES]) and kept. One that isn't a
+    /// 1280×720 PNG or WebP is never kept. Offline, the one kept before, however old; None when
+    /// there's none. Called from a thread: it may download.
+    pub fn cover(&self, l: &Listing) -> Option<PathBuf> {
+        if l.cover.is_empty() || !valid_id(&l.id) {
+            return None;
+        }
+        if let Some(path) = l.cover.strip_prefix("file://") {
+            let path = PathBuf::from(path);
+            return std::fs::read(&path).ok().filter(|b| cover_ok(b)).map(|_| path);
+        }
+        let ext = if l.cover.to_ascii_lowercase().ends_with(".webp") { "webp" } else { "png" };
+        let kept = self.covers.join(format!("{}-{:016x}.{ext}", l.id, hash(&l.cover)));
+        let age = std::fs::metadata(&kept).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+        if age.is_some_and(|a| a < COVER_KEPT) {
+            return Some(kept);
+        }
+        let _ = std::fs::create_dir_all(&self.covers);
+        let tmp = kept.with_extension(format!("{ext}.new"));
+        let got = self.curl().args(["--max-time", "30", "--max-filesize"]).arg(COVER_MAX_BYTES.to_string()).arg("-o").arg(&tmp).arg(&l.cover).stdout(Stdio::null()).status().is_ok_and(|s| s.success());
+        if got && std::fs::read(&tmp).is_ok_and(|b| cover_ok(&b)) && std::fs::rename(&tmp, &kept).is_ok() {
+            // The listing's cover before this one is no longer needed.
+            let mine = kept.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            for e in std::fs::read_dir(&self.covers).into_iter().flatten().flatten() {
+                let name = e.file_name().to_string_lossy().into_owned();
+                if name != mine && name.rsplit_once('-').is_some_and(|(id, _)| id == l.id) {
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+            return Some(kept);
+        }
+        let _ = std::fs::remove_file(&tmp);
+        age.is_some().then_some(kept)
     }
 
     /// A small text file from an address, or None.
@@ -844,6 +934,34 @@ mod tests {
         let own = text.replace(r#""list":"shell","#, "").replace(r#""list":"apps","#, "");
         assert_eq!(parse_list(&own, false, "", "apps").unwrap().len(), parse(&own, false, "").unwrap().len());
         assert_eq!(app_name("softcore"), "Softcore");
+    }
+
+    #[test]
+    fn covers_are_read_from_the_listing_and_checked_by_their_header() {
+        let text = |cover: &str| format!(r#"{{"plugins":[{{"id":"case","name":"Change Case","cover":"{cover}","releases":[{{"version":"1.0","download":"https://x.org/c.tar.gz","sha256":"{}"}}]}}]}}"#, sum('a'));
+        let cover = |c: &str, local: bool| parse(&text(c), local, "").unwrap()[0].cover.clone();
+        assert_eq!(cover("https://x.org/case.png", false), "https://x.org/case.png");
+        assert_eq!(cover("https://x.org/case.WEBP", false), "https://x.org/case.WEBP");
+        // Not https, not a PNG or WebP by its name, or a file outside a list on this computer: none.
+        for bad in ["http://x.org/case.png", "https://x.org/case.gif", "file:///tmp/case.png"] {
+            assert_eq!(cover(bad, false), "", "{bad}");
+        }
+        assert_eq!(cover("file:///tmp/case.png", true), "file:///tmp/case.png");
+        let png = |w: u32, h: u32, len: usize| {
+            let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+            b.extend(w.to_be_bytes());
+            b.extend(h.to_be_bytes());
+            b.resize(len, 0);
+            b
+        };
+        assert!(cover_ok(&png(1280, 720, 64)));
+        assert!(!cover_ok(&png(1920, 1080, 64)));
+        assert!(!cover_ok(&png(1280, 720, COVER_MAX_BYTES + 1)));
+        let mut webp = b"RIFF\0\0\0\0WEBPVP8X".to_vec();
+        webp.resize(24, 0);
+        webp.extend([0xff, 0x04, 0x00, 0xcf, 0x02, 0x00]);
+        assert!(cover_ok(&webp));
+        assert!(!cover_ok(b"GIF89a, which is no cover at all, padded out"));
     }
 
     #[test]

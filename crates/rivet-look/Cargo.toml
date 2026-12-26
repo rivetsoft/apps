@@ -30,7 +30,7 @@ epaint = { version = "0.37.0", default-features = false, features = ["color_font
 # Surfaces drawn without eframe (Rivet Shell's, the lock screen) in the screen reader's tree.
 accesskit = "0.25.2"
 accesskit_unix = "0.24.1"
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "webp"] }
 resvg = { version = "0.50.0", default-features = false }
 skrifa = "0.44.0"
 # The file picker: the window it opens over (chooser.rs).

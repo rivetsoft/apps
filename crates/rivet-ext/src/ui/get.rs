@@ -45,6 +45,8 @@ pub(super) struct Get {
     done: Vec<(String, String)>,
     /// For a screenshot: how each sample listing stands.
     sample: Vec<(String, Have)>,
+    /// The listings' covers.
+    covers: super::cover::Covers,
 }
 
 pub(super) type Shared = Arc<Mutex<Get>>;
@@ -61,13 +63,14 @@ pub(super) fn state(ctx: &egui::Context, host: &Host) -> Shared {
         return s;
     }
     let mut get = Get::default();
-    if host.is_sample() {
+    // A screenshot shows the sample list, unless it's given a list to read (RIVET_PLUGINS_REGISTRY).
+    if host.is_sample() && std::env::var_os(Store::apps().env).is_none() {
         get.asked = true;
         get.list = Some(Ok(for_app(store::sample(), host.app())));
         get.sample = vec![("link-check".into(), Have::Older), ("word-goal".into(), Have::Installed)];
-        if std::env::var("RIVET_PLUGINS_TAB").as_deref() == Ok("get") {
-            get.tab = Tab::Get;
-        }
+    }
+    if host.is_sample() && std::env::var("RIVET_PLUGINS_TAB").as_deref() == Ok("get") {
+        get.tab = Tab::Get;
     }
     let s = Arc::new(Mutex::new(get));
     ctx.data_mut(|d| d.insert_temp(id, s.clone()));
@@ -141,6 +144,13 @@ pub(super) fn show(ui: &mut egui::Ui, host: &Host, app: &str, shared: &Shared) {
     };
     let mut want: Option<Listing> = None;
     let mut again = false;
+    if let Some(Ok(list)) = &g.list {
+        let store = Store::apps();
+        g.covers.load(ui.ctx(), list, move |l| store.cover(l));
+    }
+    let covers = g.covers.clone();
+    // The cover beside each listing, smaller on a narrow page.
+    let cover_w = (ui.available_width() * 0.22).clamp(96.0, 168.0);
     rivet_look::prefs::card(ui, &t!("get-for", app = app), |ui| match &g.list {
         None => {
             ui.horizontal(|ui| {
@@ -162,7 +172,10 @@ pub(super) fn show(ui: &mut egui::Ui, host: &Host, app: &str, shared: &Shared) {
                     ui.add_space(14.0);
                 }
                 ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    covers.show(ui, l, cover_w);
+                    ui.add_space(12.0);
+                    // Started at no height, so the tags and buttons keep their own and don't stretch to the cover's.
+                    ui.allocate_ui_with_layout(egui::Vec2::new(ui.available_width(), 0.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let free = g.busy.is_none();
                         if g.busy.as_deref() == Some(l.id.as_str()) {
                             ui.add_enabled(false, egui::Button::new(t!("installing")));
@@ -219,6 +232,7 @@ pub(super) fn show(ui: &mut egui::Ui, host: &Host, app: &str, shared: &Shared) {
     if again {
         g.list = None;
         g.failed = None;
+        g.covers.clear();
         fetch(shared, ui.ctx(), host);
     }
     if let Some(l) = want {
