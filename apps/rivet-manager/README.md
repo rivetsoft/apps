@@ -148,6 +148,10 @@ version you had.
   downloading. Free some space, or fix the folder's owner, and try again.
 - **The installer failed**: the previous version is put back, and the message ends with the
   installer's last line of output.
+- **"Installing 0.7.1 didn't finish"**: the install was cut off (the power went, or Rivet Manager
+  was stopped halfway). **Reinstall** puts that version in again, and so do Update All and
+  `rivetctl update`. Closing the window while something installs asks first, then waits for it
+  and closes.
 - **GitHub's limit on checks is used up**: GitHub allows 60 checks an hour from one address.
   The message says when to try again. Set `GITHUB_TOKEN` (any token, no scopes needed) and the
   limit is 5,000.

@@ -210,6 +210,11 @@ pub fn parse_version_line(out: &str) -> Option<Version> {
     line.split_whitespace().last().and_then(Version::parse)
 }
 
+/// Checks pretend what's installed (`RIVET_WELCOME_INSTALLED`).
+pub(crate) fn pretending() -> bool {
+    std::env::var_os("RIVET_WELCOME_INSTALLED").is_some()
+}
+
 /// Checks: `RIVET_WELCOME_INSTALLED=files=0.6.0,notes=0.2.0` pretends those are installed.
 fn pretend(e: &Entry) -> Option<Option<Installed>> {
     let spec = std::env::var("RIVET_WELCOME_INSTALLED").ok()?;

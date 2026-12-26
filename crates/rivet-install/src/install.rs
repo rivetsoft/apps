@@ -300,7 +300,7 @@ fn install_from(
     let installer =
         find_installer(&unpacked).ok_or(t!("error-no-installer"))?;
     let folder = installer.parent().unwrap_or(&unpacked).to_path_buf();
-    let backup = Backup::take(e)?;
+    let backup = Backup::take(e, Some(want))?;
     let bin = local::bin_home().join(&e.bin);
     let outcome = run_installer(&installer, &folder, &dir.join("install.log")).and_then(|()| {
         // The program that's there now should be the new one.
@@ -362,7 +362,7 @@ fn install_compositor(
     if !missing.is_empty() {
         return Err(t!("error-missing-libraries", app = e.title.as_str(), libraries = and_list(&missing), count = missing.len()));
     }
-    let backup = Backup::take(e)?;
+    let backup = Backup::take(e, Some(want))?;
     let bin = local::bin_home().join(&e.bin);
     let outcome = put_program(&program, &bin)
         .and_then(|()| match local::version_of(&bin) {
@@ -735,11 +735,34 @@ pub(crate) fn forget_backup(id: &str) {
     let _ = std::fs::remove_dir_all(backup_dir(id));
 }
 
-/// What a file was: copied into the backup, or a link to somewhere.
+/// The version an install or a build of this app was putting in when it was cut off (its window
+/// closed by force, the power went, putting things back failed): its backup is still here, and
+/// no job holds the app. Some(None) for a backup from before backups said what they were for.
+pub fn interrupted(e: &Entry) -> Option<Option<Version>> {
+    let into = backup_dir(&e.id);
+    if !into.join("saved").is_file() {
+        return None;
+    }
+    // A job at work on the app has its backup here too: only one nobody holds was left behind.
+    let _free = lock(&e.id).ok()?;
+    Backup::load(&into).map(|b| b.to)
+}
+
+/// Written through to the disk, so a power cut after this can't leave it empty.
+fn synced(p: &Path) -> std::io::Result<()> {
+    std::fs::File::open(p)?.sync_all()
+}
+
+/// What a file was: copied into the backup (and how big the copy is, once backups said), or a
+/// link to somewhere.
 enum Saved {
-    Copy(PathBuf),
+    Copy(PathBuf, Option<u64>),
     Link(PathBuf),
 }
+
+/// What a backup's list starts with since it says what the job was installing and how big each
+/// copy is. One from before starts with the version that was there.
+const LIST: &[u8] = b"rivet-backup 2";
 
 /// What the app had on this computer before an install or a build, kept to put back if it fails.
 pub struct Backup {
@@ -748,16 +771,21 @@ pub struct Backup {
     /// The version that was there; None when it wasn't installed.
     had: Option<Version>,
     existed: bool,
+    /// The version the job that holds it is installing, when it's known.
+    to: Option<Version>,
     into: PathBuf,
 }
 
 impl Backup {
-    pub fn take(e: &Entry) -> Result<Backup, String> {
+    /// Keep what the app has now, before a job that installs `to`.
+    pub fn take(e: &Entry, to: Option<&Version>) -> Result<Backup, String> {
         let into = backup_dir(&e.id);
         // A job before this one stopped before it was over (its window closed, rivetctl
         // stopped, or putting things back failed): what's here now may be half of an install,
-        // so what that job kept is what this one goes back to.
-        if let Some(b) = Backup::load(&into) {
+        // so what that job kept is what this one goes back to. It's this job's backup now.
+        if let Some(mut b) = Backup::load(&into) {
+            b.to = to.cloned();
+            b.write().map_err(|err| t!("error-backup", error = err.to_string()))?;
             return Ok(b);
         }
         let _ = std::fs::remove_dir_all(&into);
@@ -769,7 +797,11 @@ impl Backup {
         let program = [Some(bin.clone()).filter(|p| p.is_file()), old, was].into_iter().flatten().next();
         let existed = program.is_some();
         let files = if existed { local::installed_files(e) } else { Vec::new() };
-        let keep = |err: std::io::Error, f: &Path| t!("error-backup-file", path = f.display().to_string(), error = err.to_string());
+        // Half a backup is none: it goes, rather than staying in the cache (a full disk).
+        let keep = |err: std::io::Error, f: &Path| {
+            let _ = std::fs::remove_dir_all(&into);
+            t!("error-backup-file", path = f.display().to_string(), error = err.to_string())
+        };
         std::fs::create_dir_all(&into).map_err(|err| t!("error-backup", error = err.to_string()))?;
         let mut saved = Vec::new();
         for (i, f) in files.into_iter().enumerate() {
@@ -777,17 +809,21 @@ impl Backup {
                 Saved::Link(std::fs::read_link(&f).map_err(|err| keep(err, &f))?)
             } else {
                 let copy = into.join(i.to_string());
-                std::fs::copy(&f, &copy).map_err(|err| keep(err, &f))?;
-                Saved::Copy(copy)
+                let size = std::fs::copy(&f, &copy).and_then(|n| synced(&copy).map(|()| n)).map_err(|err| keep(err, &f))?;
+                Saved::Copy(copy, Some(size))
             };
             saved.push((f, s));
         }
-        let b = Backup { saved, had: program.and_then(|p| local::version_of(&p)), existed, into };
-        b.write().map_err(|err| t!("error-backup", error = err.to_string()))?;
+        let b = Backup { saved, had: program.and_then(|p| local::version_of(&p)), existed, to: to.cloned(), into };
+        b.write().map_err(|err| {
+            let _ = std::fs::remove_dir_all(&b.into);
+            t!("error-backup", error = err.to_string())
+        })?;
         Ok(b)
     }
 
-    /// The list of what's kept, written last: a backup without one was never finished.
+    /// The list of what's kept, written last and through to the disk: a backup without one was
+    /// never finished.
     fn write(&self) -> std::io::Result<()> {
         use std::os::unix::ffi::OsStrExt;
         let mut out: Vec<u8> = Vec::new();
@@ -795,21 +831,30 @@ impl Backup {
             out.extend_from_slice(b);
             out.push(0);
         };
-        field(self.had.as_ref().map(|v| v.to_string()).unwrap_or_default().as_bytes());
+        let version = |v: &Option<Version>| v.as_ref().map(|v| v.to_string()).unwrap_or_default();
+        field(LIST);
+        field(version(&self.had).as_bytes());
         field(if self.existed { b"1" } else { b"0" });
+        field(version(&self.to).as_bytes());
         for (orig, s) in &self.saved {
-            let (kind, what) = match s {
-                Saved::Copy(p) => (b"copy", p),
-                Saved::Link(p) => (b"link", p),
+            let (kind, what, size) = match s {
+                Saved::Copy(p, size) => (b"copy", p, *size),
+                Saved::Link(p) => (b"link", p, None),
             };
             field(kind);
             field(what.as_os_str().as_bytes());
             field(orig.as_os_str().as_bytes());
+            field(size.map(|n| n.to_string()).unwrap_or_default().as_bytes());
         }
         let list = self.into.join("saved");
         let part = self.into.join("saved.part");
-        std::fs::write(&part, out)?;
-        std::fs::rename(part, list)
+        let mut f = std::fs::File::create(&part)?;
+        f.write_all(&out)?;
+        f.sync_all()?;
+        std::fs::rename(part, list)?;
+        // The folder's own entry for it, where the system can.
+        let _ = synced(&self.into);
+        Ok(())
     }
 
     fn load(into: &Path) -> Option<Backup> {
@@ -817,19 +862,26 @@ impl Backup {
         let text = std::fs::read(into.join("saved")).ok()?;
         let mut fields = text.split(|b| *b == 0);
         let path = |b: &[u8]| PathBuf::from(std::ffi::OsStr::from_bytes(b));
-        let had = Version::parse(&String::from_utf8_lossy(fields.next()?));
+        let version = |b: &[u8]| Version::parse(&String::from_utf8_lossy(b));
+        let first = fields.next()?;
+        let sized = first == LIST;
+        let had = version(if sized { fields.next()? } else { first });
         let existed = fields.next()? == b"1";
+        let to = if sized { version(fields.next()?) } else { None };
         let mut saved = Vec::new();
         while let Some(kind) = fields.next().filter(|k| !k.is_empty()) {
             let (what, orig) = (path(fields.next()?), path(fields.next()?));
+            let size = if sized { String::from_utf8_lossy(fields.next()?).parse::<u64>().ok() } else { None };
             let s = match kind {
-                b"copy" if what.is_file() => Saved::Copy(what),
+                // A copy that's gone, or isn't the size it was written at (a power cut, a full
+                // disk), is nothing to put back over a program.
+                b"copy" if std::fs::metadata(&what).is_ok_and(|m| m.is_file() && size.is_none_or(|n| m.len() == n)) => Saved::Copy(what, size),
                 b"link" => Saved::Link(what),
                 _ => return None,
             };
             saved.push((orig, s));
         }
-        Some(Backup { saved, had, existed, into: into.to_path_buf() })
+        Some(Backup { saved, had, existed, to, into: into.to_path_buf() })
     }
 
     /// The job worked: the backup goes.
@@ -850,7 +902,9 @@ impl Backup {
                 .parent()
                 .map_or(Ok(()), std::fs::create_dir_all)
                 .and_then(|()| match s {
-                    Saved::Copy(copy) => std::fs::copy(copy, &tmp).map(|_| ()),
+                    // As a second name for the copy where that can be, which needs no room on a
+                    // full disk; copied where the backup is on another one.
+                    Saved::Copy(copy, _) => std::fs::hard_link(copy, &tmp).or_else(|_| std::fs::copy(copy, &tmp).map(|_| ())),
                     Saved::Link(to) => std::os::unix::fs::symlink(to, &tmp),
                 })
                 .and_then(|()| std::fs::rename(&tmp, orig));
@@ -990,7 +1044,8 @@ mod tests {
         launcher("rivet-welcome");
         let icon = data.join("icons/hicolor/scalable/apps/rivet-welcome.svg");
         std::fs::write(&icon, "<svg/>").unwrap();
-        let backup = Backup::take(manager).unwrap();
+        let backup = Backup::take(manager, Version::parse("0.5.1").as_ref()).unwrap();
+        assert_eq!(interrupted(manager), Some(Version::parse("0.5.1")), "nobody holds the app, so it reads as cut off");
         program(&bin.join("rivet-manager"), "Rivet Manager 0.5.1");
         launcher("rivet-manager");
         std::fs::remove_file(bin.join("rivet-welcome")).unwrap();
@@ -1001,6 +1056,7 @@ mod tests {
         assert!(entry("rivet-welcome").is_file() && icon.is_file(), "with its launcher entry and icon");
         assert!(!bin.join("rivet-manager").exists() && !entry("rivet-manager").exists(), "what the update added went");
         assert!(!backup_dir(&manager.id).exists(), "the backup goes once it's all back");
+        assert_eq!(interrupted(manager), None);
 
         // Rivet Reader, its library with it, and a job that stopped halfway.
         let reader = k.iter().find(|e| e.id == "reader").unwrap();
@@ -1008,19 +1064,48 @@ mod tests {
         std::fs::create_dir_all(&lib).unwrap();
         program(&bin.join("rivet-reader"), "Rivet Reader 0.2.0");
         std::fs::write(lib.join("libpdfium.so"), "old").unwrap();
-        drop(Backup::take(reader).unwrap());
+        drop(Backup::take(reader, Version::parse("0.3.0").as_ref()).unwrap());
         program(&bin.join("rivet-reader"), "Rivet Reader 0.3.0");
         std::fs::write(lib.join("libpdfium.so"), "half").unwrap();
         std::fs::write(lib.join("libnew.so"), "new").unwrap();
-        let backup = Backup::take(reader).unwrap();
+        // What it was installing is known, so the app can say its install didn't finish; while
+        // a job holds the app, its backup is that job's and nothing was cut off.
+        assert_eq!(interrupted(reader), Some(Version::parse("0.3.0")));
+        let held = lock(&reader.id).unwrap();
+        assert_eq!(interrupted(reader), None);
+        drop(held);
+        let backup = Backup::take(reader, Version::parse("0.3.1").as_ref()).unwrap();
+        assert_eq!(interrupted(reader), Some(Version::parse("0.3.1")), "the next job's now");
         assert!(backup.restore(reader, "it broke".into()).ends_with("Rivet Reader 0.2.0 is back as it was"));
         assert_eq!(local::version_of(&bin.join("rivet-reader")), Version::parse("0.2.0"));
         assert_eq!(std::fs::read_to_string(lib.join("libpdfium.so")).unwrap(), "old");
         assert!(!lib.join("libnew.so").exists());
+        assert_eq!(interrupted(reader), None);
+
+        // A copy that isn't the size it was written at is nothing to put back: the backup is
+        // no use, and the next job keeps what's there now.
+        drop(Backup::take(reader, None).unwrap());
+        let kept = backup_dir(&reader.id);
+        assert!(Backup::load(&kept).is_some_and(|b| b.to.is_none() && b.had == Version::parse("0.2.0")));
+        let copy = std::fs::read_dir(&kept).unwrap().flatten().map(|f| f.path()).find(|p| p.file_name().is_some_and(|n| n != "saved")).unwrap();
+        std::fs::write(&copy, "cut short").unwrap();
+        assert!(Backup::load(&kept).is_none() && interrupted(reader).is_none());
+        drop(Backup::take(reader, None).unwrap());
+        assert!(Backup::load(&kept).is_some(), "taken again from what's there");
+        // A list from before lists said what they were for is still read.
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let program = bin.join("rivet-reader");
+            let fields: [&[u8]; 5] = [b"0.2.0", b"1", b"copy", copy.as_os_str().as_bytes(), program.as_os_str().as_bytes()];
+            std::fs::write(kept.join("saved"), fields.iter().flat_map(|f| f.iter().copied().chain([0u8])).collect::<Vec<u8>>()).unwrap();
+        }
+        assert!(Backup::load(&kept).is_some_and(|b| b.to.is_none() && b.existed && b.had == Version::parse("0.2.0") && b.saved.len() == 1));
+        assert_eq!(interrupted(reader), Some(None));
+        forget_backup(&reader.id);
 
         // Nothing there before: nothing is left.
         let notes = k.iter().find(|e| e.id == "notes").unwrap();
-        let backup = Backup::take(notes).unwrap();
+        let backup = Backup::take(notes, None).unwrap();
         program(&bin.join("rivet-notes"), "Rivet Notes 0.3.0");
         launcher("rivet-notes");
         assert_eq!(backup.restore(notes, "it broke".into()), "it broke. Nothing was left installed");

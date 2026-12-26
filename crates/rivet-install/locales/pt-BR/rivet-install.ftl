@@ -79,6 +79,7 @@ restore-nothing-left = { $error }. Nada ficou instalado
 restore-some-left = { $error }. Parte ainda está lá ({ $detail })
 restore-back = { $error }. { $app } voltou a ser como era
 restore-failed = { $error }. Restaurar { $app } também não deu certo ({ $detail }): instale de novo
+interrupted-note = A instalação do { $app } { $version } não terminou. Instale de novo para corrigir.
 
 ## Installing a compositor (Softcore), which also goes on the login screen.
 

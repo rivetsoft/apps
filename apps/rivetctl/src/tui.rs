@@ -1024,6 +1024,8 @@ fn draw(f: &mut Frame, ui: &Ui) {
         let status = if let Some(p) = ui.jobs.get(&r.entry.id) {
             let pct = p.lock().map(|s| (s.fraction() * 100.0) as u32).unwrap_or(0);
             Span::styled(format!("{pct}%"), accent())
+        } else if r.interrupted.is_some() && r.update().is_some() {
+            Span::styled("Reinstall", Style::new().fg(Color::Yellow))
         } else if let Some((_, v)) = r.update() {
             Span::styled(
                 format!("Update to {}", v.short()),

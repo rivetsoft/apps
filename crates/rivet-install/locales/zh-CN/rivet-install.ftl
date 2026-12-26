@@ -73,6 +73,7 @@ restore-nothing-left = { $error }。没有留下任何已安装的内容
 restore-some-left = { $error }。仍有部分内容残留（{ $detail }）
 restore-back = { $error }。{ $app } 已恢复原样
 restore-failed = { $error }。恢复 { $app } 也失败了（{ $detail }）：请重新安装
+interrupted-note = { $app } { $version } 的安装没有完成。请重新安装来修复。
 
 ## Installing a compositor (Softcore), which also goes on the login screen.
 
