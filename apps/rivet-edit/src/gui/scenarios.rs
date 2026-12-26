@@ -441,3 +441,17 @@ fn a_file_opened_at_start_has_the_keyboard() {
     r.step(Vec::new());
     assert_eq!(r.app.tabs[0].text.to_string(), "xone\n");
 }
+
+/// A new file opens with the caret in it, as an opened one does.
+#[test]
+fn a_new_file_has_the_keyboard() {
+    let mut r = Rig::new("before-new.txt", "one\n");
+    r.step(Vec::new());
+    r.step(vec![press(Key::N, Modifiers::COMMAND)]);
+    r.step(Vec::new());
+    assert_eq!(r.app.tabs.len(), 2, "Ctrl+N made a new file");
+    r.step(vec![Event::Text("x".into())]);
+    r.step(Vec::new());
+    assert_eq!(r.app.tabs[1].text.to_string(), "x", "typing went into it");
+    assert_eq!(r.app.tabs[0].text.to_string(), "one\n");
+}

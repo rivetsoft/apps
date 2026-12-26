@@ -842,6 +842,7 @@ impl EditApp {
             words: Default::default(),
         });
         self.active = self.tabs.len() - 1;
+        self.focus_editor = true;
     }
 
     /// The indentation from the settings (new files, and files that don't show theirs).
