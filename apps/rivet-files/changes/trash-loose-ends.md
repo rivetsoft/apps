@@ -1,0 +1,3 @@
+- Empty Trash now says which items it couldn't delete and why, and leaves them able to be put back, instead of leaving them behind without a word. Folders that can't be written to, such as a package cache or a copy from a CD, no longer get in its way.
+- Deleting an item from the Trash for good also removes the Trash's note about it, so the next item of that name isn't given a number.
+- F2 in the Trash no longer renames an item there, which left it with nowhere to be put back to. The menus already left Rename out.

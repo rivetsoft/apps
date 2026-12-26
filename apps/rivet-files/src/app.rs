@@ -1548,6 +1548,9 @@ impl RivetApp {
                         self.dialog = Dialog::BulkRename(Box::new(bulkrename::BulkState::new(items)));
                     }
                 }
+                // An item in the Trash keeps its name: the note saying where it came from goes
+                // by it, and Restore needs that note. The menus already leave Rename out there.
+                Action::Rename(p) if fsops::in_trash(&p) => {}
                 Action::Rename(p) => {
                     let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                     self.dialog = Dialog::Rename { path: p, text: name, focus: true };
