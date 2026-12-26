@@ -1,0 +1,1 @@
+- Checking for updates reads one signed list of releases, where it read GitHub's own list page by page. A check no longer counts against GitHub's hourly limit, and an app stays in the list however many releases there have been since its last one.

@@ -61,6 +61,10 @@ jobs:
     # The same system as the releases (glibc 2.35), which the portable builds are checked on.
     runs-on: ubuntu-22.04
     timeout-minutes: 90
+    # The rolling release is written, and the catalog workflow is asked for the index again.
+    permissions:
+      contents: write
+      actions: write
     strategy:
       fail-fast: false
       max-parallel: 4
@@ -131,6 +135,14 @@ jobs:
 
       - name: Publish it
         run: rivet release edge ${{ matrix.app }} --publish
+
+      # The index of releases Rivet Manager and rivetctl read (catalog.yml, docs/catalog.md)
+      # still names the build this one replaced: it's made again now, rather than when every
+      # app's build is done. A miss here is made up by that run, and by the hourly one.
+      - name: Ask for the index of releases again
+        if: github.repository == 'rivetsoft/apps'
+        continue-on-error: true
+        run: gh workflow run catalog.yml --ref main -f index_only=true
 
       # The checksum files, by the rolling release they're in, for the job that signs them. A
       # renamed app's build under its old name (Rivet Welcome's) isn't signed: only the program

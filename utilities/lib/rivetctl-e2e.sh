@@ -433,7 +433,56 @@ make_catalog '{"schema": 99}'
 "$CTL" catalog refresh | grep -q "Update rivetctl" || fail "a newer format wasn't handled"
 [ "$(row clock 'r["title"]')" = "Rivet Clock" ] || fail "the kept catalog was lost"
 ok "a newer format leaves the last one too"
-unset RIVET_CATALOG_URL RIVET_CATALOG_KEY
+
+# ---------------------------------------------------------------------------------------------
+step "The releases come from one signed index, and from GitHub's pages when it can't be used"
+# The index of releases on the catalog release (catalog.yml, utilities/lib/release_index.py),
+# signed with the catalog's key: every release the stand-in GitHub has right now.
+export RIVET_RELEASES_URL="$RIVET_WELCOME_API/catalog/releases.json"
+make_index() { # GENERATED
+    python3 - "$RIVET_WELCOME_API/all" "$SRV/catalog/releases.json" "$1" <<'PY'
+import json, sys, urllib.request
+src, out, generated = sys.argv[1:4]
+releases = [r for r in json.load(urllib.request.urlopen(src)) if not r.get("draft")]
+listed = [
+    dict({k: r[k] for k in ("tag_name", "name", "prerelease", "published_at", "html_url")},
+         assets=[{k: a[k] for k in ("name", "browser_download_url", "size")} for a in r["assets"]])
+    for r in releases
+]
+open(out, "w").write(json.dumps({"index": 1, "generated": generated, "commit": "e2e", "releases": listed}) + "\n")
+PY
+    openssl pkeyutl -sign -rawin -inkey "$WORK/key/catalog.pem" -in "$SRV/catalog/releases.json" | base64 -w0 > "$SRV/catalog/releases.json.sig"
+}
+# What the stand-in was asked after line N of its log.
+asked_since() { tail -n +"$(($1 + 1))" "$SRV/log"; }
+# Made now, as CI's is: one from days ago is passed over.
+make_index "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+at=$(wc -l < "$SRV/log")
+"$CTL" list --json > /dev/null
+asked_since "$at" | grep -q "^GET /catalog/releases.json 200" || fail "the index wasn't fetched"
+asked_since "$at" | grep -q "^GET /catalog/releases.json.sig 200" || fail "the index's signature wasn't fetched"
+if asked_since "$at" | grep -q "^GET /repos/"; then fail "GitHub's pages were read though the index was good"; fi
+ok "the list is one signed file, with no pages read"
+at=$(wc -l < "$SRV/log")
+"$CTL" list --json > /dev/null
+asked_since "$at" | grep -q "^GET /catalog/releases.json 304" || fail "the index wasn't asked for with its ETag"
+if asked_since "$at" | grep -q "^GET /repos/"; then fail "GitHub's pages were read though the index hadn't changed"; fi
+ok "an unchanged index costs a 304"
+# A release GitHub has and the index doesn't yet: the index is what's read.
+pack fetch 0.2.0; publish fetch 0.2.0 stable
+[ "$(row fetch 'r["offered"]["stable"]')" = 0.1.0 ] || fail "a release came from GitHub's pages, not the index"
+# Changed after it was signed: passed over, and GitHub's pages are read instead.
+printf ' ' >> "$SRV/catalog/releases.json"
+[ "$(row fetch 'r["offered"]["stable"]')" = 0.2.0 ] || fail "with an index that doesn't check out, GitHub's pages weren't read"
+ok "an index that doesn't check out is passed over for GitHub's pages"
+# Made again with the new release in it: the index is read once more.
+make_index "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+at=$(wc -l < "$SRV/log")
+[ "$(row fetch 'r["offered"]["stable"]')" = 0.2.0 ] || fail "the new index doesn't offer the new release"
+asked_since "$at" | grep -q "^GET /catalog/releases.json 200" || fail "the new index wasn't fetched"
+if asked_since "$at" | grep -q "^GET /repos/"; then fail "GitHub's pages were read though the new index was good"; fi
+ok "a new index is taken"
+unset RIVET_CATALOG_URL RIVET_CATALOG_KEY RIVET_RELEASES_URL
 
 # ---------------------------------------------------------------------------------------------
 step "Remove the app, and follow Rivet Manager's channel again"
