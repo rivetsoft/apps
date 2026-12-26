@@ -3,7 +3,7 @@ name = "rivet-term"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "The terminal shared by Rivet apps: a shell in a pseudo-terminal, its screen and scrollback (alacritty_terminal), drawn as an egui widget in the theme's colours"
+description = "The terminal shared by Rivet apps: a shell in a pseudo-terminal, its screen and scrollback (alacritty_terminal), drawn as an egui widget in the theme's colors"
 license = "MIT OR Apache-2.0"
 publish = false
 

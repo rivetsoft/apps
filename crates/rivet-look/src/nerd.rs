@@ -79,7 +79,7 @@ pub fn glyph_for(key: &str) -> Option<char> {
     Some(c)
 }
 
-/// Colours for file kinds, like a terminal's `ls` colours.
+/// Colors for file kinds, like a terminal's `ls` colors.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct NerdColors {
     pub folder: Color32,
@@ -93,7 +93,7 @@ pub struct NerdColors {
 }
 
 impl NerdColors {
-    /// Kind colours turned from the accent's hue, so they suit the desktop palette.
+    /// Kind colors turned from the accent's hue, so they suit the desktop palette.
     pub fn from_theme(accent: Color32, fg: Color32, dark: bool) -> Self {
         let turn = |deg: f32| {
             let c = crate::builtin_icons::hue(accent, deg);
