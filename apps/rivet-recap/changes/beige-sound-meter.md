@@ -1,0 +1,1 @@
+- In Aged Beige, the sound meters are sunken wells with square ends, like the style's progress bars, instead of round pills.

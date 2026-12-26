@@ -141,6 +141,7 @@ note.
   left edge, and the rest of the note, its title and its properties step aside. It's the same
   note and the same file: nothing is written to zoom. Any bullet can be zoomed into, even one
   with nothing under it yet; Enter at the end of the title starts the first bullet under it.
+  Ctrl+A on the title selects the title; pressed again, everything in the zoom.
   The caret stays inside the zoom, and keys that would move the title or take a bullet out of
   the zoom (Tab and Shift+Tab on the title, Shift+Tab on a bullet at the zoom's top level)
   do nothing.
@@ -151,7 +152,8 @@ note.
   or a change made elsewhere), Notes zooms out and says so.
 - **Back and forward**: Ctrl+[ and Ctrl+] (or the mouse's side buttons) step back and forward
   through the notes and zooms the window has shown: opening a note, following a link and
-  zooming in or out each count. History lasts until Notes closes. Reading view shows the zoom
+  zooming in or out each count. Each place comes back scrolled where you left it. History lasts
+  until Notes closes. Reading view shows the zoom
   too: the bullet as the title, and what's under it.
 - **Signifiers**: rapid logging marks written as the alternate check boxes Obsidian's themes
   use, so the file stays plain Markdown. Right-click a bullet for Signifier to change one.
@@ -249,9 +251,13 @@ and the pages of notes shared by link; other apps show a short token.
 - **Copy File Link** gives `file:///home/you/Notes/Journal/2026-12-11.md#^k3x9qa` for use
   outside Notes; `rivet-notes` opens it (or the path with `#^k3x9qa`) zoomed into that bullet,
   in the vault it belongs to.
-- Renaming the note keeps links to its blocks, like its other links. A bullet, paragraph or
-  quote other notes link to shows how many beside it; pointing at the count lists them, and
-  Peek lists them with the note's other backlinks.
+- Renaming the note keeps links to its blocks, like its other links. A bullet, paragraph,
+  quote, code block or table other notes link to shows how many beside it (a code block at its
+  top, a table after its first row); pointing at the count lists them. Peek lists them under the
+  block they point at, and a click on the block scrolls to it.
+- **A block moved to another note** (cut and pasted, ID and all) is still found: links to it
+  show where it is now and lead there, as long as only one note has that ID. The links aren't
+  rewritten.
 - Obsidian reads the same links and IDs. Logseq's `id::` and `collapsed::` lines are read too
   (a Logseq bullet marked collapsed starts folded) and never written.
 

@@ -260,6 +260,8 @@ pub struct Note {
     pub links: Vec<crate::links::Link>,
     /// Its Markdown tasks (`- [ ] …`).
     pub tasks: Vec<crate::tasks::Item>,
+    /// The block IDs in it.
+    pub ids: Vec<String>,
 }
 
 impl Note {
@@ -306,6 +308,22 @@ pub fn resolve<'a>(notes: &'a [Note], from: &Path, target: &str) -> Option<&'a N
     notes.iter().find(|n| n.rel.trim_end_matches(".md").to_lowercase() == low).or_else(|| notes.iter().find(|n| stem(n) == low)).or_else(|| notes.iter().find(|n| n.title.to_lowercase() == low))
 }
 
+/// The note a link leads to: the one it names, or, for a block ID that note doesn't have, the
+/// only note in the vault that does (the block moved there).
+pub fn link_home<'a>(notes: &'a [Note], from: &Path, target: &str, section: Option<&str>) -> Option<&'a Note> {
+    let named = resolve(notes, from, target);
+    let Some(id) = section.and_then(|s| s.strip_prefix('^')) else { return named };
+    let holds = |n: &Note| n.ids.iter().any(|x| x == id);
+    if named.is_some_and(holds) {
+        return named;
+    }
+    let mut holders = notes.iter().filter(|n| holds(n));
+    match (holders.next(), holders.next()) {
+        (Some(n), None) => Some(n),
+        _ => named,
+    }
+}
+
 /// The notes linking to `to` (not itself), with the lines the links are on.
 pub fn backlinks<'a>(notes: &'a [Note], to: &Path) -> Vec<(&'a Note, Vec<String>)> {
     let mut out = Vec::new();
@@ -335,7 +353,7 @@ pub fn read_note(root: &Path, path: &Path) -> Option<Note> {
     let snippet = body.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with("```")).unwrap_or("").chars().take(120).collect();
     let links = crate::links::outgoing(body);
     let tasks = crate::tasks::scan(body);
-    Some(Note { path: path.to_path_buf(), rel, title, tags, modified: std::fs::metadata(path).and_then(|m| m.modified()).ok(), snippet, links, tasks })
+    Some(Note { path: path.to_path_buf(), rel, title, tags, modified: std::fs::metadata(path).and_then(|m| m.modified()).ok(), snippet, links, tasks, ids: crate::outline::ids(body) })
 }
 
 /// Every note in a vault (`.md` and `.markdown`), skipping hidden folders such as `.git`,

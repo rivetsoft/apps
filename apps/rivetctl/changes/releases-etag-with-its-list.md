@@ -1,0 +1,1 @@
+- A check for updates made while the disk was full no longer hides the releases that came out since: the list is asked for whole again next time.

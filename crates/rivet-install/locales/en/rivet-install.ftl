@@ -515,6 +515,8 @@ system-locked-by = { $program } is using the package manager. Try again when it'
 # The package manager's lock file is there but nothing is using it. $command is a command to type.
 system-lock-stale = A package manager left its lock behind. If nothing is installing, run { $command } in a terminal, then try again.
 system-declined = The password wasn't given, so nothing was updated.
+# A keyring was among the updates, so the password is asked for twice, and the second time it wasn't given. $command is a command to type, like "sudo pacman -Syu".
+system-declined-partway = Only the keyring was updated, because the second password wasn't given. Run { $command } in a terminal to finish the rest.
 # $program is "Rivet Manager" or "rivetctl"; $command is a command to type, like "sudo pacman -Syu".
 system-cant-ask = { $program } can't ask for your password here. Run { $command } in a terminal.
 # $detail is the package manager's own last line; $command finishes the update by hand.

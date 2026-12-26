@@ -2,7 +2,7 @@
 
 ## Command line
 
-help-title = Rivet Disk Jockey: looks after your drives, and writes images to USB sticks
+help-title = Rivet Disk Jockey: manage drives and write images to USB sticks
 help-usage = Usage:
 help-open = Open the window
 help-image = Open with an image ready to write

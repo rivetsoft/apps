@@ -63,6 +63,7 @@ on dark, then the rings), with the colors from `beige::of(ui.visuals())`.
 - Switches (`widgets::switch`): a sunken slot with a raised square knob.
 - Choices (`widgets::segmented`): a row of buttons, the chosen one held in and filled in the accent.
 - Progress bars: a well filled with blocks of the accent.
+- Sound meters (`widgets::level`): a well filled in the accent up to the level.
 - Scroll bars: 16 across, a stippled track, a raised thumb and a button with an arrow at each end.
   egui still scrolls by the track; the buttons are drawn over its ends.
 - The keyboard's focus is a dotted rectangle just inside the control.

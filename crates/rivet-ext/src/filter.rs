@@ -49,6 +49,20 @@ pub fn run_command(c: Command, prog: String, text: String, limit: Duration) -> T
     Ticket::new(rx, limit + Duration::from_secs(1))
 }
 
+/// The most a filter may print, and the most of its errors that's read: a file formatted is
+/// about as long as it was, and only an error's first line is shown.
+const MAX_OUTPUT: u64 = 64 << 20;
+const MAX_ERRORS: u64 = 64 << 10;
+
+/// Reads at most `most` bytes of what a filter prints, then reads past the rest without
+/// keeping it, so it never waits on a full pipe. True when there was more.
+fn read_some(mut pipe: impl Read, most: u64) -> (Vec<u8>, bool) {
+    let mut b = Vec::new();
+    let _ = pipe.by_ref().take(most).read_to_end(&mut b);
+    let more = std::io::copy(&mut pipe, &mut std::io::sink()).is_ok_and(|n| n > 0);
+    (b, more)
+}
+
 fn filter(mut c: Command, prog: &str, text: &str, limit: Duration) -> Answer {
     c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = c.spawn().map_err(|e| t!("cant-start", program = prog, error = e.to_string()))?;
@@ -57,33 +71,28 @@ fn filter(mut c: Command, prog: &str, text: &str, limit: Duration) -> Answer {
     let writer = std::thread::spawn(move || {
         let _ = stdin.write_all(input.as_bytes());
     });
-    let mut out_pipe = child.stdout.take().ok_or(t!("no-pipe"))?;
-    let mut err_pipe = child.stderr.take().ok_or(t!("no-pipe"))?;
-    let out_t = std::thread::spawn(move || {
-        let mut b = Vec::new();
-        let _ = out_pipe.read_to_end(&mut b);
-        b
-    });
-    let err_t = std::thread::spawn(move || {
-        let mut b = Vec::new();
-        let _ = err_pipe.read_to_end(&mut b);
-        b
-    });
+    let out_pipe = child.stdout.take().ok_or(t!("no-pipe"))?;
+    let err_pipe = child.stderr.take().ok_or(t!("no-pipe"))?;
+    let out_t = std::thread::spawn(move || read_some(out_pipe, MAX_OUTPUT));
+    let err_t = std::thread::spawn(move || read_some(err_pipe, MAX_ERRORS));
     let start = Instant::now();
     let status = loop {
         if let Some(s) = child.try_wait().map_err(|e| e.to_string())? {
             break s;
         }
         if start.elapsed() > limit {
-            let _ = child.kill();
+            crate::sandbox::stop(&mut child);
             let _ = child.wait();
             return Err(t!("formatter-too-long", program = prog, seconds = limit.as_secs()));
         }
         std::thread::sleep(Duration::from_millis(10));
     };
     let _ = writer.join();
-    let out = out_t.join().unwrap_or_default();
-    let err = err_t.join().unwrap_or_default();
+    let (out, more) = out_t.join().unwrap_or_default();
+    let (err, _) = err_t.join().unwrap_or_default();
+    if more {
+        return Err(t!("cant-format", program = prog));
+    }
     if !status.success() {
         let why = String::from_utf8_lossy(&err).lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").chars().take(200).collect::<String>();
         return Err(if why.is_empty() { t!("cant-format", program = prog) } else { t!("formatter-said", program = prog, why = why.as_str()) });
@@ -117,6 +126,14 @@ mod tests {
     fn file_is_filled_in() {
         let a = run(&s(&["sh", "-c", "cat >/dev/null; printf %s \"$0\"", "{file}"]), Some(Path::new("/tmp/x.rs")), &[], "text".into(), Duration::from_secs(10)).wait();
         assert_eq!(a, Ok("/tmp/x.rs".into()));
+    }
+
+    #[test]
+    fn what_a_filter_prints_is_read_only_so_far() {
+        let (kept, more) = read_some(&b"0123456789"[..], 4);
+        assert_eq!((kept.as_slice(), more), (&b"0123"[..], true));
+        let (kept, more) = read_some(&b"0123"[..], 4);
+        assert_eq!((kept.as_slice(), more), (&b"0123"[..], false));
     }
 
     #[test]

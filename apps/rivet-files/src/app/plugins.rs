@@ -49,6 +49,24 @@ impl RivetApp {
         self.plugins.calls.push((id.to_string(), t));
     }
 
+    /// What a plugin's action asks to have opened. A folder is gone to and a document opens in
+    /// its app. A program, a script or anything else the desktop would run is shown in its
+    /// folder instead, chosen, for the person to open: a plugin's program is held in a sandbox,
+    /// and nothing it names is started outside it.
+    fn plugin_open(&mut self, p: PathBuf) {
+        if p.is_dir() || !runs_when_opened(&p) {
+            self.pending.push(Action::Open(p));
+        } else if let Some(dir) = p.parent() {
+            self.navigate(Location::Dir(dir.to_path_buf()));
+            let t = self.tab_mut();
+            t.selected.clear();
+            t.selected.insert(p.clone());
+            t.cursor = t.visible_index_of(&p);
+            t.anchor = t.cursor;
+            t.scroll_to = Some(p);
+        }
+    }
+
     /// Once a frame: notices plugins turned on elsewhere, and takes the answers that came.
     pub(super) fn plugins_tick(&mut self, ctx: &egui::Context) {
         self.plugins.host.refresh();
@@ -69,7 +87,7 @@ impl RivetApp {
                         ctx.copy_text(t);
                     }
                     if let Some(p) = o.open.filter(|p| p.exists()) {
-                        self.pending.push(Action::Open(p));
+                        self.plugin_open(p);
                     }
                     if let Some(msg) = o.message {
                         self.flash(&msg);
@@ -81,5 +99,39 @@ impl RivetApp {
         if !self.plugins.calls.is_empty() {
             ctx.request_repaint_after(Duration::from_millis(50));
         }
+    }
+}
+
+/// Whether opening this file would run it: it's marked as a program, or its name is one the
+/// desktop runs (a script, a launcher, a page with scripts of its own).
+fn runs_when_opened(p: &std::path::Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    std::fs::metadata(p).is_ok_and(|m| m.permissions().mode() & 0o111 != 0) || rivet_xdg::launch::runs_when_opened(&name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::runs_when_opened;
+
+    /// A plugin can ask for a picture or a document to be opened, never for something that runs.
+    #[test]
+    fn a_plugin_never_has_a_program_started() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = std::env::temp_dir().join(format!("rivet-files-plugin-open-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        std::fs::create_dir_all(&t).unwrap();
+        for name in ["small.png", "report.pdf", "notes.txt", "tool", "run.sh", "start.desktop", "page.html"] {
+            std::fs::write(t.join(name), "x").unwrap();
+        }
+        std::fs::write(t.join("payload.png"), "\x7fELF").unwrap();
+        std::fs::set_permissions(t.join("payload.png"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        for name in ["small.png", "report.pdf", "notes.txt"] {
+            assert!(!runs_when_opened(&t.join(name)), "{name}");
+        }
+        for name in ["tool", "run.sh", "start.desktop", "page.html", "payload.png"] {
+            assert!(runs_when_opened(&t.join(name)), "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&t);
     }
 }

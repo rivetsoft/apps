@@ -148,6 +148,9 @@ pub struct State {
     pub pen_clicks: Vec<u32>,
     /// The pens `softcore msg debug pen` has brought near, by their tablet's name.
     pub debug_pens: Vec<(String, smithay::backend::input::TabletToolDescriptor)>,
+    /// The tablets' pads (pads.rs), and each tablet's device group.
+    pub pads: Vec<crate::pads::Pad>,
+    pub tablet_groups: Vec<(String, smithay::input::tablet::TabletDescriptor)>,
 
     pub config: Config,
     pub layout: Layout,
@@ -207,6 +210,8 @@ pub struct State {
     /// Displays that are plugged in and turned off in the settings: still listed, so they
     /// can be turned on again.
     pub off_outputs: Vec<OffOutput>,
+    /// Where each display was when it went, by `lid::identity`, so it comes back there.
+    pub output_places: HashMap<String, (i32, i32)>,
     /// The laptop's lid is closed (as libinput last said; open until it says otherwise).
     pub lid_closed: bool,
     /// The window that gets every key while it has the focus, Softcore's own bindings
@@ -404,6 +409,8 @@ impl State {
             chord: None,
             swipe: None,
             pad_swipe: false,
+            pads: Vec::new(),
+            tablet_groups: Vec::new(),
             touches: Default::default(),
             pen_clicks: Vec::new(),
             debug_pens: Vec::new(),
@@ -444,6 +451,7 @@ impl State {
             icons: Default::default(),
             overview: Default::default(),
             off_outputs: Vec::new(),
+            output_places: HashMap::new(),
             lid_closed: false,
             all_keys: None,
             casts: Default::default(),
@@ -562,13 +570,14 @@ impl State {
 
     pub fn add_output(&mut self, output: Output) {
         let rule = self.config.outputs.iter().find(|r| r.name == output.name()).cloned();
-        let x = self.outputs.iter().map(Self::output_geometry).map(|g| g.loc.x + g.size.w).max().unwrap_or(0);
-        let loc = rule.as_ref().and_then(|r| r.position).unwrap_or((x, 0));
         let scale = rule.as_ref().and_then(|r| r.scale).map(smithay::output::Scale::Fractional);
-        output.change_current_state(None, Self::rule_transform(&output, rule.as_ref()), scale, Some(loc.into()));
+        output.change_current_state(None, Self::rule_transform(&output, rule.as_ref()), scale, None);
         let size = Self::output_size(&output);
         let props = output.physical_properties();
         let ident = crate::lid::identity(&output.name(), &props.make, &props.model, &props.serial_number);
+        let others: Vec<_> = self.outputs.iter().map(Self::output_geometry).map(|g| (g.loc.x, g.loc.y, g.size.w, g.size.h)).collect();
+        let loc = crate::lid::place(rule.as_ref().and_then(|r| r.position), self.output_places.get(&ident).copied(), (size.w, size.h), &others);
+        output.change_current_state(None, None, None, Some(loc.into()));
         self.layout.add_monitor_as(&output.name(), &ident, (size.w, size.h));
         self.layout.set_scroll(&output.name(), rule.as_ref().and_then(|r| r.scroll));
         self.layout.set_output_layout(&output.name(), rule.as_ref().and_then(|r| r.layout));
@@ -616,10 +625,42 @@ impl State {
         self.output_power.is_on(&output.name())
     }
 
+    /// A display has gone: programs are told at once, and its global is removed a while
+    /// later. A program that had just heard of the display may ask for it after it has gone,
+    /// and asking for a global that was removed outright ends the program.
+    pub fn retire_global(&self, global: smithay::reexports::wayland_server::backend::GlobalId) {
+        self.dh.disable_global::<State>(global.clone());
+        let later = global.clone();
+        let timer = smithay::reexports::calloop::timer::Timer::from_duration(Duration::from_secs(10));
+        let set = self.handle.insert_source(timer, move |_, _, state| {
+            state.dh.remove_global::<State>(later.clone());
+            smithay::reexports::calloop::timer::TimeoutAction::Drop
+        });
+        if set.is_err() {
+            self.dh.remove_global::<State>(global);
+        }
+    }
+
     pub fn remove_output(&mut self, output: &Output) {
+        // The shell's surfaces there were made for that display: they are told to close, and
+        // the shell makes new ones where it wants them.
+        let layers: Vec<LayerSurface> = layer_map_for_output(output).layers().cloned().collect();
+        for layer in layers {
+            layer.layer_surface().send_close();
+        }
+        let props = output.physical_properties();
+        let loc = output.current_location();
+        self.output_places.insert(crate::lid::identity(&output.name(), &props.make, &props.model, &props.serial_number), (loc.x, loc.y));
         self.outputs.retain(|o| o != output);
         self.layout.remove_monitor(&output.name());
         self.lock.surfaces.retain(|(o, _)| o != output);
+        self.blur.outputs.remove(&output.name());
+        self.zoom.forget(&output.name());
+        let displays: Vec<_> = self.outputs.iter().map(Self::output_geometry).map(|g| (g.loc.x, g.loc.y, g.size.w, g.size.h)).collect();
+        if let Some((x, y)) = crate::lid::pointer_after((self.pointer_pos.x, self.pointer_pos.y), &displays) {
+            self.pointer_pos = (x, y).into();
+            self.update_pointer_focus();
+        }
         self.queue_redraw();
     }
 
@@ -1064,8 +1105,7 @@ impl State {
     /// Move everything that is sliding or fading on; true when a frame should be drawn.
     pub fn advance(&mut self) -> bool {
         let now = Instant::now();
-        // The first step of a slide after a rest is one frame long, however long the rest was.
-        let dt = now.duration_since(self.last_frame).as_secs_f64().min(if self.animating { 0.1 } else { 1.0 / 60.0 });
+        let dt = step(now.duration_since(self.last_frame).as_secs_f64(), self.animating, crate::backend::frame_gap(self).as_secs_f64());
         self.last_frame = now;
         let mut moving = self.layout.advance(dt);
         // Windows appearing, and going.
@@ -1575,4 +1615,25 @@ pub fn send_scale(surface: &WlSurface, output: &Output) {
         },
         |_, _, _| true,
     );
+}
+
+/// How far to move what slides on, `since` seconds after the last step. The first step after
+/// a rest is one refresh of the fastest display (`refresh`), however long the rest was; while
+/// moving, what passed, up to a tenth of a second.
+fn step(since: f64, animating: bool, refresh: f64) -> f64 {
+    since.min(if animating { 0.1 } else { refresh })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_step_after_a_rest_is_one_refresh() {
+        assert_eq!(step(5.0, false, 1.0 / 144.0), 1.0 / 144.0);
+        assert_eq!(step(5.0, false, 1.0 / 60.0), 1.0 / 60.0);
+        assert_eq!(step(0.002, false, 1.0 / 60.0), 0.002);
+        assert_eq!(step(0.03, true, 1.0 / 144.0), 0.03);
+        assert_eq!(step(5.0, true, 1.0 / 144.0), 0.1);
+    }
 }

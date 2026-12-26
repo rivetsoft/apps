@@ -1,0 +1,2 @@
+- Search results you delete, move or rename leave the list, instead of staying there until you search again.
+- A search of subfolders stops when you leave it or start another. Before, one that had found nothing kept reading the rest of the folders in the background.

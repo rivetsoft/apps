@@ -109,6 +109,7 @@ msg-location-copied = Ubicación copiada
 msg-open-folder-failed = No se pudo abrir la carpeta: { $error }
 msg-folder-failed = No se pudo crear la carpeta: { $error }
 msg-bullet-gone = Esa viñeta ya no está en esta nota.
+msg-block-moved = Ese bloque se ha movido a { $note }.
 msg-no-block = Aquí no hay ningún bloque al que enlazar.
 msg-block-id-failed = No se pudo añadir un ID de bloque a esa nota. Comprueba que puedes escribir en ella.
 msg-hide = Ocultar mensaje
