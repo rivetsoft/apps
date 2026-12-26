@@ -187,6 +187,8 @@ struct Timing {
     /// (tearing-control), and the display's line allows it.
     tearing: bool,
     pace: Pace,
+    /// When its windows were last told their frame is done.
+    told: Option<Instant>,
     /// When the frame on its way was queued.
     queued_at: Option<Instant>,
     /// Frames in a row that couldn't be queued.
@@ -259,6 +261,20 @@ impl Timing {
         self.failed = 0;
         self.pace.drawn(took);
         self.pace.expected = if self.late(vrr) { self.pace.next_refresh(now) } else { None };
+    }
+
+    /// Whether its windows are told their frame is done after a pass at `now`: always after a
+    /// frame was queued, and after one with nothing new once a refresh, so a program that
+    /// commits nothing new for each frame callback doesn't keep the loop drawing for it. Else
+    /// the time they are due.
+    fn tell(&mut self, now: Instant, queued: bool) -> Option<Instant> {
+        // A pass a little before the refresh is up counts: passes a refresh apart each start
+        // a little early or late, and holding one would wait a second refresh.
+        if !queued && let Some(at) = self.told.map(|t| t + self.pace.refresh).filter(|at| now + self.pace.refresh / 8 < *at) {
+            return Some(at);
+        }
+        self.told = Some(now);
+        None
     }
 
     /// The display refreshed with its frame at `at`, or showed it at once, torn. Says whether
@@ -1109,10 +1125,12 @@ impl Udev {
                 screen.timing.direct = direct;
                 tracing::info!("{}: {}", screen.output.name(), if direct { "a window's own frames go to the screen as they are" } else { "frames are drawn again" });
             }
+            let mut queued = false;
             if !is_empty {
                 let feedback = crate::present::take_feedback(state, &screen.output, &states);
                 match screen.surface.queue_frame(Some(feedback)) {
                     Ok(()) => {
+                        queued = true;
                         screen.frames += 1;
                         screen.timing.queued(started.elapsed(), vrr, Instant::now());
                     }
@@ -1128,7 +1146,11 @@ impl Udev {
                     }
                 }
             }
-            render::frame_done(state, &screen.output, screen.lands());
+            match screen.timing.tell(now, queued) {
+                None => render::frame_done(state, &screen.output, screen.lands()),
+                // Held: a frame once they are due, though nothing else asks for one.
+                Some(at) => crate::pacing::arm(state, at),
+            }
         }
         crate::capture::after_draw(state, &mut self.renderer);
     }
