@@ -268,6 +268,9 @@ impl ShotApp {
             s.note_look = crate::style::Style::parse(&l, '=', ';');
         }
         // Checks: a look for the panels and dock (as in the settings file).
+        if let Ok(c) = std::env::var("RIVET_SHELL_CLOCK") {
+            s.clock_format = c;
+        }
         if let Ok(c) = std::env::var("RIVET_SHELL_TRAY") {
             s.tray_color = crate::config::TrayColor::from(&c);
         }

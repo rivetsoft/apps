@@ -319,7 +319,7 @@ pub fn show(ui: &mut egui::Ui, card: Rect, st: State, m: &mut Model, kit: &mut K
     }
     let name = crate::power_ui::who(m.extra);
     let up = crate::sys::uptime();
-    let face = Face { name: &name, up: t!("power-ui-up-hours", hours = (up / 3600).to_string(), minutes = (up / 60 % 60).to_string()), picture: kit.avatar(&ctx) };
+    let face = Face { time: chrono::Local::now().format(rivet_lockscreen::face::time_part(&m.s.clock_format)).to_string(), name: &name, up: t!("power-ui-up-hours", hours = (up / 3600).to_string(), minutes = (up / 60 % 60).to_string()), picture: kit.avatar(&ctx) };
     let roles = crate::style::Roles::new(&kit.look, m.s);
     let v = ui.visuals().clone();
     let d = Draw { p: ui.painter().clone(), ctx: ctx.clone(), k: lay.k, look, dark: v.dark_mode, acc: kit.accent(m.s), sec: roles.secondary, ter: roles.tertiary, danger: rivet_look::theme::status(&ctx).danger, b: beige::of(&v), border: m.s.border_popups, v };
@@ -357,6 +357,7 @@ pub fn show(ui: &mut egui::Ui, card: Rect, st: State, m: &mut Model, kit: &mut K
 
 /// Who is signed in.
 struct Face<'a> {
+    time: String,
     name: &'a str,
     up: String,
     picture: Option<egui::TextureHandle>,
@@ -612,7 +613,7 @@ impl Draw {
         }
         self.text(Pos2::new(sx, card.top() + if self.look == Look::Retro { 298.0 } else { 288.0 } * k), Align2::CENTER_CENTER, &w.face.up, self.f(15.5), self.weak(on_side), sw);
         let now = chrono::Local::now();
-        self.text(Pos2::new(sx, card.bottom() - 96.0 * k), Align2::CENTER_CENTER, &rivet_i18n::fmt::time(&now), self.h(52.0), on_side, sw);
+        self.text(Pos2::new(sx, card.bottom() - 96.0 * k), Align2::CENTER_CENTER, &w.face.time, self.h(52.0), on_side, sw);
         self.text(Pos2::new(sx, card.bottom() - 50.0 * k), Align2::CENTER_CENTER, &crate::ui::weekday_month_day(&now.date_naive()), self.f(15.0), self.weak(on_side), sw);
         // The actions, or the one being asked about.
         let x = side.right() + 32.0 * k;

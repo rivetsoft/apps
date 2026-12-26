@@ -626,9 +626,9 @@ fn power(ui: &mut egui::Ui, kit: &Kit, v: &View, bottom_right: Pos2, acts: &mut 
 }
 
 /// The time from the panel's clock format (the date is shown on its own line): the part with
-/// the hour and minutes, else 24-hour time.
-pub(crate) fn time_part(fmt: &str) -> &'static str {
-    if fmt.contains("%I") || fmt.contains("%l") || fmt.contains("%p") || fmt.contains("%r") { "%-I:%M" } else { "%H:%M" }
+/// the hour and minutes, else 24-hour time. Rivet Shell's power dialog shows it too.
+pub fn time_part(fmt: &str) -> &'static str {
+    if ["%I", "%-I", "%l", "%-l", "%p", "%r"].iter().any(|f| fmt.contains(f)) { "%-I:%M" } else { "%H:%M" }
 }
 
 /// The hours and the minutes of a time, for a clock set as two lines.
@@ -692,6 +692,8 @@ mod tests {
     fn takes_the_clocks_hours() {
         assert_eq!(time_part("%a %b %-d  %H:%M"), "%H:%M");
         assert_eq!(time_part("%-I:%M %p"), "%-I:%M");
+        assert_eq!(time_part("%a %-I:%M"), "%-I:%M");
+        assert_eq!(time_part("%A"), "%H:%M");
     }
 
     #[test]
