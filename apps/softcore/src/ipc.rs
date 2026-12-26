@@ -540,6 +540,7 @@ pub fn outputs(state: &State) -> Value {
                 "current_mode": o.current_mode().and_then(|c| modes.iter().position(|m| *m == c)),
                 "vrr_supported": vrr.is_some_and(|v| v.0),
                 "vrr_enabled": vrr.is_some_and(|v| v.1),
+                "vrr_needs_modeset": vrr.is_some_and(|v| v.2),
                 "vrr_setting": state.config.outputs.iter().find(|r| r.name == o.name()).and_then(|r| r.vrr).unwrap_or_default().name(),
                 "direct_scanout": scanout.is_some_and(|s| s.0),
                 "drawn_late": scanout.is_some_and(|s| s.1),
@@ -564,7 +565,7 @@ pub fn outputs(state: &State) -> Value {
             json!({
                 "name": o.name, "make": o.make, "model": o.model, "serial": "Unknown", "physical_size": [0, 0],
                 "modes": o.modes.iter().map(|(w, h, hz, own)| json!({"width": w, "height": h, "refresh_rate": hz, "is_preferred": own})).collect::<Vec<_>>(),
-                "current_mode": null, "vrr_supported": false, "vrr_enabled": false, "logical": null,
+                "current_mode": null, "vrr_supported": false, "vrr_enabled": false, "vrr_needs_modeset": false, "logical": null,
                 // Its settings, so a display turned on again keeps them.
                 "vrr_setting": state.config.outputs.iter().find(|r| r.name == o.name).and_then(|r| r.vrr).unwrap_or_default().name(),
                 "sdr_white_setting": state.config.outputs.iter().find(|r| r.name == o.name).and_then(|r| r.sdr_white).unwrap_or(state.config.sdr_white),
