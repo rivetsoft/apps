@@ -194,7 +194,7 @@ impl LetGo {
 }
 
 /// Wake up at `at`, unless a wake-up is set for sooner.
-fn arm(state: &State, at: Instant) {
+pub fn arm(state: &State, at: Instant) {
     if state.pacing.wake.get().is_some_and(|w| w <= at) {
         return;
     }

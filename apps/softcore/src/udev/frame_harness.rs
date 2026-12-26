@@ -37,6 +37,10 @@ struct Spec {
     /// How long putting a frame with something new together takes. One with nothing new takes
     /// a quarter of that.
     cost: Duration,
+    /// A program on it commits nothing new each time its frame callback comes, 2 ms after.
+    idles: bool,
+    /// Past the 300th refresh, while that program's callback is held, it commits something new.
+    then_damage: bool,
     /// The display never says this frame (counted from 1) was shown.
     drops: Option<u32>,
 }
@@ -46,7 +50,7 @@ struct Spec {
 const WAKE: Duration = Duration::from_micros(100);
 
 fn display(mhz: i32) -> Spec {
-    Spec { mhz, phase: Duration::ZERO, late: false, slides: false, commits: false, cost: Duration::from_micros(500), drops: None }
+    Spec { mhz, phase: Duration::ZERO, late: false, slides: false, commits: false, cost: Duration::from_micros(500), idles: false, then_damage: false, drops: None }
 }
 
 struct Display {
@@ -65,6 +69,14 @@ struct Display {
     lag: Vec<Duration>,
     /// Frames queued.
     queued_frames: u32,
+    /// When each frame was queued.
+    queued_at: Vec<Instant>,
+    /// The idle program waits for its frame callback.
+    asked: bool,
+    /// Frame callbacks it got.
+    callbacks: u32,
+    /// When the idle program committed something new while its callback was held.
+    damage_at: Option<Instant>,
 }
 
 impl Display {
@@ -90,6 +102,10 @@ enum Event {
     /// The frame wait set with this number ran out.
     Timer(u64),
     Commit(usize),
+    /// The idle program commits nothing new, and asks for a frame callback.
+    Ask(usize),
+    /// The wake-up `pacing::arm` set for this time.
+    Wake(Instant),
     /// The check every 2 seconds for displays that never said their frame was shown
     /// (`udev::unstick`).
     Unstick,
@@ -120,6 +136,13 @@ struct Loop {
     animating: bool,
     last_draw: Instant,
     timer: Option<u64>,
+    /// The wake-up set (`pacing::arm`).
+    wake: Option<Instant>,
+    /// Passes over the displays.
+    passes: u32,
+    /// Frame callbacks are held after a frame with nothing new (`Timing::tell`); false is
+    /// the rule before, which answered them after every pass.
+    hold: bool,
 }
 
 impl Loop {
@@ -130,10 +153,10 @@ impl Loop {
             .map(|spec| {
                 let mut timing = Timing::new(spec.mhz);
                 timing.fullscreen = spec.late;
-                Display { spec: spec.clone(), timing, dirty: false, committed: 0, queued: 0, commits: Vec::new(), shown: Vec::new(), lag: Vec::new(), queued_frames: 0 }
+                Display { spec: spec.clone(), timing, dirty: false, committed: 0, queued: 0, commits: Vec::new(), shown: Vec::new(), lag: Vec::new(), queued_frames: 0, queued_at: Vec::new(), asked: false, callbacks: 0, damage_at: None }
             })
             .collect();
-        Loop { rule, start, now: start, displays, events: BinaryHeap::new(), seq: 0, redraw: true, animating: false, last_draw: start, timer: None }
+        Loop { rule, start, now: start, displays, events: BinaryHeap::new(), seq: 0, redraw: true, animating: false, last_draw: start, timer: None, wake: None, passes: 0, hold: true }
     }
 
     fn push(&mut self, at: Instant, event: Event) {
@@ -162,6 +185,11 @@ impl Loop {
                 let at = self.displays[i].at(self.start, k) + Duration::from_micros(200 + rand(room.as_micros() as u64));
                 self.push(at, Event::Commit(i));
                 k += 1;
+            }
+        }
+        for i in 0..self.displays.len() {
+            if self.displays[i].spec.idles {
+                self.push(self.start + Duration::from_millis(1), Event::Ask(i));
             }
         }
         let mut at = self.start + Duration::from_secs(2);
@@ -212,6 +240,17 @@ impl Loop {
                     d.commits.push(at);
                     self.redraw = true;
                 }
+                Event::Ask(i) => {
+                    self.displays[i].asked = true;
+                    self.redraw = true;
+                }
+                Event::Wake(at) => {
+                    if self.wake != Some(at) {
+                        continue;
+                    }
+                    self.wake = None;
+                    self.redraw = true;
+                }
             }
             self.schedule(Why::Changed);
         }
@@ -258,6 +297,7 @@ impl Loop {
         if !(wanted || moving || was) {
             return;
         }
+        self.passes += 1;
         let now = self.now;
         for i in 0..self.displays.len() {
             let d = &mut self.displays[i];
@@ -267,10 +307,31 @@ impl Loop {
             }
             let new = d.dirty || d.spec.slides;
             self.now += if new { d.spec.cost } else { d.spec.cost / 4 };
+            let held = if self.hold { d.timing.tell(now, new) } else { None };
+            match held {
+                None if d.asked => {
+                    d.asked = false;
+                    d.callbacks += 1;
+                    let at = self.now + Duration::from_millis(2);
+                    self.push(at, Event::Ask(i));
+                }
+                None => {}
+                Some(at) => {
+                    let d = &mut self.displays[i];
+                    if d.spec.then_damage && d.asked && d.damage_at.is_none() && self.now > d.at(self.start, 300) {
+                        let damage = self.now + Duration::from_millis(3);
+                        d.damage_at = Some(damage);
+                        self.push(damage, Event::Commit(i));
+                    }
+                    self.arm(at);
+                }
+            }
+            let d = &mut self.displays[i];
             if !new {
                 continue;
             }
             d.dirty = false;
+            d.queued_at.push(self.now);
             d.queued = d.committed;
             d.queued_frames += 1;
             d.timing.queued(d.spec.cost, false, self.now);
@@ -281,6 +342,15 @@ impl Loop {
                 self.push(at, Event::Vblank(i));
             }
         }
+    }
+
+    /// `pacing::arm`: wake up at `at`, unless a wake-up is set for sooner.
+    fn arm(&mut self, at: Instant) {
+        if self.wake.is_some_and(|w| w <= at) {
+            return;
+        }
+        self.wake = Some(at);
+        self.push(at, Event::Wake(at));
     }
 
     fn stats(&self, i: usize) -> Stats {
@@ -339,47 +409,49 @@ fn refreshes(mhz: i32, slowest: i32) -> u32 {
     (600 * mhz / slowest - 10) as u32
 }
 
+// Failure messages start a line with `::error::`, so GitHub shows them on the check itself.
+
 #[test]
 fn a_slide_gets_a_frame_every_refresh() {
     let (_, s) = play(&[sliding(60_000)], Rule::Now);
-    assert_eq!(s[0].missed, 0, "{s:?}");
-    assert!(s[0].shown >= refreshes(60_000, 60_000), "{s:?}");
+    assert_eq!(s[0].missed, 0, "\n::error::{s:?}");
+    assert!(s[0].shown >= refreshes(60_000, 60_000), "\n::error::{s:?}");
 }
 
 #[test]
 fn a_game_s_frames_each_reach_the_next_refresh() {
     let (_, s) = play(&[game(60_000)], Rule::Now);
-    assert_eq!(s[0].missed, 0, "{s:?}");
-    assert!(s[0].shown >= refreshes(60_000, 60_000), "{s:?}");
+    assert_eq!(s[0].missed, 0, "\n::error::{s:?}");
+    assert!(s[0].shown >= refreshes(60_000, 60_000), "\n::error::{s:?}");
 }
 
 #[test]
 fn a_display_with_nothing_new_leaves_a_game_its_refreshes() {
     let idle = Spec { phase: Duration::from_micros(7300), ..display(60_000) };
     let (_, s) = play(&[game(60_000), idle.clone()], Rule::Now);
-    assert_eq!(s[0].missed, 0, "{s:?}");
-    assert!(s[0].shown >= refreshes(60_000, 60_000), "{s:?}");
-    assert_eq!(s[1].queued, 0, "{s:?}");
+    assert_eq!(s[0].missed, 0, "\n::error::{s:?}");
+    assert!(s[0].shown >= refreshes(60_000, 60_000), "\n::error::{s:?}");
+    assert_eq!(s[1].queued, 0, "\n::error::{s:?}");
     // The same with the still display listed first.
     let (_, s) = play(&[idle, game(60_000)], Rule::Now);
-    assert_eq!((s[1].missed, s[0].queued), (0, 0), "{s:?}");
+    assert_eq!((s[1].missed, s[0].queued), (0, 0), "\n::error::{s:?}");
     // Before each display kept its turn, the still display stood in for the game's.
     let (_, s) = play(&[game(60_000), Spec { phase: Duration::from_micros(7300), ..display(60_000) }], Rule::Before);
-    assert!(s[0].missed > 50, "{s:?}");
+    assert!(s[0].missed > 50, "\n::error::{s:?}");
 }
 
 #[test]
 fn a_slide_beside_a_still_display_keeps_to_its_refresh() {
     let still = Spec { phase: Duration::from_micros(4100), ..display(60_000) };
     let (_, s) = play(&[sliding(60_000), still.clone()], Rule::Now);
-    assert_eq!(s[0].missed, 0, "{s:?}");
-    assert!(s[0].shown >= refreshes(60_000, 60_000), "{s:?}");
+    assert_eq!(s[0].missed, 0, "\n::error::{s:?}");
+    assert!(s[0].shown >= refreshes(60_000, 60_000), "\n::error::{s:?}");
     // Drawn as soon as the frame before is shown, every time: no drift.
-    assert!(s[0].lag <= Duration::from_millis(1), "{s:?}");
-    assert_eq!(s[1].queued, 0, "{s:?}");
+    assert!(s[0].lag <= Duration::from_millis(1), "\n::error::{s:?}");
+    assert_eq!(s[1].queued, 0, "\n::error::{s:?}");
     // Before, a wait set for the still display held the slide's frame past its refresh.
     let (_, s) = play(&[sliding(60_000), still], Rule::Before);
-    assert!(s[0].missed > 0 || s[0].lag > Duration::from_millis(1), "{s:?}");
+    assert!(s[0].missed > 0 || s[0].lag > Duration::from_millis(1), "\n::error::{s:?}");
 }
 
 #[test]
@@ -388,10 +460,10 @@ fn a_slide_keeps_to_its_refresh_beside_a_still_display_of_another_rate() {
         let other = Spec { phase: Duration::from_micros(2900), ..display(still) };
         let (_, s) = play(&[sliding(slide), other], Rule::Now);
         let slowest = slide.min(still);
-        assert_eq!(s[0].missed, 0, "{slide} beside {still}: {s:?}");
-        assert!(s[0].shown >= refreshes(slide, slowest), "{slide} beside {still}: {s:?}");
-        assert!(s[0].lag <= Duration::from_millis(1), "{slide} beside {still}: {s:?}");
-        assert_eq!(s[1].queued, 0, "{slide} beside {still}: {s:?}");
+        assert_eq!(s[0].missed, 0, "\n::error::{slide} beside {still}: {s:?}");
+        assert!(s[0].shown >= refreshes(slide, slowest), "\n::error::{slide} beside {still}: {s:?}");
+        assert!(s[0].lag <= Duration::from_millis(1), "\n::error::{slide} beside {still}: {s:?}");
+        assert_eq!(s[1].queued, 0, "\n::error::{slide} beside {still}: {s:?}");
     }
 }
 
@@ -399,8 +471,51 @@ fn a_slide_keeps_to_its_refresh_beside_a_still_display_of_another_rate() {
 fn slides_on_displays_of_two_rates_each_keep_to_theirs() {
     let fast = Spec { phase: Duration::from_micros(2900), ..sliding(144_000) };
     let (_, s) = play(&[sliding(60_000), fast], Rule::Now);
-    assert_eq!((s[0].missed, s[1].missed), (0, 0), "{s:?}");
-    assert!(s[0].shown >= refreshes(60_000, 60_000) && s[1].shown >= refreshes(144_000, 60_000), "{s:?}");
+    assert_eq!((s[0].missed, s[1].missed), (0, 0), "\n::error::{s:?}");
+    assert!(s[0].shown >= refreshes(60_000, 60_000) && s[1].shown >= refreshes(144_000, 60_000), "\n::error::{s:?}");
+}
+
+fn idle_program(mhz: i32) -> Spec {
+    Spec { idles: true, ..display(mhz) }
+}
+
+#[test]
+fn a_program_committing_nothing_new_gets_a_callback_a_refresh() {
+    let mut l = Loop::new(&[idle_program(60_000)], Rule::Now);
+    l.run(600);
+    let d = &l.displays[0];
+    assert!((580..=601).contains(&d.callbacks), "\n::error::{} callbacks, {} passes", d.callbacks, l.passes);
+    // One pass for each commit, to find it has nothing new, and one when its callback is due.
+    assert!(l.passes <= 2 * 600 + 10, "\n::error::{} callbacks, {} passes", d.callbacks, l.passes);
+    assert_eq!(d.queued_frames, 0, "\n::error::{} frames queued", d.queued_frames);
+    // Before, each pass with nothing new answered it at once, and the loop ran at its pace.
+    let mut l = Loop::new(&[idle_program(60_000)], Rule::Now);
+    l.hold = false;
+    l.run(600);
+    assert!(l.displays[0].callbacks > 3000, "\n::error::{} callbacks, {} passes", l.displays[0].callbacks, l.passes);
+}
+
+#[test]
+fn a_program_with_a_held_callback_has_something_new_drawn_at_once() {
+    let mut l = Loop::new(&[Spec { then_damage: true, ..idle_program(60_000) }], Rule::Now);
+    l.run(600);
+    let d = &l.displays[0];
+    let damage = d.damage_at.expect("its callback was held past the 300th refresh");
+    assert!(d.queued_at.iter().any(|at| *at >= damage && *at <= damage + Duration::from_millis(1)), "\n::error::{:?} {:?}", damage, d.queued_at);
+    assert!((580..=601).contains(&d.callbacks), "\n::error::with something new: {} callbacks", d.callbacks);
+}
+
+#[test]
+fn held_callbacks_leave_slides_and_games_their_refreshes() {
+    let (l, s) = play(&[sliding(60_000), idle_program(144_000)], Rule::Now);
+    assert_eq!((s[0].missed, s[0].lag <= Duration::from_millis(1)), (0, true), "\n::error::{s:?}");
+    // Never more than one a refresh of its own display. The loop's passes follow the slide
+    // beside it (one as the 60 Hz display refreshes, then a frame gap apart), and a held
+    // callback goes with the first pass after it is due: two for each of those refreshes,
+    // 120 a second and not 144.
+    assert!((1150..=1450).contains(&l.displays[1].callbacks), "\n::error::beside a slide: {} callbacks", l.displays[1].callbacks);
+    let (_, s) = play(&[game(60_000), idle_program(60_000)], Rule::Now);
+    assert_eq!(s[0].missed, 0, "\n::error::{s:?}");
 }
 
 #[test]
@@ -410,9 +525,9 @@ fn a_display_that_never_shows_its_frame_draws_again() {
     let (l, s) = play(&[Spec { drops: Some(100), ..sliding(60_000) }, sliding(144_000)], Rule::Now);
     let d = &l.displays[0];
     let last = d.shown.last().map(|s| s.0).unwrap();
-    assert!(last + d.refresh() * 2 > l.now, "{s:?}");
+    assert!(last + d.refresh() * 2 > l.now, "\n::error::{s:?}");
     // Stuck from about the 100th refresh until the check at 4 seconds, and no longer.
-    assert!(s[0].missed > 100 && s[0].missed < 160, "{s:?}");
+    assert!(s[0].missed > 100 && s[0].missed < 160, "\n::error::{s:?}");
     // The display beside it keeps its refreshes all along.
-    assert_eq!(s[1].missed, 0, "{s:?}");
+    assert_eq!(s[1].missed, 0, "\n::error::{s:?}");
 }

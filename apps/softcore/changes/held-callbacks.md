@@ -1,0 +1,1 @@
+- On displays of Softcore's own, a program that keeps asking for frames without drawing anything new is answered once a refresh instead of as fast as it asks, so it no longer keeps Softcore busy for nothing. Anything new it draws is still shown at once.
