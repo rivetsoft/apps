@@ -44,6 +44,26 @@ pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { 
 /// A note linking to the open one: its file, its title, and the lines the links are on.
 pub(super) type Backlink = (PathBuf, String, Vec<String>);
 
+/// What links to the open note: whole notes, then each block links point at.
+#[derive(Clone, Default)]
+pub(super) struct Backlinks {
+    /// How many notes link here.
+    count: usize,
+    notes: Vec<Backlink>,
+    blocks: Vec<BlockLinks>,
+}
+
+/// The notes linking to one block of the open note.
+#[derive(Clone)]
+pub(super) struct BlockLinks {
+    /// The section a link names it by.
+    section: String,
+    /// Its first line.
+    label: String,
+    code: bool,
+    from: Vec<Backlink>,
+}
+
 struct Doc {
     path: PathBuf,
     fm: Option<Frontmatter>,
@@ -95,6 +115,11 @@ struct Doc {
     flash: Option<(usize, f64)>,
     /// A line to scroll to once it's laid out.
     scroll_to: Option<usize>,
+    /// How far down the note is scrolled, as last drawn.
+    scroll: f32,
+    /// A scroll position to go back to, and how many more frames to try (a note just opened
+    /// is laid out on its first).
+    restore_scroll: Option<(f32, u8)>,
     /// The journal bullet the note is zoomed into, by key (as its fold is kept).
     zoom: Option<String>,
     /// A heading the caret is on: its line and its words when the caret came to it, so links
@@ -217,7 +242,7 @@ pub struct NotesApp {
     /// The window was kept open once because the note couldn't be saved.
     close_refused: bool,
     /// The open note's backlinks: for which note and list, and the notes with their lines.
-    backlinks: Option<(PathBuf, u64, Vec<Backlink>)>,
+    backlinks: Option<(PathBuf, u64, Backlinks)>,
     /// Rivet Notes crashed last time: the report, shown once.
     crash: Option<Box<rivet_look::crash::Notice>>,
     /// Riveting's memory folder, while Notes asks whether to add it as a vault.
@@ -820,6 +845,8 @@ impl NotesApp {
             live_hold: None,
             flash: None,
             scroll_to: None,
+            scroll: 0.0,
+            restore_scroll: None,
             zoom: None,
             heading_edit: None,
             node: None,
@@ -980,7 +1007,8 @@ impl NotesApp {
     /// whole note, scrolled to it.
     pub(super) fn follow_link(&mut self, target: &str, section: Option<&str>, whole: bool) {
         let from = self.doc.as_ref().map(|d| d.path.clone()).or_else(|| self.vault.clone()).unwrap_or_default();
-        if let Some(p) = vault::resolve(&self.notes, &from, target).map(|n| n.path.clone()) {
+        if let Some((p, title)) = self.link_home(target, section).map(|n| (n.path.clone(), n.title.clone())) {
+            let moved = vault::resolve(&self.notes, &from, target).is_none_or(|n| n.path != p);
             let before = self.place();
             let going = std::mem::replace(&mut self.going, true);
             self.open_note(&p);
@@ -989,6 +1017,9 @@ impl NotesApp {
             }
             self.going = going;
             self.record(before);
+            if moved {
+                self.note_msg = Some((t!("msg-block-moved", note = title.as_str()), false));
+            }
             return;
         }
         let folder = from.parent().and_then(|p| self.vault.as_ref().and_then(|v| p.strip_prefix(v).ok())).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
@@ -1237,10 +1268,7 @@ impl NotesApp {
 
     /// A tooltip with the action's key now: "Graph (Ctrl+G)", or "Graph" with none.
     pub(super) fn tip(&self, words: &str, a: &rivet_look::keys::Action) -> String {
-        match self.s.keys.shown(a) {
-            k if k.is_empty() => words.to_string(),
-            k => format!("{words} ({k})"),
-        }
+        self.s.keys.tip(words, a)
     }
 
     /// Switch the sidebar's tabs (folders and tags); with no tabs, fold or open the last pane.

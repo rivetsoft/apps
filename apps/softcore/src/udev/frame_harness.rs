@@ -10,7 +10,7 @@ use std::collections::BinaryHeap;
 use std::time::{Duration, Instant};
 
 use super::{Free, Timing, Turn, all_pending};
-use crate::backend::{Next, Why, gap_of, next, wait_for};
+use crate::backend::{Next, Why, next, one_refresh, wait_for};
 
 /// Which rule picks the frame wait.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,6 +37,8 @@ struct Spec {
     /// How long putting a frame with something new together takes. One with nothing new takes
     /// a quarter of that.
     cost: Duration,
+    /// The display never says this frame (counted from 1) was shown.
+    drops: Option<u32>,
 }
 
 /// How long after something happens the loop hears of it: a refresh, the wait running out, a
@@ -44,7 +46,7 @@ struct Spec {
 const WAKE: Duration = Duration::from_micros(100);
 
 fn display(mhz: i32) -> Spec {
-    Spec { mhz, phase: Duration::ZERO, late: false, slides: false, commits: false, cost: Duration::from_micros(500) }
+    Spec { mhz, phase: Duration::ZERO, late: false, slides: false, commits: false, cost: Duration::from_micros(500), drops: None }
 }
 
 struct Display {
@@ -88,6 +90,9 @@ enum Event {
     /// The frame wait set with this number ran out.
     Timer(u64),
     Commit(usize),
+    /// The check every 2 seconds for displays that never said their frame was shown
+    /// (`udev::unstick`).
+    Unstick,
 }
 
 /// What a display did, from its tenth refresh to the end.
@@ -159,6 +164,11 @@ impl Loop {
                 k += 1;
             }
         }
+        let mut at = self.start + Duration::from_secs(2);
+        while at < end {
+            self.push(at, Event::Unstick);
+            at += Duration::from_secs(2);
+        }
         // The first frame, as soon as the loop runs (`backend::start_frames`).
         self.schedule(Why::Changed);
         while let Some(Reverse((at, _, event))) = self.events.pop() {
@@ -187,6 +197,14 @@ impl Loop {
                     self.timer = None;
                     self.draw_frame();
                 }
+                Event::Unstick => {
+                    let now = self.now;
+                    for d in self.displays.iter_mut().filter(|d| d.timing.stuck(now)) {
+                        d.timing.pending = false;
+                        d.timing.queued_at = None;
+                        self.redraw = true;
+                    }
+                }
                 Event::Commit(i) => {
                     let d = &mut self.displays[i];
                     d.committed += 1;
@@ -203,7 +221,7 @@ impl Loop {
         let waiting = all_pending(self.displays.iter().map(|d| &d.timing));
         let (now, rule) = (self.now, self.rule);
         let since = now.saturating_duration_since(self.last_draw);
-        let gap = gap_of(self.displays.iter().map(|d| d.spec.mhz)).saturating_sub(since);
+        let gap = one_refresh(self.displays.iter().map(|d| d.spec.mhz)).saturating_sub(since);
         let displays = &self.displays;
         let wait = || match rule {
             Rule::Now => {
@@ -258,8 +276,10 @@ impl Loop {
             d.timing.queued(d.spec.cost, false, self.now);
             let before = d.after(self.start, now + Duration::from_nanos(1)).saturating_sub(1);
             d.lag.push(now.saturating_duration_since(d.at(self.start, before)));
-            let at = d.at(self.start, d.after(self.start, self.now));
-            self.push(at, Event::Vblank(i));
+            if d.spec.drops != Some(d.queued_frames) {
+                let at = d.at(self.start, d.after(self.start, self.now));
+                self.push(at, Event::Vblank(i));
+            }
         }
     }
 
@@ -381,4 +401,18 @@ fn slides_on_displays_of_two_rates_each_keep_to_theirs() {
     let (_, s) = play(&[sliding(60_000), fast], Rule::Now);
     assert_eq!((s[0].missed, s[1].missed), (0, 0), "{s:?}");
     assert!(s[0].shown >= refreshes(60_000, 60_000) && s[1].shown >= refreshes(144_000, 60_000), "{s:?}");
+}
+
+#[test]
+fn a_display_that_never_shows_its_frame_draws_again() {
+    // The 100th frame of a slide is never said to be shown: the display waits for it until the
+    // check after it has waited a second, and then slides on.
+    let (l, s) = play(&[Spec { drops: Some(100), ..sliding(60_000) }, sliding(144_000)], Rule::Now);
+    let d = &l.displays[0];
+    let last = d.shown.last().map(|s| s.0).unwrap();
+    assert!(last + d.refresh() * 2 > l.now, "{s:?}");
+    // Stuck from about the 100th refresh until the check at 4 seconds, and no longer.
+    assert!(s[0].missed > 100 && s[0].missed < 160, "{s:?}");
+    // The display beside it keeps its refreshes all along.
+    assert_eq!(s[1].missed, 0, "{s:?}");
 }

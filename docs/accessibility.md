@@ -275,7 +275,8 @@ Touch works across the desktop, with no setting to turn on.
 - **Softcore** gives each touch to the app under it, or clicks for an app that doesn't take
   touch, keeps three fingers for the strip, the workspaces and the overview, and a swipe
   in from the top or bottom edge for the overview and the launcher. A pen gets pressure,
-  tilt, its buttons and its eraser through tablet-v2. Its manual's "Touch and pens" has
+  tilt, its buttons and its eraser through tablet-v2, and the app with the keyboard gets the
+  tablet's pad: its buttons, rings and strips, in their groups and modes. Its manual's "Touch and pens" has
   the settings, and which display a touchscreen or a tablet lies over.
 - **Rivet's apps** get fingers from winit through eframe: a tap, a long press for the
   right-click menu, a drag to scroll, and two fingers to zoom where an app zooms. The
@@ -286,8 +287,9 @@ Touch works across the desktop, with no setting to turn on.
   frame before; so a window's very first touch gets a frame of its own and the pointer it
   presses follows in the next (`FirstTouch`), and that first drag scrolls like the rest.
 - **Not yet.** Text selection handles. Swiping the lock screen away. An on-screen keyboard on
-  the lock screen. A tablet's pad keys. Hover-only hints (tooltips) have no finger
-  equivalent.
+  the lock screen. Hover-only hints (tooltips) have no finger equivalent. A pad's buttons do
+  nothing of Softcore's own (no bindings), and its dials (tablet-v2's version 2) aren't passed
+  on.
 
 ## What AccessKit doesn't carry yet
 

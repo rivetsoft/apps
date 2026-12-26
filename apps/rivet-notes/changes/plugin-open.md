@@ -1,0 +1,1 @@
+- A plugin's command opens notes in the vault only, wherever the path it names really leads.

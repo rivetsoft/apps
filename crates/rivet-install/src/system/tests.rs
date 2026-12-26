@@ -222,6 +222,30 @@ fn a_failed_update_says_pacmans_last_words_and_the_command() {
     assert_eq!(e, Problem::Failed("failed to commit transaction (conflicting files)".into(), "sudo pacman -Syu".into()));
 }
 
+/// With a keyring among the updates the password is asked for twice. Not giving the second
+/// one leaves the keyring in and the rest undone, so it never says nothing was updated.
+#[test]
+fn a_password_not_given_after_the_keyring_names_the_rest() {
+    assert_eq!(Problem::Declined.text(), "The password wasn't given, so nothing was updated.");
+    let partway = Problem::Declined.after_keyring("sudo pacman -Syu");
+    assert_eq!(partway, Problem::Partway("sudo pacman -Syu".into()));
+    assert_eq!(partway.text(), "Only the keyring was updated, because the second password wasn't given. Run sudo pacman -Syu in a terminal to finish the rest.");
+    // Anything else that stops the rest already names the command.
+    let failed = Problem::Failed("failed to commit transaction".into(), "sudo pacman -Syu".into());
+    assert_eq!(failed.clone().after_keyring("sudo pacman -Syu"), failed);
+    assert_eq!(Problem::CantAsk("sudo pacman -Syu".into()).after_keyring("sudo pacman -Syu"), Problem::CantAsk("sudo pacman -Syu".into()));
+
+    // The rest failing after the keyring went in: both commands ran, and the second is named.
+    let f = Fake::mixtape("partway");
+    let p = platform(&f.env);
+    f.program("pacman", &format!("echo \"pacman $*\" >> '{}'\ncase \"$*\" in *-Syu*) echo 'error: failed to commit transaction (conflicting files)' >&2; exit 1;; esac", f.dir.join("ran").display()));
+    let change = |name: &str| Change { name: name.into(), from: None, to: "2".into(), source: "Arch".into(), size: None };
+    let found = Check { changes: vec![change("archlinux-keyring"), change("mesa")], keyrings: vec!["archlinux-keyring".into()], ..Default::default() };
+    let e = update(&f.env, &p, &found, Ask::Window, &|_| {}).unwrap_err();
+    assert_eq!(f.ran(), ["pacman -Sy --needed --noconfirm -- archlinux-keyring", "pacman -Syu --noconfirm"]);
+    assert_eq!(e, Problem::Failed("failed to commit transaction (conflicting files)".into(), "sudo pacman -Syu".into()));
+}
+
 #[test]
 fn freebsd_reads_pkgs_dry_run() {
     let f = Fake::new("freebsd", "NAME=FreeBSD\nVERSION=\"15.2-RELEASE\"\nID=freebsd\nPRETTY_NAME=\"FreeBSD 15.2-RELEASE\"\n");

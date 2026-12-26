@@ -81,12 +81,28 @@ impl State {
         std::fs::read_to_string(path).map(|t| State::parse(&t)).unwrap_or_default()
     }
 
-    /// Writes the file whole, through a file beside it, so an app reading it never sees half.
+    /// The file as it is now: empty when there's none yet, None when it's there and can't be read.
+    pub fn read(path: &Path) -> Option<State> {
+        match std::fs::read_to_string(path) {
+            Ok(t) => Some(State::parse(&t)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(State::default()),
+            Err(_) => None,
+        }
+    }
+
+    /// True when what the person chose differs: which plugins are on, which run without a
+    /// sandbox, or a setting. What plugins store for themselves isn't counted.
+    pub fn chosen_differs(&self, other: &State) -> bool {
+        self.on != other.on || self.unsandboxed != other.unsandboxed || self.values != other.values
+    }
+
+    /// Writes the file whole, through a file of this program's own beside it, so an app reading
+    /// it never sees half and two apps writing never share one.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         if let Some(d) = path.parent() {
             std::fs::create_dir_all(d)?;
         }
-        let tmp = path.with_extension("new");
+        let tmp = path.with_extension(format!("new-{}", std::process::id()));
         std::fs::write(&tmp, self.text())?;
         std::fs::rename(&tmp, path)
     }

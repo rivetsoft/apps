@@ -24,6 +24,10 @@ const ACTION: Duration = Duration::from_secs(60);
 const CHANGE_AFTER: Duration = Duration::from_millis(300);
 /// The most requests one plugin may have waiting for the app at once; more are refused.
 const MAX_ASKS: usize = 16;
+/// The most files one plugin has problems kept for at once; more are left out until it clears
+/// some. A file's name is at most a path's length.
+const MAX_DIAGNOSED: usize = 64;
+const MAX_PATH: usize = 4096;
 
 /// A plugin with something for this app.
 #[derive(Clone, Debug)]
@@ -164,6 +168,19 @@ impl Outcome {
         let write = m.can(Permission::Write);
         Outcome { message: s("message").map(|m| m.chars().take(300).collect()), replace: s("replace").filter(|_| write), insert: s("insert").filter(|_| write), open: s("open").map(PathBuf::from).filter(|p| p.is_absolute()), copy: s("copy") }
     }
+}
+
+/// The path a plugin asked the app to open, when it's really inside one of `within` (the vault,
+/// the open folder): `..` and links are followed first, so a path that only reads as inside one
+/// isn't taken. An app that keeps a plugin to a folder opens what this gives and nothing else,
+/// or a plugin that reads the open text could have any file opened for it.
+pub fn inside(path: &Path, within: &[&Path]) -> Option<PathBuf> {
+    let real = path.canonicalize().ok()?;
+    if !within.iter().filter_map(|w| w.canonicalize().ok()).any(|w| real.starts_with(w)) {
+        return None;
+    }
+    let plain = path.components().all(|c| matches!(c, std::path::Component::RootDir | std::path::Component::Normal(_)));
+    Some(if plain { path.to_path_buf() } else { real })
 }
 
 /// A row in a plugin's panel: the same shape as a Rivet Shell plugin's menu rows.
@@ -438,13 +455,30 @@ impl Host {
         }
     }
 
+    /// Makes a change to the settings file as it is now, not as this app last read it. Another
+    /// app, Rivet Manager or rivetctl may have changed it since, and writing this app's older
+    /// copy back would undo that: a plugin turned off there would be on again. True when what
+    /// the person chose had changed there, and the plugins need looking at again ([Host::scan]).
+    fn change(&mut self, f: impl FnOnce(&mut State)) -> bool {
+        let mut elsewhere = false;
+        if let Some(now) = self.state_path.as_deref().and_then(State::read) {
+            elsewhere = now.chosen_differs(&self.state);
+            self.state = now;
+        }
+        f(&mut self.state);
+        self.save();
+        elsewhere
+    }
+
     /// Turns a plugin on or off, for every app. Turned off, it's no longer allowed to run without
     /// a sandbox, and asks again.
     pub fn set_on(&mut self, id: &str, on: bool) {
-        self.state.turn(id, on);
-        if !on {
-            self.state.allow_unsandboxed(id, false);
-        }
+        let elsewhere = self.change(|s| {
+            s.turn(id, on);
+            if !on {
+                s.allow_unsandboxed(id, false);
+            }
+        });
         for p in self.plugins.iter_mut().filter(|p| p.manifest.id == id) {
             p.on = on;
         }
@@ -452,7 +486,9 @@ impl Host {
             self.running.remove(id);
             self.forget_stopped();
         }
-        self.save();
+        if elsewhere {
+            self.scan();
+        }
     }
 
     /// What holds the plugins' programs here.
@@ -474,9 +510,11 @@ impl Host {
 
     /// Lets a plugin run without a sandbox, where there's none, for every app; or not.
     pub fn allow_unsandboxed(&mut self, id: &str, allow: bool) {
-        self.state.allow_unsandboxed(id, allow);
+        let elsewhere = self.change(|s| s.allow_unsandboxed(id, allow));
         self.running.remove(id);
-        self.save();
+        if elsewhere {
+            self.scan();
+        }
     }
 
     pub fn value(&self, id: &str, key: &str) -> &str {
@@ -486,7 +524,7 @@ impl Host {
     /// Changes one of a plugin's settings. Its program starts again to see it, unless it speaks
     /// API 3 and the app tells it (`settings/changed`).
     pub fn set_value(&mut self, id: &str, key: &str, value: &str) {
-        self.state.set(id, key, value);
+        let elsewhere = self.change(|s| s.set(id, key, value));
         let settings = self.settings_of(id);
         let told = self.apis.get(id).is_some_and(|a| *a >= 3)
             && self.capabilities.iter().any(|c| c == caps::SETTINGS_CHANGED)
@@ -494,7 +532,9 @@ impl Host {
         if !told {
             self.running.remove(id);
         }
-        self.save();
+        if elsewhere {
+            self.scan();
+        }
     }
 
     /// A plugin's settings as `initialize` and `settings/changed` send them.
@@ -657,7 +697,7 @@ impl Host {
         }
         let mut out = Vec::new();
         let mut shown = false;
-        let mut stored = false;
+        let mut stored: Vec<(String, String, Option<String>)> = Vec::new();
         let ids: Vec<String> = self.running.keys().cloned().collect();
         for id in ids {
             let Some(m) = self.manifest(&id).cloned() else { continue };
@@ -709,7 +749,7 @@ impl Host {
                             _ => {
                                 if self.state.stored(&id, &key) != value {
                                     self.state.store(&id, &key, value);
-                                    stored = true;
+                                    stored.push((id.clone(), key.clone(), value.map(String::from)));
                                 }
                                 Ok(json!({"ok": true}))
                             }
@@ -732,11 +772,11 @@ impl Host {
                     }
                     (methods::STATUS_CLEAR, None) => shown |= self.statuses.remove(&(id.clone(), s("id"))).is_some(),
                     (methods::DIAGNOSTICS, None) => {
-                        if let Some(d) = Diagnostics::from_json(&msg.params) {
+                        if let Some(d) = Diagnostics::from_json(&msg.params).filter(|d| d.file.len() <= MAX_PATH) {
                             let key = (id.clone(), PathBuf::from(&d.file));
                             if d.items.is_empty() {
                                 shown |= self.diagnostics.remove(&key).is_some();
-                            } else {
+                            } else if self.diagnostics.contains_key(&key) || self.diagnostics.keys().filter(|(p, _)| *p == id).count() < MAX_DIAGNOSED {
                                 shown = true;
                                 self.diagnostics.insert(key, d);
                             }
@@ -754,8 +794,16 @@ impl Host {
                 shown |= before != (self.statuses.len(), self.diagnostics.len());
             }
         }
-        if stored {
-            self.save();
+        // What the plugins stored goes into the file as it is now: a plugin's own values, and
+        // nothing else of this app's copy. One turned off elsewhere meanwhile stops here.
+        if !stored.is_empty()
+            && self.change(|s| {
+                for (id, key, value) in &stored {
+                    s.store(id, key, value.as_deref());
+                }
+            })
+        {
+            self.scan();
         }
         if shown {
             out.push(Incoming::Shown);
@@ -965,5 +1013,34 @@ impl Host {
         let need = paths.iter().map(|p| Grant { path: p.clone(), write }).collect();
         let paths: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
         self.call(id, "action", json!({"action": action, "paths": paths}), ACTION, need)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A plugin's `open` is taken only where it really leads: not through `..`, and not through
+    /// a link that leaves the folder.
+    #[test]
+    fn inside_follows_dots_and_links() {
+        let t = std::env::temp_dir().join(format!("rivet-ext-inside-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        let (vault, other) = (t.join("vault"), t.join("other"));
+        std::fs::create_dir_all(vault.join("sub")).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(vault.join("sub/note.md"), "a").unwrap();
+        std::fs::write(other.join("secret"), "b").unwrap();
+        std::os::unix::fs::symlink(other.join("secret"), vault.join("link.md")).unwrap();
+        let within = [vault.as_path()];
+        assert_eq!(inside(&vault.join("sub/note.md"), &within), Some(vault.join("sub/note.md")));
+        assert_eq!(inside(&vault.join("sub/../sub/note.md"), &within), vault.join("sub/note.md").canonicalize().ok());
+        assert_eq!(inside(&vault.join("../other/secret"), &within), None);
+        assert_eq!(inside(&vault.join("link.md"), &within), None);
+        assert_eq!(inside(&other.join("secret"), &within), None);
+        assert_eq!(inside(&vault.join("gone.md"), &within), None);
+        assert_eq!(inside(&other.join("secret"), &[vault.as_path(), other.as_path()]), Some(other.join("secret")));
+        assert_eq!(inside(&vault.join("sub/note.md"), &[]), None);
+        let _ = std::fs::remove_dir_all(&t);
     }
 }

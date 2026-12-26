@@ -193,6 +193,11 @@ pack notes 0.3.0; publish notes 0.3.0 pre
 expect_version rivet-notes 0.2.0
 [ "$(row notes 'r["update_waiting"]')" = 0.3.0 ] || fail "the waiting update isn't listed"
 ok "0.3.0 waits"
+# Kept at one version, it moves to another when asked, and is kept there.
+"$CTL" pin notes 0.1.0
+expect_version rivet-notes 0.1.0
+[ "$(row notes 'r["pinned"]')" = 0.1.0 ] || fail "it isn't kept at 0.1.0"
+ok "kept at 0.1.0 instead"
 "$CTL" unpin notes
 "$CTL" update notes
 expect_version rivet-notes 0.3.0

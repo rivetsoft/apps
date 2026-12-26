@@ -48,17 +48,33 @@ pub fn trash(src: &Path) -> std::io::Result<PathBuf> {
     })
 }
 
-/// Delete everything in the trash, for good.
+/// Delete everything in the trash, for good. What can't be deleted stays with its note, so it
+/// can still be put back, and is named in the error, one item to a line with why.
 pub fn empty() -> std::io::Result<()> {
-    let t = trash_dir();
-    for sub in ["files", "info"] {
-        if let Ok(rd) = std::fs::read_dir(t.join(sub)) {
-            for e in rd.flatten() {
-                let _ = remove_all(&e.path());
+    empty_in(&trash_dir())
+}
+
+fn empty_in(trash: &Path) -> std::io::Result<()> {
+    let mut left: Vec<std::ffi::OsString> = Vec::new();
+    let mut why: Vec<String> = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(trash.join("files")) {
+        for e in rd.flatten() {
+            if let Err(err) = remove_all(&e.path()) {
+                why.push(format!("{}: {err}", e.file_name().to_string_lossy()));
+                left.push(e.file_name());
             }
         }
     }
-    Ok(())
+    if let Ok(rd) = std::fs::read_dir(trash.join("info")) {
+        for e in rd.flatten() {
+            let note = e.path();
+            let kept = note.extension().is_some_and(|x| x == "trashinfo") && note.file_stem().is_some_and(|item| left.iter().any(|l| l == item));
+            if !kept {
+                let _ = remove_all(&note);
+            }
+        }
+    }
+    if why.is_empty() { Ok(()) } else { Err(std::io::Error::other(why.join("\n"))) }
 }
 
 /// Whether anything is in the trash.
@@ -67,7 +83,36 @@ pub fn is_empty() -> bool {
 }
 
 fn remove_all(p: &Path) -> std::io::Result<()> {
-    if std::fs::symlink_metadata(p)?.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) }
+    if !std::fs::symlink_metadata(p)?.is_dir() {
+        return std::fs::remove_file(p);
+    }
+    match std::fs::remove_dir_all(p) {
+        // A folder its owner may not write to (a package cache, a copy from a CD) can't have
+        // what's in it removed. It is being thrown away: let the owner write, and go again.
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            unlock(p);
+            std::fs::remove_dir_all(p)
+        }
+        done => done,
+    }
+}
+
+/// Let the owner read, write and open every folder from `dir` down. Links are not followed.
+fn unlock(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(meta) = std::fs::symlink_metadata(dir) else { return };
+    if !meta.is_dir() {
+        return;
+    }
+    let mode = meta.permissions().mode();
+    if mode & 0o700 != 0o700 {
+        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode | 0o700));
+    }
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            unlock(&e.path());
+        }
+    }
 }
 
 fn copy_all(src: &Path, dst: &Path) -> std::io::Result<()> {
@@ -99,6 +144,48 @@ fn local_now() -> String {
 
 #[cfg(test)]
 mod tests {
+    /// Emptying gets past folders that can't be written to, and what still can't go keeps its
+    /// note and is named.
+    #[test]
+    fn emptying_removes_locked_folders_and_keeps_the_notes_of_what_stays() {
+        use std::os::unix::fs::PermissionsExt;
+        let trash = std::env::temp_dir().join(format!("rivet-xdg-empty-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&trash);
+        let (files, info) = (trash.join("files"), trash.join("info"));
+        std::fs::create_dir_all(files.join("cache/pkg")).unwrap();
+        std::fs::create_dir_all(&info).unwrap();
+        std::fs::write(files.join("cache/pkg/lib.rs"), "x").unwrap();
+        std::fs::write(files.join("note.txt"), "x").unwrap();
+        for n in ["cache", "note.txt", "gone"] {
+            std::fs::write(info.join(format!("{n}.trashinfo")), "[Trash Info]\n").unwrap();
+        }
+        for locked in ["cache/pkg", "cache"] {
+            std::fs::set_permissions(files.join(locked), std::fs::Permissions::from_mode(0o555)).unwrap();
+        }
+        super::empty_in(&trash).unwrap();
+        assert_eq!(std::fs::read_dir(&files).unwrap().count(), 0);
+        assert_eq!(std::fs::read_dir(&info).unwrap().count(), 0);
+
+        // An item that can't be removed (the Trash itself can't be written to) is named, and
+        // keeps its note; a note with no item goes.
+        std::fs::write(files.join("stuck.txt"), "x").unwrap();
+        std::fs::write(info.join("stuck.txt.trashinfo"), "[Trash Info]\n").unwrap();
+        std::fs::write(info.join("other.trashinfo"), "[Trash Info]\n").unwrap();
+        std::fs::set_permissions(&files, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let emptied = super::empty_in(&trash);
+        std::fs::set_permissions(&files, std::fs::Permissions::from_mode(0o755)).unwrap();
+        match emptied {
+            Err(e) => {
+                assert!(e.to_string().starts_with("stuck.txt: "), "{e}");
+                assert!(files.join("stuck.txt").exists() && info.join("stuck.txt.trashinfo").exists());
+            }
+            // The administrator may delete it all the same.
+            Ok(()) => assert!(!files.join("stuck.txt").exists() && !info.join("stuck.txt.trashinfo").exists()),
+        }
+        assert!(!info.join("other.trashinfo").exists());
+        std::fs::remove_dir_all(&trash).unwrap();
+    }
+
     #[test]
     fn the_time_reads_as_the_spec_writes_it() {
         let t = super::local_now();
