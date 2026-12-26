@@ -505,7 +505,7 @@ impl Headless {
     fn take_down(&mut self, state: &mut State, name: &str) {
         if let Some(i) = self.screens.iter().position(|s| s.output.name() == name) {
             let s = self.screens.remove(i);
-            state.dh.remove_global::<State>(s.global);
+            state.retire_global(s.global);
             state.remove_output(&s.output);
         }
     }
