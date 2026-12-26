@@ -277,7 +277,7 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
             }
             SessionEvent::ActivateSession => {
                 let _ = libinput.resume();
-                with_udev(state, |u, _| {
+                with_udev(state, |u, state| {
                     u.active = true;
                     u.took_off = false;
                     if let Err(e) = u.manager.lock().activate(false) {
@@ -297,6 +297,9 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
                         // The gamma ramp is the hardware's, and another program may have changed it.
                         crate::color::display::restore_legacy(dev, *crtc, &s.caps, &s.applied, s.profile.as_ref(), s.gamma.as_ref());
                     }
+                    // A display plugged in while another TTY had the screen couldn't be set
+                    // up then, with the GPU not Softcore's to set: it is now.
+                    u.reconfigure(state);
                 });
                 if let Some(l) = &mut state.lease {
                     l.resume();
@@ -507,7 +510,7 @@ impl Udev {
     fn gone(&mut self, state: &mut State, crtc: crtc::Handle) {
         if let Some(mut s) = self.screens.remove(&crtc) {
             s.applied.drop_blobs(self.manager.device());
-            state.dh.remove_global::<State>(s.global);
+            state.retire_global(s.global);
             state.remove_output(&s.output);
         }
     }

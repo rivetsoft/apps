@@ -603,6 +603,22 @@ impl State {
         self.output_power.is_on(&output.name())
     }
 
+    /// A display has gone: programs are told at once, and its global is removed a while
+    /// later. A program that had just heard of the display may ask for it after it has gone,
+    /// and asking for a global that was removed outright ends the program.
+    pub fn retire_global(&self, global: smithay::reexports::wayland_server::backend::GlobalId) {
+        self.dh.disable_global::<State>(global.clone());
+        let later = global.clone();
+        let timer = smithay::reexports::calloop::timer::Timer::from_duration(Duration::from_secs(10));
+        let set = self.handle.insert_source(timer, move |_, _, state| {
+            state.dh.remove_global::<State>(later.clone());
+            smithay::reexports::calloop::timer::TimeoutAction::Drop
+        });
+        if set.is_err() {
+            self.dh.remove_global::<State>(global);
+        }
+    }
+
     pub fn remove_output(&mut self, output: &Output) {
         self.outputs.retain(|o| o != output);
         self.layout.remove_monitor(&output.name());
