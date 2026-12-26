@@ -514,14 +514,32 @@ fn fetch_remote(
     Ok(Some((Value::Array(all).to_string(), first_etag)))
 }
 
-/// Write a file so a reader never sees half of it, even with two Rivet Managers at once.
-fn write_whole(p: &std::path::Path, text: &str) {
+/// Write a file so a reader never sees half of it, even with two Rivet Managers at once. Whether
+/// it was written: a full disk leaves the file as it was, and nothing beside it.
+fn write_whole(p: &std::path::Path, text: &str) -> bool {
     if let Some(d) = p.parent() {
         let _ = std::fs::create_dir_all(d);
     }
     let tmp = p.with_extension(format!("part-{}", std::process::id()));
-    if std::fs::write(&tmp, text).is_ok() && std::fs::rename(&tmp, p).is_err() {
-        let _ = std::fs::remove_file(&tmp);
+    if std::fs::write(&tmp, text).is_ok() && std::fs::rename(&tmp, p).is_ok() {
+        return true;
+    }
+    let _ = std::fs::remove_file(&tmp);
+    false
+}
+
+/// Keep a list just fetched, and GitHub's tag for it. The tag is kept only beside the list it
+/// came with: left beside an older list (the disk was full), every later check would be
+/// answered "nothing changed" and the new releases would never show.
+fn keep(file: &std::path::Path, etag_file: &std::path::Path, json: &str, tag: Option<&str>) {
+    let kept = write_whole(file, json);
+    match tag.filter(|_| kept) {
+        Some(t) => {
+            write_whole(etag_file, t);
+        }
+        None => {
+            let _ = std::fs::remove_file(etag_file);
+        }
     }
 }
 
@@ -565,13 +583,7 @@ fn check_repo(repo: &str) -> Result<Vec<Release>, String> {
         }
         Some((json, tag)) => {
             let list = parse(&json)?;
-            write_whole(&file, &json);
-            match tag {
-                Some(t) => write_whole(&etag_file, &t),
-                None => {
-                    let _ = std::fs::remove_file(&etag_file);
-                }
-            }
+            keep(&file, &etag_file, &json, tag.as_deref());
             Ok(list)
         }
     }
@@ -599,6 +611,32 @@ pub fn day(published: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A list that couldn't be kept (a full disk) leaves no tag behind: with the new tag beside
+    /// the old list, GitHub would answer every later check "nothing changed".
+    #[test]
+    fn a_tag_is_kept_only_with_its_list() {
+        let dir = std::env::temp_dir().join(format!("rivet-install-etag-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (file, etag) = (dir.join("releases.json"), dir.join("releases.etag"));
+        keep(&file, &etag, "[]", Some("\"one\""));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "[]");
+        assert_eq!(std::fs::read_to_string(&etag).unwrap(), "\"one\"");
+        // The list can't be written: a folder is in its place.
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir_all(file.join("in the way")).unwrap();
+        keep(&file, &etag, "[1]", Some("\"two\""));
+        assert!(!etag.exists(), "the tag went with the list it was for");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "and nothing is left beside it");
+        // GitHub gave no tag: the last one goes.
+        std::fs::remove_dir_all(&file).unwrap();
+        keep(&file, &etag, "[]", Some("\"one\""));
+        keep(&file, &etag, "[2]", None);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "[2]");
+        assert!(!etag.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// A download's name becomes a file's name in the cache folder and its address goes to
     /// curl, so a list that names a path or a file on this computer loses that download.
