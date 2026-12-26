@@ -3,6 +3,7 @@
 //! properties.
 
 use rivet_i18n::t;
+use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 use eframe::egui::{self, Align2, Sense, Vec2};
@@ -17,17 +18,51 @@ pub(super) const CENTERED_WIDTH: f32 = 720.0;
 
 impl NotesApp {
     /// The open note's backlinks, worked out again only when the note or the list changes.
-    fn backlinks_now(&mut self) -> Vec<Backlink> {
-        let Some(path) = self.doc.as_ref().map(|d| d.path.clone()) else { return Vec::new() };
+    pub(super) fn backlinks_now(&mut self) -> Backlinks {
+        let Some(d) = self.doc.as_ref() else { return Backlinks::default() };
+        let path = d.path.clone();
         if let Some((p, g, list)) = &self.backlinks
             && *p == path
             && *g == self.notes_gen
         {
             return list.clone();
         }
-        let list: Vec<Backlink> = vault::backlinks(&self.notes, &path).into_iter().map(|(n, lines)| (n.path.clone(), n.title.clone(), lines)).collect();
-        self.backlinks = Some((path, self.notes_gen, list.clone()));
-        list
+        fn add(list: &mut Vec<Backlink>, n: &vault::Note, context: &str) {
+            match list.iter_mut().find(|x| x.0 == n.path) {
+                Some(x) => x.2.push(context.to_string()),
+                None => list.push((n.path.clone(), n.title.clone(), vec![context.to_string()])),
+            }
+        }
+        let mut out = Backlinks::default();
+        // Each linked block by its first line in the note.
+        let mut blocks: BTreeMap<usize, BlockLinks> = BTreeMap::new();
+        for n in self.notes.iter().filter(|n| n.path != path) {
+            let mut here = false;
+            for l in &n.links {
+                if vault::link_home(&self.notes, &n.path, &l.target, l.section.as_deref()).is_none_or(|t| t.path != path) {
+                    continue;
+                }
+                here = true;
+                let block = l.section.as_deref().and_then(|s| Some((s, crate::outline::find(&d.body, s)?, super::journal::card(&d.title_buf.clone().unwrap_or_default(), &d.body, s)?)));
+                match block {
+                    Some((section, line, card)) => {
+                        let label = card.lines.iter().map(|l| l.trim()).find(|l| !l.is_empty()).unwrap_or("…");
+                        let label = if card.code { label.to_string() } else { super::journal::plain_words(label) };
+                        let b = blocks.entry(line).or_insert_with(|| BlockLinks { section: section.to_string(), label, code: card.code, from: Vec::new() });
+                        add(&mut b.from, n, &l.context);
+                    }
+                    None => add(&mut out.notes, n, &l.context),
+                }
+            }
+            out.count += usize::from(here);
+        }
+        out.blocks = blocks.into_values().collect();
+        out.notes.sort_by_key(|x| x.1.to_lowercase());
+        for b in &mut out.blocks {
+            b.from.sort_by_key(|x| x.1.to_lowercase());
+        }
+        self.backlinks = Some((path, self.notes_gen, out.clone()));
+        out
     }
 
     pub(super) fn peek(&mut self, ui: &mut egui::Ui) {
@@ -41,6 +76,7 @@ impl NotesApp {
         let center_icon = self.icon(ui.ctx(), &["rivet-centered-symbolic", "format-justify-center-symbolic"], 16.0);
         let mut go: Option<PathBuf> = None;
         let mut make: Option<String> = None;
+        let mut show: Option<String> = None;
         let v = ui.visuals().clone();
         let weak = v.weak_text_color();
         // No title or close button: the toolbar's Peek button and F11 open and close it.
@@ -88,14 +124,27 @@ impl NotesApp {
             let vault = self.vault.clone().unwrap_or_default();
             let meta = std::fs::metadata(&d.path).ok();
             // ---- links: the notes linking here, and where this note links to
-            if !back.is_empty() {
-                card(ui, &t!("peek-backlinks", count = back.len()), |ui| {
-                    for (p, title, lines) in &back {
-                        // The line the link is on shows on hover.
-                        let tip = lines.first().cloned().unwrap_or_default();
-                        if link_row(ui, title, true).on_hover_text(tip).clicked() {
-                            go = Some(p.clone());
+            if back.count > 0 {
+                card(ui, &t!("peek-backlinks", count = back.count), |ui| {
+                    let mut rows = |ui: &mut egui::Ui, from: &[Backlink]| {
+                        for (p, title, lines) in from {
+                            // The line the link is on shows on hover.
+                            let tip = lines.first().cloned().unwrap_or_default();
+                            if link_row(ui, title, true).on_hover_text(tip).clicked() {
+                                go = Some(p.clone());
+                            }
                         }
+                    };
+                    rows(ui, &back.notes);
+                    for b in &back.blocks {
+                        ui.add_space(2.0);
+                        let text = egui::RichText::new(&b.label).font(fonts::ui_font(11.5)).color(weak);
+                        let text = if b.code { text.monospace() } else { text };
+                        let r = ui.add(egui::Label::new(text).truncate().sense(Sense::click()));
+                        if r.role(Role::Link, &b.label).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                            show = Some(b.section.clone());
+                        }
+                        ui.indent(("peek-block", &b.section), |ui| rows(ui, &b.from));
                     }
                 });
             }
@@ -191,6 +240,9 @@ impl NotesApp {
         });
         if let Some(p) = go {
             self.open_note(&p);
+        }
+        if let Some(section) = show {
+            self.show_section(&section, true);
         }
         if let Some(name) = make {
             let folder = self.doc.as_ref().and_then(|d| d.path.parent()).and_then(|p| self.vault.as_ref().and_then(|v| p.strip_prefix(v).ok())).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();

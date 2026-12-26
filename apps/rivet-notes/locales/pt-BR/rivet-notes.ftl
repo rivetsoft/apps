@@ -109,6 +109,7 @@ msg-location-copied = Local copiado
 msg-open-folder-failed = Não foi possível abrir a pasta: { $error }
 msg-folder-failed = Não foi possível criar a pasta: { $error }
 msg-bullet-gone = Esse marcador não está mais nesta nota.
+msg-block-moved = Esse bloco foi movido para { $note }.
 msg-no-block = Não há nenhum bloco aqui para criar um link.
 msg-block-id-failed = Não foi possível adicionar um ID de bloco a essa nota. Verifique se você pode gravar nela.
 msg-hide = Ocultar mensagem

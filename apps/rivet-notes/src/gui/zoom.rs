@@ -7,11 +7,20 @@ use eframe::egui;
 
 use crate::outline;
 
-/// Somewhere the window has been: a note, and the bullet it was zoomed into (by key).
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Somewhere the window has been: a note, the bullet it was zoomed into (by key), and how far
+/// down it was scrolled.
+#[derive(Clone, Debug)]
 pub(super) struct Place {
     pub path: PathBuf,
     pub zoom: Option<String>,
+    pub scroll: f32,
+}
+
+/// The same place, however far it's scrolled.
+impl PartialEq for Place {
+    fn eq(&self, other: &Self) -> bool {
+        self.path == other.path && self.zoom == other.zoom
+    }
 }
 
 /// The line of the bullet kept under `key`.
@@ -34,7 +43,7 @@ const KEEP: usize = 100;
 impl super::NotesApp {
     /// Where the window is now.
     pub(super) fn place(&self) -> Option<Place> {
-        self.doc.as_ref().map(|d| Place { path: d.path.clone(), zoom: d.zoom.clone() })
+        self.doc.as_ref().map(|d| Place { path: d.path.clone(), zoom: d.zoom.clone(), scroll: d.scroll })
     }
 
     /// The line of the bullet the open note is zoomed into.
@@ -135,6 +144,10 @@ impl super::NotesApp {
         if arrived {
             let line = to.zoom.as_deref().and_then(|k| self.doc.as_ref().and_then(|d| line_of(&d.body, k)));
             self.zoom_to(ctx, line);
+            if let Some(d) = self.doc.as_mut() {
+                d.scroll_to = None;
+                d.restore_scroll = Some(to.scroll);
+            }
         }
         self.going = false;
         if !arrived {

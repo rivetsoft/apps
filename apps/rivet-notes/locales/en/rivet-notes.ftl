@@ -158,6 +158,7 @@ msg-open-folder-failed = Couldn't open the folder: { $error }
 msg-folder-failed = Couldn't make the folder: { $error }
 # Zoomed into a bullet (a list item shown on its own) that has since been deleted.
 msg-bullet-gone = That bullet isn't in this note anymore.
+msg-block-moved = That block moved to { $note }.
 # A block is a paragraph, list item, heading or quote; a link can point at one.
 msg-no-block = There's no block here to link to.
 msg-block-id-failed = Couldn't add a block ID to that note. Check that you can write to it.

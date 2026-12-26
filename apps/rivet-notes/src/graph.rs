@@ -675,7 +675,7 @@ mod tests {
                 Link { target, section, context: String::new(), range: 0..0 }
             })
             .collect();
-        Note { path, rel: rel.into(), title: title.into(), tags: tags.iter().map(|t| t.to_string()).collect(), modified: None, snippet: String::new(), links, tasks: Vec::new() }
+        Note { path, rel: rel.into(), title: title.into(), tags: tags.iter().map(|t| t.to_string()).collect(), modified: None, snippet: String::new(), links, tasks: Vec::new(), ids: Vec::new() }
     }
 
     fn labels(g: &Graph) -> Vec<&str> {
