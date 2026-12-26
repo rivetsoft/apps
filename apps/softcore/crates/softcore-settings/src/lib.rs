@@ -351,6 +351,9 @@ pub enum Action {
     /// Every workspace at once, drawn small. None: open if shut, shut if open.
     Overview(Option<bool>),
     ToggleShortcutsInhibit,
+    /// Give the focused window every key, or take them back, whatever had them: for a window
+    /// that asks while it waits for new keys.
+    ShortcutsInhibit(bool),
     /// An app's own shortcut, by the app's id and the shortcut's (the global shortcuts portal).
     AppShortcut(String, String),
     PowerOffMonitors,
@@ -472,6 +475,8 @@ impl Action {
             "open-overview" => Action::Overview(Some(true)),
             "close-overview" => Action::Overview(Some(false)),
             "toggle-keyboard-shortcuts-inhibit" => Action::ToggleShortcutsInhibit,
+            "keyboard-shortcuts-inhibit-on" => Action::ShortcutsInhibit(true),
+            "keyboard-shortcuts-inhibit-off" => Action::ShortcutsInhibit(false),
             "power-off-monitors" => Action::PowerOffMonitors,
             "power-on-monitors" => Action::PowerOnMonitors,
             "reload-config" | "load-config-file" => Action::ReloadConfig,
@@ -546,6 +551,8 @@ impl Action {
             Action::Overview(Some(true)) => "Open the overview".into(),
             Action::Overview(Some(false)) => "Close the overview".into(),
             Action::ToggleShortcutsInhibit => "Give this window every key, or take them back".into(),
+            Action::ShortcutsInhibit(true) => "Give this window every key".into(),
+            Action::ShortcutsInhibit(false) => "Take the keys back from this window".into(),
             Action::PowerOffMonitors => "Displays off".into(),
             Action::PowerOnMonitors => "Displays on".into(),
             Action::ReloadConfig => "Read the settings again".into(),

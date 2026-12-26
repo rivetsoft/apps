@@ -772,7 +772,7 @@ fn section(a: &Action) -> usize {
         Action::Focus(_) | Action::FocusColumnFirst | Action::FocusColumnLast | Action::SwitchFloatingFocus | Action::SwitchWindows { .. } | Action::Overview(_) => 0,
         Action::FocusWorkspace(_) | Action::FocusWorkspaceBy(_) | Action::MoveToWorkspace { .. } | Action::MoveToWorkspaceBy { .. } | Action::FocusMonitor(_) | Action::MoveColumnToMonitor(_) | Action::WorkspaceScroll(_) | Action::WorkspaceLayout(_) => 2,
         Action::Screenshot | Action::ScreenshotScreen(_) | Action::ScreenshotWindow(_) => 3,
-        Action::Spawn(_) | Action::Quit { .. } | Action::ShowHotkeyOverlay | Action::ReloadConfig | Action::ToggleShortcutsInhibit | Action::AppShortcut(..) | Action::PowerOffMonitors | Action::PowerOnMonitors | Action::ChangeVt(_) | Action::Zoom(_) => 4,
+        Action::Spawn(_) | Action::Quit { .. } | Action::ShowHotkeyOverlay | Action::ReloadConfig | Action::ToggleShortcutsInhibit | Action::ShortcutsInhibit(_) | Action::AppShortcut(..) | Action::PowerOffMonitors | Action::PowerOnMonitors | Action::ChangeVt(_) | Action::Zoom(_) => 4,
         _ => 1,
     }
 }

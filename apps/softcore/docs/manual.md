@@ -471,7 +471,9 @@ What a game gets, without anything to set up:
 - **Every key.** A game, a remote desktop or a virtual machine can ask for the keys Softcore
   would take (keyboard-shortcuts-inhibit). It gets them all while it has the keyboard, except
   Ctrl+Alt+F1 to F12 and the binding for `toggle-keyboard-shortcuts-inhibit`, which takes them
-  back and gives them again.
+  back and gives them again. `softcore msg action keyboard-shortcuts-inhibit-on` and `-off`
+  do the same for the focused window. Rivet Shell's Settings uses them while it waits for you
+  to press new keys.
 - **No dimming mid-match.** A window that asks the screen to stay on (idle-inhibit, which SDL
   games do) keeps it on, as does an app through the portal.
 - **The pointer held** in place or inside the window (pointer-constraints, relative-pointer),
