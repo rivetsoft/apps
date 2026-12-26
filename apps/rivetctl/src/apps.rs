@@ -276,7 +276,18 @@ pub fn pin_app(
             if have.as_ref() != Some(&v) {
                 let rel = release_of(w, &r.entry, &v)?;
                 let have = r.installed.as_ref().and_then(|i| i.version.as_ref());
-                build::or_download(&r.entry, rel, have, set, &stop())?;
+                // Kept at another version, it's kept at this one first: an install over an app
+                // kept elsewhere is turned away. It goes back to the old one if this fails.
+                let before = r.pinned.as_ref().filter(|p| **p != v);
+                if before.is_some() {
+                    pin::set(&r.entry.id, Some(&v))?;
+                }
+                if let Err(e) = build::or_download(&r.entry, rel, have, set, &stop()) {
+                    if before.is_some() {
+                        let _ = pin::set(&r.entry.id, before);
+                    }
+                    return Err(e);
+                }
                 install::list_on_login(&r.entry, set)?;
             }
             v
