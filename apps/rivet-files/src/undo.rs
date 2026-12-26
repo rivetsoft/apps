@@ -162,6 +162,40 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    /// Deleting an item from the Trash for good takes its note too, so its name is free again.
+    #[test]
+    fn deleting_from_the_trash_takes_its_note() {
+        use crate::fsops::{in_trash, spawn_op_role};
+        use std::sync::atomic::Ordering;
+        let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let root = std::env::temp_dir().join(format!("rivet-trash-note-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("home")).unwrap();
+        // A scratch Trash, never the real one. SAFETY: tests that read XDG_DATA_HOME hold ENV_LOCK.
+        unsafe { std::env::set_var("XDG_DATA_HOME", root.join("data")) };
+        let run = |kind: OpKind, path: &PathBuf| {
+            let p = spawn_op_role(kind, vec![path.clone()], None, 0);
+            while !p.finished.load(Ordering::Acquire) {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            assert_eq!(*p.errors.lock().unwrap(), Vec::<String>::new());
+            p.done.lock().unwrap().first().map(|d| d.1.clone())
+        };
+        let f = root.join("home/report.pdf");
+        std::fs::write(&f, "one").unwrap();
+        let trashed = run(OpKind::Trash, &f).unwrap();
+        let note = root.join("data/Trash/info/report.pdf.trashinfo");
+        assert!(in_trash(&trashed) && note.exists());
+        assert!(!in_trash(&trashed.join("inside")) && !in_trash(&f));
+        run(OpKind::Delete, &trashed);
+        assert!(!trashed.exists() && !note.exists());
+        // The next one of that name goes in under it, not as "report.2.pdf".
+        std::fs::write(&f, "two").unwrap();
+        assert_eq!(run(OpKind::Trash, &f).unwrap(), trashed);
+        unsafe { std::env::remove_var("XDG_DATA_HOME") };
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     #[test]
     fn redo_is_cleared_by_new_actions() {
         let mut h = History::default();

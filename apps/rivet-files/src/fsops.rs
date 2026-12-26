@@ -146,7 +146,10 @@ pub fn spawn_op_role(kind: OpKind, sources: Vec<PathBuf>, dest: Option<PathBuf>,
                     }
                 }
                 OpKind::Trash => trash(&src).map(Some),
-                OpKind::Delete => remove_recursive(&src).map(|_| None),
+                OpKind::Delete => remove_recursive(&src).map(|_| {
+                    forget_trashed(&src);
+                    None
+                }),
                 OpKind::Restore => restore_from_trash(&src).map(Some),
                 // These run through archive::spawn_compress / spawn_extract.
                 OpKind::EmptyTrash | OpKind::Compress | OpKind::Extract | OpKind::Convert | OpKind::Resize => Ok(None),
@@ -300,6 +303,23 @@ pub fn remove_recursive(p: &Path) -> std::io::Result<()> {
 /// desktop's own trash (and other file managers) can see and restore it.
 pub fn trash(src: &Path) -> std::io::Result<PathBuf> {
     rivet_xdg::trash::trash_with(src, |from, to| move_path(from, to, &Progress::blank(OpKind::Trash, 1, 0)))
+}
+
+/// Whether `p` is one of the items in the Trash (not something inside a trashed folder).
+pub fn in_trash(p: &Path) -> bool {
+    p.parent() == Some(places::trash_dir().join("files").as_path())
+}
+
+/// An item deleted from the Trash for good takes its note with it: the note would stay behind
+/// naming nothing, and the next item trashed under that name would be given another.
+fn forget_trashed(deleted: &Path) {
+    if in_trash(deleted)
+        && let Some(name) = deleted.file_name()
+    {
+        let mut note = name.to_os_string();
+        note.push(".trashinfo");
+        let _ = std::fs::remove_file(places::trash_dir().join("info").join(note));
+    }
 }
 
 /// Where a trashed item originally lived, and when it was deleted.

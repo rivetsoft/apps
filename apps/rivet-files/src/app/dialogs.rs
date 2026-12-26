@@ -962,7 +962,10 @@ impl RivetApp {
             }
             self.reload_all();
         }
-        if let Some(n) = rename {
+        if rename.is_some() && fsops::in_trash(&path) {
+            // As with Rename: an item in the Trash keeps the name its note goes by.
+            st.name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        } else if let Some(n) = rename {
             let n = n.trim().to_string();
             if !n.is_empty() && !n.contains('/') {
                 let target = path.with_file_name(&n);
