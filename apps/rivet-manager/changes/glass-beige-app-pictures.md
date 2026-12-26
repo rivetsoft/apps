@@ -1,0 +1,1 @@
+- In Glass and Aged Beige, the apps' icons in the list are the Modern ones, as each app's own icon already was. Only Retro draws the Retro ones.

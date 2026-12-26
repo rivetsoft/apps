@@ -28,8 +28,8 @@ softcore-settings = { path = "crates/softcore-settings" }
 # - text-input: a cursor rectangle with no width is kept, so an input method's popup is put at
 #   a caret that has none. Drop it once upstream keeps it.
 # - tablet: tablet pads (zwp_tablet_pad_v2: buttons, rings, strips and their groups), and the
-#   libinput backend's pad events as InputEvent::Special, which upstream drops. Softcore doesn't
-#   use them yet. Drop it once Smithay has pads.
+#   libinput backend's pad events as InputEvent::Special, which upstream drops. Drop it once
+#   Smithay has pads.
 # - nine fixes for requests no well-behaved client sends, each found by tests/hostile.rs, which
 #   holds to them: a pool resized to zero, a dmabuf in the big-endian flag's "format", a
 #   subsurface placed above itself and a second cursor capture session (panics); a popup that is

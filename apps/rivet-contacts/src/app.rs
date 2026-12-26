@@ -422,10 +422,7 @@ impl ContactsApp {
 
     /// A tooltip's words, with the action's key after them when it has one.
     fn tip(&self, text: &str, a: &rivet_look::keys::Action) -> String {
-        match self.s.keys.shown(a) {
-            k if k.is_empty() => text.to_string(),
-            k => format!("{text} ({k})"),
-        }
+        self.s.keys.tip(text, a)
     }
 
     /// Whether Sync Now can start.

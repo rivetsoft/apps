@@ -321,12 +321,14 @@ impl Tab {
                 // Results arrive from the search thread; the list stays, less what has since
                 // been moved, renamed or deleted.
                 let found = self.entries.len();
+                let marks = self.marks();
                 self.entries.retain(|e| e.path.symlink_metadata().is_ok());
                 if self.entries.len() != found {
                     self.indexed = None;
                     let keep: HashSet<&Path> = self.entries.iter().map(|e| e.path.as_path()).collect();
                     self.selected.retain(|p| keep.contains(p.as_path()));
-                    self.resort(db, settings);
+                    self.sort(db, settings);
+                    self.put_marks(marks);
                 }
                 return;
             }
@@ -751,6 +753,29 @@ mod tests {
             true
         });
         assert_eq!((read, all), (41, vec![dir.join("folder 7/inner/Holiday.JPG")]));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The keyboard's place stays on its search result when one above it is deleted.
+    #[test]
+    fn the_keyboards_place_follows_a_search_result() {
+        use super::*;
+        let _env = crate::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("rivet-search-place-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = crate::mime::MimeDb::load();
+        let s = crate::settings::Settings::default();
+        let mut t = Tab::new(Location::Search { root: dir.clone(), query: "report".into() });
+        for n in ["report 1.txt", "report 2.txt", "report 3.txt"] {
+            std::fs::write(dir.join(n), "x").unwrap();
+            t.entries.push(Entry::from_path(dir.join(n), &db).unwrap());
+        }
+        t.resort(&db, &s);
+        (t.cursor, t.anchor) = (Some(2), Some(0));
+        std::fs::remove_file(dir.join("report 2.txt")).unwrap();
+        t.reload(&db, &s);
+        assert_eq!((t.cursor, t.anchor), (Some(1), Some(0)));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

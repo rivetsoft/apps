@@ -32,14 +32,28 @@ pub fn data_root() -> PathBuf {
 /// The most a plugin's data folder holds before the host keeps it read-only, in bytes.
 pub const DATA_CAP: u64 = 64 << 20;
 
+/// The most files and folders a plugin's data folder holds before the host keeps it read-only.
+/// They're counted before its program starts, so the count has an end too.
+pub const DATA_FILES: usize = 10_000;
+
 /// How many bytes a folder's files take, counting at most `stop` (past it, the answer is only
-/// "more"). Links aren't followed.
+/// "more"). A folder of more than [DATA_FILES] files and folders is "more" as well, whatever
+/// they hold. Links aren't followed.
 pub fn size_of(dir: &Path, stop: u64) -> u64 {
+    size_within(dir, stop, DATA_FILES)
+}
+
+fn size_within(dir: &Path, stop: u64, files: usize) -> u64 {
     let mut total = 0;
+    let mut seen = 0;
     let mut todo = vec![dir.to_path_buf()];
     while let Some(d) = todo.pop() {
         let Ok(rd) = std::fs::read_dir(&d) else { continue };
         for e in rd.flatten() {
+            seen += 1;
+            if seen > files {
+                return stop.saturating_add(1);
+            }
             let Ok(m) = e.metadata() else { continue };
             if m.is_dir() {
                 todo.push(e.path());
@@ -137,6 +151,22 @@ pub fn write_included(root: &Path, included: &[Included]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_data_folder_is_measured_only_so_far() {
+        let t = std::env::temp_dir().join(format!("rivet-ext-size-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        std::fs::create_dir_all(t.join("deep")).unwrap();
+        for (name, len) in [("a", 10), ("b", 20), ("deep/c", 30)] {
+            std::fs::write(t.join(name), vec![0u8; len]).unwrap();
+        }
+        assert_eq!(size_of(&t, 1000), 60);
+        assert!(size_of(&t, 25) > 25);
+        // Four entries: at most three counted is "more", whatever they hold.
+        assert_eq!(size_within(&t, 1000, 3), 1001);
+        assert_eq!(size_within(&t, 1000, 4), 60);
+        let _ = std::fs::remove_dir_all(&t);
+    }
 
     #[test]
     fn first_folder_wins_and_included_are_written() {

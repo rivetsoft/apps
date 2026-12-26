@@ -144,6 +144,7 @@ keys-taken-by-desktop = このキーはデスクトップで使われていま�
 keys-needs-ctrl-or-alt = 入力中に誤って実行されないよう、CtrlかAltを加えてください。
 keys-needs-shift = Shiftを加えてください。ターミナルのプログラムはCtrlと文字キーを使います。
 keys-taken-by-softcore = このキーはSoftcoreで使われています。
+keys-tip = { $tip }（{ $keys }）
 quick-actions-hint = コマンドまたはオプションを入力…
 quick-actions-none = 一致するコマンドはありません
 quick-choose = 選択

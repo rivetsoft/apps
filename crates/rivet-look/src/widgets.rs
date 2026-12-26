@@ -227,14 +227,23 @@ pub fn level(ui: &mut egui::Ui, level: f32, peak: f32, label: &str) -> egui::Res
     });
     let v = ui.visuals();
     let p = ui.painter();
-    let round = bar_round(8.0);
-    p.rect_filled(r, round, track(v));
+    let beige = crate::theme::beige_drawn();
+    let round = if beige { 0.0 } else { bar_round(8.0) };
+    let inner = if beige {
+        // Aged Beige: a sunken well, as the progress bar is, filled in the accent.
+        let c = crate::beige::of(v);
+        crate::beige::paint_filled(p, r, c.well, crate::beige::Bevel::ThinSunken, &c);
+        r.shrink(1.0)
+    } else {
+        p.rect_filled(r, round, track(v));
+        r
+    };
     if level > 0.0 {
-        p.rect_filled(Rect::from_min_size(r.min, Vec2::new(r.width() * level, r.height())), round, v.selection.bg_fill);
+        p.rect_filled(Rect::from_min_size(inner.min, Vec2::new(inner.width() * level, inner.height())), round, v.selection.bg_fill);
     }
     let peak = peak.clamp(0.0, 1.0);
     if peak > 0.01 {
-        let x = r.left() + r.width() * peak;
+        let x = inner.left() + inner.width() * peak;
         p.line_segment([Pos2::new(x, r.top() - 1.0), Pos2::new(x, r.bottom() + 1.0)], Stroke::new(2.0, v.strong_text_color()));
     }
     if crate::theme::retro() {

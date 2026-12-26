@@ -147,7 +147,10 @@ the published catalog unless `RIVET_CATALOG_URL` is set.
 - `min_client`, for one app: an app that needs a newer installer (a new kind, install step or
   layout) is listed, marked **Needs Rivet Manager 0.13.0 or newer**, and isn't installed or updated
   by an older one. An app of a kind this program doesn't know is listed that way when its
-  min_client names this program, and left out when it doesn't.
+  min_client names this program, and left out when it doesn't. Rivet Manager's and rivetctl's
+  own entries never name themselves there, which `rivet catalog` fails on: every copy old
+  enough to need the update would refuse to install it. The catalog's own min_client is what
+  makes an older one update first.
 - Newer programs read older catalogs: every field but `id`, `title`, `bin`, `dist` and
   `tag_prefix` has a default.
 

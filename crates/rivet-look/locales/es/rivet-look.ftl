@@ -144,6 +144,7 @@ keys-taken-by-desktop = Tu escritorio usa estas teclas.
 keys-needs-ctrl-or-alt = Añade Ctrl o Alt para que escribir no lo active.
 keys-needs-shift = Añade Shift: los programas del terminal usan Ctrl y una letra.
 keys-taken-by-softcore = Softcore usa estas teclas.
+keys-tip = { $tip } ({ $keys })
 quick-actions-hint = Escribe un comando u opción…
 quick-actions-none = Ningún comando coincide
 quick-choose = elegir
