@@ -50,6 +50,8 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("bench", "The 100,000-file benchmark"),
     ("edit-bench", "How long Rivet Edit's frames take on a 100,000-line file"),
     ("qa", "Open every dialog in Rivet Files looking for crashes"),
+    ("access-check", "Fail on a control in an app's main screens a screen reader can't name"),
+    ("atspi-e2e", "Apps read through a real AT-SPI bus in a headless Softcore"),
     ("welcome-e2e", "Rivet Manager end to end against a stand-in GitHub"),
     ("rivetctl-e2e", "rivetctl end to end against the same stand-in GitHub"),
 ];

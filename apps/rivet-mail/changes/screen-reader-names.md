@@ -1,0 +1,1 @@
+- **More of the window reads to a screen reader.** A message's text, each conversation's select box and each message's header, which says whether the message is open, read with names instead of nothing.

@@ -1,0 +1,1 @@
+- **A screen reader reads an event's notes.** The notes and the joining details in an event's window read as their text instead of a nameless control.
