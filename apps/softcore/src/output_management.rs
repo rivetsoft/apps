@@ -411,7 +411,7 @@ fn heads(state: &State) -> Vec<Head> {
         .map(|o| {
             let p = o.physical_properties();
             let vrr = match &state.backend {
-                Some(crate::backend::Backend::Udev(u)) => u.vrr(&o.name()).and_then(|(supported, on)| supported.then_some(on)),
+                Some(crate::backend::Backend::Udev(u)) => u.vrr(&o.name()).and_then(|(supported, on, _)| supported.then_some(on)),
                 _ => None,
             };
             Head {

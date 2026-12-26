@@ -137,6 +137,8 @@ card-kept-new = Kept at this version · { $version } is out
 card-new-out = { $version } is out
 card-newer = Newer than the latest release
 card-built-here = Built from source on this system
+# An install or update that was cut off before it was over. $version is the version that was going in.
+card-interrupted = Installing { $version } didn't finish
 # $day is the release's day, such as "Dec 17"; $size is the download's size, such as "7.3 MB".
 card-released = Released { $day } · { $size }
 card-no-download = No download for this system
@@ -192,6 +194,8 @@ card-switch-to = Switch to { $version }
 card-update = Update
 card-update-to = Update to { $version }
 card-install = Install
+# On the card of an app whose install was cut off: installs it again.
+card-reinstall = Reinstall
 # $id is the app's short name, part of the command to type.
 card-build-with = Build it with rivetctl build { $id }
 card-build-readme = Build it from source for now (see the README)
@@ -558,6 +562,16 @@ build-close-title = Stop the Build and Close?
 build-close-line = Closing Rivet Manager stops the build.
 build-close-yes = Stop and Close
 build-close-no = Keep Building
+# Asked when the window is closed while apps are installing or updating. An install can't stop halfway, so the window stays until they're done and then closes.
+install-close-title = Close When It's Done?
+install-close-line = Rivet Manager is still installing or updating apps. It closes once they're done.
+install-close-yes = Close When Done
+install-close-no = Keep Open
+# The same, while only the system's own update is running.
+system-close-title = Close When the Update Is Done?
+system-close-line = The system update is still running. Rivet Manager closes once it's done.
+system-close-yes = Close When Done
+system-close-no = Keep Open
 
 # Settings: a card's heading, its checkbox and the line under it.
 settings-source = Building

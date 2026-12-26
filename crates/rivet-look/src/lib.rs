@@ -1,5 +1,5 @@
-//! The look shared by the Rivet apps: live desktop colours (`palette`), fonts, icon themes and
-//! Rivet's own icons (`icons`, `builtin_icons`, `nerd`), theme-coloured code (`highlight`), and
+//! The look shared by the Rivet apps: live desktop colors (`palette`), fonts, icon themes and
+//! Rivet's own icons (`icons`, `builtin_icons`, `nerd`), theme-colored code (`highlight`), and
 //! the egui theme built from them (`theme`) in the desktop's Modern or Retro style (`style`, drawn
 //! with `ink`), in-app windows (`windows`), the status bar Mail and Calendar share (`status`), and
 //! the toolbar Rivet Files and Rivet Vice share (`toolbar`), and the search box the apps and the

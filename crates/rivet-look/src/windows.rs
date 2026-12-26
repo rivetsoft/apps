@@ -283,7 +283,17 @@ fn draw<R>(ctx: &egui::Context, st: &mut WinState, chrome: &Chrome, area: Rect, 
 fn close_button(ui: &mut egui::Ui, r: Rect, tex: Option<&egui::TextureHandle>) -> bool {
     let resp = ui.interact(r, ui.scope_id().with("bare-close"), Sense::click());
     let danger = crate::theme::status(ui.ctx()).danger;
-    let tint = if resp.hovered() {
+    let tint = if crate::theme::beige_drawn() {
+        // Aged Beige: flat until pointed at, then raised a pixel, and pressed in while held, as
+        // its quiet buttons are. No red disc.
+        let c = crate::beige::of(ui.visuals());
+        if resp.is_pointer_button_down_on() {
+            crate::beige::paint_filled(ui.painter(), r.shrink(1.0), c.face, crate::beige::Bevel::ThinSunken, &c);
+        } else if resp.hovered() {
+            crate::beige::paint_filled(ui.painter(), r.shrink(1.0), c.face, crate::beige::Bevel::Thin, &c);
+        }
+        c.text
+    } else if resp.hovered() {
         if crate::theme::retro() {
             ui.painter().rect_filled(r, crate::theme::r_button(), danger);
         } else {

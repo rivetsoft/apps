@@ -944,12 +944,12 @@ impl MailApp {
             // Send, the formatting, Attach; Discard and the menu on the right.
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                let on = rivet_look::theme::on(accent);
+                let on = ui.visuals().selection.stroke.color;
                 let b = match &send_icon {
                     Some(t) => egui::Button::image_and_text(egui::Image::from_texture(t).fit_to_exact_size(Vec2::splat(14.0)).tint(on), egui::RichText::new("Send").color(on)),
                     None => egui::Button::new(egui::RichText::new("Send").color(on)),
                 };
-                if ui.add(b.fill(accent).min_size(Vec2::new(76.0, 28.0)).corner_radius(r_button())).on_hover_text(send_keys.as_str()).clicked() || hits.contains(&crate::keys::SEND.id) {
+                if ui.add(rivet_look::widgets::primary(ui, b).min_size(Vec2::new(76.0, 28.0)).corner_radius(r_button())).on_hover_text(send_keys.as_str()).clicked() || hits.contains(&crate::keys::SEND.id) {
                     send = true;
                 }
                 ui.add_space(8.0);

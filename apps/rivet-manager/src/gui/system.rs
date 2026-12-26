@@ -91,6 +91,11 @@ impl SystemPage {
         self.on && self.platform.is_some()
     }
 
+    /// The system's update is running.
+    pub fn busy(&self) -> bool {
+        !self.sample && self.running.is_some()
+    }
+
     fn check(&mut self) {
         let Some(p) = self.platform.clone() else { return };
         if self.sample || self.checking || self.running.is_some() {

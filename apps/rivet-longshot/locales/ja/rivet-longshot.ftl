@@ -80,7 +80,6 @@ key-leave-the-slideshow-or-full-screen = スライドショーまたは全画面
 
 ## The toolbar: tooltips on its buttons.
 
-tip-with-keys = { $tip }（{ $keys }）
 tip-open = 画像を開く
 tip-previous = 前へ
 tip-next = 次へ

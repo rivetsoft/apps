@@ -80,7 +80,6 @@ key-leave-the-slideshow-or-full-screen = 退出幻灯片放映或全屏
 
 ## The toolbar: tooltips on its buttons.
 
-tip-with-keys = { $tip }（{ $keys }）
 tip-open = 打开图片
 tip-previous = 上一张
 tip-next = 下一张

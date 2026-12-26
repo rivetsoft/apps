@@ -1,7 +1,7 @@
 //! Color schemes shared by the Rivet apps that show code or a terminal: the well-known
-//! palettes, mapped onto colour roles (the background, the text, comments, keywords, strings,
-//! numbers and constants, functions, types and punctuation). Rivet Edit colours code with them;
-//! Rivet Terminal builds its sixteen terminal colours from them. The window around keeps the
+//! palettes, mapped onto color roles (the background, the text, comments, keywords, strings,
+//! numbers and constants, functions, types and punctuation). Rivet Edit colors code with them;
+//! Rivet Terminal builds its sixteen terminal colors from them. The window around keeps the
 //! app's own look; "Follow the app" (no scheme) uses the desktop's palette instead.
 
 use eframe::egui::{self, Color32};
@@ -108,9 +108,9 @@ impl Scheme {
         }
     }
 
-    /// The scheme as a desktop palette, in the form the colour files take (`palette::load` reads
-    /// it): surfaces a step apart from the background, the function colour as the accent, the
-    /// keyword and type colours as the secondary and tertiary.
+    /// The scheme as a desktop palette, in the form the color files take (`palette::load` reads
+    /// it): surfaces a step apart from the background, the function color as the accent, the
+    /// keyword and type colors as the secondary and tertiary.
     pub fn palette_css(&self) -> String {
         let (bg, fg, accent) = (self.bg(), self.fg(), rgb(self.function));
         let on = if crate::palette::luminance(accent) > 0.6 { Color32::BLACK } else { Color32::WHITE };
@@ -178,10 +178,10 @@ mod tests {
             let l = |c: Color32| c.r() as u32 + c.g() as u32 + c.b() as u32;
             assert_eq!(l(s.fg()) > l(s.bg()), s.dark, "{}", s.name);
         }
-        // As a desktop palette, each reads back in its own mode with its colours.
+        // As a desktop palette, each reads back in its own mode with its colors.
         let one = Scheme::by_name("One Light").unwrap();
         assert!(one.palette_css().contains("@define-color view_bg_color #fafafa;\n@define-color view_fg_color #383a42;"));
-        // Rivet's own gives the shell its three colours exactly.
+        // Rivet's own gives the shell its three colors exactly.
         let css = Scheme::by_name("Rivet").unwrap().palette_css();
         for line in ["accent_bg_color #d53f8c;", "secondary #0084b8;", "tertiary #fff270;"] {
             assert!(css.contains(line), "{line}");

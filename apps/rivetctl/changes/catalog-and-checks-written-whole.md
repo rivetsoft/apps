@@ -1,0 +1,2 @@
+- A check for new apps that failed, such as one made offline at sign-in, is tried again after 15 minutes instead of six hours.
+- A new catalog that can't be saved on a full disk no longer drops the list back to the one built in.

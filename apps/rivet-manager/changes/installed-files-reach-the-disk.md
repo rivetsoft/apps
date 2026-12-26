@@ -1,0 +1,1 @@
+- An update is written through to the disk before it takes the old version's place, so a power cut just after it can't leave an empty program behind on filesystems like XFS.
