@@ -110,16 +110,10 @@ impl EditApp {
                     section(ui, t!("prefs-icons"), &mut |ui| {
                         grid(ui, "edit-icons", &mut |ui| {
                             ui.label(t!("prefs-icon-theme"));
-                            ui.horizontal(|ui| {
-                                ui.selectable_value(&mut self.s.builtin_icons, true, t!("prefs-icons-rivet"));
-                                ui.selectable_value(&mut self.s.builtin_icons, false, t!("prefs-icons-desktop"));
-                            });
+                            rivet_look::widgets::segmented(ui, &mut self.s.builtin_icons, &[(true, t!("prefs-icons-rivet")), (false, t!("prefs-icons-desktop"))]);
                             ui.end_row();
                             ui.label(t!("prefs-file-icons"));
-                            ui.horizontal(|ui| {
-                                ui.selectable_value(&mut self.s.typed_icons, true, t!("prefs-file-icons-typed"));
-                                ui.selectable_value(&mut self.s.typed_icons, false, t!("prefs-file-icons-theme"));
-                            });
+                            rivet_look::widgets::segmented(ui, &mut self.s.typed_icons, &[(true, t!("prefs-file-icons-typed")), (false, t!("prefs-file-icons-theme"))]);
                             ui.end_row();
                         });
                         ui.add_space(6.0);
@@ -183,17 +177,10 @@ impl EditApp {
                         ui.add_space(10.0);
                         grid(ui, "edit-indent", &mut |ui| {
                             ui.label(t!("prefs-indent-with"));
-                            ui.horizontal(|ui| {
-                                ui.selectable_value(&mut self.s.use_tabs, false, t!("prefs-spaces"));
-                                ui.selectable_value(&mut self.s.use_tabs, true, t!("prefs-tabs"));
-                            });
+                            rivet_look::widgets::segmented(ui, &mut self.s.use_tabs, &[(false, t!("prefs-spaces")), (true, t!("prefs-tabs"))]);
                             ui.end_row();
                             ui.label(if self.s.use_tabs { t!("prefs-tab-size") } else { t!("prefs-spaces") });
-                            ui.horizontal(|ui| {
-                                for n in [2usize, 4, 8] {
-                                    ui.selectable_value(&mut self.s.tab_width, n, n.to_string());
-                                }
-                            });
+                            rivet_look::widgets::segmented(ui, &mut self.s.tab_width, &[(2, "2"), (4, "4"), (8, "8")]);
                             ui.end_row();
                         });
                     });

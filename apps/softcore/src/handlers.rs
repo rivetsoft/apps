@@ -91,7 +91,7 @@ impl CompositorHandler for State {
             crate::shm_damage::narrow(surface);
         }
         on_commit_buffer_handler::<Self>(surface);
-        self.queue_redraw();
+        self.queue_redraw_on(drawn_on(self, &root_surface(surface)));
         if is_sync_subsurface(surface) {
             return;
         }
@@ -165,6 +165,24 @@ impl CompositorHandler for State {
             return;
         }
     }
+}
+
+/// The display a surface tree is drawn on, by name, where it can be placed: a window's (its
+/// popups' too), a panel's or a lock screen's. Every display (`None`) for anything else, such as
+/// the pointer's picture or a window not yet shown.
+fn drawn_on(state: &State, root: &WlSurface) -> Option<String> {
+    use smithay::wayland::seat::WaylandFocus;
+    let root = match state.popups.find_popup(root) {
+        Some(popup) => find_popup_root_surface(&popup).ok()?,
+        None => root.clone(),
+    };
+    if let Some(w) = state.wins.values().find(|w| w.window.wl_surface().is_some_and(|s| *s == root)) {
+        return w.output.clone();
+    }
+    if let Some((o, _)) = state.lock.surfaces.iter().find(|(_, s)| *s.wl_surface() == root) {
+        return Some(o.name());
+    }
+    state.outputs.iter().find(|o| layer_map_for_output(o).layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).is_some()).map(|o| o.name())
 }
 
 /// A window that asked for the whole display before it had shown anything.

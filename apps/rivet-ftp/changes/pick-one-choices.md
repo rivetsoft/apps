@@ -1,0 +1,1 @@
+- In Preferences, If it's already there, Double-click a file and Start in are each one control with the chosen option lit, as Light or dark is on the Appearance page, where each option was a word of its own.

@@ -79,7 +79,7 @@ impl Zoom {
     /// A display has gone: its view and its picture go with it.
     pub fn forget(&mut self, output: &str) {
         self.views.remove(output);
-        self.pictures.remove(output);
+        self.pictures.retain(|(n, _, _), _| n != output);
     }
 
     /// The level after a change: `(target, last)`, where `last` is what turning it on goes back to.
