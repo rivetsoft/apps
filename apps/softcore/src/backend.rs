@@ -244,10 +244,58 @@ fn one_refresh(rates: impl Iterator<Item = i32>) -> Duration {
     Duration::from_secs_f64(1000.0 / fastest as f64)
 }
 
+/// What asks for the next frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Why {
+    /// Something changed, or is still moving.
+    Changed,
+    /// A display that draws as soon as something changes has shown its frame.
+    Shown,
+    /// The frame just drawn asked for another.
+    Drawn,
+}
+
+/// How long displays of Softcore's own wait for their next frame. A display that has shown
+/// its last frame takes the next at once, as soon as something changed, so nothing waits a
+/// refresh for its turn; or a little before it refreshes, when it shows a game's own frames.
+/// What a frame asked for in turn, and a display with nothing new, wait a refresh as
+/// everywhere else (`gap`), and never past the time of a display that draws late. So does
+/// what is drawn while no display is free to show it (none plugged in, or all turned off).
+fn wait_for(free: crate::udev::Free, now: Instant, since_draw: Duration, gap: Duration, why: Why) -> Duration {
+    if free.due {
+        return Duration::ZERO;
+    }
+    let late = free.late.map(|at| at.saturating_duration_since(now));
+    if let Some(late) = late.filter(|_| !free.idle) {
+        return late;
+    }
+    let idle = match why {
+        Why::Shown => Duration::ZERO,
+        Why::Drawn => gap,
+        Why::Changed if since_draw < Duration::from_millis(1) => gap,
+        Why::Changed => Duration::ZERO,
+    };
+    late.map_or(idle, |late| late.min(idle))
+}
+
 /// After every batch of events: draw when something changed or is still moving. Nothing
 /// wakes Softcore while nothing does. A display that is about to show a frame draws the
 /// next when it has (udev's vblank); everywhere else frames are a refresh apart at least.
 pub fn schedule_frame(state: &mut State) {
+    schedule(state, Why::Changed);
+}
+
+/// A display of Softcore's own showed its frame, and is free for the next. A wait set for
+/// the other displays isn't this one's: with `at_once` (it draws as soon as something
+/// changes) its next frame is drawn now, and else when its own time comes.
+pub fn frame_shown(state: &mut State, at_once: bool) {
+    if let Some(timer) = state.frame_timer.take() {
+        state.handle.remove(timer);
+    }
+    schedule(state, if at_once { Why::Shown } else { Why::Changed });
+}
+
+fn schedule(state: &mut State, why: Why) {
     if state.frame_timer.is_some() || !(state.redraw || state.animating) {
         return;
     }
@@ -258,23 +306,20 @@ pub fn schedule_frame(state: &mut State) {
     }
     let gap = frame_gap(state).saturating_sub(state.last_draw.elapsed());
     let wait = match &state.backend {
-        // On displays of its own, a display that has shown its last frame takes the next at
-        // once, as soon as something changed, so nothing waits a refresh for its turn; or a
-        // little before it refreshes, when it shows a game's own frames. What a frame asked
-        // for in turn, and a display with nothing new, wait a refresh as everywhere else.
-        Some(Backend::Udev(u)) => match u.next_draw() {
-            Some(at) => at.saturating_duration_since(Instant::now()),
-            None if state.last_draw.elapsed() < Duration::from_millis(1) => gap,
-            None => Duration::ZERO,
-        },
+        Some(Backend::Udev(u)) => {
+            let now = Instant::now();
+            wait_for(u.free(now), now, state.last_draw.elapsed(), gap, why)
+        }
         _ => gap,
     };
-    if wait.is_zero() {
+    // A frame that asks for another is never followed by it here: the loop goes round
+    // first, so a display's refresh and what was typed meanwhile are heard in between.
+    if wait.is_zero() && why != Why::Drawn {
         draw_frame(state);
         // What drawing asked for in turn (a picker's pictures, a slide's next step) is a
         // frame later.
         if state.redraw || state.animating {
-            schedule_frame(state);
+            schedule(state, Why::Drawn);
         }
         return;
     }
@@ -571,6 +616,47 @@ mod tests {
         let first = dmabuf_feedback(libc::makedev(226, 128), formats.clone()).unwrap();
         assert_eq!(first, dmabuf_feedback(libc::makedev(226, 128), formats.clone()).unwrap());
         assert_ne!(first, dmabuf_feedback(libc::makedev(226, 129), formats).unwrap());
+    }
+
+    #[test]
+    fn a_display_with_nothing_new_leaves_a_late_one_its_time() {
+        use crate::udev::Free;
+        let now = Instant::now();
+        let (ms, gap) = (Duration::from_millis, Duration::from_millis(16));
+        let late = Some(now + ms(10));
+        // A game has the whole of one display, drawn a little before it refreshes; the other
+        // has nothing new and is free. What the first frame asked for waits for the game's
+        // time, not a whole refresh past it.
+        let both = Free { idle: true, due: false, late };
+        assert_eq!(wait_for(both, now, Duration::ZERO, gap, Why::Drawn), ms(10));
+        assert_eq!(wait_for(both, now, Duration::ZERO, gap, Why::Changed), ms(10));
+        // Something changed a while after the last frame: the free display draws at once.
+        assert_eq!(wait_for(both, now, ms(5), gap, Why::Changed), Duration::ZERO);
+        // Only the game's display is free: its time, whatever asked.
+        let game = Free { idle: false, due: false, late };
+        for why in [Why::Changed, Why::Shown, Why::Drawn] {
+            assert_eq!(wait_for(game, now, ms(5), gap, why), ms(10));
+        }
+        // Its time has come: now, even right after a frame for the other display.
+        let due = Free { idle: true, due: true, late: None };
+        for why in [Why::Changed, Why::Shown, Why::Drawn] {
+            assert_eq!(wait_for(due, now, Duration::ZERO, gap, why), Duration::ZERO);
+        }
+    }
+
+    #[test]
+    fn a_display_that_showed_its_frame_takes_the_next_at_once() {
+        use crate::udev::Free;
+        let now = Instant::now();
+        let gap = Duration::from_millis(16);
+        let free = Free { idle: true, due: false, late: None };
+        // Another display's frame was drawn a moment ago: this one's refresh is its own clock.
+        assert_eq!(wait_for(free, now, Duration::ZERO, gap, Why::Shown), Duration::ZERO);
+        // With no refresh to go by, what a frame asked for in turn is a refresh later, and so
+        // is a change right after a frame.
+        assert_eq!(wait_for(free, now, Duration::from_millis(3), gap, Why::Drawn), gap);
+        assert_eq!(wait_for(free, now, Duration::ZERO, gap, Why::Changed), gap);
+        assert_eq!(wait_for(free, now, Duration::from_millis(3), gap, Why::Changed), Duration::ZERO);
     }
 
     #[test]

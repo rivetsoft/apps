@@ -1,0 +1,2 @@
+- With more than one display, a game or a video that has the whole of one is no longer held back by a display beside it that shows nothing new: its frames are drawn in time for each refresh.
+- Windows sliding on one display keep to that display's refresh while another display is still.
