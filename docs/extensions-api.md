@@ -360,8 +360,12 @@ now.
 | `change` | debounced 300 ms; only the latest is sent |
 | requests a plugin has waiting for the app | 16; more are refused |
 | a line | 16 MB, longer ones skipped |
+| messages a plugin sent that wait for the app | 1,024 (32 MB); more are dropped, a request among them answered with an error |
+| input a program hasn't read | 64 MB; past it the program is stopped |
+| an error's message | 300 characters |
+| a filter's output | 64 MB |
 | status text | 40 characters |
-| diagnostics | 1000 per file |
+| diagnostics | 1000 per file, for 64 files a plugin |
 
 - A call past its limit fails with a message, and the program keeps running.
 - A program that stops fails its calls. It's started again on the next one, at most five times a
