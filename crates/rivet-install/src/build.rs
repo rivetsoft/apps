@@ -138,7 +138,7 @@ pub fn set_own(id: &str, source: Option<bool>) -> Result<(), String> {
     if let Some(d) = p.parent() {
         std::fs::create_dir_all(d).map_err(failed)?;
     }
-    std::fs::write(&p, lines.concat()).map_err(failed)
+    crate::paths::write_whole(&p, lines.concat().as_bytes()).map_err(failed)
 }
 
 /// How many crates cargo compiles at once: half the processors, so a laptop stays usable and

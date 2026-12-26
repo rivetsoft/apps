@@ -442,7 +442,8 @@ pub fn check(env: &Env, p: &Platform) -> Result<Check, String> {
     }
     let found = Check { changes, reboot, snapshots: snapshots(env).map(String::from), keyrings, flatpak_error, when: now() };
     if std::fs::create_dir_all(&env.cache).is_ok() {
-        let _ = std::fs::write(last_check_file(env), serde_json::to_string_pretty(&found.json()).unwrap_or_default());
+        // Whole or not at all: the window and the tray read it while another check writes it.
+        let _ = crate::paths::write_whole(&last_check_file(env), serde_json::to_string_pretty(&found.json()).unwrap_or_default().as_bytes());
     }
     Ok(found)
 }

@@ -114,10 +114,12 @@ A fetched catalog is held to the built-in copy (`catalog::vet`):
 
 rivet-install's `feed` fetches it with curl, as it fetches everything, with `If-None-Match` and
 `If-Modified-Since` from the last answer, so an unchanged catalog costs a 304. It asks with the
-releases (`releases::check`), at most every 6 hours; Rivet Manager's Check for Updates, rivetctl's
+releases (`releases::check`), at most every 6 hours, or 15 minutes after a check that failed (one
+made offline at sign-in, say); Rivet Manager's Check for Updates, rivetctl's
 R key and `rivetctl catalog refresh` ask now. What it keeps, in `~/.cache/rivet-manager/catalog/`:
 `catalog.json`, its `.sig`, `state.json` (the address, ETag, date, when it was fetched and checked,
-and the last error) and `icons/`.
+and the last error) and `icons/`. A new catalog and its signature are both written beside their
+places before either is moved in, so a disk that fills partway leaves the last pair in use.
 
 What's used, in order: the fetched catalog kept there, when it was fetched from this address,
 signed when a key is required, and readable by this version; else the built-in copy. A check that
