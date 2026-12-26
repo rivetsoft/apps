@@ -1,0 +1,1 @@
+- Changing a display's resolution or refresh rate, in the settings or with a tool such as wlr-randr, switches it in place: panels stay on it, and windows and workspaces stay where they were instead of moving to the next display and back.
