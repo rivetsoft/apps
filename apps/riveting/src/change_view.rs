@@ -6,7 +6,7 @@
 
 use eframe::egui::{self, RichText, Sense, Stroke, Vec2};
 use rivet_look::a11y::{Access, Role};
-use rivet_look::theme::{self, r_md};
+use rivet_look::theme::r_md;
 use rivet_team::changes::{self, Ask, Change, Look, Words};
 use rivet_team::desk::{Conv, FACE_COLORS};
 use serde_json::json;
@@ -20,7 +20,6 @@ impl App {
         let v = ui.visuals().clone();
         let accent = v.selection.bg_fill;
         let weak = v.weak_text_color();
-        let on = theme::on(accent);
         let mut answer: Option<(String, bool)> = None;
         for c in waiting {
             let from = self.settings.desk.rivet(&c.from).cloned();
@@ -49,7 +48,7 @@ impl App {
                         });
                         ui.add_space(2.0);
                         ui.horizontal(|ui| {
-                            if ui.add(egui::Button::new(RichText::new("Apply Change").color(on)).fill(accent)).on_hover_text(format!("Change {} as shown", c.before.name)).clicked() {
+                            if ui.add(rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Apply Change").color(ui.visuals().selection.stroke.color)))).on_hover_text(format!("Change {} as shown", c.before.name)).clicked() {
                                 answer = Some((c.id.clone(), true));
                             }
                             if ui.button("No Thanks").clicked() {

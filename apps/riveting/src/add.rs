@@ -158,7 +158,7 @@ impl App {
                 ui.label(RichText::new(&d.error).color(theme::status(ui.ctx()).danger));
             }
             ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 32.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let b = egui::Button::new(RichText::new("Create Rivet").color(theme::on(accent))).fill(accent);
+                let b = rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Create Rivet").color(ui.visuals().selection.stroke.color)));
                 if ui.add_enabled(!d.name.trim().is_empty(), b).on_disabled_hover_text("Give it a name first.").clicked() {
                     create = true;
                 }

@@ -1007,8 +1007,6 @@ impl App {
         ui.add_space(8.0);
         ui.add(egui::Label::new(&t.description).wrap());
         ui.add_space(10.0);
-        let accent = ui.visuals().selection.bg_fill;
-        let on = theme::on(accent);
         if let Some(c) = self.integrations.composio.connecting.as_ref().filter(|c| c.slug == slug) {
             ui.horizontal(|ui| {
                 rivet_look::widgets::spinner(ui);
@@ -1065,7 +1063,7 @@ impl App {
             return;
         }
         let busy = self.integrations.composio.connecting.is_some();
-        if ui.add_enabled(!busy, egui::Button::new(RichText::new(if none { "Add App" } else { "Connect" }).color(on)).fill(accent)).clicked() {
+        if ui.add_enabled(!busy, rivet_look::widgets::primary(ui, egui::Button::new(RichText::new(if none { "Add App" } else { "Connect" }).color(ui.visuals().selection.stroke.color)))).clicked() {
             let ctx = ui.ctx().clone();
             self.integrations.connect(&ctx, &t);
         }
@@ -1284,7 +1282,6 @@ impl App {
     fn server_key_row(&mut self, ui: &mut egui::Ui, o: &Overview) {
         let v = ui.visuals().clone();
         let (weak, status) = (v.weak_text_color(), theme::status(ui.ctx()));
-        let accent = v.selection.bg_fill;
         let sample = self.integrations.composio.sample;
         let ctx = ui.ctx().clone();
         let Some(r) = self.integrations.composio.remote_mut() else { return };
@@ -1300,7 +1297,7 @@ impl App {
                 ui.horizontal(|ui| {
                     let field = ui.add(egui::TextEdit::singleline(&mut r.key).password(true).hint_text("Paste the project API key").desired_width(ui.available_width().min(460.0) - 190.0)).accessible_name("Project API key");
                     send = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    send |= ui.add_enabled(!busy && !r.key.trim().is_empty(), egui::Button::new(RichText::new("Save Key").color(theme::on(accent))).fill(accent)).clicked();
+                    send |= ui.add_enabled(!busy && !r.key.trim().is_empty(), rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Save Key").color(ui.visuals().selection.stroke.color)))).clicked();
                     if ui.add_enabled(!busy, egui::Button::new("Cancel")).clicked() {
                         r.key_open = false;
                         zero(&mut r.key);
@@ -1368,7 +1365,7 @@ impl App {
                             r.key_sure = true;
                         }
                         if o.sealing {
-                            let add = if o.key { egui::Button::new("Replace Key") } else { egui::Button::new(RichText::new("Add Key").color(theme::on(accent))).fill(accent) };
+                            let add = if o.key { egui::Button::new("Replace Key") } else { rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Add Key").color(ui.visuals().selection.stroke.color))) };
                             if ui.add(add).clicked() {
                                 r.key_open = true;
                             }
@@ -1481,8 +1478,7 @@ impl App {
                         ui.add(egui::Label::new(RichText::new(format!("Every Rivet can use it. Composio keeps the sign-in, and {name} never sees it.")).small().color(weak)).wrap());
                     }
                     ui.horizontal(|ui| {
-                        let on = theme::on(accent);
-                        if ready && !connecting && ui.add_enabled(self.integrations.composio.connecting.is_none(), egui::Button::new(RichText::new(if t.sign_in == SignIn::None { "Add App" } else { "Connect" }).color(on)).fill(accent)).clicked() {
+                        if ready && !connecting && ui.add_enabled(self.integrations.composio.connecting.is_none(), rivet_look::widgets::primary(ui, egui::Button::new(RichText::new(if t.sign_in == SignIn::None { "Add App" } else { "Connect" }).color(ui.visuals().selection.stroke.color)))).clicked() {
                             let ctx = ui.ctx().clone();
                             self.integrations.connect(&ctx, t);
                         }

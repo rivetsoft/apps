@@ -272,7 +272,8 @@ impl EditApp {
             t!("git-commit-tip")
         };
         let fg = if can { v.selection.stroke.color } else { weak };
-        let b = egui::Button::new(egui::RichText::new(label).color(fg).strong()).fill(if can { v.selection.bg_fill } else { palette::mix(v.panel_fill, v.text_color(), 0.06) }).corner_radius(r_button()).min_size(Vec2::new(ui.available_width(), 28.0));
+        let b = egui::Button::new(egui::RichText::new(label).color(fg).strong()).corner_radius(r_button()).min_size(Vec2::new(ui.available_width(), 28.0));
+        let b = if can { rivet_look::widgets::primary(ui, b) } else { b.fill(palette::mix(v.panel_fill, v.text_color(), 0.06)) };
         if ui.add_enabled(can, b).on_hover_text(tip).on_disabled_hover_text(tip).clicked() {
             ask = Some(Ask::Commit);
         }

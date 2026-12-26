@@ -2427,7 +2427,6 @@ impl App {
     /// The first run: who you are, and the first Rivet, made in Add a Rivet.
     fn welcome(&mut self, ui: &mut egui::Ui) {
         let v = ui.visuals().clone();
-        let accent = v.selection.bg_fill;
         let fallback = crate::profile::system_name();
         ui.add_space((ui.available_height() * 0.22).max(24.0));
         ui.vertical_centered(|ui| {
@@ -2444,7 +2443,7 @@ impl App {
                 ui.label(RichText::new(format!("Your lines show as {fallback}. Change it in Preferences, Profile.")).small().color(v.weak_text_color()));
             }
             ui.add_space(18.0);
-            if ui.add(egui::Button::new(RichText::new("Add Your First Rivet…").color(theme::on(accent))).fill(accent)).clicked() {
+            if ui.add(rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Add Your First Rivet…").color(ui.visuals().selection.stroke.color)))).clicked() {
                 self.save();
                 self.add = Some(Draft::new(&self.settings.desk));
             }
@@ -3429,7 +3428,6 @@ impl App {
             FormKind::Install(None) => "No provider is installed".to_string(),
         };
         let chrome = windows::Chrome { title, icon: None, close: self.icon(ctx, "window-close-symbolic"), flush: false };
-        let accent = ctx.global_style().visuals.selection.bg_fill;
         let mut give = false;
         let mut cancel = false;
         let mut win = std::mem::replace(&mut f.win, windows::WinState::new(0, Vec2::ZERO));
@@ -3455,7 +3453,7 @@ impl App {
                     ui.add(egui::Label::new(RichText::new(note).small().color(weak)).wrap());
                     ui.add_space(10.0);
                     ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let b = egui::Button::new(RichText::new("Use Token").color(theme::on(accent))).fill(accent);
+                        let b = rivet_look::widgets::primary(ui, egui::Button::new(RichText::new("Use Token").color(ui.visuals().selection.stroke.color)));
                         if ui.add_enabled(!f.value.is_empty(), b).clicked() {
                             give = true;
                         }
@@ -3588,7 +3586,6 @@ impl App {
         let Some(mut d) = self.room_win.take() else { return };
         let title = if d.id.is_some() { "Room Settings" } else { "New Room" };
         let chrome = windows::Chrome { title: title.into(), icon: self.icon(ctx, if d.id.is_some() { "preferences-system-symbolic" } else { "list-add-symbolic" }), close: self.icon(ctx, "window-close-symbolic"), flush: false };
-        let accent = ctx.global_style().visuals.selection.bg_fill;
         let rivets: Vec<(String, String, String)> = self.settings.desk.visible().map(|r| (r.id.clone(), r.name.clone(), r.title.clone())).collect();
         let mut submit = false;
         let mut cancel = false;
@@ -3643,7 +3640,7 @@ impl App {
                     delete = true;
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let b = egui::Button::new(RichText::new(if d.id.is_some() { "Save" } else { "Make Room" }).color(theme::on(accent))).fill(accent);
+                    let b = rivet_look::widgets::primary(ui, egui::Button::new(RichText::new(if d.id.is_some() { "Save" } else { "Make Room" }).color(ui.visuals().selection.stroke.color)));
                     if ui.add(b).clicked() {
                         submit = true;
                     }
