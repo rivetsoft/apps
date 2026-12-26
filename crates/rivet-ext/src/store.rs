@@ -17,6 +17,7 @@
 use rivet_i18n::t;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use crate::manifest::{Manifest, Permission, Requires};
 
@@ -525,10 +526,7 @@ impl Store {
             return Err(t!("not-matching").into());
         }
         let to = self.dir.join(id);
-        if to.symlink_metadata().is_ok() {
-            std::fs::rename(&to, stage.0.join("before")).map_err(|e| t!("cant-replace", path = to.display().to_string(), error = e.to_string()))?;
-        }
-        std::fs::rename(root, &to).map_err(|e| t!("cant-place", path = to.display().to_string(), error = e.to_string()))?;
+        swap(root, &to, &stage.0.join("before"))?;
         Ok(to)
     }
 
@@ -618,6 +616,39 @@ fn no_curl(e: std::io::Error) -> String {
     if e.kind() == std::io::ErrorKind::NotFound { t!("install-curl").into() } else { t!("cant-run", program = "curl", error = e.to_string()) }
 }
 
+/// Move the plugin at `new` in as `to`, with the one that's there set aside as `aside` first.
+/// When the new one can't go in, the old one goes back, rather than away with the staging folder.
+fn swap(new: &Path, to: &Path, aside: &Path) -> Result<(), String> {
+    let had = to.symlink_metadata().is_ok();
+    if had {
+        std::fs::rename(to, aside).map_err(|e| t!("cant-replace", path = to.display().to_string(), error = e.to_string()))?;
+    }
+    std::fs::rename(new, to).map_err(|e| {
+        if had {
+            let _ = std::fs::rename(aside, to);
+        }
+        t!("cant-place", path = to.display().to_string(), error = e.to_string())
+    })
+}
+
+/// How long a staging folder is left alone: no install takes this long, and another program
+/// (an app, Rivet Manager) may be partway through one.
+const LEFT_AFTER: Duration = Duration::from_secs(60 * 60);
+
+/// Take away the staging folders of installs that were stopped partway (the program was ended,
+/// the power went): the ones nothing has been put in for `after`.
+fn clear_left(dir: &Path, after: Duration) {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d >= after);
+        if old && e.file_name().to_string_lossy().starts_with(STAGING) {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
+}
+
+/// What a staging folder's name starts with, before the number of the process it belongs to.
+const STAGING: &str = ".installing-";
+
 /// A folder to work in, inside the plugins folder so the finished plugin moves into place in
 /// one step. Its name starts with a dot and the unpacked files go a level down, so a plugin
 /// half unpacked is never taken for one that's installed.
@@ -625,7 +656,8 @@ struct Staging(PathBuf);
 
 impl Staging {
     fn new(dir: &Path) -> Result<Staging, String> {
-        let stage = dir.join(format!(".installing-{}", std::process::id()));
+        clear_left(dir, LEFT_AFTER);
+        let stage = dir.join(format!("{STAGING}{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&stage);
         std::fs::create_dir_all(stage.join("unpacked")).map_err(|e| t!("cant-make", path = stage.display().to_string(), error = e.to_string()))?;
         Ok(Staging(stage))
@@ -893,6 +925,42 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    /// An update that can't be put in place leaves the plugin that was there, where it was.
+    #[test]
+    fn an_update_that_cant_go_in_leaves_the_old_plugin() {
+        let root = scratch("swap");
+        let (to, aside) = (root.join("case"), root.join("before"));
+        std::fs::create_dir_all(&to).unwrap();
+        std::fs::write(to.join("plugin.conf"), "version=1.0\n").unwrap();
+        // Nothing to move in: the second step fails after the first is done.
+        assert!(swap(&root.join("gone"), &to, &aside).is_err());
+        assert_eq!(std::fs::read_to_string(to.join("plugin.conf")).unwrap(), "version=1.0\n");
+        assert!(!aside.exists());
+        // One that's there goes in, with the old one set aside.
+        let new = root.join("new");
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::write(new.join("plugin.conf"), "version=1.1\n").unwrap();
+        swap(&new, &to, &aside).unwrap();
+        assert_eq!(std::fs::read_to_string(to.join("plugin.conf")).unwrap(), "version=1.1\n");
+        assert!(aside.join("plugin.conf").is_file() && !new.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The staging folder of an install that was stopped partway goes at the next install, once
+    /// it's old enough to be nobody's; a plugin and a newer staging folder are left alone.
+    #[test]
+    fn staging_folders_left_behind_are_cleared() {
+        let root = scratch("left");
+        let (left, plugin) = (root.join(format!("{STAGING}1")), root.join("case"));
+        std::fs::create_dir_all(left.join("unpacked")).unwrap();
+        std::fs::create_dir_all(&plugin).unwrap();
+        clear_left(&root, LEFT_AFTER);
+        assert!(left.is_dir() && plugin.is_dir(), "another program may be using it");
+        clear_left(&root, Duration::ZERO);
+        assert!(!left.exists() && plugin.is_dir());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
