@@ -73,6 +73,8 @@ struct Display {
     asked: bool,
     /// Frame callbacks it got.
     callbacks: u32,
+    /// Passes that drew it, with or without anything new.
+    visits: u32,
     /// When the idle program committed something new while its callback was held.
     damage_at: Option<Instant>,
 }
@@ -128,6 +130,11 @@ struct Loop {
     events: BinaryHeap<Reverse<(Instant, u64, Event)>>,
     seq: u64,
     redraw: bool,
+    /// Displays asked for by name (`State::redraw_on`).
+    named: Vec<usize>,
+    /// A commit asks for its display only (`handlers::drawn_on`); false is the rule before,
+    /// which asked for every display.
+    per_display: bool,
     animating: bool,
     last_draw: Instant,
     timer: Option<u64>,
@@ -148,10 +155,10 @@ impl Loop {
             .map(|spec| {
                 let mut timing = Timing::new(spec.mhz);
                 timing.fullscreen = spec.late;
-                Display { spec: spec.clone(), timing, dirty: false, committed: 0, queued: 0, commits: Vec::new(), shown: Vec::new(), lag: Vec::new(), queued_frames: 0, queued_at: Vec::new(), asked: false, callbacks: 0, damage_at: None }
+                Display { spec: spec.clone(), timing, dirty: false, committed: 0, queued: 0, commits: Vec::new(), shown: Vec::new(), lag: Vec::new(), queued_frames: 0, queued_at: Vec::new(), asked: false, callbacks: 0, visits: 0, damage_at: None }
             })
             .collect();
-        Loop { rule, start, now: start, displays, events: BinaryHeap::new(), seq: 0, redraw: true, animating: false, last_draw: start, timer: None, wake: None, passes: 0, hold: true }
+        Loop { rule, start, now: start, displays, events: BinaryHeap::new(), seq: 0, redraw: true, named: Vec::new(), per_display: true, animating: false, last_draw: start, timer: None, wake: None, passes: 0, hold: true }
     }
 
     fn push(&mut self, at: Instant, event: Event) {
@@ -220,11 +227,11 @@ impl Loop {
                     d.committed += 1;
                     d.dirty = true;
                     d.commits.push(at);
-                    self.redraw = true;
+                    self.ask(i);
                 }
                 Event::Ask(i) => {
                     self.displays[i].asked = true;
-                    self.redraw = true;
+                    self.ask(i);
                 }
                 Event::Wake(at) => {
                     if self.wake != Some(at) {
@@ -254,11 +261,11 @@ impl Loop {
             }
             Rule::Before => before(displays, now, since, gap),
         };
-        match next(self.timer.is_some(), self.redraw || self.animating, waiting, why, wait) {
+        match next(self.timer.is_some(), self.wanted(), waiting, why, wait) {
             Next::Rest => {}
             Next::Draw => {
                 self.draw_frame();
-                if self.redraw || self.animating {
+                if self.wanted() {
                     self.schedule(if rule == Rule::Now { Why::Drawn } else { Why::Changed });
                 }
             }
@@ -270,23 +277,39 @@ impl Loop {
         }
     }
 
+    /// A program on display `i` committed.
+    fn ask(&mut self, i: usize) {
+        if !self.per_display {
+            self.redraw = true;
+        } else if !self.named.contains(&i) {
+            self.named.push(i);
+        }
+    }
+
+    /// `backend::wanted`.
+    fn wanted(&self) -> bool {
+        self.redraw || self.animating || !self.named.is_empty() || self.displays.iter().any(|d| d.timing.skipped)
+    }
+
     /// `backend::draw_frame` and `Udev::draw`.
     fn draw_frame(&mut self) {
         self.last_draw = self.now;
         let moving = self.displays.iter().any(|d| d.spec.slides);
+        let named = std::mem::take(&mut self.named);
         let wanted = std::mem::take(&mut self.redraw);
         let was = std::mem::replace(&mut self.animating, moving);
-        if !(wanted || moving || was) {
+        if !(wanted || moving || was || !named.is_empty()) {
             return;
         }
+        let all = wanted || moving || was;
         self.passes += 1;
         let now = self.now;
         for i in 0..self.displays.len() {
             let d = &mut self.displays[i];
-            if d.timing.turn(now, false) != Turn::Draw {
-                self.redraw = true;
+            if d.timing.turn(now, false, all || named.contains(&i)) != Turn::Draw {
                 continue;
             }
+            d.visits += 1;
             let new = d.dirty || d.spec.slides;
             self.now += if new { d.spec.cost } else { d.spec.cost / 4 };
             let held = if self.hold { d.timing.tell(self.now, new) } else { None };
@@ -491,4 +514,37 @@ fn held_callbacks_leave_slides_and_games_their_refreshes() {
     assert!((1350..=1441).contains(&l.displays[1].callbacks), "{} callbacks", l.displays[1].callbacks);
     let (_, s) = play(&[game(60_000), idle_program(60_000)], Rule::Now);
     assert_eq!(s[0].missed, 0, "{s:?}");
+}
+
+#[test]
+fn a_program_on_one_display_leaves_the_other_alone() {
+    let still = Spec { phase: Duration::from_micros(5100), ..display(144_000) };
+    let mut l = Loop::new(&[game(60_000), still.clone()], Rule::Now);
+    l.run(600);
+    let s = l.stats(0);
+    assert_eq!(s.missed, 0, "{s:?}");
+    // Drawn once, at the start, when every display is asked for.
+    assert!(l.displays[1].visits <= 1, "the still display drawn {} times", l.displays[1].visits);
+    // Before, each commit drew every display.
+    let mut l = Loop::new(&[game(60_000), still.clone()], Rule::Now);
+    l.per_display = false;
+    l.run(600);
+    assert!(l.displays[1].visits > 500, "the still display drawn {} times", l.displays[1].visits);
+    // A program asking for frames with nothing new: its commits leave the other display alone,
+    // and the wake-up for its held callback (`pacing::arm`) still draws every display.
+    let mut l = Loop::new(&[idle_program(60_000), still.clone()], Rule::Now);
+    l.run(600);
+    let new = l.displays[1].visits;
+    let mut l = Loop::new(&[idle_program(60_000), still], Rule::Now);
+    l.per_display = false;
+    l.run(600);
+    assert!(new <= 610 && l.displays[1].visits > 1100, "the still display drawn {new} times, {} before", l.displays[1].visits);
+}
+
+#[test]
+fn a_display_that_skips_its_turn_gets_it_later() {
+    // A game's commits ask for its display before its time, and the faster one's while its
+    // frame is on its way: each takes its turn in a later pass, with nothing else asking.
+    let (_, s) = play(&[game(60_000), Spec { phase: Duration::from_micros(3300), ..game(144_000) }], Rule::Now);
+    assert_eq!((s[0].missed, s[1].missed), (0, 0), "{s:?}");
 }
