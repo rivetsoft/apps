@@ -299,13 +299,10 @@ impl RecapApp {
         let id = self.s.transcriber.clone();
         let local = id == "whisper";
         card(ui, "Where it's transcribed", |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for (pid, label) in [("whisper", "On this computer"), ("openai", "OpenAI"), ("deepgram", "Deepgram"), ("assemblyai", "AssemblyAI"), ("elevenlabs", "ElevenLabs")] {
-                    if ui.selectable_label(id == pid, label).clicked() {
-                        self.s.transcriber = pid.into();
-                    }
-                }
-            });
+            let mut picked = id.as_str();
+            if rivet_look::widgets::segmented_rows(ui, &mut picked, &[("whisper", "On this computer"), ("openai", "OpenAI"), ("deepgram", "Deepgram"), ("assemblyai", "AssemblyAI"), ("elevenlabs", "ElevenLabs")], ui.available_width()).changed() {
+                self.s.transcriber = picked.into();
+            }
             ui.add_space(6.0);
             hint(ui, service_hint(self.s.transcriber.as_str()));
         });
@@ -358,14 +355,10 @@ impl RecapApp {
             });
         }
         card(ui, "Language", |ui| {
-            ui.horizontal(|ui| {
-                if ui.selectable_label(self.s.language == "en", "English").clicked() {
-                    self.s.language = "en".into();
-                }
-                if ui.selectable_label(self.s.language == "auto", "Detect").clicked() {
-                    self.s.language = "auto".into();
-                }
-            });
+            let mut language = self.s.language.as_str();
+            if rivet_look::widgets::segmented(ui, &mut language, &[("en", "English"), ("auto", "Detect")]).changed() {
+                self.s.language = language.into();
+            }
             ui.add_space(8.0);
             ui.label("Words to listen for");
             ui.add(egui::TextEdit::singleline(&mut self.s.prompt).hint_text("Names, product words").desired_width(320.0));

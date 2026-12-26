@@ -141,11 +141,7 @@ impl TermApp {
                             ui.add(egui::Slider::new(&mut self.s.padding, 0.0..=32.0).step_by(1.0).suffix(" pt"));
                             ui.end_row();
                             ui.label(t!("cursor"));
-                            ui.horizontal(|ui| {
-                                for (c, l) in [(CursorStyle::Block, t!("cursor-block")), (CursorStyle::Beam, t!("cursor-beam")), (CursorStyle::Underline, t!("cursor-underline"))] {
-                                    ui.selectable_value(&mut self.s.cursor, c, l);
-                                }
-                            });
+                            rivet_look::widgets::segmented(ui, &mut self.s.cursor, &[(CursorStyle::Block, t!("cursor-block")), (CursorStyle::Beam, t!("cursor-beam")), (CursorStyle::Underline, t!("cursor-underline"))]);
                             ui.end_row();
                         });
                     });

@@ -1,0 +1,1 @@
+- In Preferences, Where it's transcribed and Language are each one control with the chosen option lit, as Light or dark is on the Appearance page, where each option was a word of its own.

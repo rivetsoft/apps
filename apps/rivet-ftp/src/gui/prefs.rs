@@ -138,17 +138,10 @@ impl FtpApp {
                     card(ui, t!("prefs-sending"), |ui| {
                         grid(ui, "ftp-send", |ui| {
                             ui.label(t!("prefs-on-exists"));
-                            ui.horizontal(|ui| {
-                                ui.selectable_value(&mut self.s.on_exists, OnExists::Ask, t!("prefs-ask"));
-                                ui.selectable_value(&mut self.s.on_exists, OnExists::Replace, t!("clash-replace"));
-                                ui.selectable_value(&mut self.s.on_exists, OnExists::Skip, t!("prefs-skip"));
-                            });
+                            rivet_look::widgets::segmented(ui, &mut self.s.on_exists, &[(OnExists::Ask, t!("prefs-ask")), (OnExists::Replace, t!("clash-replace")), (OnExists::Skip, t!("prefs-skip"))]);
                             ui.end_row();
                             ui.label(t!("prefs-double-click"));
-                            ui.horizontal(|ui| {
-                                ui.selectable_value(&mut self.s.double_click_sends, true, t!("prefs-double-click-sends"));
-                                ui.selectable_value(&mut self.s.double_click_sends, false, t!("prefs-double-click-selects"));
-                            });
+                            rivet_look::widgets::segmented(ui, &mut self.s.double_click_sends, &[(true, t!("prefs-double-click-sends")), (false, t!("prefs-double-click-selects"))]);
                             ui.end_row();
                             ui.label(t!("prefs-speed"));
                             ui.horizontal(|ui| {
@@ -197,10 +190,7 @@ impl FtpApp {
                     card(ui, t!("prefs-local"), |ui| {
                         grid(ui, "ftp-local", |ui| {
                             ui.label(t!("prefs-start-in"));
-                            ui.horizontal(|ui| {
-                                ui.selectable_value(&mut self.s.remember_local, true, t!("prefs-start-last"));
-                                ui.selectable_value(&mut self.s.remember_local, false, t!("tip-home"));
-                            });
+                            rivet_look::widgets::segmented(ui, &mut self.s.remember_local, &[(true, t!("prefs-start-last")), (false, t!("tip-home"))]);
                             ui.end_row();
                         });
                         hint(ui, t!("prefs-start-hint"));
