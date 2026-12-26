@@ -756,7 +756,8 @@ impl ManagerApp {
 
     fn app_texture(&mut self, ctx: &egui::Context, i: usize, px: f32) -> Option<egui::TextureHandle> {
         let row = self.rows.get(i)?;
-        let modern = rivet_look::style::of(ctx) == rivet_look::style::Style::Modern;
+        // Retro alone has pictures of its own; Glass and Aged Beige draw Modern's, as the apps' icons do.
+        let modern = !rivet_look::style::retro(ctx);
         // The icon's length in the key: a fetched catalog's new icon is drawn as it arrives.
         let key = format!("{}-{}-{}", row.entry.id, if modern { "modern" } else { "retro" }, row.entry.icon_svg(modern).map_or(0, str::len));
         if let Some(t) = self.textures.get(&key) {

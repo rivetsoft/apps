@@ -251,6 +251,8 @@ keys-needs-ctrl-or-alt = Add Ctrl or Alt, so typing never sets it off.
 keys-needs-shift = Add Shift: programs in the terminal use Ctrl and a letter.
 # Softcore is the name of Rivet's compositor; don't translate it.
 keys-taken-by-softcore = Softcore uses these keys.
+# A tooltip with its keys after it: "Back (Alt+Left)".
+keys-tip = { $tip } ({ $keys })
 # Placeholder in the Quick Actions panel's search field.
 quick-actions-hint = Type a command or option…
 quick-actions-none = No matching commands

@@ -321,15 +321,41 @@ pub fn plan(items: &[(PathBuf, bool, Option<SystemTime>)], r: &Rules) -> Vec<Pla
 /// Flag a new name already taken by something that isn't part of this rename. Only the same
 /// file under another case (on case-insensitive disks) is fine, told apart by device and inode.
 fn flag_taken(pl: &mut Planned, sources: &HashSet<&Path>) {
-    use std::os::unix::fs::MetadataExt;
     if pl.problem.is_some() || !pl.changes() || sources.contains(pl.to.as_path()) {
         return;
     }
-    let Ok(there) = pl.to.symlink_metadata() else { return };
-    let same = pl.from.symlink_metadata().is_ok_and(|m| m.dev() == there.dev() && m.ino() == there.ino());
-    if !same {
+    if pl.to.symlink_metadata().is_ok() && !same_item(&pl.from, &pl.to) {
         pl.problem = Some(t!("bulk-problem-exists").into());
     }
+}
+
+/// Whether `to` names `from` itself, as on a disk that takes no notice of capitals (FAT and
+/// exFAT sticks), told by device and inode. A second hard link to a file is another name for
+/// it, not this one, and renaming onto it would do nothing.
+fn same_item(from: &Path, to: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let (Ok(a), Ok(b)) = (from.symlink_metadata(), to.symlink_metadata()) else { return false };
+    a.dev() == b.dev() && a.ino() == b.ino() && (a.is_dir() || a.nlink() == 1)
+}
+
+/// Rename one item. Nothing that already has the new name is replaced, a broken link included:
+/// that is `AlreadyExists`. The item's own name in other capitals on a disk that takes no notice
+/// of them is not in the way, and gets there by way of another name, as `apply` goes.
+pub fn one(from: &Path, to: &Path) -> std::io::Result<()> {
+    match rename_new(from, to) {
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && same_item(from, to) => by_another_name(from, to),
+        done => done,
+    }
+}
+
+/// Rename `from` to a name nothing has, then to `to`, and back to `from` when that fails.
+fn by_another_name(from: &Path, to: &Path) -> std::io::Result<()> {
+    let stamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let tmp = from.with_file_name(format!(".rivet-rename-{}-{stamp}", std::process::id()));
+    rename_new(from, &tmp)?;
+    rename_new(&tmp, to).inspect_err(|_| {
+        let _ = rename_new(&tmp, from);
+    })
 }
 
 /// The plan that puts a finished rename's (old, new) pairs back, flagging any old name that
@@ -525,6 +551,34 @@ mod tests {
         });
         let p = plan(&items, &same);
         assert!(p.iter().all(|x| x.problem.is_some()));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Renaming one item replaces nothing that has the name, a broken link and a second hard
+    /// link included, and a rename that goes by way of another name arrives and leaves nothing.
+    #[test]
+    fn one_rename_replaces_nothing() {
+        use std::io::ErrorKind::AlreadyExists;
+        let dir = std::env::temp_dir().join(format!("rivet-rename-one-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let at = |n: &str| dir.join(n);
+        std::fs::write(at("a.txt"), "a").unwrap();
+        std::fs::write(at("b.txt"), "b").unwrap();
+        std::os::unix::fs::symlink("nowhere", at("gone.txt")).unwrap();
+        std::fs::hard_link(at("a.txt"), at("also a.txt")).unwrap();
+        for taken in ["b.txt", "gone.txt", "also a.txt"] {
+            assert_eq!(one(&at("a.txt"), &at(taken)).unwrap_err().kind(), AlreadyExists, "{taken}");
+        }
+        assert_eq!(std::fs::read_to_string(at("b.txt")).unwrap(), "b");
+        assert!(at("gone.txt").symlink_metadata().unwrap().is_symlink());
+        one(&at("b.txt"), &at("c.txt")).unwrap();
+        by_another_name(&at("c.txt"), &at("C.txt")).unwrap();
+        assert_eq!(std::fs::read_to_string(at("C.txt")).unwrap(), "b");
+        assert_eq!(by_another_name(&at("C.txt"), &at("a.txt")).unwrap_err().kind(), AlreadyExists);
+        let mut names: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        names.sort();
+        assert_eq!(names, ["C.txt", "a.txt", "also a.txt", "gone.txt"]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

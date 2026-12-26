@@ -144,6 +144,7 @@ keys-taken-by-desktop = 桌面正在使用这些按键。
 keys-needs-ctrl-or-alt = 请加上 Ctrl 或 Alt，以免打字时误触发。
 keys-needs-shift = 请加上 Shift：终端中的程序会使用 Ctrl 加字母。
 keys-taken-by-softcore = Softcore 正在使用这些按键。
+keys-tip = { $tip }（{ $keys }）
 quick-actions-hint = 输入命令或选项…
 quick-actions-none = 没有匹配的命令
 quick-choose = 选择

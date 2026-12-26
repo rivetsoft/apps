@@ -63,10 +63,7 @@ impl RivetApp {
 
     /// A tooltip with the action's key now: "Search (Ctrl+F)", or "Search" with none.
     pub(super) fn tip(&self, words: &str, a: &rivet_look::keys::Action) -> String {
-        match self.s.keys.shown(a) {
-            k if k.is_empty() => words.to_string(),
-            k => format!("{words} ({k})"),
-        }
+        self.s.keys.tip(words, a)
     }
 
     pub(super) fn header(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {

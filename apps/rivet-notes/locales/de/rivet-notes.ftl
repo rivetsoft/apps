@@ -109,6 +109,7 @@ msg-location-copied = Speicherort kopiert
 msg-open-folder-failed = Der Ordner konnte nicht geöffnet werden: { $error }
 msg-folder-failed = Der Ordner konnte nicht angelegt werden: { $error }
 msg-bullet-gone = Dieser Aufzählungspunkt ist nicht mehr in der Notiz.
+msg-block-moved = Dieser Block ist jetzt in { $note }.
 msg-no-block = Hier gibt es keinen Block, auf den verlinkt werden kann.
 msg-block-id-failed = Der Notiz konnte keine Block-ID hinzugefügt werden. Prüfe, ob du in sie schreiben darfst.
 msg-hide = Meldung ausblenden

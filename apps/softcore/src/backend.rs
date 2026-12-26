@@ -234,8 +234,13 @@ pub fn draw_frame(state: &mut State) {
 }
 
 /// The shortest time between two frames: one refresh of the fastest display.
-fn frame_gap(state: &State) -> Duration {
-    let fastest = state.outputs.iter().filter_map(|o| o.current_mode()).map(|m| m.refresh).max().filter(|&r| r > 0).unwrap_or(60_000);
+pub fn frame_gap(state: &State) -> Duration {
+    one_refresh(state.outputs.iter().filter_map(|o| o.current_mode()).map(|m| m.refresh))
+}
+
+/// One refresh at the fastest of these rates, in millihertz, or at 60 Hz when none is known.
+fn one_refresh(rates: impl Iterator<Item = i32>) -> Duration {
+    let fastest = rates.max().filter(|&r| r > 0).unwrap_or(60_000);
     Duration::from_secs_f64(1000.0 / fastest as f64)
 }
 
@@ -550,7 +555,7 @@ impl Headless {
     fn take_down(&mut self, state: &mut State, name: &str) {
         if let Some(i) = self.screens.iter().position(|s| s.output.name() == name) {
             let s = self.screens.remove(i);
-            state.dh.remove_global::<State>(s.global);
+            state.retire_global(s.global);
             state.remove_output(&s.output);
         }
     }
@@ -665,6 +670,15 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(found, vec![dir.join("renderD128"), dir.join("renderD129")]);
         assert!(render_nodes(Path::new("/nonexistent/dri")).is_empty());
+    }
+
+    #[test]
+    fn a_frame_gap_is_one_refresh_of_the_fastest_display() {
+        let secs = |rates: &[i32]| one_refresh(rates.iter().copied()).as_secs_f64();
+        assert!((secs(&[60_000, 144_000]) - 1.0 / 144.0).abs() < 1e-9);
+        assert!((secs(&[59_951]) - 1.0 / 59.951).abs() < 1e-9);
+        assert!((secs(&[]) - 1.0 / 60.0).abs() < 1e-9);
+        assert!((secs(&[0]) - 1.0 / 60.0).abs() < 1e-9);
     }
 
     #[test]

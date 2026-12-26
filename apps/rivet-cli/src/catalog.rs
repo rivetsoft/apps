@@ -202,6 +202,13 @@ pub fn problems(ws: &Workspace) -> Vec<String> {
             _ => {}
         }
     }
+    for p in listed(ws, c) {
+        // Rivet Manager and rivetctl update themselves from their own entries: one that needs a
+        // newer copy of itself is refused by every copy that could install it.
+        if CLIENTS.contains(&p.meta.id.as_str()) && p.meta.release.min_client.contains_key(&p.meta.id) {
+            out.push(format!("{}: min-client names {} itself, which could never update to it: set [catalog] min-client in rivet.toml to make older ones update first", p.rel, p.meta.id));
+        }
+    }
     for (client, v) in &c.min_client {
         if !CLIENTS.contains(&client.as_str()) || !is_version(v) {
             out.push(format!("rivet.toml: [catalog] min-client: {client} = \"{v}\" is one of {} with a version like 0.13.0", CLIENTS.join(", ")));

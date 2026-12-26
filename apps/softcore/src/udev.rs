@@ -76,6 +76,10 @@ struct Screen {
     stale: bool,
     /// Frames queued for it, since Softcore started.
     frames: u64,
+    /// When the frame on its way was queued.
+    queued: Option<Instant>,
+    /// Frames in a row that couldn't be queued.
+    failed: u32,
 }
 
 /// When to draw a display's next frame. Drawn as late before the display refreshes as it
@@ -206,6 +210,15 @@ fn with_udev(state: &mut State, f: impl FnOnce(&mut Udev, &mut State)) {
     }
 }
 
+/// Every so often: a display that has waited too long for word of its frame draws again.
+pub fn unstick(state: &mut State) {
+    let mut any = false;
+    with_udev(state, |u, _| any = u.unstick());
+    if any {
+        state.queue_redraw();
+    }
+}
+
 pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result<(), String> {
     let (mut session, notifier) = LibSeatSession::new().map_err(|e| format!("couldn't take the seat ({e}). Softcore needs a TTY of its own, with seatd or logind running."))?;
     let seat = session.seat();
@@ -275,7 +288,34 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
                 let _ = device.config_tap_set_enabled(state.config.tap_to_click);
                 let _ = device.config_scroll_set_natural_scroll_enabled(state.config.natural_scroll);
             }
+            // A tablet's pad (pads.rs): libinput's own events, and the tablet it goes with.
+            match &event {
+                InputEvent::Special(pad) => {
+                    let device = smithay::reexports::input::event::EventTrait::device(pad);
+                    let desc = crate::pads::describe(&device);
+                    let handle = state.pads.iter().find(|p| p.handle.descriptor() == desc).map(|p| p.handle.clone());
+                    if let (Some(handle), Some((input, mode))) = (handle, crate::pads::from_libinput(pad)) {
+                        let time = smithay::backend::input::InputTime::from_micros(smithay::reexports::input::event::tablet_pad::TabletPadEventTrait::time_usec(pad));
+                        state.pad_input(&handle, input, Some(mode), time);
+                    }
+                    return;
+                }
+                InputEvent::DeviceAdded { device } if device.has_capability(smithay::reexports::input::DeviceCapability::TabletPad) => {
+                    state.pad_added(crate::pads::describe(device), crate::pads::group_of(device));
+                }
+                InputEvent::DeviceRemoved { device } if device.has_capability(smithay::reexports::input::DeviceCapability::TabletPad) => {
+                    state.pad_removed(&crate::pads::describe(device));
+                }
+                _ => {}
+            }
+            let tablet = match &event {
+                InputEvent::DeviceAdded { device } if device.has_capability(smithay::reexports::input::DeviceCapability::TabletTool) => Some((smithay::input::tablet::TabletDescriptor::from(device), crate::pads::group_of(device))),
+                _ => None,
+            };
             state.process_input(event, None);
+            if let Some((tablet, group)) = tablet {
+                state.tablet_added(&tablet, group);
+            }
         })
         .map_err(|e| format!("couldn't watch the input devices: {e}"))?;
 
@@ -301,7 +341,7 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
             }
             SessionEvent::ActivateSession => {
                 let _ = libinput.resume();
-                with_udev(state, |u, _| {
+                with_udev(state, |u, state| {
                     u.active = true;
                     u.took_off = false;
                     if let Err(e) = u.manager.lock().activate(false) {
@@ -321,6 +361,9 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
                         // The gamma ramp is the hardware's, and another program may have changed it.
                         crate::color::display::restore_legacy(dev, *crtc, &s.caps, &s.applied, s.profile.as_ref(), s.gamma.as_ref());
                     }
+                    // A display plugged in while another TTY had the screen couldn't be set
+                    // up then, with the GPU not Softcore's to set: it is now.
+                    u.reconfigure(state);
                 });
                 if let Some(l) = &mut state.lease {
                     l.resume();
@@ -356,6 +399,7 @@ impl Udev {
     fn shown(&mut self, crtc: crtc::Handle, metadata: Option<DrmEventMetadata>) -> bool {
         let Some(s) = self.screens.get_mut(&crtc) else { return false };
         s.pending = false;
+        s.queued = None;
         let now = Instant::now();
         let (at, when) = match metadata.as_ref().map(|m| m.time) {
             Some(DrmEventTime::Monotonic(t)) if !t.is_zero() => {
@@ -429,6 +473,25 @@ impl Udev {
         !self.active || (!self.screens.is_empty() && self.screens.values().all(|s| s.pending))
     }
 
+    /// Displays that never said their frame was shown: each would wait for that word for
+    /// good, showing nothing new. The frame is let go and every pixel drawn again. Says
+    /// whether there was one.
+    fn unstick(&mut self) -> bool {
+        if !self.active {
+            return false;
+        }
+        let mut any = false;
+        for s in self.screens.values_mut().filter(|s| s.pending && s.queued.is_some_and(|at| at.elapsed() > Screen::STUCK)) {
+            tracing::warn!("{}: no word that its frame was shown: drawing it again", s.output.name());
+            s.pending = false;
+            s.queued = None;
+            let _ = s.surface.frame_submitted();
+            s.surface.reset_buffers();
+            any = true;
+        }
+        any
+    }
+
     /// Take this Softcore's color tables off every display, while it still has them: before it
     /// switches to another TTY, and on quitting. Fails when DRM master is already gone.
     pub fn take_off_color(&mut self) -> Result<(), String> {
@@ -500,6 +563,7 @@ impl Udev {
                     self.gone(state, crtc);
                     changed = true;
                 }
+                DrmScanEvent::Connected { connector, crtc: None } => tracing::warn!("{} is plugged in, but the GPU has nothing left to drive it with: it stays dark", Self::name(&connector)),
                 _ => {}
             }
         }
@@ -540,34 +604,40 @@ impl Udev {
     fn gone(&mut self, state: &mut State, crtc: crtc::Handle) {
         if let Some(mut s) = self.screens.remove(&crtc) {
             s.applied.drop_blobs(self.manager.device());
-            state.dh.remove_global::<State>(s.global);
+            state.retire_global(s.global);
             state.remove_output(&s.output);
         }
     }
 
     /// The settings or the lid changed: displays turned off or on, and resolutions. A display whose
-    /// resolution changes is taken down and set up again; its workspaces go next door for
-    /// the moment and come straight home.
+    /// mode changes switches to it in place, keeping its panels, workspaces and windows; only
+    /// when the GPU refuses that is it taken down and set up again.
     pub fn reconfigure(&mut self, state: &mut State) {
         for (connector, crtc) in self.known.clone() {
             let name = Self::name(&connector);
             let off = state.wants_off(&name, &self.connected_names());
             let current = self.screens.get(&crtc).and_then(|s| s.output.current_mode());
-            let same = current.is_some() && current == Self::pick(state, &connector).map(Mode::from);
+            let picked = Self::pick(state, &connector);
+            let same = current.is_some() && current == picked.map(Mode::from);
             let on = current.is_some();
-            if off {
-                if on {
-                    self.gone(state, crtc);
+            match change(off, on, same) {
+                Change::Off => {
+                    if on {
+                        self.gone(state, crtc);
+                    }
+                    if !state.off_outputs.iter().any(|o| o.name == name) {
+                        // Noted as there and not in use.
+                        self.connected(state, connector, crtc);
+                    }
                 }
-                if !state.off_outputs.iter().any(|o| o.name == name) {
-                    // Noted as there and not in use.
-                    self.connected(state, connector, crtc);
+                Change::On => self.connected(state, connector, crtc),
+                Change::Mode => {
+                    if !picked.is_some_and(|m| self.switch_mode(state, crtc, m)) {
+                        self.gone(state, crtc);
+                        self.connected(state, connector, crtc);
+                    }
                 }
-            } else if !on {
-                self.connected(state, connector, crtc);
-            } else if !same {
-                self.gone(state, crtc);
-                self.connected(state, connector, crtc);
+                Change::Nothing => {}
             }
         }
         let crtcs: Vec<crtc::Handle> = self.screens.keys().copied().collect();
@@ -575,6 +645,26 @@ impl Udev {
             self.apply_color(state, crtc);
         }
         state.queue_redraw();
+    }
+
+    /// Show a display in another mode, keeping its output and global, so programs, panels and
+    /// workspaces on it stay where they are. False when the GPU refused the mode. The frame on
+    /// its way is still shown in the old mode, so `pending` stays; the next frame sets the mode.
+    fn switch_mode(&mut self, state: &mut State, crtc: crtc::Handle, drm_mode: smithay::reexports::drm::control::Mode) -> bool {
+        let Some(s) = self.screens.get_mut(&crtc) else { return false };
+        let name = s.output.name();
+        if let Err(e) = s.surface.use_mode::<_, Elem>(drm_mode, &mut self.renderer, &DrmOutputRenderElements::default()) {
+            tracing::warn!("{name}: couldn't switch modes in place, setting the display up again: {e}");
+            return false;
+        }
+        let mode = Mode::from(drm_mode);
+        s.output.change_current_state(Some(mode), None, None, None);
+        // The old mode's refresh timing is no guide to the new one's.
+        s.pace = Pace { missed: s.pace.missed, ..Pace::new(mode.refresh) };
+        tracing::info!("{name}: {}x{}@{:.3}", mode.size.w, mode.size.h, mode.refresh as f64 / 1000.0);
+        let output = s.output.clone();
+        state.output_resized(&output);
+        true
     }
 
     fn connected(&mut self, state: &mut State, connector: connector::Info, crtc: crtc::Handle) {
@@ -659,6 +749,8 @@ impl Udev {
             off: false,
             stale: false,
             frames: 0,
+            queued: None,
+            failed: 0,
         };
         self.screens.insert(crtc, screen);
         self.apply_color(state, crtc);
@@ -916,11 +1008,23 @@ impl Udev {
                 match screen.surface.queue_frame(Some(feedback)) {
                     Ok(()) => {
                         screen.pending = true;
+                        screen.queued = Some(Instant::now());
+                        screen.failed = 0;
                         screen.frames += 1;
                         screen.pace.drawn(started.elapsed());
                         screen.pace.expected = if screen.late(vrr) { screen.pace.next_refresh(Instant::now()) } else { None };
                     }
-                    Err(e) => tracing::warn!("couldn't show a frame on {}: {e}", screen.output.name()),
+                    Err(e) => {
+                        tracing::warn!("couldn't show a frame on {}: {e}", screen.output.name());
+                        // The frame is spent though it never reached the screen: what changed
+                        // in it would stay as it was. Every pixel is drawn again with the next
+                        // frame, which is asked for a few times and then left to the next change.
+                        screen.surface.reset_buffers();
+                        screen.failed = screen.failed.saturating_add(1);
+                        if screen.failed <= Screen::RETRIES {
+                            state.redraw = true;
+                        }
+                    }
                 }
             }
             render::frame_done(state, &screen.output, screen.lands());
@@ -930,6 +1034,11 @@ impl Udev {
 }
 
 impl Screen {
+    /// How many frames in a row that couldn't be queued are asked for again.
+    const RETRIES: u32 = 3;
+    /// How long a display may go without saying its frame was shown.
+    const STUCK: Duration = Duration::from_secs(1);
+
     /// Whether this display's frames are drawn late: while a window has the whole of it at a
     /// fixed refresh rate, when there is little to put together. With the refresh rate following
     /// the game, the display waits for the frame instead, so it is drawn as soon as it comes.
@@ -1000,6 +1109,28 @@ impl Screen {
     }
 }
 
+/// What a plugged-in display needs when the settings or the lid change.
+#[derive(Debug, PartialEq)]
+enum Change {
+    /// To be off: taken down if it was in use, and noted as there.
+    Off,
+    /// To be used, and not in use yet: set up.
+    On,
+    /// In use, and asked for another mode: switched to it.
+    Mode,
+    Nothing,
+}
+
+/// `off`: it is to be off; `on`: it is in use; `same`: it shows the mode its settings ask for.
+fn change(off: bool, on: bool, same: bool) -> Change {
+    match (off, on, same) {
+        (true, ..) => Change::Off,
+        (false, false, _) => Change::On,
+        (false, true, false) => Change::Mode,
+        (false, true, true) => Change::Nothing,
+    }
+}
+
 /// CLOCK_MONOTONIC now, the clock the display's timestamps are on.
 fn monotonic_now() -> Duration {
     let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
@@ -1012,6 +1143,19 @@ fn monotonic_now() -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_mode_is_switched_to_in_place() {
+        assert_eq!(change(false, true, false), Change::Mode);
+        assert_eq!(change(false, true, true), Change::Nothing);
+        // Turned on, or plugged in: set up as a new display.
+        assert_eq!(change(false, false, false), Change::On);
+        assert_eq!(change(false, false, true), Change::On);
+        // Turned off, whatever its mode.
+        assert_eq!(change(true, true, false), Change::Off);
+        assert_eq!(change(true, true, true), Change::Off);
+        assert_eq!(change(true, false, false), Change::Off);
+    }
 
     #[test]
     fn a_frame_is_drawn_late_but_before_the_next_refresh() {

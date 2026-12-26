@@ -1,0 +1,2 @@
+- A display plugged in while another TTY has the screen is in use when you come back to Softcore, instead of staying dark until the next change.
+- A display that is pulled out the moment after it was plugged in no longer ends the programs that were just asking about it.

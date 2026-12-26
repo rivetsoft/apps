@@ -1,0 +1,1 @@
+- A copy keeps the modified date of what it was copied from, folders included, instead of the moment it was copied. Moving to another drive, moving to the Trash from another drive and putting back from it keep their dates too, so photos moved to a USB stick still sort by date.

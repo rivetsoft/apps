@@ -8,6 +8,9 @@
 //! - An app that takes pens gets the tablet, the pen with its pressure, its tip and buttons,
 //!   and an eraser as an eraser; one that doesn't gets clicks, the buttons as the settings say.
 //! - A touchscreen named in the settings lies over the display its line gives it.
+//! - A tablet's pad, put on it through 'debug pad': an app that takes pens hears of the pad,
+//!   its buttons, rings and strips in their groups, and gets them while it has the keyboard,
+//!   told the pad is the tablet's; each group says its mode first.
 //!
 //! Not run by default (it starts a compositor). Run it with:
 //!
@@ -24,7 +27,7 @@ use serde_json::Value;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{wl_buffer, wl_compositor, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface, wl_touch};
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop, event_created_child};
-use wayland_protocols::wp::tablet::zv2::client::{zwp_tablet_manager_v2, zwp_tablet_pad_v2, zwp_tablet_seat_v2, zwp_tablet_tool_v2, zwp_tablet_v2};
+use wayland_protocols::wp::tablet::zv2::client::{zwp_tablet_manager_v2, zwp_tablet_pad_group_v2, zwp_tablet_pad_ring_v2, zwp_tablet_pad_strip_v2, zwp_tablet_pad_v2, zwp_tablet_seat_v2, zwp_tablet_tool_v2, zwp_tablet_v2};
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 struct Softcore {
@@ -168,6 +171,13 @@ struct App {
     configured: Option<u32>,
     size: (i32, i32),
     log: Vec<String>,
+    /// The tablets' names, by their object.
+    tablets: Vec<(wayland_client::backend::ObjectId, String)>,
+    /// The pad's groups, in the order they came.
+    groups: Vec<wayland_client::backend::ObjectId>,
+    /// The tablet whose pad is on the window now, and the mode each of the pad's groups is in.
+    pad_on: Option<String>,
+    modes: Vec<u32>,
 }
 
 struct Client {
@@ -220,7 +230,6 @@ delegate_noop!(App: ignore wl_buffer::WlBuffer);
 delegate_noop!(App: ignore wl_surface::WlSurface);
 delegate_noop!(App: ignore wl_seat::WlSeat);
 delegate_noop!(App: ignore zwp_tablet_manager_v2::ZwpTabletManagerV2);
-delegate_noop!(App: ignore zwp_tablet_pad_v2::ZwpTabletPadV2);
 
 impl Dispatch<xdg_wm_base::XdgWmBase, ()> for App {
     fn event(_: &mut Self, wm: &xdg_wm_base::XdgWmBase, event: xdg_wm_base::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
@@ -276,6 +285,7 @@ impl Dispatch<zwp_tablet_seat_v2::ZwpTabletSeatV2, ()> for App {
         match event {
             zwp_tablet_seat_v2::Event::TabletAdded { .. } => app.log.push("tablet added".into()),
             zwp_tablet_seat_v2::Event::ToolAdded { .. } => app.log.push("tool added".into()),
+            zwp_tablet_seat_v2::Event::PadAdded { .. } => app.log.push("pad added".into()),
             _ => {}
         }
     }
@@ -288,9 +298,10 @@ impl Dispatch<zwp_tablet_seat_v2::ZwpTabletSeatV2, ()> for App {
 }
 
 impl Dispatch<zwp_tablet_v2::ZwpTabletV2, ()> for App {
-    fn event(app: &mut Self, _: &zwp_tablet_v2::ZwpTabletV2, event: zwp_tablet_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(app: &mut Self, tablet: &zwp_tablet_v2::ZwpTabletV2, event: zwp_tablet_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         if let zwp_tablet_v2::Event::Name { name } = event {
             app.log.push(format!("tablet name {name}"));
+            app.tablets.push((wayland_client::Proxy::id(tablet), name));
         }
     }
 }
@@ -315,6 +326,88 @@ impl Dispatch<zwp_tablet_tool_v2::ZwpTabletToolV2, ()> for App {
             // From 0 to 65535: said here in hundredths.
             Event::Pressure { pressure } => app.log.push(format!("pen pressure {:.2}", pressure as f64 / 65535.0)),
             Event::Button { button, state, .. } => app.log.push(format!("pen button {button:#x} {}", if state == WEnum::Value(zwp_tablet_tool_v2::ButtonState::Pressed) { "press" } else { "release" })),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<zwp_tablet_pad_v2::ZwpTabletPadV2, ()> for App {
+    fn event(app: &mut Self, _: &zwp_tablet_pad_v2::ZwpTabletPadV2, event: zwp_tablet_pad_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        use zwp_tablet_pad_v2::Event;
+        match event {
+            Event::Group { .. } => app.log.push("pad group".into()),
+            Event::Buttons { buttons } => app.log.push(format!("pad buttons {buttons}")),
+            Event::Done => app.log.push("pad done".into()),
+            Event::Enter { tablet, .. } => {
+                let name = app.tablets.iter().find(|(id, _)| *id == wayland_client::Proxy::id(&tablet)).map_or("?", |(_, n)| n.as_str()).to_string();
+                app.log.push(format!("pad enter {name}"));
+                app.pad_on = Some(name);
+            }
+            Event::Leave { .. } => {
+                app.log.push("pad leave".into());
+                app.pad_on = None;
+            }
+            Event::Button { button, state, .. } => app.log.push(format!("pad button {button} {}", if state == WEnum::Value(zwp_tablet_pad_v2::ButtonState::Pressed) { "press" } else { "release" })),
+            Event::Removed => app.log.push("pad removed".into()),
+            _ => {}
+        }
+    }
+
+    event_created_child!(App, zwp_tablet_pad_v2::ZwpTabletPadV2, [
+        zwp_tablet_pad_v2::EVT_GROUP_OPCODE => (zwp_tablet_pad_group_v2::ZwpTabletPadGroupV2, ()),
+    ]);
+}
+
+impl Dispatch<zwp_tablet_pad_group_v2::ZwpTabletPadGroupV2, ()> for App {
+    fn event(app: &mut Self, group: &zwp_tablet_pad_group_v2::ZwpTabletPadGroupV2, event: zwp_tablet_pad_group_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        use zwp_tablet_pad_group_v2::Event;
+        let id = wayland_client::Proxy::id(group);
+        if !app.groups.contains(&id) {
+            app.groups.push(id.clone());
+        }
+        let n = app.groups.iter().position(|g| *g == id).unwrap();
+        match event {
+            Event::Buttons { buttons } => app.log.push(format!("group {n} buttons {:?}", buttons.chunks(4).map(|b| u32::from_ne_bytes(b.try_into().unwrap())).collect::<Vec<_>>())),
+            Event::Ring { .. } => app.log.push(format!("group {n} ring")),
+            Event::Strip { .. } => app.log.push(format!("group {n} strip")),
+            Event::Modes { modes } => app.log.push(format!("group {n} modes {modes}")),
+            Event::Done => app.log.push(format!("group {n} done")),
+            Event::ModeSwitch { mode, .. } => {
+                app.log.push(format!("group {n} mode {mode}"));
+                app.modes.resize(app.modes.len().max(n + 1), 0);
+                app.modes[n] = mode;
+            }
+            _ => {}
+        }
+    }
+
+    event_created_child!(App, zwp_tablet_pad_group_v2::ZwpTabletPadGroupV2, [
+        zwp_tablet_pad_group_v2::EVT_RING_OPCODE => (zwp_tablet_pad_ring_v2::ZwpTabletPadRingV2, ()),
+        zwp_tablet_pad_group_v2::EVT_STRIP_OPCODE => (zwp_tablet_pad_strip_v2::ZwpTabletPadStripV2, ()),
+    ]);
+}
+
+impl Dispatch<zwp_tablet_pad_ring_v2::ZwpTabletPadRingV2, ()> for App {
+    fn event(app: &mut Self, _: &zwp_tablet_pad_ring_v2::ZwpTabletPadRingV2, event: zwp_tablet_pad_ring_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        use zwp_tablet_pad_ring_v2::Event;
+        match event {
+            Event::Source { source } => app.log.push(format!("ring source {}", if source == WEnum::Value(zwp_tablet_pad_ring_v2::Source::Finger) { "finger" } else { "other" })),
+            Event::Angle { degrees } => app.log.push(format!("ring angle {degrees:.0}")),
+            Event::Stop => app.log.push("ring stop".into()),
+            Event::Frame { .. } => app.log.push("ring frame".into()),
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<zwp_tablet_pad_strip_v2::ZwpTabletPadStripV2, ()> for App {
+    fn event(app: &mut Self, _: &zwp_tablet_pad_strip_v2::ZwpTabletPadStripV2, event: zwp_tablet_pad_strip_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        use zwp_tablet_pad_strip_v2::Event;
+        match event {
+            Event::Source { .. } => app.log.push("strip source".into()),
+            Event::Position { position } => app.log.push(format!("strip position {:.2}", position as f64 / 65535.0)),
+            Event::Stop => app.log.push("strip stop".into()),
+            Event::Frame { .. } => app.log.push("strip frame".into()),
             _ => {}
         }
     }
@@ -481,4 +574,60 @@ fn a_touchscreen_and_a_tablet_lie_over_the_display_the_settings_name() {
     let at = sc.pen(&["in", "0.25", "0.5"]);
     assert_eq!((at["x"].as_f64(), at["y"].as_f64()), (Some(740.0), Some(150.0)));
     sc.pen(&["out"]);
+}
+
+#[test]
+#[ignore = "starts a headless Softcore; run with --ignored"]
+fn a_tablets_pad_goes_to_the_app_with_the_keyboard() {
+    let sc = start("pad", "640x480", "");
+    let mut app = sc.connect(false, true);
+    let pad = |words: &[&str]| sc.msg(&[&["debug", "pad", "Tablet"], words].concat());
+    // The first press: the pad is there, with its tablet, and the app with the keyboard has it.
+    pad(&["button", "0", "press"]);
+    let heard = app.heard();
+    assert_eq!(
+        heard,
+        [
+            "tablet added",
+            "tablet name Tablet",
+            "pad added",
+            "pad buttons 4",
+            "pad group",
+            "group 0 buttons [0, 1]",
+            "group 0 ring",
+            "group 0 modes 3",
+            "group 0 done",
+            "pad group",
+            "group 1 buttons [2, 3]",
+            "group 1 strip",
+            "group 1 done",
+            "pad done",
+            "pad enter Tablet",
+            "group 0 mode 0",
+            "group 1 mode 0",
+            "pad button 0 press",
+        ],
+    );
+    pad(&["button", "0", "release"]);
+    // A finger round the ring and off it, and along the strip.
+    pad(&["ring", "0", "45"]);
+    pad(&["ring", "0", "stop"]);
+    pad(&["strip", "0", "0.5"]);
+    assert_eq!(app.heard(), ["pad button 0 release", "ring source finger", "ring angle 45", "ring frame", "ring source finger", "ring stop", "ring frame", "strip source", "strip position 0.50", "strip frame"]);
+    // Another mode for the ring's group: said once, before what comes in it.
+    pad(&["mode", "0", "2"]);
+    pad(&["mode", "0", "2"]);
+    pad(&["button", "1", "press"]);
+    assert_eq!(app.heard(), ["group 0 mode 2", "pad button 1 press"]);
+    pad(&["button", "1", "release"]);
+    app.heard();
+
+    // A second app takes the keyboard: the first hears the pad leave, and the second, which
+    // hears of the pad as it binds the tablets, has it, in the mode it is in.
+    let mut other = sc.connect(false, true);
+    assert!(has(&app.heard(), "pad leave") && app.app.pad_on.is_none());
+    assert_eq!((other.app.pad_on.as_deref(), other.app.modes.as_slice()), (Some("Tablet"), [2, 0].as_slice()));
+    pad(&["button", "2", "press"]);
+    assert_eq!(other.heard(), ["pad button 2 press"]);
+    assert!(app.heard().is_empty());
 }

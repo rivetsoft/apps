@@ -109,6 +109,7 @@ msg-location-copied = 場所をコピーしました
 msg-open-folder-failed = フォルダーを開けませんでした: { $error }
 msg-folder-failed = フォルダーを作成できませんでした: { $error }
 msg-bullet-gone = その箇条はもうこのノートにありません。
+msg-block-moved = そのブロックは { $note } に移動しました。
 msg-no-block = ここにはリンクできるブロックがありません。
 msg-block-id-failed = そのノートにブロックIDを追加できませんでした。書き込めるか確認してください。
 msg-hide = メッセージを非表示
