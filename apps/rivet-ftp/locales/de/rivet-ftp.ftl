@@ -131,7 +131,6 @@ state-not-connected = Nicht verbunden
 state-at = { $state }: { $address }
 tip-refresh = Neu laden
 tip-up = Einen Ordner hoch
-tip-with-keys = { $tip } ({ $keys })
 filter-local = Diesen Ordner filtern
 filter-server = Serverordner filtern
 column-name = Name

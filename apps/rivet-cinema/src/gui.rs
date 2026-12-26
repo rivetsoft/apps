@@ -1029,10 +1029,7 @@ impl PlayApp {
 
     /// A tooltip's words, with the action's key now after them when it has one.
     fn tip(&self, text: &str, a: &rivet_look::keys::Action) -> String {
-        match self.settings.keys.shown(a) {
-            k if k.is_empty() => text.to_string(),
-            k => t!("tip-with-keys", tip = text, keys = k),
-        }
+        self.settings.keys.tip(text, a)
     }
 
     /// Two actions' keys, "[ and ]", for a tooltip; empty when neither has one.

@@ -654,10 +654,7 @@ impl ViewApp {
 
     /// A tooltip's words, with the action's key now after them when it has one.
     fn tip(&self, text: &str, a: &rivet_look::keys::Action) -> String {
-        match self.s.keys.shown(a) {
-            k if k.is_empty() => text.to_string(),
-            k => t!("tip-with-keys", tip = text, keys = k),
-        }
+        self.s.keys.tip(text, a)
     }
 
     // ------------------------------------------------------------------ the bars

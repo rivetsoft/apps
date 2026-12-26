@@ -82,7 +82,6 @@ page-number = Page { $page }
 
 ## The toolbar and status bar.
 
-tip-with-keys = { $tip } ({ $keys })
 tip-sidebar = Barre latérale
 tip-open = Ouvrir un document
 tip-find = Rechercher

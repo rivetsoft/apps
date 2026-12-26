@@ -81,7 +81,6 @@ keys-shift-click = Shift+单击
 
 ## The toolbar.
 
-tip-with-keys = { $tip }（{ $keys }）
 toolbar-name = 工具栏
 tip-up = 上一级文件夹
 tip-open = 打开压缩包

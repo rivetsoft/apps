@@ -102,8 +102,6 @@ keys-arrow-keys = Arrow keys
 
 ## The toolbar.
 
-# A tooltip with the keys that do the same after it. $tip is one of the tips; $keys is a key, such as "Ctrl+O".
-tip-with-keys = { $tip } ({ $keys })
 # The Pick from Screen button while a pick is under way.
 toolbar-picking = Picking…
 tip-pick = Click anywhere on the screen to take its color

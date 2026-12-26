@@ -288,10 +288,7 @@ impl FtpApp {
 
     /// A tooltip's words, with the command's key after them when it has one.
     pub(super) fn tip(&self, text: &str, cmd: Cmd) -> String {
-        match self.shortcut_for(cmd) {
-            k if k.is_empty() => text.to_string(),
-            k => t!("tip-with-keys", tip = text, keys = k),
-        }
+        rivet_look::keys::with_keys(text, &self.shortcut_for(cmd))
     }
 
     /// A menu item that runs a command, with its shortcut beside it.

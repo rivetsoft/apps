@@ -80,7 +80,6 @@ key-leave-the-slideshow-or-full-screen = Sair da apresentação ou da tela cheia
 
 ## The toolbar: tooltips on its buttons.
 
-tip-with-keys = { $tip } ({ $keys })
 tip-open = Abrir uma imagem
 tip-previous = Anterior
 tip-next = Próxima

@@ -152,8 +152,6 @@ menu-help = Help
 drop-to-open = Drop to open
 toolbar-menu = Menu
 toolbar-sidebar = Sidebar
-# A tooltip: a button's words, then its keys.
-tip-keys = { $words } ({ $keys })
 # The box at the top that opens the file picker. $workspace is the open folder's name.
 goto-file-in = Go to a file in { $workspace }…
 goto-file = Go to a file…

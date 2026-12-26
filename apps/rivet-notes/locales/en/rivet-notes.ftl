@@ -165,8 +165,6 @@ msg-block-id-failed = Couldn't add a block ID to that note. Check that you can w
 # A problem shown over the window's bottom edge; a click hides it. For screen readers, and its tooltip.
 msg-hide = Hide message
 msg-hide-tip = Click to hide
-# A tooltip: what a button does, and its keys in brackets. $keys is such as "Ctrl+N".
-tip-keys = { $words } ({ $keys })
 # "Top of the vault": the vault's own folder, above every folder in it.
 top-of-vault = Top of the vault
 

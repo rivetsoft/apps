@@ -114,7 +114,6 @@ msg-no-block = Aquí no hay ningún bloque al que enlazar.
 msg-block-id-failed = No se pudo añadir un ID de bloque a esa nota. Comprueba que puedes escribir en ella.
 msg-hide = Ocultar mensaje
 msg-hide-tip = Haz clic para ocultar
-tip-keys = { $words } ({ $keys })
 top-of-vault = Raíz de la bóveda
 
 ## The toolbar and the status bar.

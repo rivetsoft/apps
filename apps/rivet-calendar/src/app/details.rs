@@ -456,7 +456,7 @@ impl CalendarApp {
                     act = Some(Do::Delete);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if !read_only && ui.button(t!("edit")).on_hover_text(t!("tip-with-keys", tip = t!("edit"), keys = "E")).clicked() {
+                    if !read_only && ui.button(t!("edit")).on_hover_text(rivet_look::keys::with_keys(t!("edit"), "E")).clicked() {
                         act = Some(Do::Edit);
                     }
                 });

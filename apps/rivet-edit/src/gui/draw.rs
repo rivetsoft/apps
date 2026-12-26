@@ -308,7 +308,7 @@ impl EditApp {
             for (side, icon, name, keys) in [(editing::Side::Files, Icon::Folder, t!("side-files"), ""), (editing::Side::Search, Icon::Search, t!("side-search"), search_keys.as_str()), (editing::Side::Git, Icon::Branch, git.as_str(), git_keys.as_str())] {
                 let on = self.side == side;
                 let tex = rivet_look::icon::texture(&ctx, icon, px);
-                let tip = if keys.is_empty() { name.to_string() } else { t!("tip-keys", words = name, keys = keys) };
+                let tip = rivet_look::keys::with_keys(name, keys);
                 let resp = toolbar::icon_button(ui, tex.as_ref(), name, &tip, true, on, true, Vec2::new(32.0, 26.0)).role(Role::Tab, name).selected(on);
                 let resp = if keys.is_empty() { resp } else { resp.described(keys) };
                 if side == editing::Side::Git && changes > 0 {

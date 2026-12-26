@@ -237,7 +237,7 @@ impl FtpApp {
                     if toolbar::icon_button(ui, Glyph::Refresh, t!("tip-refresh"), &self.tip(t!("tip-refresh"), super::menus::Cmd::Refresh), true, false, true, toolbar::SMALL_BUTTON).clicked() {
                         self.reload(side);
                     }
-                    if toolbar::icon_button(ui, Glyph::Up, t!("toolbar-up"), &t!("tip-with-keys", tip = t!("tip-up"), keys = "Backspace"), true, false, true, toolbar::SMALL_BUTTON).clicked() {
+                    if toolbar::icon_button(ui, Glyph::Up, t!("toolbar-up"), &rivet_look::keys::with_keys(t!("tip-up"), "Backspace"), true, false, true, toolbar::SMALL_BUTTON).clicked() {
                         self.go_up(side);
                     }
                     let find = self.named_icon(&ctx, &["edit-find-symbolic", "system-search-symbolic"]);

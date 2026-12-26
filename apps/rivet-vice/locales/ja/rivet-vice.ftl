@@ -81,7 +81,6 @@ keys-shift-click = Shift+クリック
 
 ## The toolbar.
 
-tip-with-keys = { $tip }（{ $keys }）
 toolbar-name = ツールバー
 tip-up = 上のフォルダーへ
 tip-open = アーカイブを開く

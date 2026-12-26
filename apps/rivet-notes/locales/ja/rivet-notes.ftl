@@ -114,7 +114,6 @@ msg-no-block = ここにはリンクできるブロックがありません。
 msg-block-id-failed = そのノートにブロックIDを追加できませんでした。書き込めるか確認してください。
 msg-hide = メッセージを非表示
 msg-hide-tip = クリックして非表示
-tip-keys = { $words }（{ $keys }）
 top-of-vault = 保管庫の最上位
 
 ## The toolbar and the status bar.

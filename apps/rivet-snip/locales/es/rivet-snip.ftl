@@ -114,7 +114,6 @@ tip-tool = { $tool }. { $what }
 
 ## The toolbar and the bar at the bottom.
 
-tip-with-keys = { $tip } ({ $keys })
 toolbar-save = Guardar
 toolbar-copy = Copiar
 colors = Color
