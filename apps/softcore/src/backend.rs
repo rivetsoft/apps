@@ -235,13 +235,18 @@ pub fn draw_frame(state: &mut State) {
 
 /// The shortest time between two frames: one refresh of the fastest display.
 fn frame_gap(state: &State) -> Duration {
-    let fastest = state.outputs.iter().filter_map(|o| o.current_mode()).map(|m| m.refresh).max().filter(|&r| r > 0).unwrap_or(60_000);
+    gap_of(state.outputs.iter().filter_map(|o| o.current_mode()).map(|m| m.refresh))
+}
+
+/// One refresh of the fastest of these refresh rates, in millihertz.
+pub(crate) fn gap_of(refreshes: impl IntoIterator<Item = i32>) -> Duration {
+    let fastest = refreshes.into_iter().max().filter(|&r| r > 0).unwrap_or(60_000);
     Duration::from_secs_f64(1000.0 / fastest as f64)
 }
 
 /// What asks for the next frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Why {
+pub(crate) enum Why {
     /// Something changed, or is still moving.
     Changed,
     /// A display that draws as soon as something changes has shown its frame.
@@ -256,7 +261,7 @@ enum Why {
 /// What a frame asked for in turn, and a display with nothing new, wait a refresh as
 /// everywhere else (`gap`), and never past the time of a display that draws late. So does
 /// what is drawn while no display is free to show it (none plugged in, or all turned off).
-fn wait_for(free: crate::udev::Free, now: Instant, since_draw: Duration, gap: Duration, why: Why) -> Duration {
+pub(crate) fn wait_for(free: crate::udev::Free, now: Instant, since_draw: Duration, gap: Duration, why: Why) -> Duration {
     if free.due {
         return Duration::ZERO;
     }
@@ -290,42 +295,65 @@ pub fn frame_shown(state: &mut State, at_once: bool) {
     schedule(state, if at_once { Why::Shown } else { Why::Changed });
 }
 
-fn schedule(state: &mut State, why: Why) {
-    if state.frame_timer.is_some() || !(state.redraw || state.animating) {
-        return;
+/// What the frame loop does when asked for a frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Next {
+    /// Nothing: a wait is set already, nothing asked, or no display is free to show a frame.
+    Rest,
+    Draw,
+    /// Draw when the wait is up.
+    Wait(Duration),
+}
+
+/// What the frame loop does: with a wait set (`timer`) it is that wait's frame, and with
+/// nothing `wanted` or every display `waiting` for its frame to be shown, nothing.
+pub(crate) fn next(timer: bool, wanted: bool, waiting: bool, why: Why, wait: impl FnOnce() -> Duration) -> Next {
+    if timer || !wanted || waiting {
+        return Next::Rest;
     }
-    match &state.backend {
-        None => return,
-        Some(Backend::Udev(u)) if u.waiting() => return,
-        _ => {}
-    }
-    let gap = frame_gap(state).saturating_sub(state.last_draw.elapsed());
-    let wait = match &state.backend {
-        Some(Backend::Udev(u)) => {
-            let now = Instant::now();
-            wait_for(u.free(now), now, state.last_draw.elapsed(), gap, why)
-        }
-        _ => gap,
-    };
+    let wait = wait();
     // A frame that asks for another is never followed by it here: the loop goes round
     // first, so a display's refresh and what was typed meanwhile are heard in between.
-    if wait.is_zero() && why != Why::Drawn {
-        draw_frame(state);
-        // What drawing asked for in turn (a picker's pictures, a slide's next step) is a
-        // frame later.
-        if state.redraw || state.animating {
-            schedule(state, Why::Drawn);
+    if wait.is_zero() && why != Why::Drawn { Next::Draw } else { Next::Wait(wait) }
+}
+
+fn schedule(state: &mut State, why: Why) {
+    let waiting = match &state.backend {
+        None => return,
+        Some(Backend::Udev(u)) => u.waiting(),
+        _ => false,
+    };
+    let wait = || {
+        let gap = frame_gap(state).saturating_sub(state.last_draw.elapsed());
+        match &state.backend {
+            Some(Backend::Udev(u)) => {
+                let now = Instant::now();
+                wait_for(u.free(now), now, state.last_draw.elapsed(), gap, why)
+            }
+            _ => gap,
         }
-        return;
-    }
-    let timer = state.handle.insert_source(Timer::from_duration(wait), |_, _, state| {
-        state.frame_timer = None;
-        draw_frame(state);
-        TimeoutAction::Drop
-    });
-    match timer {
-        Ok(t) => state.frame_timer = Some(t),
-        Err(e) => tracing::warn!("couldn't wait for the next frame: {e}"),
+    };
+    match next(state.frame_timer.is_some(), state.redraw || state.animating, waiting, why, wait) {
+        Next::Rest => {}
+        Next::Draw => {
+            draw_frame(state);
+            // What drawing asked for in turn (a picker's pictures, a slide's next step) is a
+            // frame later.
+            if state.redraw || state.animating {
+                schedule(state, Why::Drawn);
+            }
+        }
+        Next::Wait(wait) => {
+            let timer = state.handle.insert_source(Timer::from_duration(wait), |_, _, state| {
+                state.frame_timer = None;
+                draw_frame(state);
+                TimeoutAction::Drop
+            });
+            match timer {
+                Ok(t) => state.frame_timer = Some(t),
+                Err(e) => tracing::warn!("couldn't wait for the next frame: {e}"),
+            }
+        }
     }
 }
 
