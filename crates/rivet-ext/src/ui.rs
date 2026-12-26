@@ -9,6 +9,7 @@ use crate::host::{Host, Row};
 use crate::manifest::SettingKind;
 use rivet_i18n::t;
 
+pub mod cover;
 mod get;
 
 /// The icons of the Plugins page in Preferences' sidebar, first found wins.

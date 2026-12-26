@@ -30,7 +30,7 @@ rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-usage = { path = "../../crates/rivet-usage" }
 # Files in the launcher, found by their names and what's in them; its indexer is this program's `index` helper.
 rivet-search = { path = "../../crates/rivet-search" }
-rivet-ext = { path = "../../crates/rivet-ext" }
+rivet-ext = { path = "../../crates/rivet-ext", features = ["ui"] }
 rivet-cursor = { path = "../../crates/rivet-cursor" }
 # Rivet's dynamic icon theme: the Appearance card, and drawing it again as the colors change.
 rivet-icons = { path = "../../crates/rivet-icons" }
