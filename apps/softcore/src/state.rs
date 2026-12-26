@@ -208,6 +208,8 @@ pub struct State {
     /// Displays that are plugged in and turned off in the settings: still listed, so they
     /// can be turned on again.
     pub off_outputs: Vec<OffOutput>,
+    /// Where each display was when it went, by `lid::identity`, so it comes back there.
+    pub output_places: HashMap<String, (i32, i32)>,
     /// The laptop's lid is closed (as libinput last said; open until it says otherwise).
     pub lid_closed: bool,
     /// The window that gets every key while it has the focus, Softcore's own bindings
@@ -446,6 +448,7 @@ impl State {
             icons: Default::default(),
             overview: Default::default(),
             off_outputs: Vec::new(),
+            output_places: HashMap::new(),
             lid_closed: false,
             all_keys: None,
             casts: Default::default(),
@@ -554,13 +557,14 @@ impl State {
 
     pub fn add_output(&mut self, output: Output) {
         let rule = self.config.outputs.iter().find(|r| r.name == output.name()).cloned();
-        let x = self.outputs.iter().map(Self::output_geometry).map(|g| g.loc.x + g.size.w).max().unwrap_or(0);
-        let loc = rule.as_ref().and_then(|r| r.position).unwrap_or((x, 0));
         let scale = rule.as_ref().and_then(|r| r.scale).map(smithay::output::Scale::Fractional);
-        output.change_current_state(None, Self::rule_transform(&output, rule.as_ref()), scale, Some(loc.into()));
+        output.change_current_state(None, Self::rule_transform(&output, rule.as_ref()), scale, None);
         let size = Self::output_size(&output);
         let props = output.physical_properties();
         let ident = crate::lid::identity(&output.name(), &props.make, &props.model, &props.serial_number);
+        let others: Vec<_> = self.outputs.iter().map(Self::output_geometry).map(|g| (g.loc.x, g.loc.y, g.size.w, g.size.h)).collect();
+        let loc = crate::lid::place(rule.as_ref().and_then(|r| r.position), self.output_places.get(&ident).copied(), (size.w, size.h), &others);
+        output.change_current_state(None, None, None, Some(loc.into()));
         self.layout.add_monitor_as(&output.name(), &ident, (size.w, size.h));
         self.layout.set_scroll(&output.name(), rule.as_ref().and_then(|r| r.scroll));
         self.layout.set_output_layout(&output.name(), rule.as_ref().and_then(|r| r.layout));
@@ -631,6 +635,9 @@ impl State {
         for layer in layers {
             layer.layer_surface().send_close();
         }
+        let props = output.physical_properties();
+        let loc = output.current_location();
+        self.output_places.insert(crate::lid::identity(&output.name(), &props.make, &props.model, &props.serial_number), (loc.x, loc.y));
         self.outputs.retain(|o| o != output);
         self.layout.remove_monitor(&output.name());
         self.lock.surfaces.retain(|(o, _)| o != output);

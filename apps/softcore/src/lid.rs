@@ -39,9 +39,40 @@ pub fn pointer_after(pos: (f64, f64), displays: &[(i32, i32, i32, i32)]) -> Opti
     displays.iter().min_by(|a, b| away(a).total_cmp(&away(b))).map(|&(x, y, w, h)| (x as f64 + w as f64 / 2.0, y as f64 + h as f64 / 2.0))
 }
 
+/// Where a display goes as it is added, given the displays in use (x, y, width, height):
+/// where its `position=` line puts it; else where it was when it went, while nothing in use
+/// covers any of that; else to the right of them all, level with the top (0, 0 for the first).
+pub fn place(rule: Option<(i32, i32)>, last: Option<(i32, i32)>, size: (i32, i32), others: &[(i32, i32, i32, i32)]) -> (i32, i32) {
+    let free = |(x, y): (i32, i32)| others.iter().all(|&(ox, oy, ow, oh)| x >= ox + ow || ox >= x + size.0 || y >= oy + oh || oy >= y + size.1);
+    rule.or(last.filter(|&p| free(p))).unwrap_or((others.iter().map(|&(x, _, w, _)| x + w).max().unwrap_or(0), 0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_display_comes_back_where_it_was_when_that_is_free() {
+        let right = (1280, 0, 1024, 768);
+        assert_eq!(place(None, Some((0, 0)), (1280, 800), &[right]), (0, 0));
+        // Its corner touching another display's edge is still free.
+        assert_eq!(place(None, Some((256, 768)), (1024, 768), &[(0, 0, 1280, 768)]), (256, 768));
+    }
+
+    #[test]
+    fn a_display_whose_place_is_taken_goes_right_of_the_others() {
+        let there = (0, 0, 1920, 1080);
+        assert_eq!(place(None, Some((0, 0)), (1280, 800), &[there]), (1920, 0));
+        // Overlapping by a little is taken too.
+        assert_eq!(place(None, Some((1900, 500)), (1280, 800), &[there, (3000, 0, 800, 600)]), (3800, 0));
+    }
+
+    #[test]
+    fn a_position_in_the_settings_wins_and_the_first_display_starts_at_zero() {
+        assert_eq!(place(Some((-1280, 200)), Some((0, 0)), (1280, 800), &[(0, 0, 1920, 1080)]), (-1280, 200));
+        assert_eq!(place(None, None, (1280, 800), &[]), (0, 0));
+        assert_eq!(place(None, None, (1280, 800), &[(0, 0, 1920, 1080)]), (1920, 0));
+    }
 
     #[test]
     fn the_pointer_moves_to_the_middle_of_the_nearest_display_left() {

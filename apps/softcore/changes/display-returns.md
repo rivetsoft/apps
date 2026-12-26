@@ -1,0 +1,1 @@
+- A display that comes back after it was unplugged, turned off, or changed resolution, or after the lid opens, goes back where it was instead of landing to the right of the others. A `position` in the settings still wins, and if another display now covers its old place it goes to the right as before.
