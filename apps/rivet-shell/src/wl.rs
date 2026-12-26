@@ -32,9 +32,9 @@ use smithay_client_toolkit::data_device_manager::DataDeviceManagerState;
 use smithay_client_toolkit::data_device_manager::data_device::DataDevice;
 use smithay_client_toolkit::data_device_manager::data_offer::DragOffer;
 use smithay_client_toolkit::data_device_manager::data_source::DragSource;
-use smithay_client_toolkit::{delegate_data_device, delegate_compositor, delegate_keyboard, delegate_layer, delegate_output, delegate_pointer, delegate_registry, delegate_seat, delegate_shm, registry_handlers};
+use smithay_client_toolkit::{delegate_data_device, delegate_compositor, delegate_keyboard, delegate_layer, delegate_output, delegate_pointer, delegate_registry, delegate_seat, delegate_shm, delegate_touch, registry_handlers};
 use wayland_client::globals::registry_queue_init;
-use wayland_client::protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface};
+use wayland_client::protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface, wl_touch};
 use wayland_client::{Connection, Dispatch, QueueHandle};
 use wayland_protocols::wp::idle_inhibit::zv1::client::zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1;
 use wayland_protocols::wp::idle_inhibit::zv1::client::zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1;
@@ -155,6 +155,10 @@ struct Surf {
     /// The pointer is on it, or when it left.
     hovered: bool,
     left_at: Option<Instant>,
+    /// Where the mouse's pointer is on it, while it is.
+    pointer_at: Option<Pos2>,
+    /// The fingers down on it (rivet_look::touch).
+    fingers: rivet_look::touch::Fingers,
     // ---- a sub panel's
     /// When the pointer came onto it.
     entered: Option<Instant>,
@@ -235,6 +239,9 @@ pub struct Shell {
     sweep_at: Option<Instant>,
     sweep_next: Instant,
     pointer: Option<ThemedPointer>,
+    /// The touchscreen, and the surface each finger down landed on.
+    touch: Option<wl_touch::WlTouch>,
+    touch_on: std::collections::HashMap<i32, wl_surface::WlSurface>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
     /// The event loop, where a held key's repeats are timed.
     handle: LoopHandle<'static, Shell>,
@@ -275,6 +282,9 @@ pub struct Shell {
     /// The clipboard history, read on its own thread.
     clip: crate::clip::ClipLive,
     clip_gen: u64,
+    /// Files for the launcher, found by the indexer's helper.
+    finder: crate::find::Finder,
+    finder_gen: u64,
     apps: Vec<rivet_xdg::launch::DesktopApp>,
     /// The program that marks pictures up, found again when the app list or the settings
     /// change (None: none is installed, and Edit Image is left out).
@@ -344,6 +354,11 @@ pub struct Shell {
     blur_cap: bool,
     // ---- the on-screen keyboard (osk.rs)
     osk: crate::osk::Osk,
+    /// Where the pointer last was over the keyboard, on its screen (from the left and the
+    /// bottom, as its margins count), and while its grip is dragged, where the keyboard and the
+    /// pointer were when the drag took hold.
+    osk_at: Option<(f32, f32)>,
+    osk_drag: Option<((i32, i32), (f32, f32))>,
     /// The compositor's virtual keyboards, and the one the on-screen keyboard types through
     /// while it shows.
     vk_mgr: Option<ZwpVirtualKeyboardManagerV1>,
@@ -430,6 +445,12 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
     let clip = crate::clip::ClipLive::start(settings.clip_on, settings.clip_length, settings.clip_keep, move || {
         let _ = clip_tx.send(Msg::Wake);
     });
+    let find_tx = std::sync::Mutex::new(tx.clone());
+    let finder = crate::find::Finder::start(&settings, move || {
+        if let Ok(t) = find_tx.lock() {
+            let _ = t.send(Msg::Wake);
+        }
+    });
     let tray = crate::tray::TrayLive::new(move || {
         if let Ok(t) = wake_tx.lock() {
             let _ = t.send(Msg::Wake);
@@ -484,6 +505,8 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
         shm,
         surfs: Vec::new(),
         pointer: None,
+        touch: None,
+        touch_on: Default::default(),
         keyboard: None,
         handle: handle.clone(),
         kb_mods: egui::Modifiers::NONE,
@@ -514,6 +537,8 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
         appmenu_want: None,
         clip,
         clip_gen: 0,
+        finder,
+        finder_gen: 0,
         apps,
         editor,
         popup: None,
@@ -565,6 +590,8 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
         blur_mgr,
         blur_cap: false,
         osk: Default::default(),
+        osk_at: None,
+        osk_drag: None,
         vk_mgr,
         vk: None,
         im_mgr,
@@ -755,7 +782,7 @@ impl Shell {
             kit,
             tex,
             pool,
-            events: Vec::new(),
+            events: self.touch.iter().map(|_| rivet_look::touch::known()).collect(),
             modifiers: egui::Modifiers::NONE,
             start,
             // A sub panel starts rolled up, unless it was left open.
@@ -764,6 +791,8 @@ impl Shell {
             collapsed: rolled,
             hovered: false,
             left_at: None,
+            pointer_at: None,
+            fingers: Default::default(),
             entered: None,
             reveal_at: None,
             summon: None,
@@ -1510,6 +1539,8 @@ impl Shell {
                     ("unlock", _) => self.locker.unlock(),
                     ("settings", _) => open_settings(None),
                     ("reload", _) => self.reload_settings(true),
+                    // Settings' Rebuild: the launcher's index of files, from nothing.
+                    ("reindex", _) => self.finder.rebuild(),
                     // The Settings window saved: take it now rather than at the next tick.
                     ("changed", _) => self.reload_settings(false),
                     ("wallpaper", "random" | "next" | "previous") => {
@@ -1757,6 +1788,13 @@ impl Shell {
             let pop = self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Clipboard { .. } | PopupKind::Launcher { .. }));
             self.redraw_kinds(if pop { &[Kind::Panel, Kind::Popup] } else { &[Kind::Panel] });
         }
+        let fg = self.finder.generation();
+        if fg != self.finder_gen {
+            self.finder_gen = fg;
+            if self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Launcher { .. })) {
+                self.redraw_kinds(&[Kind::Popup]);
+            }
+        }
         let wg = self.weather.generation();
         if wg != self.weather_gen {
             self.weather_gen = wg;
@@ -1928,6 +1966,7 @@ impl Shell {
         if (old.clip_on, old.clip_length, old.clip_keep) != (s.clip_on, s.clip_length, s.clip_keep) {
             self.clip.run(crate::clip::Job::Set { on: s.clip_on, length: s.clip_length, keep: s.clip_keep });
         }
+        self.finder.set(&s);
         if old.ask_passwords != s.ask_passwords {
             self.set_polkit();
         }
@@ -2035,6 +2074,7 @@ impl Shell {
                 eprintln!("rivet-shell: {}", t!("osk-no-layout"));
                 return;
             }
+            self.clamp_osk();
             let surf = self.new_surf(Kind::Osk, None, 0);
             self.surfs.push(surf);
             self.osk.shown = true;
@@ -2044,6 +2084,8 @@ impl Shell {
                 self.osk_do(o);
             }
             self.surfs.retain(|s| s.kind != Kind::Osk);
+            self.osk_at = None;
+            self.osk_drag = None;
             if let Some(vk) = self.vk.take() {
                 vk.destroy();
             }
@@ -2066,18 +2108,53 @@ impl Shell {
             Out::Hide => self.osk_show(false, false),
             Out::Float(on) => self.change_settings(|s| s.osk_float = on),
             Out::Size(by) => self.change_settings(|s| s.osk_size = crate::osk::step_size(s.osk_size, by)),
-            Out::Move(by) => {
-                self.s.osk_x = (self.s.osk_x + by.x.round() as i32).max(0);
-                self.s.osk_y = (self.s.osk_y - by.y.round() as i32).max(0);
-                if let Some(surf) = self.surfs.iter().find(|s| s.kind == Kind::Osk) {
-                    shape_osk(&surf.layer, &self.s);
-                    surf.layer.commit();
+            Out::Grab => self.osk_drag = self.osk_at.map(|at| ((self.s.osk_x, self.s.osk_y), at)),
+            Out::Drag => {
+                let (Some((from, grab)), Some(now)) = (self.osk_drag, self.osk_at) else { return };
+                let to = crate::osk::dragged(from, grab, now, self.osk_size(), self.osk_screen());
+                if to != (self.s.osk_x, self.s.osk_y) {
+                    (self.s.osk_x, self.s.osk_y) = to;
+                    if let Some(surf) = self.surfs.iter().find(|s| s.kind == Kind::Osk) {
+                        shape_osk(&surf.layer, &self.s);
+                        surf.layer.commit();
+                    }
                 }
             }
             Out::Moved => {
-                self.s.save();
-                self.s_mtime = crate::config::mtime();
+                if self.osk_drag.take().is_some() {
+                    self.s.save();
+                    self.s_mtime = crate::config::mtime();
+                }
             }
+        }
+    }
+
+    /// The floating keyboard's size in points.
+    fn osk_size(&self) -> (u32, u32) {
+        let (w, h) = crate::osk::size(&self.s);
+        (w.unwrap_or(0), h)
+    }
+
+    /// The size of the screen the keyboard is on (or will be: the first), in points.
+    fn osk_screen(&self) -> Option<(u32, u32)> {
+        let name = self.surfs.iter().find(|s| s.kind == Kind::Osk).map(|s| s.output_name.as_str()).unwrap_or_default();
+        let infos: Vec<_> = self.output_state.outputs().filter_map(|o| self.output_state.info(&o)).collect();
+        let info = infos.iter().find(|i| !name.is_empty() && i.name.as_deref() == Some(name)).or(infos.first())?;
+        info.logical_size.map(|(w, h)| (w.max(0) as u32, h.max(0) as u32))
+    }
+
+    /// Bring a floating keyboard left off its screen (by an older drag, or a smaller screen)
+    /// back onto it, and keep that.
+    fn clamp_osk(&mut self) {
+        if !self.s.osk_float || self.osk_drag.is_some() {
+            return;
+        }
+        let Some(screen) = self.osk_screen() else { return };
+        let to = crate::osk::clamp((self.s.osk_x, self.s.osk_y), self.osk_size(), screen);
+        if to != (self.s.osk_x, self.s.osk_y) {
+            (self.s.osk_x, self.s.osk_y) = to;
+            self.s.save();
+            self.s_mtime = crate::config::mtime();
         }
     }
 
@@ -2095,6 +2172,7 @@ impl Shell {
                 self.osk_show(false, false);
             }
         }
+        self.clamp_osk();
         if let Some(surf) = self.surfs.iter_mut().find(|s| s.kind == Kind::Osk) {
             shape_osk(&surf.layer, &self.s);
             surf.layer.commit();
@@ -2393,6 +2471,12 @@ impl Shell {
         let night = self.night.tile(&self.s);
         // Dimming: darker over a second and a half.
         let dim = self.dim_at.map(|t| (t.elapsed().as_secs_f32() / 1.5).min(1.0)).unwrap_or(0.0);
+        // The launcher's words, asked of the file indexer (it answers on its own time).
+        let asked = match (kind, self.popup.as_ref().map(|p| &p.kind)) {
+            (Kind::Popup, Some(PopupKind::Launcher { query, .. })) => Some(query.clone()),
+            _ => None,
+        };
+        let files = asked.and_then(|q| self.finder.ask(&q));
         let extra = Extra {
             sweep: None,
             light_moves: false,
@@ -2417,6 +2501,7 @@ impl Shell {
             viz: self.viz.able().then(|| if matches!(kind, Kind::Panel | Kind::Popup) { self.viz.get() } else { Vec::new() }),
             drop: if kind == Kind::Dock { self.drag_in.as_ref().map(|d| ui::DockDrop { pos: d.pos, mimes: d.mimes.clone() }) } else { None },
             clip: if matches!(kind, Kind::Panel | Kind::Popup) { self.clip.get() } else { None },
+            files,
             can_edit: self.editor.is_some(),
             appmenu: if matches!(kind, Kind::Panel | Kind::Popup) { self.appmenu.get() } else { Default::default() },
             appmenu_open: self.popup.as_ref().and_then(|p| if let PopupKind::AppMenu { menu, .. } = p.kind { Some(menu) } else { None }),
@@ -3059,6 +3144,14 @@ impl Shell {
                     eprintln!("rivet-shell: {e}");
                 }
             }
+            Act::ShowFile(path) => {
+                if let Some(dir) = path.parent()
+                    && let Err(e) = rivet_xdg::launch::show_folder(dir)
+                {
+                    eprintln!("rivet-shell: {e}");
+                }
+                self.close_popup();
+            }
             Act::DragOut(path) => self.drag_out(path),
             Act::Favorite(id) => {
                 let apps = self.apps.clone();
@@ -3224,6 +3317,12 @@ impl CompositorHandler for Shell {
             s.output_name = name;
             s.dirty = true;
         }
+        // The keyboard learns its screen, and comes back onto it if it was left off it.
+        let name = self.output_state.info(output).and_then(|i| i.name).unwrap_or_default();
+        if let Some(s) = self.surfs.iter_mut().find(|s| s.layer.wl_surface() == surface && s.kind == Kind::Osk && s.output_name != name) {
+            s.output_name = name;
+            self.sync_osk();
+        }
     }
     fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
 }
@@ -3242,6 +3341,9 @@ impl OutputHandler for Shell {
         for s in self.surfs.iter_mut().filter(|s| s.output.as_ref() == Some(&output)) {
             s.output_name = name.clone();
             s.dirty = true;
+        }
+        if self.osk.shown {
+            self.sync_osk();
         }
     }
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, output: wl_output::WlOutput) {
@@ -3299,6 +3401,13 @@ impl SeatHandler for Shell {
             let surface = self.compositor.create_surface(qh);
             self.pointer = self.seat_state.get_pointer_with_theme(qh, &seat, self.shm.wl_shm(), surface, ThemeSpec::default()).ok();
         }
+        if cap == Capability::Touch && self.touch.is_none() {
+            self.touch = self.seat_state.get_touch(qh, &seat).ok();
+            for s in &mut self.surfs {
+                s.events.push(rivet_look::touch::known());
+                s.dirty = true;
+            }
+        }
         if cap == Capability::Keyboard && self.keyboard.is_none() {
             // With repeats, so a held arrow keeps moving through a list and held Backspace keeps
             // deleting, at the rate the compositor sets.
@@ -3308,6 +3417,14 @@ impl SeatHandler for Shell {
     fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat, cap: Capability) {
         if cap == Capability::Pointer {
             self.pointer = None;
+        }
+        if cap == Capability::Touch
+            && let Some(t) = self.touch.take()
+        {
+            self.fingers_taken();
+            if wayland_client::Proxy::version(&t) >= 3 {
+                t.release();
+            }
         }
         if cap == Capability::Keyboard
             && let Some(k) = self.keyboard.take()
@@ -3327,6 +3444,9 @@ impl PointerHandler for Shell {
             }
             let pos = Pos2::new(e.position.0 as f32, e.position.1 as f32);
             let mods = self.kb_mods;
+            if self.surfs[i].kind == Kind::Osk && matches!(e.kind, PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. }) {
+                self.osk_at = Some(crate::osk::on_screen((self.s.osk_x, self.s.osk_y), self.surfs[i].size.1, pos));
+            }
             let s = &mut self.surfs[i];
             match &e.kind {
                 PointerEventKind::Enter { .. } if s.kind == Kind::Corner => {
@@ -3339,6 +3459,7 @@ impl PointerHandler for Shell {
                 }
                 PointerEventKind::Enter { .. } => {
                     s.hovered = true;
+                    s.pointer_at = Some(pos);
                     s.left_at = None;
                     s.entered = Some(Instant::now());
                     if s.collapsed {
@@ -3357,6 +3478,7 @@ impl PointerHandler for Shell {
                 }
                 PointerEventKind::Leave { .. } => {
                     s.hovered = false;
+                    s.pointer_at = None;
                     s.reveal_at = None;
                     // Passing over a rolled-up sub panel's edge isn't a visit to linger after.
                     let passing = s.collapsed && s.kind == Kind::Panel && self.s.panels.get(s.idx).is_some_and(|p| p.sub.is_some());
@@ -3365,6 +3487,7 @@ impl PointerHandler for Shell {
                     s.events.push(egui::Event::PointerGone);
                 }
                 PointerEventKind::Motion { .. } => {
+                    s.pointer_at = Some(pos);
                     // Pausing on the side a panel's sub panels roll out from opens them.
                     if s.kind == Kind::Panel {
                         let full = Rect::from_min_size(Pos2::ZERO, Vec2::new(s.size.0 as f32, s.size.1 as f32));
@@ -3403,6 +3526,84 @@ impl PointerHandler for Shell {
             }
             s.dirty = true;
         }
+    }
+}
+
+impl Shell {
+    /// Every finger is off the screen, or was taken back: nothing they pressed is clicked.
+    fn fingers_taken(&mut self) {
+        self.touch_on.clear();
+        for s in self.surfs.iter_mut().filter(|s| s.fingers.any()) {
+            s.fingers.cancel(s.pointer_at, &mut s.events);
+            if s.pointer_at.is_none() {
+                s.hovered = false;
+                s.left_at = (!s.shut).then(Instant::now);
+                s.shut = false;
+            }
+            s.dirty = true;
+        }
+    }
+}
+
+/// Fingers on a touchscreen (rivet_look::touch has what egui makes of them). A finger down on a panel
+/// or the dock counts as the pointer being there, so one that hides stays out while it's used.
+impl smithay_client_toolkit::seat::touch::TouchHandler for Shell {
+    fn down(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, serial: u32, _: u32, surface: wl_surface::WlSurface, id: i32, position: (f64, f64)) {
+        let Some(i) = self.index_of(&surface) else { return };
+        let pos = Pos2::new(position.0 as f32, position.1 as f32);
+        let mods = self.kb_mods;
+        let s = &mut self.surfs[i];
+        if s.kind == Kind::Corner {
+            return;
+        }
+        // A tap on a rolled-up sub panel's handle opens it straight away, as a click does.
+        let sub = self.s.panels.get(s.idx).and_then(|p| p.sub.as_ref()).filter(|x| x.reveal && !x.stay);
+        if s.kind == Kind::Panel
+            && s.collapsed
+            && let Some(sub) = sub
+        {
+            s.summon = Some(Instant::now() + Duration::from_secs_f32(sub.secs));
+            s.shut = false;
+            s.left_at = None;
+            s.dirty = true;
+            return;
+        }
+        self.press_serial = serial;
+        self.touch_on.insert(id, surface);
+        if s.fingers.down(id, pos, mods, &mut s.events) {
+            s.hovered = true;
+            s.left_at = None;
+            s.entered = Some(Instant::now());
+        }
+        s.dirty = true;
+    }
+
+    fn up(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: u32, _: u32, id: i32) {
+        let Some(i) = self.touch_on.remove(&id).and_then(|surface| self.index_of(&surface)) else { return };
+        let mods = self.kb_mods;
+        let s = &mut self.surfs[i];
+        if s.fingers.up(id, s.pointer_at, mods, &mut s.events) && s.pointer_at.is_none() {
+            s.hovered = false;
+            s.reveal_at = None;
+            s.left_at = (!s.shut).then(Instant::now);
+            s.shut = false;
+        }
+        s.dirty = true;
+    }
+
+    fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: u32, id: i32, position: (f64, f64)) {
+        let Some(i) = self.touch_on.get(&id).and_then(|surface| self.index_of(surface)) else { return };
+        let s = &mut self.surfs[i];
+        s.fingers.moved(id, Pos2::new(position.0 as f32, position.1 as f32), &mut s.events);
+        s.dirty = true;
+    }
+
+    fn shape(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: i32, _: f64, _: f64) {}
+
+    fn orientation(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch, _: i32, _: f64) {}
+
+    fn cancel(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_touch::WlTouch) {
+        self.fingers_taken();
     }
 }
 
@@ -3569,6 +3770,7 @@ delegate_shm!(Shell);
 delegate_seat!(Shell);
 delegate_keyboard!(Shell);
 delegate_pointer!(Shell);
+delegate_touch!(Shell);
 delegate_layer!(Shell);
 delegate_registry!(Shell);
 delegate_data_device!(Shell);
@@ -3633,7 +3835,8 @@ fn shape_osk(layer: &LayerSurface, s: &Settings) {
             layer.set_anchor(Anchor::BOTTOM | Anchor::LEFT);
             layer.set_size(w, h);
             layer.set_margin(0, 0, s.osk_y, s.osk_x);
-            layer.set_exclusive_zone(0);
+            // Placed from the screen's own edges, over panels and docks, as its place is kept.
+            layer.set_exclusive_zone(-1);
         }
         None => {
             layer.set_anchor(Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);

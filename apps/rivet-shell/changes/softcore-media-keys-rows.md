@@ -1,0 +1,1 @@
+- On Settings' Advanced page, volume, brightness, music and wallpaper each get their own rows under Keys, so you can give any of them keys of your own.

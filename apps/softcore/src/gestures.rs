@@ -5,6 +5,9 @@
 //! Along the strip the windows scroll. Up and down, three fingers move the workspaces and
 //! four open and close the overview (`gesture_up_down=overview` swaps the two).
 //!
+//! One finger swiped in from a touchscreen's top or bottom edge is Softcore's too: the
+//! overview or the launcher, as `touch_edge_top` and `touch_edge_bottom` say.
+//!
 //! A touchscreen's other fingers are the apps': a finger on an app that doesn't take touch
 //! works as the pointer.
 
@@ -38,6 +41,15 @@ const OVERVIEW_SCREEN: f64 = 0.4;
 /// A finger on an app without touch has to move this far before it holds the button
 /// down: a finger that lands and lifts is a click, and one joined by two more is nothing.
 const DRAG: f64 = 6.0;
+
+/// How near a display's edge a finger lands to be coming in from it, and how far in it goes
+/// before it has swiped.
+const EDGE: f64 = 12.0;
+const EDGE_SWIPE: f64 = 48.0;
+
+/// What opens the launcher (`SOFTCORE_LAUNCHER` names something else, for a session with
+/// another shell and for checks).
+const LAUNCHER: &str = "rivet-shell msg launcher";
 
 /// The left button, as Linux numbers it.
 pub const BTN_LEFT: u32 = 0x110;
@@ -107,6 +119,9 @@ enum Mode {
     /// This finger works the pointer for an app without touch: where it landed, and whether
     /// it holds the button down yet.
     Pointer { slot: TouchSlot, from: Point<f64, Logical>, held: bool },
+    /// This finger landed on a display's edge (its top, or its bottom): Softcore's if it
+    /// swipes in, and the app's under it, from where it landed, if it does anything else.
+    Edge { slot: TouchSlot, from: Point<f64, Logical>, top: bool },
     /// Softcore's, until every finger is up.
     Softcore,
     /// Nobody's, until every finger is up.
@@ -114,6 +129,18 @@ enum Mode {
 }
 
 impl Touches {
+    /// Who the fingers down now are going to, for `softcore msg debug touch`: the app's own
+    /// touch, the pointer for an app without it, Softcore, or not yet known (an edge).
+    pub fn going_to(&self) -> &'static str {
+        match self.mode {
+            Mode::Apps => "touch",
+            Mode::Pointer { .. } => "pointer",
+            Mode::Edge { .. } => "edge",
+            Mode::Softcore => "softcore",
+            Mode::Done => "nobody",
+        }
+    }
+
     fn place(&mut self, slot: TouchSlot, pos: Point<f64, Logical>) -> Option<Point<f64, Logical>> {
         match self.at.iter_mut().find(|(s, _)| *s == slot) {
             Some((_, p)) => Some(std::mem::replace(p, pos)),
@@ -219,7 +246,9 @@ impl State {
     }
 
     pub fn touch_down(&mut self, slot: TouchSlot, pos: Point<f64, Logical>, time: InputTime) {
-        let Some(touch) = self.seat.get_touch() else { return };
+        if self.seat.get_touch().is_none() {
+            return;
+        }
         self.touches.place(slot, pos);
         let fingers = self.touches.at.len();
         let mode = self.touches.mode;
@@ -229,15 +258,69 @@ impl State {
             _ if fingers == 3 && self.swipe_begin(3, true) => {
                 match mode {
                     Mode::Pointer { held: true, .. } => self.pointer_button(BTN_LEFT, ButtonState::Released, time),
-                    Mode::Apps => touch.cancel(self),
+                    Mode::Apps => self.take_back(slot, time),
                     _ => {}
                 }
                 self.touches.mode = Mode::Softcore;
                 return;
             }
-            Mode::Pointer { .. } => return,
+            Mode::Pointer { .. } | Mode::Edge { .. } => return,
             Mode::Apps => {}
         }
+        if fingers == 1
+            && let Some(top) = self.edge_at(pos)
+        {
+            self.touches.mode = Mode::Edge { slot, from: pos, top };
+            return;
+        }
+        self.finger_lands(slot, pos, time, fingers);
+    }
+
+    /// Tell the apps their fingers were taken back. Smithay cancels only inside a frame that
+    /// has an event in it, and a finger landing for Softcore (`but`) is no event of theirs, so
+    /// one of their fingers is first said to be where it already is.
+    fn take_back(&mut self, but: TouchSlot, time: InputTime) {
+        let Some(touch) = self.seat.get_touch() else { return };
+        if let Some((slot, pos)) = self.touches.at.iter().find(|(s, _)| *s != but).copied() {
+            let under = self.surface_under(pos);
+            touch.motion(self, under, &MotionEvent { slot, location: pos, time });
+        }
+        touch.cancel(self);
+    }
+
+    /// The edge of a display this point is on, if a finger swiped in from it does something:
+    /// true for the top, false for the bottom.
+    fn edge_at(&self, pos: Point<f64, Logical>) -> Option<bool> {
+        use softcore_settings::EdgeSwipe::Nothing;
+        if !self.config.touch_gestures || !self.gestures_free() {
+            return None;
+        }
+        let g = State::output_geometry(self.output_at(pos)?);
+        let (top, bottom) = (pos.y - g.loc.y as f64, (g.loc.y + g.size.h) as f64 - pos.y);
+        if top < EDGE && self.config.touch_edge_top != Nothing {
+            Some(true)
+        } else if bottom <= EDGE && self.config.touch_edge_bottom != Nothing {
+            Some(false)
+        } else {
+            None
+        }
+    }
+
+    /// A finger swiped in from the top edge (`top`) or the bottom.
+    fn edge_swiped(&mut self, top: bool) {
+        use softcore_settings::EdgeSwipe;
+        match if top { self.config.touch_edge_top } else { self.config.touch_edge_bottom } {
+            EdgeSwipe::Nothing => {}
+            EdgeSwipe::Overview => self.set_overview(!self.overview.on),
+            EdgeSwipe::Launcher => self.spawn(&std::env::var("SOFTCORE_LAUNCHER").unwrap_or_else(|_| LAUNCHER.into())),
+        }
+        self.queue_redraw();
+    }
+
+    /// A finger that is the apps' lands: on an app that takes touch as a touch, and on one
+    /// that doesn't as the pointer.
+    fn finger_lands(&mut self, slot: TouchSlot, pos: Point<f64, Logical>, time: InputTime, fingers: usize) {
+        let Some(touch) = self.seat.get_touch() else { return };
         if fingers == 1 && !self.lock.locked {
             // A finger put down gives the keyboard to what it lands on, as a click does.
             self.touched(pos);
@@ -275,7 +358,20 @@ impl State {
                 }
                 self.pointer_moved(pos, time);
             }
-            Mode::Pointer { .. } | Mode::Done => {}
+            Mode::Edge { slot: s, from, top } if s == slot => {
+                let gone = pos - from;
+                let inward = if top { gone.y } else { -gone.y };
+                if inward >= EDGE_SWIPE && inward > gone.x.abs() {
+                    self.touches.mode = Mode::Done;
+                    self.edge_swiped(top);
+                } else if gone.x.abs() >= DECIDE * 2.0 && gone.x.abs() > inward.abs() {
+                    // Along the edge, not in from it: the app's, from where it landed.
+                    self.touches.mode = Mode::Apps;
+                    self.finger_lands(slot, from, time, 1);
+                    self.touch_motion(slot, pos, time);
+                }
+            }
+            Mode::Pointer { .. } | Mode::Edge { .. } | Mode::Done => {}
             Mode::Apps => {
                 let under = self.surface_under(pos);
                 touch.motion(self, under, &MotionEvent { slot, location: pos, time });
@@ -287,6 +383,13 @@ impl State {
         let Some(touch) = self.seat.get_touch() else { return };
         self.touches.lift(slot);
         let none_left = self.touches.at.is_empty();
+        if let Mode::Edge { slot: s, from, .. } = self.touches.mode
+            && s == slot
+        {
+            // It landed on the edge and lifted: a tap on what is there.
+            self.touches.mode = Mode::Apps;
+            self.finger_lands(slot, from, time, 1);
+        }
         match self.touches.mode {
             Mode::Softcore => {
                 if none_left {
@@ -302,7 +405,7 @@ impl State {
                 self.pointer_button(BTN_LEFT, ButtonState::Released, time);
                 self.touches.mode = Mode::Done;
             }
-            Mode::Pointer { .. } | Mode::Done => {}
+            Mode::Pointer { .. } | Mode::Edge { .. } | Mode::Done => {}
             Mode::Apps => touch.up(self, &UpEvent { slot, serial: SERIAL_COUNTER.next_serial(), time }),
         }
         if none_left {
@@ -321,14 +424,10 @@ impl State {
     /// The touchscreen took every finger back.
     pub fn touch_cancel(&mut self, time: InputTime) {
         match self.touches.mode {
-            Mode::Apps => {
-                if let Some(touch) = self.seat.get_touch() {
-                    touch.cancel(self);
-                }
-            }
+            Mode::Apps => self.take_back(TouchSlot::from(None), time),
             Mode::Pointer { held: true, .. } => self.pointer_button(BTN_LEFT, ButtonState::Released, time),
             Mode::Softcore => self.swipe_end(time, true),
-            Mode::Pointer { .. } | Mode::Done => {}
+            Mode::Pointer { .. } | Mode::Edge { .. } | Mode::Done => {}
         }
         self.touches = Touches::default();
     }
@@ -465,6 +564,105 @@ mod tests {
         s.config.touch_gestures = true;
         s.lock.locked = true;
         assert!(!s.swipe_begin(3, true));
+    }
+
+    #[test]
+    fn a_finger_in_from_the_top_or_bottom_edge_is_softcores() {
+        use softcore_settings::EdgeSwipe;
+        let (_lp, mut s) = softcore(Default::default());
+        s.config.touch_edge_bottom = EdgeSwipe::Overview;
+        // Down from the top edge: the overview opens once the finger is far enough in.
+        s.touch_down(slot(0), (600.0, 3.0).into(), at(0));
+        s.touch_motion(slot(0), (604.0, 30.0).into(), at(10));
+        assert!(!s.overview.on);
+        s.touch_motion(slot(0), (610.0, 80.0).into(), at(20));
+        assert!(s.overview.on);
+        // Going on does nothing more, and nothing is clicked when it lifts.
+        s.touch_motion(slot(0), (610.0, 300.0).into(), at(30));
+        s.touch_up(slot(0), at(40));
+        assert!(s.overview.on && s.touches == Touches::default() && s.pointer_pos != Point::from((600.0, 3.0)));
+        // Up from the bottom edge: closed again.
+        s.touch_down(slot(0), (300.0, 598.0).into(), at(100));
+        s.touch_motion(slot(0), (300.0, 500.0).into(), at(120));
+        s.touch_up(slot(0), at(140));
+        assert!(!s.overview.on);
+        // A tap on the edge is a tap on what is there, where it landed.
+        s.touch_down(slot(0), (700.0, 2.0).into(), at(200));
+        s.touch_motion(slot(0), (701.0, 4.0).into(), at(210));
+        s.touch_up(slot(0), at(240));
+        assert_eq!((s.pointer_pos, s.overview.on, s.touches.clone()), (Point::from((700.0, 2.0)), false, Touches::default()));
+        // Along the edge is a drag for what is there, from where it landed.
+        s.touch_down(slot(0), (100.0, 5.0).into(), at(300));
+        s.touch_motion(slot(0), (160.0, 9.0).into(), at(320));
+        assert!(matches!(s.touches.mode, Mode::Pointer { held: true, .. }) && s.pointer_pos == Point::from((160.0, 9.0)));
+        s.touch_up(slot(0), at(340));
+        assert!(!s.overview.on);
+        // In from the side, set to nothing, gestures off or locked: the app's from the start.
+        s.touch_down(slot(0), (2.0, 300.0).into(), at(400));
+        assert!(matches!(s.touches.mode, Mode::Pointer { .. }));
+        s.touch_up(slot(0), at(410));
+        s.config.touch_edge_top = EdgeSwipe::Nothing;
+        s.touch_down(slot(0), (600.0, 3.0).into(), at(500));
+        assert!(matches!(s.touches.mode, Mode::Pointer { .. }));
+        s.touch_up(slot(0), at(510));
+        s.config.touch_gestures = false;
+        s.touch_down(slot(0), (300.0, 598.0).into(), at(600));
+        assert!(matches!(s.touches.mode, Mode::Pointer { .. }));
+        s.touch_up(slot(0), at(610));
+        // Three fingers with the first on the edge are still the strip's.
+        s.config.touch_gestures = true;
+        s.touch_down(slot(0), (300.0, 598.0).into(), at(700));
+        s.touch_down(slot(1), (400.0, 500.0).into(), at(700));
+        s.touch_down(slot(2), (500.0, 500.0).into(), at(700));
+        assert!(s.swipe.is_some() && s.touches.mode == Mode::Softcore);
+        s.touch_cancel(at(710));
+    }
+
+    #[test]
+    fn a_pen_and_a_touchscreen_find_the_display_they_are_set_to() {
+        use smithay::backend::input::{TabletToolCapabilities, TabletToolDescriptor, TabletToolType};
+        use smithay::input::tablet::{TabletDescriptor, TabletSeatTrait};
+        let (_lp, mut s) = softcore(Default::default());
+        let second = Output::new("DP-1".into(), PhysicalProperties { size: (0, 0).into(), subpixel: Subpixel::Unknown, make: "".into(), model: "".into(), serial_number: "".into() });
+        second.change_current_state(Some(OutputMode { size: (800, 400).into(), refresh: 60_000 }), Some(Transform::Normal), None, None);
+        s.add_output(second);
+        let dp = State::output_geometry(s.outputs.iter().find(|o| o.name() == "DP-1").unwrap());
+        // Nothing said: the laptop's own screen. Said for them all, then for one by name.
+        assert_eq!(s.device_point("Some Pen", true, (0.5, 0.5)), Some(Point::from((600.0, 300.0))));
+        s.config.pen_output = "DP-1".into();
+        assert_eq!(s.device_point("Some Pen", true, (0.5, 0.5)), Some(Point::from((dp.loc.x as f64 + 400.0, dp.loc.y as f64 + 200.0))));
+        assert_eq!(s.device_point("Some Touchscreen", false, (0.5, 0.5)), Some(Point::from((600.0, 300.0))));
+        s.config.touch_output = "DP-1".into();
+        s.config.inputs.push(softcore_settings::InputRule { device: "Some*".into(), output: Some("eDP-1".into()) });
+        assert_eq!(s.device_point("Some Touchscreen", false, (1.0, 1.0)), Some(Point::from((1199.99, 599.99))));
+        assert_eq!(s.device_point("Other Touchscreen", false, (0.0, 0.0)), Some(dp.loc.to_f64()));
+        // A display that isn't there: the laptop's own.
+        s.config.pen_output = "HDMI-A-9".into();
+        assert_eq!(s.device_point("Other Pen", true, (0.0, 0.0)), Some(Point::from((0.0, 0.0))));
+
+        // The pointer goes where the pen is, and where no app takes pens its tip and buttons click.
+        let tablet = TabletDescriptor { name: "Other Pen".into(), usb_id: None, syspath: None };
+        let pen = TabletToolDescriptor { tool_type: TabletToolType::Pen, hardware_serial: 1, hardware_id_wacom: 0, capabilities: TabletToolCapabilities::PRESSURE };
+        s.seat.tablet_seat().add_wp_tablet(&s.dh.clone(), &tablet);
+        s.pen_proximity(&tablet, &pen, (250.0, 120.0).into(), true, Default::default(), at(0));
+        assert_eq!(s.pointer_pos, Point::from((250.0, 120.0)));
+        s.pen_tip(&pen, true, at(10));
+        s.pen_button(&pen, crate::devices::PEN_BUTTONS[0], ButtonState::Pressed, at(20));
+        assert_eq!(s.pen_clicks, [BTN_LEFT, 0x111]);
+        s.pen_button(&pen, crate::devices::PEN_BUTTONS[0], ButtonState::Released, at(30));
+        s.pen_axis(&pen, (300.0, 150.0).into(), Default::default(), at(40));
+        s.pen_tip(&pen, false, at(50));
+        assert!(s.pen_clicks.is_empty() && s.pointer_pos == Point::from((300.0, 150.0)));
+        // A button set to nothing clicks nothing.
+        s.config.pen_buttons = [None, Some(0x116)];
+        s.pen_button(&pen, crate::devices::PEN_BUTTONS[0], ButtonState::Pressed, at(60));
+        assert!(s.pen_clicks.is_empty());
+        s.pen_button(&pen, crate::devices::PEN_BUTTONS[0], ButtonState::Released, at(70));
+        s.pen_button(&pen, crate::devices::PEN_BUTTONS[1], ButtonState::Pressed, at(80));
+        assert_eq!(s.pen_clicks, [0x116]);
+        s.pen_button(&pen, crate::devices::PEN_BUTTONS[1], ButtonState::Released, at(90));
+        s.pen_proximity(&tablet, &pen, (300.0, 150.0).into(), false, Default::default(), at(100));
+        assert!(s.pen_clicks.is_empty());
     }
 
     #[test]

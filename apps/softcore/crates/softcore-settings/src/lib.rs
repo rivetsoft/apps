@@ -17,7 +17,7 @@ mod schema;
 
 pub use file::SettingsFile;
 pub use rules::{InputRule, LayerRule, Match, ScratchpadRule, WindowRule, WorkspaceRef, WorkspaceRule, glob, parse_input_rule};
-pub use schema::{Config, Group, Kind, SETTINGS, Setting, check, config_file, setting};
+pub use schema::{Config, EdgeSwipe, Group, Kind, SETTINGS, Setting, check, config_file, setting};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dir {
@@ -157,6 +157,33 @@ impl Sweep {
             "off" => Some(Sweep::Off),
             "focus" => Some(Sweep::Focus),
             "loop" => Some(Sweep::Loop),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        Self::NAMES[self as usize]
+    }
+}
+
+/// Whether the windows open when the session ended are opened again when the next one starts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SessionRestore {
+    Off,
+    /// A notification asks first.
+    #[default]
+    Ask,
+    Always,
+}
+
+impl SessionRestore {
+    pub const NAMES: &'static [&'static str] = &["off", "ask", "always"];
+
+    pub fn parse(v: &str) -> Option<SessionRestore> {
+        match v {
+            "off" => Some(SessionRestore::Off),
+            "ask" => Some(SessionRestore::Ask),
+            "always" => Some(SessionRestore::Always),
             _ => None,
         }
     }
@@ -324,6 +351,9 @@ pub enum Action {
     /// Every workspace at once, drawn small. None: open if shut, shut if open.
     Overview(Option<bool>),
     ToggleShortcutsInhibit,
+    /// Give the focused window every key, or take them back, whatever had them: for a window
+    /// that asks while it waits for new keys.
+    ShortcutsInhibit(bool),
     /// An app's own shortcut, by the app's id and the shortcut's (the global shortcuts portal).
     AppShortcut(String, String),
     PowerOffMonitors,
@@ -445,6 +475,8 @@ impl Action {
             "open-overview" => Action::Overview(Some(true)),
             "close-overview" => Action::Overview(Some(false)),
             "toggle-keyboard-shortcuts-inhibit" => Action::ToggleShortcutsInhibit,
+            "keyboard-shortcuts-inhibit-on" => Action::ShortcutsInhibit(true),
+            "keyboard-shortcuts-inhibit-off" => Action::ShortcutsInhibit(false),
             "power-off-monitors" => Action::PowerOffMonitors,
             "power-on-monitors" => Action::PowerOnMonitors,
             "reload-config" | "load-config-file" => Action::ReloadConfig,
@@ -519,6 +551,8 @@ impl Action {
             Action::Overview(Some(true)) => "Open the overview".into(),
             Action::Overview(Some(false)) => "Close the overview".into(),
             Action::ToggleShortcutsInhibit => "Give this window every key, or take them back".into(),
+            Action::ShortcutsInhibit(true) => "Give this window every key".into(),
+            Action::ShortcutsInhibit(false) => "Take the keys back from this window".into(),
             Action::PowerOffMonitors => "Displays off".into(),
             Action::PowerOnMonitors => "Displays on".into(),
             Action::ReloadConfig => "Read the settings again".into(),
@@ -1107,6 +1141,19 @@ mod tests {
         assert_eq!((c.input_output("Wacom Intuos Pro M Pen"), c.input_output("Wacom Intuos Pro M Pad")), (Some("HDMI-A-1"), Some("DP-2")));
         assert_eq!(c.input_output("Some Mouse"), None);
         assert_eq!(Config::from_text("gesture_up_down=sideways\n").errors.len(), 1);
+    }
+
+    #[test]
+    fn edges_pens_and_the_display_for_every_touchscreen_read() {
+        let d = Config::default();
+        assert_eq!((d.touch_edge_top, d.touch_edge_bottom, d.pen_buttons), (EdgeSwipe::Overview, EdgeSwipe::Launcher, [Some(0x111), Some(0x112)]));
+        assert_eq!((d.device_output("Any Touchscreen", false), d.device_output("Any Pen", true)), (None, None));
+        let c = Config::from_text("touch_edge_top=nothing\ntouch_edge_bottom=overview\ntouch_output=eDP-1\npen_output=DP-2\npen_button_1=middle\npen_button_2=nothing\ninput.*Wacom*=output=HDMI-A-1\n");
+        assert!(c.errors.is_empty(), "{:?}", c.errors);
+        assert_eq!((c.touch_edge_top, c.touch_edge_bottom, c.pen_buttons), (EdgeSwipe::Nothing, EdgeSwipe::Overview, [Some(0x112), None]));
+        // A device's own line first, then the display for them all.
+        assert_eq!((c.device_output("ELAN Touchscreen", false), c.device_output("Huion Pen", true), c.device_output("Wacom One Pen", true)), (Some("eDP-1"), Some("DP-2"), Some("HDMI-A-1")));
+        assert_eq!(Config::from_text("pen_button_1=left\ntouch_edge_top=sideways\n").errors.len(), 2);
     }
 
     #[test]

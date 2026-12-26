@@ -108,6 +108,30 @@ Rivet Manager, or download it from the [releases page](https://rivetsoft.org/rel
     <td align="center">Title bars</td>
     <td align="center">Aged Beige</td>
   </tr>
+  <tr>
+    <td width="50%"><img width="100%" src="../../docs/screenshots/shell-start-menu.jpg" alt="The Start Menu, opened from the start of the panel: a search box, pinned apps, recent files and the power buttons"></td>
+    <td width="50%"><img width="100%" src="../../docs/screenshots/shell-power-dialog.jpg" alt="The power dialog in the middle of the screen: your picture and name beside Lock, Suspend, Log Out, Restart and Shut Down, each with a line and a letter key"></td>
+  </tr>
+  <tr>
+    <td align="center">The Start Menu</td>
+    <td align="center">The power dialog</td>
+  </tr>
+  <tr>
+    <td width="50%"><img width="100%" src="../../docs/screenshots/shell-osk.jpg" alt="The on-screen keyboard docked along the bottom of the screen"></td>
+    <td width="50%"><img width="100%" src="../../docs/screenshots/shell-accessibility.png" alt="Settings' Accessibility page, with High contrast, Text size, Reduce motion and the on-screen keyboard"></td>
+  </tr>
+  <tr>
+    <td align="center">The on-screen keyboard</td>
+    <td align="center">The Accessibility page</td>
+  </tr>
+  <tr>
+    <td width="50%"><img width="100%" src="../../docs/screenshots/shell-network.png" alt="Settings' Network page, with a wired connection and Wi-Fi networks to join, forget or set up in Details"></td>
+    <td width="50%"></td>
+  </tr>
+  <tr>
+    <td align="center">The Network page</td>
+    <td></td>
+  </tr>
 </table>
 
 ## Running it

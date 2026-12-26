@@ -372,6 +372,42 @@ pub struct Layout {
     /// Floating windows moved to fit another display while theirs is away: that display's
     /// identity and where they stood on it, to stand there again when it comes back.
     parked: HashMap<WinId, (String, (i32, i32))>,
+    /// Windows put back where a session before this one had them: the workspace each went
+    /// to, and the column and row it had there, so the ones that come after find their place
+    /// beside them.
+    restored: HashMap<WinId, (u64, usize, usize)>,
+    /// The workspaces those windows went to, by the display and the place among its
+    /// workspaces each had before.
+    restored_wss: HashMap<(String, usize), u64>,
+}
+
+/// Where a window stands, as a session keeps it to put the window back there.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Stand {
+    /// Its display, by its identity (`Monitor::ident`) and by its connector's name.
+    pub output: String,
+    pub output_name: String,
+    /// Its workspace's place among its display's, from 0, and its name when it has one.
+    pub workspace: usize,
+    pub workspace_name: Option<String>,
+    /// In a column, or floating.
+    pub column: Option<InColumn>,
+    /// Where a floating window was put and the size it was given, each when it was.
+    pub pos: Option<(i32, i32)>,
+    pub size: Option<(i32, i32)>,
+}
+
+/// A tiled window's place: its column among its workspace's and its row in it, both from 0,
+/// and how the column is.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct InColumn {
+    pub column: usize,
+    pub row: usize,
+    pub width: f64,
+    pub maximized: bool,
+    pub tabbed: bool,
+    /// The height the window was given, as a part of its column's.
+    pub height: Option<f64>,
 }
 
 /// A swipe on the touchpad, from fingers down to fingers up.
@@ -437,6 +473,8 @@ impl Layout {
             swipe: None,
             left_active: HashMap::new(),
             parked: HashMap::new(),
+            restored: HashMap::new(),
+            restored_wss: HashMap::new(),
         }
     }
 
@@ -860,6 +898,139 @@ impl Layout {
         self.settle();
     }
 
+    // ---- a session's windows, kept and put back ----
+
+    /// Where a window stands now. None: it is on no workspace (put away in a scratchpad).
+    pub fn stand(&self, id: WinId) -> Option<Stand> {
+        let (mi, wi) = self.find(id)?;
+        let (m, ws) = (&self.mons[mi], &self.mons[mi].wss[wi]);
+        let column = ws.cols.iter().enumerate().find_map(|(ci, c)| c.wins.iter().position(|w| *w == id).map(|row| InColumn { column: ci, row, width: c.width, maximized: c.maximized, tabbed: c.tabbed, height: self.heights.get(&id).copied() }));
+        let f = self.float(id);
+        // A window snapped to part of the display goes back to where it was before that.
+        let (pos, size) = f.before.unwrap_or((f.pos, f.size));
+        Some(Stand { output: m.ident.clone(), output_name: m.name.clone(), workspace: wi, workspace_name: ws.name.clone(), column, pos, size })
+    }
+
+    /// A new window that was open in the session before this one: back on the display and
+    /// the workspace it stood on, in its column among the others put back, or floating where
+    /// it was. Workspaces come back in the order they had; one of them is made when it isn't
+    /// there yet. `focus`: it takes the focus, and its workspace comes into view.
+    pub fn open_restored(&mut self, id: WinId, at: &Stand, focus: bool) {
+        let named = at.workspace_name.as_ref().and_then(|n| self.workspace_at(&WorkspaceRef::Name(n.clone())));
+        let Some(mi) = named.map(|(mi, _)| mi).or_else(|| self.mons.iter().position(|m| !m.orphan && m.ident == at.output)).or_else(|| self.monitor(&at.output_name)).or_else(|| (!self.mons.is_empty()).then_some(self.active_mon.min(self.mons.len() - 1))) else { return };
+        let key = (at.output.clone(), at.workspace);
+        let known = self.restored_wss.get(&key).and_then(|id| self.mons.iter().enumerate().find_map(|(mi, m)| m.wss.iter().position(|w| w.id == *id).map(|wi| (mi, wi))));
+        let (mi, wi) = match named.or(known) {
+            Some(at) => at,
+            None => {
+                // Between the workspaces put back already that came before it and after it.
+                let place = |ws_id: &u64| self.mons[mi].wss.iter().position(|w| w.id == *ws_id);
+                let others = || self.restored_wss.iter().filter(|((o, _), _)| *o == at.output);
+                let before = others().filter(|((_, n), _)| *n < at.workspace).filter_map(|(_, w)| place(w)).max();
+                let after = others().filter(|((_, n), _)| *n > at.workspace).filter_map(|(_, w)| place(w)).min();
+                let m = &self.mons[mi];
+                let free = |i: usize| m.wss[i].is_empty() && m.wss[i].name.is_none();
+                let wi = match (before, after) {
+                    (Some(b), _) if free(b + 1) => b + 1,
+                    (None, None) if free(m.active) => m.active,
+                    (None, None) => m.wss.len() - 1,
+                    (b, a) => {
+                        let i = b.map_or(a.unwrap_or(0), |b| b + 1);
+                        let ws = self.new_ws();
+                        let m = &mut self.mons[mi];
+                        m.wss.insert(i, ws);
+                        if i <= m.active {
+                            m.active += 1;
+                            m.pos += 1.0;
+                        }
+                        i
+                    }
+                };
+                (mi, wi)
+            }
+        };
+        let floats = self.mons[mi].ws_floats(&self.mons[mi].wss[wi], &self.opts);
+        let ws_id = self.mons[mi].wss[wi].id;
+        self.restored_wss.insert(key, ws_id);
+        match at.column {
+            Some(c) if !floats => {
+                let theirs = |w: &WinId| self.restored.get(w).filter(|(ws, _, _)| *ws == ws_id).map(|(_, col, row)| (*col, *row));
+                let ws = &self.mons[mi].wss[wi];
+                let same = ws.cols.iter().position(|col| col.wins.iter().any(|w| theirs(w).is_some_and(|(col, _)| col == c.column)));
+                let (ci, row) = match same {
+                    Some(ci) => (ci, ws.cols[ci].wins.iter().filter(|w| theirs(w).is_none_or(|(_, row)| row < c.row)).count()),
+                    None => {
+                        let before = ws.cols.iter().rposition(|col| col.wins.iter().any(|w| theirs(w).is_some_and(|(col, _)| col < c.column)));
+                        let after = ws.cols.iter().position(|col| col.wins.iter().any(|w| theirs(w).is_some_and(|(col, _)| col > c.column)));
+                        (before.map_or(after.unwrap_or(ws.cols.len()), |b| b + 1), 0)
+                    }
+                };
+                let ws = &mut self.mons[mi].wss[wi];
+                let was_empty = ws.cols.is_empty();
+                match same {
+                    Some(_) => {
+                        let col = &mut ws.cols[ci];
+                        col.wins.insert(row, id);
+                        col.tabbed = c.tabbed;
+                        if focus {
+                            col.active = row;
+                        } else if row <= col.active {
+                            col.active += 1;
+                        }
+                    }
+                    None => {
+                        ws.cols.insert(ci, Column { wins: vec![id], active: 0, width: c.width.clamp(0.05, 1.0), maximized: c.maximized, tabbed: c.tabbed });
+                        if !focus && !was_empty && ci <= ws.active {
+                            ws.active += 1;
+                        }
+                    }
+                }
+                if focus {
+                    ws.active = ci;
+                    ws.float_focus = None;
+                    ws.fullscreen = None;
+                }
+                if let Some(h) = c.height {
+                    self.heights.insert(id, h);
+                }
+                self.restored.insert(id, (ws_id, c.column, c.row));
+            }
+            _ => {
+                // A window that was tiled, on a workspace that floats every window now, floats
+                // as its others do; one that floated where others are tiled was floated on
+                // purpose, and stays so.
+                if at.column.is_none() && !floats {
+                    self.chosen.insert(id, true);
+                }
+                if at.pos.is_some() || at.size.is_some() {
+                    self.set_float(id, Float { pos: at.pos, size: at.size, ..Float::default() });
+                }
+                let ws = &mut self.mons[mi].wss[wi];
+                let had = ws.float_focus;
+                ws.floating.push(id);
+                if focus || (ws.cols.is_empty() && had.is_none()) {
+                    ws.float_focus = Some(id);
+                } else if had.is_some() {
+                    // Under the floating window that has the focus, not over it.
+                    let n = ws.floating.len();
+                    ws.floating.swap(n - 1, n - 2);
+                }
+            }
+        }
+        if focus {
+            self.active_mon = mi;
+            self.mons[mi].active = wi;
+        }
+        self.settle();
+    }
+
+    /// The session's windows are all back, or given up on: what comes now opens as any
+    /// window does.
+    pub fn restored_done(&mut self) {
+        self.restored.clear();
+        self.restored_wss.clear();
+    }
+
     // ---- workspaces with names ----
 
     /// The workspaces the settings name, in their order: each is made if it isn't there,
@@ -1001,6 +1172,7 @@ impl Layout {
         self.scratch_names.remove(&id);
         self.floats.remove(&id);
         self.parked.remove(&id);
+        self.restored.remove(&id);
         for m in &mut self.mons {
             for ws in &mut m.wss {
                 if ws.remove(id) {
@@ -3269,6 +3441,69 @@ mod tests {
         l.set_bar_rule(1, Some(false));
         l.set_options(Options { title_bars: TitleBars::Floating, ..l.opts.clone() });
         assert_eq!((tile(&l, 1).bar, tile(&l, 2).bar), (0, 30));
+    }
+
+    /// Where each window stands, as a session keeps it.
+    fn stands(l: &Layout, ids: &[WinId]) -> Vec<Stand> {
+        ids.iter().map(|id| l.stand(*id).unwrap()).collect()
+    }
+
+    #[test]
+    fn a_sessions_windows_go_back_to_their_columns_in_any_order() {
+        // Workspace 1: [1] [2 over 3, as tabs] [4], with 5 floating; workspace 2: [6].
+        let mut l = layout();
+        for id in 1..=4 {
+            l.add_window(id, false, None);
+        }
+        l.focus_window(3);
+        l.consume_or_expel(Dir::Left);
+        l.toggle_tabbed();
+        l.focus_window(1);
+        l.set_width(0.3);
+        l.add_window(5, true, None);
+        l.set_float(5, Float { pos: Some((40, 30)), size: Some((320, 240)), ..Float::default() });
+        l.focus_workspace(1);
+        l.add_window(6, false, None);
+        let ids = [1, 2, 3, 4, 5, 6];
+        let before = stands(&l, &ids);
+        assert_eq!(before[2].column.map(|c| (c.column, c.row, c.tabbed)), Some((1, 1, true)));
+        assert_eq!((before[5].workspace, before[4].column, before[4].pos), (1, None, Some((40, 30))));
+
+        // The next session: the same windows open in every order, with a window of its own
+        // among them, and stand where they stood.
+        for order in [[1, 2, 3, 4, 5, 6], [6, 5, 4, 3, 2, 1], [3, 6, 1, 5, 4, 2], [4, 2, 6, 3, 5, 1]] {
+            let mut l = layout();
+            for id in order {
+                l.open_restored(id, &before[id as usize - 1], id == 6);
+            }
+            assert_eq!(stands(&l, &ids), before, "opened as {order:?}");
+            assert_eq!(l.active_window(), Some(6));
+            assert_eq!(l.mons[0].wss.len(), 3, "two workspaces and the empty one after them");
+        }
+    }
+
+    #[test]
+    fn a_window_put_back_leaves_the_others_and_the_focus_alone() {
+        let mut l = layout();
+        l.add_window(9, false, None);
+        let at = |workspace: usize, column: usize| Stand { output: "A".into(), output_name: "A".into(), workspace, column: Some(InColumn { column, row: 0, width: 0.4, ..Default::default() }), ..Default::default() };
+        // Its workspace was the third; the windows open now are on the first, which stays in view.
+        l.open_restored(2, &at(2, 1), false);
+        assert_eq!((l.find(9), l.find(2), l.active_window()), (Some((0, 0)), Some((0, 1)), Some(9)));
+        // The one from the second workspace goes between them, the one from its own column
+        // before it.
+        l.open_restored(3, &at(1, 0), false);
+        l.open_restored(1, &at(2, 0), false);
+        assert_eq!((l.find(3), l.find(2), l.find(1)), (Some((0, 1)), Some((0, 2)), Some((0, 2))));
+        assert_eq!((l.position(1), l.position(2), l.active_window()), (Some((1, 1)), Some((2, 1)), Some(9)));
+        assert_eq!(l.column_width_of(2).map(|w| w.0), Some(0.4));
+        // Once the session is back, a window that names a place opens as any window does.
+        l.restored_done();
+        l.open_restored(4, &at(2, 5), false);
+        assert_eq!(l.find(4), Some((0, 3)));
+        // A display that isn't there: on the one that is.
+        l.open_restored(5, &Stand { output: "Gone 1".into(), output_name: "DP-9".into(), ..at(0, 0) }, true);
+        assert_eq!(l.output_of(5), Some("A"));
     }
 
     #[test]

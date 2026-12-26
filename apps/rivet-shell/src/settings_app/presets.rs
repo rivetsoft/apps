@@ -2,8 +2,8 @@
 //! preset writes the same keys the Advanced controls write, and nothing of its own: which one
 //! is on is read off the values, and a row shows Custom while they match none.
 
-use rivet_i18n::t;
 use eframe::egui;
+use rivet_i18n::t;
 
 use super::panel_editor::segmented_rows;
 use crate::config::{Along, Settings};
@@ -344,7 +344,7 @@ pub(super) struct Softcore {
 }
 
 /// Softcore's settings Simple shows as they are.
-pub(super) const SOFTCORE_KEPT: &[&str] = &["title_bars", "snap", "lid_off_when_docked", "layout", "scroll", "mod", "xkb_layout", "xkb_variant", "tap_to_click", "natural_scroll"];
+pub(super) const SOFTCORE_KEPT: &[&str] = &["title_bars", "snap", "lid_off_when_docked", "layout", "scroll", "mod", "xkb_layout", "xkb_variant", "tap_to_click", "natural_scroll", "session_restore", "touch_edge_top", "touch_edge_bottom", "pen_output", "pen_button_1", "pen_button_2"];
 
 /// A preset's words in the person's language (`preset-SLUG`), from the English the table keeps.
 pub(super) fn words(en: &str) -> &str {

@@ -236,7 +236,7 @@ The plain settings: `gaps`, `gaps_out`, `border`, `radius`, `border_active`,
 `xkb_variant`, `xkb_options`, `repeat_delay`, `repeat_rate`, `sticky_keys`, `slow_keys`,
 `slow_keys_delay`, `bounce_keys`, `bounce_keys_delay`, `tap_to_click`, `lid_off_when_docked`,
 `natural_scroll`, `cursor_theme`, `cursor_size`, `screenshot_dir`, `screenshot_edit`, `gestures`,
-`gesture_up_down`, `gesture_speed`, `touch_gestures`, `touch_clicks`, `zoom_follows`, `zoom_step`, `zoom_max`. `softcore settings` says what each is.
+`gesture_up_down`, `gesture_speed`, `touch_gestures`, `touch_clicks`, `touch_edge_top`, `touch_edge_bottom`, `touch_output`, `pen_output`, `pen_button_1`, `pen_button_2`, `zoom_follows`, `zoom_step`, `zoom_max`, `session_restore`. `softcore settings` says what each is.
 
 A binding's value is an action, named as niri names them (`focus-column-left`,
 `move-column-to-workspace 3`, `set-column-width +10%`, `set-window-height 60%`, …), with `allow-when-locked` before it
@@ -471,7 +471,9 @@ What a game gets, without anything to set up:
 - **Every key.** A game, a remote desktop or a virtual machine can ask for the keys Softcore
   would take (keyboard-shortcuts-inhibit). It gets them all while it has the keyboard, except
   Ctrl+Alt+F1 to F12 and the binding for `toggle-keyboard-shortcuts-inhibit`, which takes them
-  back and gives them again.
+  back and gives them again. `softcore msg action keyboard-shortcuts-inhibit-on` and `-off`
+  do the same for the focused window. Rivet Shell's Settings uses them while it waits for you
+  to press new keys.
 - **No dimming mid-match.** A window that asks the screen to stay on (idle-inhibit, which SDL
   games do) keeps it on, as does an app through the portal.
 - **The pointer held** in place or inside the window (pointer-constraints, relative-pointer),
@@ -555,7 +557,7 @@ Softcore starts one after a moment (`rivet-shell msg lock`, else `rivet-shell lo
 `SOFTCORE_LOCK_SCREEN` names another command), and again every few seconds while there is
 none.
 
-## Fingers and pens
+## Touch and pens
 
 Three fingers on a touchpad move the strip. Sideways, the columns follow them; up and down,
 the workspaces do, since they're stacked that way. Four fingers up open the overview, and
@@ -576,9 +578,43 @@ pixel. `touch_gestures=off` leaves all of them to the apps. An app that doesn't 
 gets the finger as the pointer: a tap is a left click and a drag holds the button down, so
 title bars, the overview and older programs work by touch too (`touch_clicks=off` stops it).
 
-A pen moves the pointer and gives the app under it pressure, tilt and its buttons. An app
-that doesn't take pens gets clicks instead: the tip is the left button, and the pen's two
-buttons are the right and the middle.
+A swipe in from the top edge of a touchscreen opens the overview, and closes it
+again; a swipe up from the bottom edge opens the launcher (it runs `rivet-shell msg
+launcher`, or what `SOFTCORE_LAUNCHER` names). The touch has to land within 12 pixels of
+the edge and go 48 in. A tap on the edge is still a tap on what is there, and a touch that
+goes along the edge is a drag for it. `touch_edge_top` and `touch_edge_bottom` take
+`overview`, `launcher` or `nothing`, and `touch_gestures=off` turns both off with the
+three-finger swipes. On the lock screen, edges do nothing.
+
+A pen moves the pointer and gives the app under it pressure, tilt and its buttons through
+tablet-v2, and its other end as an eraser. An app that doesn't take pens gets clicks
+instead: the tip is the left button, and the pen's two buttons are the right and the middle.
+`pen_button_1` (the button nearer the tip) and `pen_button_2` change what they click as:
+`right`, `middle`, `back`, `forward` or `nothing`. An app that takes pens always gets the
+buttons themselves. A tablet's own keys and rings (its pad) aren't passed on yet.
+
+A touchscreen lies over the laptop's own screen, or the first display where there is none,
+and so does a tablet. `touch_output=DP-1` puts every touchscreen over another display and
+`pen_output=DP-1` every tablet; a line for one device by the name it gives itself wins over
+both, and `*` stands for anything in the name:
+
+```
+input.ELAN Touchscreen=output=eDP-1
+input.*Wacom*=output=DP-2
+```
+
+A display that is turned or flipped turns what lies over it too. In Rivet Shell's Settings,
+the edges and the touchscreen's display are on the Softcore page under Gestures, and the
+tablet's display and the pen's buttons under Pen.
+
+With `--headless`, where there is no touchscreen, `softcore msg debug touch NAME down SLOT
+X Y`, `move SLOT X Y`, `up SLOT` and `cancel` simulate touches on one called
+NAME (`down` says where it landed and whether the app took the finger itself: `to` is
+`touch`, or `pointer` for an app without touch), and `debug pen
+NAME in X Y` (`eraser X Y` for its other end), `move X Y [PRESSURE]`, `down`, `up`, `button
+1|2 press|release` and `out` work a pen on a tablet called NAME. X, Y and the pressure go
+from 0 to 1 across the device, so they land on the display the settings give it.
+`cargo test -p softcore --test touch_tablet -- --ignored` runs Wayland clients against it.
 
 A touchscreen or tablet is matched to the laptop's own screen (eDP, LVDS or DSI), or the first
 display when there isn't one, and follows that display when it is turned or flipped. To put
@@ -1047,6 +1083,7 @@ softcore msg action close-window --id 4
 softcore msg screenshot shot.png
 softcore msg zoom set 2        # also: zoom in, out, off, toggle; plain zoom says where it is
 softcore msg event-stream       # a line whenever workspaces, windows or the focus change
+softcore msg session            # the last session's windows; also: session save, restore, forget
 ```
 
 The socket is `$SOFTCORE_SOCKET`, set for everything Softcore starts. A request is one line, a
@@ -1308,6 +1345,63 @@ of its windows shows. `softcore msg windows` says which are frozen (`is_frozen`)
 wakes every app as it leaves, and a Softcore started after one that crashed wakes what that
 one left frozen.
 
+## Your windows after a login
+
+Softcore writes down which windows are open and where each stands: its app, its display, its
+workspace, its column and row with the column's width and tabs, or where it floats and at
+what size. It does so every three minutes and as it leaves (a logout, a shutdown, the leave
+key), in `~/.local/state/softcore/session`. Windows that went in the three seconds before it
+was told to leave still count, since a shutdown ends the apps and Softcore together.
+
+The next time Softcore starts, `session_restore` says what becomes of them:
+
+```
+session_restore=ask      # a notification asks: Restore, or Not Now (the default)
+session_restore=always   # the apps start again without asking
+session_restore=off      # nothing is written down or put back
+```
+
+In Rivet Shell's Settings it is **Reopen windows when you log in**, on the Softcore page's
+Session card.
+
+- **The apps start again**, each once for every program it was: a browser with three windows
+  is started once, two terminals twice. An app is started through its desktop entry (the one
+  named for its app id, else one whose `StartupWMClass` it is), and one without an entry by
+  the command line it had. Apps the settings' `spawn=` lines or autostart have opened already
+  aren't started a second time.
+- **Each new window goes back** to the place of the kept window it matches: one of its app
+  with the same title when there is one, else the next of its app in the order they were
+  opened. Workspaces come back in the order they had, columns in theirs, tabs as tabs, a
+  floating window where it floated. A display that isn't connected hands its windows to the
+  one that is. The window that had the focus has it again. A kept place wins over a window
+  rule's `output=`, `workspace=` and `width=`; a rule's scratchpad still gets its window.
+- **It gives up** a minute after the apps are started: a window that hasn't opened by then
+  opens like any other when it does. The windows are then written down as they are, so an app
+  that showed nothing, or crashed as it started, isn't in the next session and is never
+  started twice. If Softcore itself stops while the apps are starting, the next login asks,
+  even with `always`.
+- **The question waits** for Rivet Shell (or whatever shows notifications) to start, and stays
+  until it is answered. Windows opened meanwhile already take their kept places. After five
+  minutes unanswered they stop doing so; Restore still starts what is missing.
+
+What a window had in it is the app's to bring back. Softcore starts the apps with
+`RIVET_SESSION_RESTORE=1`, and Rivet's apps that keep what they had open
+(`rivet_xdg::session`) open it again: Rivet Files its tabs' folders, Rivet Edit its folder and
+files. Browsers and editors with a session of their own do as they are set to.
+
+```sh
+softcore msg session            # the file, the setting, and the windows still waited for
+softcore msg session save       # write the windows down now
+softcore msg session restore    # start the kept apps, as Restore does
+softcore msg session forget     # stop waiting for windows, as Not Now does
+```
+
+A Softcore in a window of another desktop, or with `--headless`, keeps no session unless
+`SOFTCORE_SESSION` names a file for it. X11 programs are started through their desktop
+entries only, since their windows all come through one program. Windows put away in a named
+scratchpad go back by that scratchpad's rule. xdg-session-management, by which an app would
+ask for its own windows' places, isn't offered yet (see below).
+
 ## Sandboxed apps
 
 Recent versions of Flatpak, and other sandboxes that support it, give each app a Wayland
@@ -1358,6 +1452,9 @@ fails when a new global isn't on one side or the other.
   they took up text-input v3) and wlr-export-dmabuf (replaced by screencopy and
   ext-image-copy-capture) aren't offered. A window carried by the pointer can't be
   taken to a workspace out of view, or let go of as a floating window.
+- xdg-session-management: windows go back by app id, title and order, not by an id the app
+  keeps. An app that opens its windows in another order than it had them, with other titles,
+  can have two of them change places. Full screen isn't put back.
 - Round corners for windows shown in HDR or another color space: they keep square corners.
   With `border=0` every window is square.
 
@@ -1365,6 +1462,7 @@ fails when a new global isn't on one side or the other.
 
 ```sh
 cargo test -p softcore -p softcore-settings   # the layout's rules and slides, the settings file both ways, the bindings
+cargo test -p softcore --test session_restore -- --ignored   # a session kept, Softcore started again, the windows back in their columns
 softcore --headless --size 1600x900 --spawn rivet-terminal &
 softcore --headless --size 1280x800,1024x768 &  # two displays side by side, for moves between them
 SOFTCORE_SOFTWARE=1 softcore --headless &      # drawn in software, as where there is no GPU

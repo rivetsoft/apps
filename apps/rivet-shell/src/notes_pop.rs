@@ -149,7 +149,8 @@ fn group_heading(ui: &mut egui::Ui, app: &str, list: &[&Note], acts: &mut Vec<Ac
     let label = if list.len() > 1 { format!("{app} · {}", list.len()) } else { app.to_string() };
     let g = one_line(p, &label, ui_font(12.0), weak, r.width() - 70.0);
     p.galley(Pos2::new(r.left() + 4.0, r.center().y - g.size().y / 2.0 + 2.0), g, weak);
-    if resp.hovered() || ui.rect_contains_pointer(r) {
+    // On a touchscreen nothing hovers: it is there to tap.
+    if resp.hovered() || ui.rect_contains_pointer(r) || ui.input(|i| i.has_touch_screen()) {
         let g = p.layout_no_wrap(t!("notes-pop-clear").into(), ui_font(12.0), v.text_color());
         let br = Rect::from_min_max(Pos2::new(r.right() - g.size().x - 16.0, r.top() + 4.0), Pos2::new(r.right(), r.bottom() - 2.0));
         let bresp = ui.interact(br, egui::Id::unique(("notes-clear-app", app)), Sense::click()).role(Role::Button, t!("notes-pop-clear-app", app = app));
@@ -164,12 +165,20 @@ fn group_heading(ui: &mut egui::Ui, app: &str, list: &[&Note], acts: &mut Vec<Ac
 }
 
 /// One notification: icon, title and when, a couple of lines of text; a close button on
-/// hover. Clicking one that the app can open does so.
+/// hover, and a swipe to the side removes it. Clicking one that the app can open does so.
 fn note_row(ui: &mut egui::Ui, n: &Note, m: &mut Model, kit: &mut Kit, accent: Color32, acts: &mut Vec<Act>) {
     let v = ui.visuals().clone();
     let weak = v.weak_text_color();
     let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_height(ui.ctx(), n)), Sense::click());
     let resp = resp.role(Role::ListBoxOption, n.summary.as_str());
+    // Swiped sideways it goes along, and far enough it is removed: the way to remove one
+    // with a finger, which never hovers to bring the close button up.
+    let (slid, let_go) = crate::cc::swipe(ui, resp.id, r);
+    if let_go && crate::cc::swiped_away(slid, r.width()) {
+        acts.push(Act::NoteRemove(n.id));
+        return;
+    }
+    let r = r.translate(Vec2::new(slid, 0.0));
     let p = ui.painter().clone();
     let opens = n.actions.iter().any(|(k, _)| k == "default");
     let hovered = resp.hovered() || ui.rect_contains_pointer(r);

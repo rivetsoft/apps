@@ -468,6 +468,10 @@ launcher-search-apps-type-a-sum-or-for-commands = Pesquise apps, digite uma cont
 launcher-search-apps-or-type-a-sum = Pesquise apps ou digite uma conta…
 launcher-search-apps-or-for-commands = Pesquise apps ou @ para comandos…
 launcher-search-apps = Pesquisar apps…
+launcher-search-apps-and-files-type-a-sum-or-for-commands = Pesquise apps e arquivos, digite uma conta ou @ para comandos…
+launcher-search-apps-and-files-or-type-a-sum = Pesquise apps e arquivos ou digite uma conta…
+launcher-search-apps-and-files-or-for-commands = Pesquise apps e arquivos ou @ para comandos…
+launcher-search-apps-and-files = Pesquisar apps e arquivos…
 launcher-search-in = Pesquisar em { $name }…
 launcher-enter-to-copy = Enter para copiar
 launcher-favorites-go-here-right-click-an-app-below-to-ad = Os favoritos ficam aqui: clique com o botão direito em um app abaixo para adicioná-lo.
@@ -497,6 +501,9 @@ launcher-pinned-when = Fixada · { $when }
 launcher-ctrl-d-or-right-click = Ctrl+D ou clique com o botão direito
 launcher-clipboard-history = Histórico da área de transferência
 launcher-plugin-row-words = { $label } “{ $words }”
+launcher-files = Arquivos
+launcher-show-in-files = Mostrar em Arquivos
+launcher-ctrl-enter = Ctrl+Enter
 
 ## The lock screen
 
@@ -1098,7 +1105,15 @@ settings-plugins = Plugins
 settings-about = Sobre
 settings-about-docs = Documentação
 settings-about-report-a-problem = Relatar um problema
-set-shortcuts-softcore-has-these-keys = O Softcore já tem teclas para isso.
+set-shortcuts-softcore-has-these-keys = Estas são as teclas do Softcore. Mude-as aqui.
+set-shortcuts-change = Mudar
+set-shortcuts-press-the-new-keys = Pressione as novas teclas
+set-shortcuts-with-key = Com { $key }
+set-shortcuts-hold-a-key-with-it = Segure { $key }, Ctrl ou Alt enquanto pressiona a tecla.
+set-shortcuts-no-keys = Sem teclas
+set-shortcuts-keys-already-do = { $keys } já é usado para: { $what }
+set-shortcuts-use-them-here = Usar aqui
+set-shortcuts-keyboard-key = Tecla do teclado
 settings-shortcuts = Atalhos
 settings-simple = Simples
 settings-advanced = Avançado
@@ -1203,6 +1218,17 @@ settings-music-and-video = Música e vídeo
 settings-do-not-disturb = Não perturbe
 settings-the-clipboard-history = O histórico da área de transferência
 settings-another-wallpaper = Outro papel de parede
+settings-volume-up = Aumentar o volume
+settings-volume-down = Diminuir o volume
+settings-mute = Silenciar o som
+settings-brightness-up = Aumentar o brilho
+settings-brightness-down = Diminuir o brilho
+settings-play-pause = Reproduzir ou pausar
+settings-next-track = Próxima faixa
+settings-previous-track = Faixa anterior
+settings-random-wallpaper = Papel de parede aleatório
+settings-next-wallpaper = Próximo papel de parede
+settings-previous-wallpaper = Papel de parede anterior
 settings-the-power-menu = O menu de energia
 settings-lock-the-screen = Bloquear a tela
 settings-show-the-dock = Mostrar o dock
@@ -1738,6 +1764,24 @@ set-launcher-find-an-app-to-hide = Procurar um app para ocultar…
 set-launcher-hide = Ocultar…
 set-launcher-hide-an-app = Ocultar um app
 set-launcher-or-right-click-an-app-in-the-launcher = Ou clique com o botão direito em um app no lançador.
+set-launcher-find-files = Encontrar arquivos pelo nome e pelo conteúdo
+set-launcher-find-looks-in = Procura em Documentos, Área de Trabalho, Downloads e nos seus cofres do Rivet Notes, e o que é lido fica neste computador.
+set-launcher-find-also = Procurar também em
+set-launcher-find-leave-out = Deixar de fora
+set-launcher-find-add-folder = Adicionar pasta…
+set-launcher-find-leave-out-folder = Deixar uma pasta de fora…
+set-launcher-find-remove-folder = Remover { $folder }
+set-launcher-find-add-folder-title = Pasta onde procurar
+set-launcher-find-leave-out-title = Pasta para deixar de fora
+set-launcher-find-rebuild = Refazer o índice
+set-launcher-find-reading = Lendo arquivos: faltam { $left }
+set-launcher-find-on-battery = Em pausa na bateria
+set-launcher-find-busy = Em pausa enquanto o computador está ocupado
+set-launcher-find-full = O índice está cheio ({ $size }): arquivos novos são encontrados só pelo nome.
+set-launcher-find-ready = { $files ->
+        [one] 1 arquivo indexado
+       *[other] { $files } arquivos indexados
+    }, { $size }
 
 ## Settings: panel and dock look
 
@@ -2398,6 +2442,7 @@ section-layout = Layout
 section-favorites = Favoritos
 section-hidden-apps = Apps ocultos
 section-as-you-type = Enquanto você digita
+section-files = Arquivos
 section-behind-the-launcher = Atrás do inicializador
 section-panels-and-dock = Painéis e dock
 section-borders = Bordas
@@ -2698,6 +2743,8 @@ find-launcher-icon-size = Tamanho dos ícones do inicializador
 find-launcher-icon-size-words = apps ícones maior menor
 find-answer-sums-in-the-launcher = Responder contas no inicializador
 find-answer-sums-in-the-launcher-words = calculadora calc matemática contas cálculo
+find-find-files-from-the-launcher = Encontrar arquivos pelo inicializador
+find-find-files-from-the-launcher-words = buscar procurar documentos conteúdo texto pdf índice pastas excluir refazer
 find-dim-the-screen-behind-the-launcher = Escurecer a tela atrás do inicializador
 find-dim-the-screen-behind-the-launcher-words = escurecer sobreposição fundo
 find-open-the-launcher-with-a-key = Abrir o inicializador com uma tecla

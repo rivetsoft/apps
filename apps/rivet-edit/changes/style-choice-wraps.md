@@ -1,0 +1,1 @@
+- The style choice in Preferences wraps onto a second row in a narrow window instead of being cut off.

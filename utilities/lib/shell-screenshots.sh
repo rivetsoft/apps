@@ -1,7 +1,8 @@
 #!/bin/sh
 # Regenerate Rivet Shell's README pictures: the demo desktop over a wallpaper
 # (docs/screenshots/shell-wide.jpg, and shell-beige.jpg in Aged Beige), in the colors matugen makes
-# from that wallpaper, at two pixels to a point, then three Settings pages in the Rivet scheme.
+# from that wallpaper, at two pixels to a point, with the power dialog, the Start Menu and the
+# on-screen keyboard open on it, then five Settings pages in the Rivet scheme.
 #
 #   utilities/rivet-dev shell-screenshots WALLPAPER
 #
@@ -49,9 +50,23 @@ else
     python3 -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], quality=90, optimize=True)" "$T/shell-beige.png" "$OUT/shell-beige.jpg"
 fi
 echo "Wrote $OUT/shell-beige.jpg"
+# What's new in 0.14.0 on the same desktop: the power dialog, the Start Menu and the on-screen keyboard.
+desk() {
+    out=$1; shift
+    env XDG_CONFIG_HOME="$T" RIVET_SHELL_WALL="$WALL" RIVET_SHOT_SIZE=1440x810 RIVET_SHOT_SCALE=2 "$@" target/debug/rivet-shell --screenshot "$T/$out.png"
+    if command -v magick >/dev/null; then
+        magick "$T/$out.png" -quality 90 "$OUT/$out.jpg"
+    else
+        python3 -c "import sys; from PIL import Image; Image.open(sys.argv[1]).convert('RGB').save(sys.argv[2], quality=90, optimize=True)" "$T/$out.png" "$OUT/$out.jpg"
+    fi
+    echo "Wrote $OUT/$out.jpg"
+}
+desk shell-power-dialog RIVET_SHELL_POPUP=power RIVET_SHELL_POWER=dialog
+desk shell-start-menu RIVET_SHELL_POPUP=start-menu
+desk shell-osk RIVET_SHELL_OSK=1
 
-# Settings pages in the Rivet scheme, as the README shows them: the Desktop page, Dynamic icons and
-# Title bars (with Appearance's sections in the sidebar).
+# Settings pages in the Rivet scheme, as the README shows them: the Desktop page, Dynamic icons,
+# Title bars (with Appearance's sections in the sidebar), Accessibility and Network.
 . utilities/lib/shot-palette.sh
 mkdir -p "$T/settings/home"
 shot_palette "$T/settings/config"
@@ -59,4 +74,6 @@ settings() { out=$1; shift; env HOME="$T/settings/home" XDG_CONFIG_HOME="$T/sett
 settings shell-desktop-page.png RIVET_SHELL_PAGE=Desktop
 settings shell-dynamic-icons.png RIVET_SHELL_PAGE=Appearance/Icons RIVET_SHELL_SHOW=dynamic-icons RIVET_SHELL_DYNAMIC_ICONS=1
 settings shell-title-bars.png "RIVET_SHELL_PAGE=Appearance/Title bars"
+settings shell-accessibility.png RIVET_SHELL_PAGE=Accessibility
+settings shell-network.png RIVET_SHELL_PAGE=Network
 echo "Wrote the Settings pictures in $OUT"

@@ -153,6 +153,7 @@ impl TabStrip {
         let mut inner = ui.new_child(a11y::area(Role::TabList, rivet_i18n::t!("tabs")).max_rect(tabs_rect).layout(egui::Layout::left_to_right(egui::Align::Center)));
         let wheel = if ui.rect_contains_pointer(tabs_rect) { ctx.input(|i| i.smooth_scroll_delta.y + i.smooth_scroll_delta.x) } else { 0.0 };
         let bring = ctx.data(|d| d.get_temp::<usize>(shown_id)) != Some(active);
+        let finger = crate::touch::finger(&ctx);
         ctx.data_mut(|d| d.insert_temp(shown_id, active));
         let mut sa = egui::ScrollArea::horizontal()
             .id_salt(("rivet-tabs-scroll", self.id))
@@ -206,9 +207,11 @@ impl TabStrip {
                         p.text(Pos2::new(cx, r.center().y), Align2::CENTER_CENTER, b, fonts::ui_font(10.5), v.weak_text_color());
                         p.rect_stroke(Rect::from_center_size(Pos2::new(cx, r.center().y), Vec2::new(16.0, 14.0)), 3.0, Stroke::new(1.0, v.weak_text_color().gamma_multiply(0.6)), egui::StrokeKind::Inside);
                     }
-                    // Close: a dot while it has changes, × under the pointer.
+                    // Close: a dot while it has changes, × under the pointer. A finger never
+                    // hovers, so on a tab that isn't open its × was never there to aim at:
+                    // a tap there opens the tab, and its × is the next tap.
                     let xr = Rect::from_center_size(Pos2::new(r.right() - 16.0, r.center().y), Vec2::splat(18.0));
-                    let over_x = ui.rect_contains_pointer(xr) && lifted.is_none();
+                    let over_x = ui.rect_contains_pointer(xr) && lifted.is_none() && (on || !finger);
                     if t.dirty && !over_x {
                         p.circle_filled(xr.center(), 4.0, fg);
                     } else if on || hover {

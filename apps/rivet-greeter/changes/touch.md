@@ -1,0 +1,1 @@
+- **The login screen takes taps.** Tap the power buttons, pick the desktop to start, or tap another display to move the login screen there.

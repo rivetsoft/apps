@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.2
+
+An archive hiding more than 10 GB of surprises now asks before it unpacks.
+
+- Stop now ends unpacking a single compressed file (.gz, .xz, .bz2, .zst, .lz).
+- Extract Selected leaves out a path that climbs out of the archive (`../name`).
+- An archive that unpacks to more than 10 GB or 100,000 files is stopped, and what it had unpacked is removed; Vice asks before extracting it anyway.
+- `rivet-vice --extract-here` and `--extract-to` leave an archive that unpacks to more than 10 GB or 100,000 files, and say so. `--no-limit` extracts it anyway.
+- Adding to an archive lays the files out in a folder only you can look in, and a zip entry named like one of unzip's options (`-d`, `-x`) extracts as itself.
+
 ## 0.5.1
 
 Aged Beige got legible. Your zip files are unmoved.

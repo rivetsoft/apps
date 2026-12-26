@@ -5,6 +5,10 @@
 //! one for the next key, a second keeps it, a third lets go. A held key repeats, because the
 //! key really is held down for as long as the pointer is.
 //!
+//! On a touchscreen each finger is its own: a key goes down as its finger lands, and a second
+//! finger landing before the first has lifted types the first key and then its own, so two
+//! thumbs can run ahead of each other and nothing is lost or swapped.
+//!
 //! It comes up from its panel item, 'rivet-shell msg osk' and, where the compositor has
 //! input-method-v2 and no other input method runs, when a text field takes the keyboard.
 //! Design in docs/accessibility.md.
@@ -405,8 +409,10 @@ pub enum Out {
     Float(bool),
     /// One size smaller (-1) or larger.
     Size(i32),
-    /// Dragged this far from where it was.
-    Move(Vec2),
+    /// A drag took hold of the grip.
+    Grab,
+    /// The grip is held: the keyboard follows the pointer.
+    Drag,
     /// The drag ended.
     Moved,
 }
@@ -432,9 +438,9 @@ pub struct Osk {
     pub caps: bool,
     /// The key held down by the pointer, and the keys that went down with it.
     held: Option<(usize, Vec<u32>)>,
+    /// The finger holding that key, on a touchscreen.
+    finger: Option<u64>,
     dwell: Option<Dwell>,
-    /// Where on the keyboard a drag took hold.
-    drag_from: Option<Pos2>,
 }
 
 /// The size of the keyboard's surface in points: across (none: the screen's width) and down.
@@ -442,6 +448,28 @@ pub fn size(s: &Settings) -> (Option<u32>, u32) {
     let k = s.osk_size as f32 / 100.0;
     let h = (HEAD + PAD * 2.0 + 5.0 * ROW * k + 4.0 * GAP).round() as u32;
     (s.osk_float.then(|| (FLOAT_W * k + PAD * 2.0).round() as u32), h)
+}
+
+/// Where a point on a floating keyboard is on its screen, as its margins count: from the left
+/// and from the bottom. `at` is the keyboard's place (`osk_x`, `osk_y`), `h` its height.
+pub fn on_screen(at: (i32, i32), h: u32, local: Pos2) -> (f32, f32) {
+    (at.0 as f32 + local.x, at.1 as f32 + h as f32 - local.y)
+}
+
+/// A floating keyboard's place kept on its screen: all of it when it fits, else its top left.
+pub fn clamp(at: (i32, i32), size: (u32, u32), screen: (u32, u32)) -> (i32, i32) {
+    let room = |screen: u32, size: u32| (screen as i32 - size as i32).max(0);
+    (at.0.clamp(0, room(screen.0, size.0)), at.1.clamp(0, room(screen.1, size.1)))
+}
+
+/// Where a drag puts the keyboard: where it was when the grip was taken, moved as far as the
+/// pointer has moved on screen since, kept on the screen when that's known.
+pub fn dragged(from: (i32, i32), grab: (f32, f32), now: (f32, f32), size: (u32, u32), screen: Option<(u32, u32)>) -> (i32, i32) {
+    let at = (from.0 + (now.0 - grab.0).round() as i32, from.1 + (now.1 - grab.1).round() as i32);
+    match screen {
+        Some(screen) => clamp(at, size, screen),
+        None => (at.0.max(0), at.1.max(0)),
+    }
 }
 
 /// The next size up or down from this one.
@@ -514,6 +542,38 @@ impl Osk {
         }
     }
 
+    /// A finger on a touchscreen came down on this key (none: beside them all), moved, or
+    /// lifted. A key that types is down while its finger is, until the next finger lands;
+    /// a sticky key and the page key turn as the finger lands.
+    fn touched(&mut self, id: u64, phase: egui::TouchPhase, on: Option<(usize, What)>, flat: &[(What, Rect)], out: &mut Vec<Out>) {
+        let held_what = |osk: &Osk| osk.held.as_ref().and_then(|(i, _)| flat.get(*i)).map(|f| f.0);
+        match phase {
+            egui::TouchPhase::Start => {
+                let Some((idx, what)) = on else { return };
+                let what_held = held_what(self);
+                self.up(what_held, out);
+                self.finger = None;
+                if matches!(what, What::Mod(_) | What::Page) {
+                    self.tap(what, out);
+                } else {
+                    self.down(idx, what, out);
+                    self.finger = Some(id);
+                }
+            }
+            egui::TouchPhase::Move => {}
+            egui::TouchPhase::End if self.finger == Some(id) => {
+                let what_held = held_what(self);
+                self.up(what_held, out);
+                self.finger = None;
+            }
+            egui::TouchPhase::Cancel if self.finger == Some(id) => {
+                self.up(None, out);
+                self.finger = None;
+            }
+            egui::TouchPhase::End | egui::TouchPhase::Cancel => {}
+        }
+    }
+
     /// A key pressed and let go at once: a click from a screen reader, or a rest of the pointer.
     fn tap(&mut self, what: What, out: &mut Vec<Out>) {
         match what {
@@ -575,7 +635,7 @@ impl Osk {
         self.up(None, &mut out);
         self.stick = Default::default();
         self.dwell = None;
-        self.drag_from = None;
+        self.finger = None;
         out
     }
 
@@ -768,16 +828,12 @@ pub fn ui(ui: &mut egui::Ui, osk: &mut Osk, s: &Settings) -> Vec<Out> {
             p.circle_filled(grip.center() + Vec2::new(i as f32 * 7.0, 0.0), 1.6, weak);
         }
         if resp.drag_started() {
-            osk.drag_from = resp.interact_pointer_pos();
+            out.push(Out::Grab);
         }
-        if let (true, Some(from), Some(at)) = (resp.dragged(), osk.drag_from, resp.interact_pointer_pos()) {
-            let by = at - from;
-            if by != Vec2::ZERO {
-                out.push(Out::Move(by));
-            }
+        if resp.dragged() {
+            out.push(Out::Drag);
         }
         if resp.drag_stopped() {
-            osk.drag_from = None;
             out.push(Out::Moved);
         }
     }
@@ -810,7 +866,8 @@ pub fn ui(ui: &mut egui::Ui, osk: &mut Osk, s: &Settings) -> Vec<Out> {
                     What::Mod(_) | What::Caps => resp.role(Role::Switch, said).toggled(lit),
                     _ => resp.role(Role::Button, said),
                 };
-                let down = resp.is_pointer_button_down_on() || osk.held.as_ref().is_some_and(|(h, _)| *h == idx);
+                // Under fingers, the key that is down is the one held, not the one the first finger's pointer rests on.
+                let down = (resp.is_pointer_button_down_on() && osk.finger.is_none()) || osk.held.as_ref().is_some_and(|(h, _)| *h == idx);
                 if resp.is_pointer_button_down_on() {
                     now_down = Some(idx);
                 }
@@ -841,6 +898,20 @@ pub fn ui(ui: &mut egui::Ui, osk: &mut Osk, s: &Settings) -> Vec<Out> {
             }
         }
     });
+
+    // ---- fingers on a touchscreen, each on a key of its own
+    let touches: Vec<(u64, egui::TouchPhase, Pos2)> = ui.input(|i| i.events.iter().filter_map(|e| if let egui::Event::Touch { id, phase, pos, .. } = e { Some((id.0, *phase, *pos)) } else { None }).collect());
+    if !touches.is_empty() || osk.finger.is_some() {
+        for (id, phase, pos) in touches {
+            let on = flat.iter().position(|(_, r)| r.expand(GAP / 2.0).contains(pos)).map(|i| (i, flat[i].0));
+            osk.touched(id, phase, on, &flat, &mut out);
+        }
+        // The pointer the first finger works is not a second press of the same key.
+        osk.dwell = None;
+        // Drawn again with what the fingers just did: the keys were drawn before it was known.
+        ui.ctx().request_repaint();
+        return out;
+    }
 
     // ---- the pointer holding a key: it is down for as long as the pointer is
     let was = osk.held.as_ref().map(|(i, _)| *i);
@@ -901,6 +972,106 @@ mod tests {
 
     fn osk(layout: &str) -> Option<Osk> {
         Some(Osk { board: Some(board(layout)?), ..Default::default() })
+    }
+
+    /// The shell's side of a drag, against a compositor that moves the surface when told and
+    /// reports the pointer relative to wherever the surface was when it sent the event.
+    struct Drag {
+        size: (u32, u32),
+        screen: (u32, u32),
+        /// The place the shell asked for, and the place the compositor last applied.
+        at: (i32, i32),
+        shown: (i32, i32),
+        pointer: (f32, f32),
+        grab: Option<((i32, i32), (f32, f32))>,
+    }
+
+    impl Drag {
+        fn new(at: (i32, i32)) -> Drag {
+            Drag { size: (600, 220), screen: (1366, 768), at, shown: at, pointer: (0.0, 0.0), grab: None }
+        }
+        /// The pointer at a point on screen, from the left and the top.
+        fn pointer_at(&mut self, x: f32, y: f32) {
+            let top = self.screen.1 as f32 - self.shown.1 as f32 - self.size.1 as f32;
+            self.pointer = on_screen(self.at, self.size.1, Pos2::new(x - self.shown.0 as f32, y - top));
+        }
+        fn grab(&mut self, x: f32, y: f32) {
+            self.pointer_at(x, y);
+            self.grab = Some((self.at, self.pointer));
+        }
+        /// Several frames drawn while the grip is held, before the compositor catches up.
+        fn frames(&mut self) {
+            for _ in 0..3 {
+                let (from, grab) = self.grab.unwrap();
+                self.at = dragged(from, grab, self.pointer, self.size, Some(self.screen));
+            }
+        }
+        fn applied(&mut self) {
+            self.shown = self.at;
+        }
+        fn step(&mut self, x: f32, y: f32) {
+            self.pointer_at(x, y);
+            self.frames();
+            self.applied();
+        }
+    }
+
+    #[test]
+    fn a_drag_moves_the_keyboard_as_far_as_the_pointer() {
+        let mut d = Drag::new((100, 100));
+        d.grab(400.0, 460.0);
+        d.step(430.0, 460.0);
+        assert_eq!(d.at, (130, 100), "one 30 px step");
+
+        let mut d = Drag::new((100, 100));
+        d.grab(400.0, 460.0);
+        for i in 1..=60 {
+            d.step(400.0 + i as f32, 460.0);
+        }
+        assert_eq!(d.at, (160, 100), "60 steps of 1 px to the right");
+
+        // Up and to the left: the margin is from the bottom, so up is more.
+        let mut d = Drag::new((300, 100));
+        d.grab(600.0, 460.0);
+        d.step(550.0, 400.0);
+        assert_eq!(d.at, (250, 160));
+    }
+
+    #[test]
+    fn a_late_compositor_doesnt_add_up() {
+        let mut d = Drag::new((100, 100));
+        d.grab(400.0, 460.0);
+        // Events sent before the compositor applied the last move: off for a moment at most.
+        for i in 1..=20 {
+            d.pointer_at(400.0 + 5.0 * i as f32, 460.0);
+            d.frames();
+            if i % 3 == 0 {
+                d.applied();
+            }
+        }
+        d.applied();
+        d.step(500.0, 460.0);
+        assert_eq!(d.at, (200, 100));
+    }
+
+    #[test]
+    fn a_drag_stays_on_the_screen() {
+        let mut d = Drag::new((100, 100));
+        d.grab(400.0, 460.0);
+        d.step(800.0, 260.0);
+        d.step(2000.0, -500.0);
+        assert_eq!(d.at, (1366 - 600, 768 - 220));
+        d.step(-900.0, 2000.0);
+        assert_eq!(d.at, (0, 0));
+    }
+
+    #[test]
+    fn a_place_off_the_screen_comes_back() {
+        assert_eq!(clamp((5680, 40), (600, 220), (1366, 768)), (766, 40));
+        assert_eq!(clamp((-20, 9000), (600, 220), (1366, 768)), (0, 548));
+        assert_eq!(clamp((40, 40), (600, 220), (1366, 768)), (40, 40));
+        // Bigger than the screen: its top left stays on it.
+        assert_eq!(clamp((40, 40), (1600, 900), (1366, 768)), (0, 0));
     }
 
     #[test]
@@ -981,6 +1152,36 @@ mod tests {
         assert_eq!(out, [Out::Key(30, false), Out::Key(42, false)]);
         assert_eq!(o.combo(), 0, "Shift was for that one key");
         assert!(o.reset().is_empty(), "nothing left held");
+    }
+
+    #[test]
+    fn two_thumbs_type_in_the_order_they_land() {
+        use egui::TouchPhase::{Cancel, End, Start};
+        let Some(mut o) = osk("us") else { return };
+        let flat: Vec<(What, Rect)> = [What::Code(35), What::Code(23), What::Mod(Mod::Shift), What::Page].into_iter().map(|w| (w, Rect::NOTHING)).collect();
+        let on = |i: usize| Some((i, flat[i].0));
+        let mut out = Vec::new();
+        // Shift for one key, then H and I with the second thumb down before the first is up.
+        o.touched(1, Start, on(2), &flat, &mut out);
+        o.touched(1, End, on(2), &flat, &mut out);
+        assert!(out.is_empty() && o.combo() == SHIFT);
+        o.touched(1, Start, on(0), &flat, &mut out);
+        o.touched(2, Start, on(1), &flat, &mut out);
+        o.touched(1, End, on(0), &flat, &mut out);
+        o.touched(2, End, on(1), &flat, &mut out);
+        assert_eq!(out, [Out::Key(42, true), Out::Key(35, true), Out::Key(35, false), Out::Key(42, false), Out::Key(23, true), Out::Key(23, false)], "Hi");
+        // A finger beside the keys does nothing, and one taken back lets its key go.
+        out.clear();
+        o.touched(3, Start, None, &flat, &mut out);
+        o.touched(3, End, None, &flat, &mut out);
+        assert!(out.is_empty());
+        o.touched(4, Start, on(0), &flat, &mut out);
+        o.touched(4, Cancel, None, &flat, &mut out);
+        assert_eq!(out, [Out::Key(35, true), Out::Key(35, false)]);
+        assert!(o.held.is_none() && o.finger.is_none());
+        // The page key turns as the finger lands.
+        o.touched(5, Start, on(3), &flat, &mut out);
+        assert!(o.symbols);
     }
 
     #[test]

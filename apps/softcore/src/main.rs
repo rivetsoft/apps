@@ -47,6 +47,7 @@ mod present;
 mod render;
 mod sandbox;
 mod screencopy;
+mod session;
 mod settings_cli;
 mod shm_damage;
 mod shot;
@@ -75,6 +76,9 @@ use smithay::reexports::calloop::{EventLoop, Interest, Mode, PostAction};
 use smithay::reexports::wayland_server::Display;
 
 use crate::state::State;
+
+rivet_i18n::catalog!("softcore");
+pub(crate) use rivet_i18n::t;
 
 const HELP: &str = "\
 Softcore, the scrolling-tiling Wayland compositor for the Rivet desktop.
@@ -124,6 +128,7 @@ fn main() {
     // SAFETY: the first thing Softcore does, before any thread is started.
     unsafe { std::env::set_var("RIVET_GLASS_BAND", "1") };
     rivet_look::glass::set_blurs(true);
+    rivet_i18n::register(&I18N);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("msg") => std::process::exit(ipc::client(&args[1..])),
@@ -287,6 +292,10 @@ fn main() {
     for c in from_settings.iter().chain(&spawn) {
         state.spawn(c);
     }
+    // The windows of the session before this one, after what the settings start.
+    if greeter.is_none() {
+        session::init(&mut state);
+    }
 
     // Asked to stop (a kill, Ctrl+C in the terminal it was started from): leave as tidily as
     // through the leave key, so the sockets it made don't stay behind. The signal handler
@@ -320,6 +329,8 @@ fn main() {
     }
 
     let ran = event_loop.run(None, &mut state, |state| state.refresh());
+    // The windows as they stand, for the next session to put back.
+    session::leave(&mut state);
     // No app is left paused with no Softcore to wake it.
     freeze::leave(&mut state);
     if let Some(b) = state.backend.as_mut() {
@@ -345,4 +356,12 @@ fn main() {
 fn fail(message: &str) -> ! {
     eprintln!("softcore: {message}");
     std::process::exit(1)
+}
+
+#[cfg(test)]
+mod i18n_tests {
+    #[test]
+    fn every_word_is_translated() {
+        assert_eq!(crate::I18N.problems(), Vec::<String>::new());
+    }
 }

@@ -1,1 +1,0 @@
-- **Menus of sandboxed apps.** A sandboxed app's menu takes the keyboard only while the keyboard or the pointer is already on that app, so one in the background can't take what's typed into another window.

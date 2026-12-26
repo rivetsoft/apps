@@ -1,1 +1,0 @@
-- Signing in to Google or Microsoft in the browser waits on a port no other program on the computer shares, and reads only a short request from whatever connects to it. A request that starts on https is never sent on to plain http.

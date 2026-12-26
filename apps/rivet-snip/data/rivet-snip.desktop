@@ -2,7 +2,7 @@
 Type=Application
 Name=Rivet Snip
 GenericName=Screenshot Editor
-Comment=Clip and mark up screenshots
+Comment=Clip and mark up screenshots, and record the screen
 Exec=rivet-snip %f
 Icon=rivet-snip
 Terminal=false

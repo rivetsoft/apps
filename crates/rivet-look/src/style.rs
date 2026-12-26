@@ -272,7 +272,8 @@ pub fn choice(ui: &mut egui::Ui, value: &mut Option<Style>) -> bool {
     let before = *value;
     let mut choices: Vec<(Option<Style>, &str)> = vec![(None, rivet_i18n::t!("style-follow-desktop"))];
     choices.extend(Style::ALL.into_iter().map(|s| (Some(s), s.label())));
-    crate::widgets::segmented(ui, value, &choices);
+    let width = ui.available_width();
+    crate::widgets::segmented_rows(ui, value, &choices, width);
     ui.add_space(4.0);
     let weak = ui.visuals().weak_text_color();
     let line = |ui: &mut egui::Ui, text: &str| {

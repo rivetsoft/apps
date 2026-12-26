@@ -213,9 +213,47 @@ panel's items, and a second program would have needed a copy of each.
   are named by their tooltips. A screen reader's click presses a key once.
 - **Pictures and checks.** `RIVET_SHELL_OSK=1` (or a list of `float`, `symbols`, `shift`,
   `ctrl`, `caps`) with `--screenshot` draws it, in `RIVET_SHELL_OSK_LAYOUT`'s layout.
-- **Not yet.** Touch: the shell's surfaces take a pointer, so a touch screen needs the
-  compositor to turn touches into a pointer. Word suggestions. Typing a character the layout
-  doesn't have.
+- **Touch.** The keyboard takes fingers themselves (`wl_touch`), each on a key of its own: a
+  key goes down as its finger lands, and a second finger landing before the first has lifted
+  types the first key and then its own, so two thumbs type in the order they land. A held
+  key repeats under a finger as under the pointer, and the sticky keys and `?123` turn as
+  the finger lands. Dwell is the pointer's and doesn't count a resting finger.
+- **Not yet.** Word suggestions. Typing a character the layout doesn't have. Sliding from
+  one key to the next without lifting.
+
+## Touchscreens and pens
+
+Touch works across the desktop, with no setting to turn on.
+
+- **Rivet Shell's own surfaces** (the panels, the dock, the launcher, quick settings and the
+  other pop-ups, notifications, the power dialog, the Start Menu and the on-screen keyboard)
+  take `wl_touch` (`crates/rivet-look/src/touch.rs`, `Fingers`). A tap is a click. A long press, eight
+  tenths of a second, opens what a right click opens. A drag scrolls a list. A notification
+  swiped to the side goes off the screen, and one in the list is removed; the list's Clear
+  buttons, which otherwise show under the pointer, are there to tap once a finger has been
+  used. A finger on a panel or the dock that hides counts as the pointer being there. The
+  hot corner is the pointer's; Softcore's edge swipes are the finger's way to the overview.
+  The lock screen and the login screen (`rivet-lockscreen`) take `wl_touch` the same way: a
+  tap on the password, a power button or the player is a click, and the first finger down
+  puts the face on its display. Rivet Shell's on-screen keyboard can't show on the lock
+  screen (nothing of the session is drawn while the screens are locked), so typing the
+  password still takes a keyboard.
+- **Softcore** gives each touch to the app under it, or clicks for an app that doesn't take
+  touch, keeps three fingers for the strip, the workspaces and the overview, and a swipe
+  in from the top or bottom edge for the overview and the launcher. A pen gets pressure,
+  tilt, its buttons and its eraser through tablet-v2. Its manual's "Touch and pens" has
+  the settings, and which display a touchscreen or a tablet lies over.
+- **Rivet's apps** get fingers from winit through eframe: a tap, a long press for the
+  right-click menu, a drag to scroll, and two fingers to zoom where an app zooms. The
+  shared widgets that counted on a hovering pointer don't with a finger
+  (`crates/rivet-look/src/touch.rs`): a tab's × closes it only once the tab is open and the
+  × shows, and the gaps between panes are wide enough to take hold of. egui lets a list be
+  dragged only once it knows of a touchscreen, and judges what a press takes hold of by the
+  frame before; so a window's very first touch gets a frame of its own and the pointer it
+  presses follows in the next (`FirstTouch`), and that first drag scrolls like the rest.
+- **Not yet.** Text selection handles. Swiping the lock screen away. An on-screen keyboard on
+  the lock screen. A tablet's pad keys. Hover-only hints (tooltips) have no finger
+  equivalent.
 
 ## What AccessKit doesn't carry yet
 

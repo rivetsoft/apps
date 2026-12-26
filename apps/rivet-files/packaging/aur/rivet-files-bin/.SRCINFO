@@ -1,6 +1,6 @@
 pkgbase = rivet-files-bin
 	pkgdesc = The file manager your friends will want
-	pkgver = 0.15.1
+	pkgver = 0.16.0
 	pkgrel = 1
 	url = https://github.com/rivetsoft/apps
 	arch = x86_64
@@ -16,7 +16,7 @@ pkgbase = rivet-files-bin
 	depends = wayland
 	provides = rivet-files
 	conflicts = rivet-files
-	source = https://github.com/rivetsoft/apps/releases/download/v0.15.1/rivet-files-0.15.1-x86_64-linux.tar.gz
-	sha256sums = 51cf38067e8f64cd15fbfc44b6ad53a0b48a7579c41216b1028b5b4f1482a340
+	source = https://github.com/rivetsoft/apps/releases/download/v0.16.0/rivet-files-0.16.0-x86_64-linux.tar.gz
+	sha256sums = 15937d72feae5e7a9865ab11c5d92a1f2914c86a565f5ed37df3ca30201fd7a1
 
 pkgname = rivet-files-bin

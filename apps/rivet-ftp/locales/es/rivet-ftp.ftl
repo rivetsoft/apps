@@ -665,6 +665,7 @@ sftp-timed-out = El servidor no respondió a tiempo.
 sftp-closed = La conexión se cerró.
 sftp-cant-start = no se pudo iniciar sftp ({ $error }); ¿está instalado OpenSSH?
 sftp-no-details = no se pudieron leer los detalles del archivo
+sftp-name-newline = SFTP no admite un nombre con un salto de línea. Cámbiale el nombre y vuelve a intentarlo.
 
 ## Rivet Shell's FTP plugin: the panel item's menu and tooltip.
 

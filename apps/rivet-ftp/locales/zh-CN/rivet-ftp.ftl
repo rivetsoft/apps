@@ -613,6 +613,7 @@ sftp-timed-out = 服务器未及时响应。
 sftp-closed = 连接已关闭。
 sftp-cant-start = 无法启动 sftp（{ $error }）；是否已安装 OpenSSH？
 sftp-no-details = 无法读取文件的详细信息
+sftp-name-newline = SFTP 无法处理含有换行的名称。请重命名后再试。
 
 ## Rivet Shell's FTP plugin: the panel item's menu and tooltip.
 

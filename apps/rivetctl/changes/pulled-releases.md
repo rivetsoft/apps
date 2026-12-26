@@ -1,1 +1,0 @@
-- A version pulled for a bug or security hole is never offered or installed.

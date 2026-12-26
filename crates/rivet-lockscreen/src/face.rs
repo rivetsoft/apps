@@ -626,9 +626,9 @@ fn power(ui: &mut egui::Ui, kit: &Kit, v: &View, bottom_right: Pos2, acts: &mut 
 }
 
 /// The time from the panel's clock format (the date is shown on its own line): the part with
-/// the hour and minutes, else 24-hour time.
-pub(crate) fn time_part(fmt: &str) -> &'static str {
-    if fmt.contains("%I") || fmt.contains("%l") || fmt.contains("%p") || fmt.contains("%r") { "%-I:%M" } else { "%H:%M" }
+/// the hour and minutes, else 24-hour time. Rivet Shell's power dialog shows it too.
+pub fn time_part(fmt: &str) -> &'static str {
+    if ["%I", "%-I", "%l", "%-l", "%p", "%r"].iter().any(|f| fmt.contains(f)) { "%-I:%M" } else { "%H:%M" }
 }
 
 /// The hours and the minutes of a time, for a clock set as two lines.
@@ -692,6 +692,8 @@ mod tests {
     fn takes_the_clocks_hours() {
         assert_eq!(time_part("%a %b %-d  %H:%M"), "%H:%M");
         assert_eq!(time_part("%-I:%M %p"), "%-I:%M");
+        assert_eq!(time_part("%a %-I:%M"), "%-I:%M");
+        assert_eq!(time_part("%A"), "%H:%M");
     }
 
     #[test]
@@ -713,8 +715,12 @@ mod tests {
     /// One frame of the screen in each layout with `keys` pressed: the acts, what has the
     /// keyboard, and the screen reader's tree.
     fn frame(ctx: &egui::Context, layout: Layout, keys: &[egui::Key]) -> (Vec<LockAct>, Option<egui::Id>, egui::accesskit::TreeUpdate) {
-        let look = crate::look::Look { power: true, ..Default::default() };
         let events = keys.iter().map(|k| egui::Event::Key { key: *k, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }).collect();
+        frame_with(ctx, layout, events)
+    }
+
+    fn frame_with(ctx: &egui::Context, layout: Layout, events: Vec<egui::Event>) -> (Vec<LockAct>, Option<egui::Id>, egui::accesskit::TreeUpdate) {
+        let look = crate::look::Look { power: true, ..Default::default() };
         let raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))), events, ..Default::default() };
         let mut acts = Vec::new();
         let mut out = ctx.run_ui(raw, |ui| {
@@ -866,6 +872,27 @@ mod tests {
             assert_ne!(focus, Some(password_id()), "{layout:?}");
             let (pressed, _, _) = frame(&ctx, layout, &[egui::Key::Enter]);
             assert!(!pressed.is_empty(), "{layout:?}");
+        }
+    }
+
+    #[test]
+    fn a_finger_taps_the_buttons() {
+        use rivet_look::touch::{Fingers, known};
+        for layout in [Layout::Widgets, Layout::Sidebar, Layout::Sticker, Layout::Poster, Layout::Desk] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            frame_with(&ctx, layout, vec![known()]);
+            frame_with(&ctx, layout, Vec::new());
+            for act in [LockAct::ShutDown, LockAct::Next] {
+                let id = if matches!(act, LockAct::Next) { egui::Id::unique(("lock-media", act as u8)) } else { egui::Id::unique(("lock-power", act as u8)) };
+                let at = ctx.read_response(id).map(|r| r.rect.center()).unwrap_or_else(|| panic!("{layout:?}: no {act:?} button"));
+                let (mut fingers, mut events) = (Fingers::default(), Vec::new());
+                fingers.down(3, at, egui::Modifiers::NONE, &mut events);
+                let (down, _, _) = frame_with(&ctx, layout, std::mem::take(&mut events));
+                fingers.up(3, None, egui::Modifiers::NONE, &mut events);
+                let (up, _, _) = frame_with(&ctx, layout, events);
+                assert_eq!([down, up].concat(), [act], "{layout:?}: a tap on {act:?}");
+            }
         }
     }
 }

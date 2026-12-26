@@ -228,6 +228,46 @@ fn request(state: &mut State, args: &[String]) -> Result<Value, String> {
                     }
                     Err(_) => Err(format!("{code:?} isn't a key's code")),
                 },
+                // Fingers on a touchscreen called NAME, and a pen on a tablet called NAME, as
+                // real ones are heard: each place from 0 to 1 across and down the device, on
+                // the display the settings give it.
+                ["touch", name, verb @ ("down" | "move"), slot, x, y] => match (slot.parse::<u32>(), x.parse::<f64>(), y.parse::<f64>()) {
+                    (Ok(slot), Ok(x), Ok(y)) => {
+                        state.backend = Some(crate::backend::Backend::Headless(h));
+                        let time = smithay::backend::input::InputTime::from_millis(state.start.elapsed().as_millis() as u32);
+                        if state.seat.get_touch().is_none() {
+                            state.seat.add_touch();
+                        }
+                        let Some(pos) = state.device_point(name, false, (x, y)) else { return Err("no display".into()) };
+                        let slot = smithay::backend::input::TouchSlot::from(Some(slot));
+                        if *verb == "down" {
+                            state.touch_down(slot, pos, time);
+                        } else {
+                            state.touch_motion(slot, pos, time);
+                        }
+                        state.touch_frame();
+                        return Ok(json!({"x": pos.x, "y": pos.y, "to": state.touches.going_to()}));
+                    }
+                    _ => Err(format!("{slot} {x} {y} isn't a finger and a place")),
+                },
+                ["touch", _, verb @ ("up" | "cancel"), slot @ ..] => {
+                    state.backend = Some(crate::backend::Backend::Headless(h));
+                    if state.seat.get_touch().is_none() {
+                        state.seat.add_touch();
+                    }
+                    let time = smithay::backend::input::InputTime::from_millis(state.start.elapsed().as_millis() as u32);
+                    match (*verb, slot.first().and_then(|s| s.parse::<u32>().ok())) {
+                        ("up", Some(slot)) => state.touch_up(smithay::backend::input::TouchSlot::from(Some(slot)), time),
+                        ("cancel", _) => state.touch_cancel(time),
+                        _ => return Err("debug touch NAME up SLOT".into()),
+                    }
+                    state.touch_frame();
+                    return Ok(Value::Null);
+                }
+                ["pen", name, rest @ ..] => {
+                    state.backend = Some(crate::backend::Backend::Headless(h));
+                    return debug_pen(state, name, rest);
+                }
                 ["lid", "closed"] => {
                     state.backend = Some(crate::backend::Backend::Headless(h));
                     state.set_lid(true);
@@ -238,12 +278,14 @@ fn request(state: &mut State, args: &[String]) -> Result<Value, String> {
                     state.set_lid(false);
                     return Ok(Value::Null);
                 }
-                _ => Err("debug: plug NAME WIDTHxHEIGHT [MAKE MODEL SERIAL], unplug NAME, pointer X Y, key CODE press|release, or lid closed|open".into()),
+                _ => Err("debug: plug NAME WIDTHxHEIGHT [MAKE MODEL SERIAL], unplug NAME, pointer X Y, key CODE press|release, touch NAME down|move SLOT X Y, touch NAME up SLOT, touch NAME cancel, pen NAME in|eraser|move X Y [PRESSURE], pen NAME down|up|out, pen NAME button 1|2 press|release, or lid closed|open".into()),
             };
             state.backend = Some(crate::backend::Backend::Headless(h));
             done.map(|()| Value::Null)
         }
         ["windows"] => Ok(windows(state)),
+        ["session"] => Ok(crate::session::status(state)),
+        ["session", what] => crate::session::ask_ipc(state, what),
         ["overview-state"] => Ok(json!({"is_open": state.overview.on})),
         ["switcher"] => {
             let sw = state.switcher.as_ref();
@@ -528,7 +570,7 @@ pub fn client(args: &[String]) -> i32 {
     let words: Vec<&String> = args.iter().filter(|a| *a != "-j" && *a != "--json").collect();
     if words.is_empty() {
         eprintln!(
-            "softcore msg: say what to ask: outputs, workspaces, workspace-homes, lid, windows, focused-window, focused-output, action NAME, screenshot [FILE], switcher, casts, lock-state, cast start output NAME|window ID [--cursor], cast stop ID, zoom [in|out|off|toggle|set N], pick-cast [--types output,window] [--app NAME], pick-screenshot [--now] FILE, pick-color, inhibit-idle, app-shortcuts APP ID=KEYS..., event-stream, version"
+            "softcore msg: say what to ask: outputs, workspaces, workspace-homes, lid, windows, session [save|restore|forget], focused-window, focused-output, action NAME, screenshot [FILE], switcher, casts, lock-state, cast start output NAME|window ID [--cursor], cast stop ID, zoom [in|out|off|toggle|set N], pick-cast [--types output,window] [--app NAME], pick-screenshot [--now] FILE, pick-color, inhibit-idle, app-shortcuts APP ID=KEYS..., event-stream, version"
         );
         return 2;
     }
@@ -571,6 +613,64 @@ pub fn client(args: &[String]) -> i32 {
         }
     }
     0
+}
+
+/// A pen on a tablet called `name`, for a headless Softcore: `in X Y` brings a pen near and
+/// `eraser X Y` its other end, `move X Y [PRESSURE]` moves it, `down` and `up` are its tip,
+/// `button 1|2 press|release` its buttons, and `out` takes it away. Places and pressure are
+/// from 0 to 1.
+fn debug_pen(state: &mut State, name: &str, words: &[&str]) -> Result<Value, String> {
+    use smithay::backend::input::{ButtonState, InputTime, TabletToolCapabilities, TabletToolDescriptor, TabletToolType};
+    use smithay::input::tablet::{TabletDescriptor, TabletSeatTrait, tool::AxisFrame};
+    let time = InputTime::from_millis(state.start.elapsed().as_millis() as u32);
+    let tablet = TabletDescriptor { name: name.to_string(), usb_id: None, syspath: None };
+    let tool = |tool_type| TabletToolDescriptor { tool_type, hardware_serial: 1, hardware_id_wacom: 0, capabilities: TabletToolCapabilities::PRESSURE };
+    let place = |state: &State, x: &str, y: &str| match (x.parse::<f64>(), y.parse::<f64>()) {
+        (Ok(x), Ok(y)) => state.device_point(name, true, (x, y)).ok_or_else(|| "no display".to_string()),
+        _ => Err(format!("{x} {y} isn't a place")),
+    };
+    let near = state.debug_pens.iter().find(|(n, _)| n == name).map(|(_, t)| t.clone());
+    match (words, near) {
+        ([kind @ ("in" | "eraser"), x, y], _) => {
+            let pos = place(state, x, y)?;
+            let desc = tool(if *kind == "eraser" { TabletToolType::Eraser } else { TabletToolType::Pen });
+            let tablets = state.seat.tablet_seat();
+            if tablets.get_tablet(&tablet).is_none() {
+                tablets.add_wp_tablet(&state.dh.clone(), &tablet);
+            }
+            state.debug_pens.retain(|(n, _)| n != name);
+            state.debug_pens.push((name.to_string(), desc.clone()));
+            state.pen_proximity(&tablet, &desc, pos, true, AxisFrame::default(), time);
+            Ok(json!({"x": pos.x, "y": pos.y}))
+        }
+        ([_, ..], None) => Err(format!("no pen is near {name}: debug pen {name} in X Y first")),
+        (["move", x, y, pressure @ ..], Some(desc)) => {
+            let pos = place(state, x, y)?;
+            let pressure = match pressure {
+                [] => None,
+                [p] => Some(p.parse::<f64>().map_err(|_| format!("{p} isn't a pressure"))?),
+                _ => return Err("debug pen NAME move X Y [PRESSURE]".into()),
+            };
+            state.pen_axis(&desc, pos, AxisFrame { pressure, ..Default::default() }, time);
+            Ok(json!({"x": pos.x, "y": pos.y}))
+        }
+        ([tip @ ("down" | "up")], Some(desc)) => {
+            state.pen_tip(&desc, *tip == "down", time);
+            Ok(Value::Null)
+        }
+        (["button", n @ ("1" | "2"), how @ ("press" | "release")], Some(desc)) => {
+            let button = crate::devices::PEN_BUTTONS[(*n == "2") as usize];
+            state.pen_button(&desc, button, if *how == "press" { ButtonState::Pressed } else { ButtonState::Released }, time);
+            Ok(Value::Null)
+        }
+        (["out"], Some(desc)) => {
+            let pos = state.pointer_pos;
+            state.pen_proximity(&tablet, &desc, pos, false, AxisFrame::default(), time);
+            state.debug_pens.retain(|(n, _)| n != name);
+            Ok(Value::Null)
+        }
+        _ => Err("debug pen NAME in|eraser|move X Y [PRESSURE], down|up|out, or button 1|2 press|release".into()),
+    }
 }
 
 #[cfg(test)]

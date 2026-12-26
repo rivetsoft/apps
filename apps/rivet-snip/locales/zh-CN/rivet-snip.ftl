@@ -3,7 +3,7 @@
 
 ## The command line: rivet-snip --help, and what it prints. Keep the commands, their options, FILE and SECONDS as they are; the descriptions are lined up after them by the program.
 
-help-title = Rivet Snip：裁剪并标注截图
+help-title = Rivet Snip：裁剪并标注截图，以及录制屏幕
 help-usage = 用法：
 help-desktop-entry = 将 Rivet Snip 添加到应用启动器（仅当前用户）
 help-help = 此帮助

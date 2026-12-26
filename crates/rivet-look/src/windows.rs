@@ -191,7 +191,7 @@ fn draw<R>(ctx: &egui::Context, st: &mut WinState, chrome: &Chrome, area: Rect, 
             let hover = resp.hovered();
             let r = if let Some(c) = &beige {
                 let b = Rect::from_center_size(r.center(), Vec2::new(18.0, 16.0));
-                crate::beige::paint_title_button(ui.painter(), b, c, resp.is_pointer_button_down_on());
+                crate::beige::paint_title_button(ui.painter(), b, c, resp.is_pointer_button_down_on(), hover);
                 b
             } else {
                 r
