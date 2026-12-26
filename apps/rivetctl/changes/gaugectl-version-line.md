@@ -1,0 +1,1 @@
+- `rivetctl build gaugectl` installs it: its version wasn't read, so the build was taken for one that doesn't start and removed again.
