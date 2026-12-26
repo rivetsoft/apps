@@ -1986,7 +1986,7 @@ impl MailApp {
                 // so hovering it never takes the row's hover away and a click on it never opens.
                 let radius = if compact { 15.0 } else { 17.0 };
                 let box_at = egui::pos2(r.left() + if pictures { 10.0 + radius } else { 20.0 }, r.top() + if pictures { 27.0 } else { r.height() / 2.0 });
-                let b = ui.interact(Rect::from_center_size(box_at, Vec2::splat(2.0 * radius)), ui.scope_id().with(("mail-pick", c.key)), Sense::click());
+                let b = ui.interact(Rect::from_center_size(box_at, Vec2::splat(2.0 * radius)), ui.scope_id().with(("mail-pick", c.key)), Sense::click()).role(egui::accesskit::Role::CheckBox, format!("Select {}", c.subject)).toggled(picked.contains(&c.key));
                 let hovered = resp.hovered() || b.hovered();
                 let ink = if sel {
                     rivet_look::theme::paint_selected(&p, r, corner(retro, r_md()), &v, v.panel_fill, false)
@@ -2259,7 +2259,7 @@ impl MailApp {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| actions(ui, &mut act));
                         });
                     }
-                    let head_resp = head.response;
+                    let head_resp = head.response.role(egui::accesskit::Role::Button, format!("{}, {date}", from.shown())).expanded(expanded);
                     rivet_menu::context(&head_resp, |m| message_menu(m, &keymap, mi, html, &mut act));
                     // Not where its buttons are.
                     let toggled = head_resp.clicked() && head_resp.interact_pointer_pos().is_some_and(|p| p.x < actions_left);

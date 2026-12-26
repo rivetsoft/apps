@@ -136,6 +136,12 @@ Docs and checks
   welcome-e2e [--old FILE.tar.gz]  Rivet Manager end to end: the last release updates itself to
                                    this build, which installs, updates and removes apps against
                                    a stand-in GitHub (a throwaway home folder, nothing published)
+  access-check [APP…] [--show]     Every app's main screens and Preferences drawn with their
+                                   sample data, failing on a control a person can click or
+                                   Tab to that a screen reader can't name (docs/accessibility.md)
+  atspi-e2e [APP…]                 Apps read through a real AT-SPI bus, as Orca reads them, in
+                                   a headless Softcore on a private D-Bus session (needs
+                                   at-spi2-core and PyGObject; no window on any screen)
   rivetctl-e2e                     rivetctl end to end: lists, installs, changes channel, keeps,
                                    updates and removes apps, and does it over MCP, against the
                                    same stand-in GitHub (a throwaway home folder)
@@ -147,9 +153,10 @@ EOF
 cmd=${1:-help}
 [ $# -gt 0 ] && shift
 # An app name after the command (bump notes, release ftp --publish, install notes). new,
-# check-app, check-copy, copy and app-shot take their app names as arguments themselves.
+# check-app, check-copy, copy, app-shot, access-check and atspi-e2e take their app names as
+# arguments themselves.
 . "$LIB/apps.sh"
-case "$cmd" in new|check-app|check-copy|copy|app-shot) keep_app=1 ;; *) keep_app= ;; esac
+case "$cmd" in new|check-app|check-copy|copy|app-shot|access-check|atspi-e2e) keep_app=1 ;; *) keep_app= ;; esac
 if [ $# -gt 0 ] && [ -z "$keep_app" ] && is_app "$1"; then
     app_select "$1"
     RIVET_APP=$APP_ID
@@ -200,6 +207,8 @@ case "$cmd" in
     check-app)     exec python3 "$LIB/check-app.py" "$@" ;;
     copy)          exec python3 "$LIB/rivet_copy.py" "$@" ;;
     check-copy)    exec python3 "$LIB/rivet_copy.py" check "$@" ;;
+    access-check)  exec python3 "$LIB/access-check.py" "$@" ;;
+    atspi-e2e)     exec sh "$LIB/atspi-e2e.sh" "$@" ;;
     welcome-e2e)   exec sh "$LIB/welcome-e2e.sh" "$@" ;;
     rivetctl-e2e)  exec sh "$LIB/rivetctl-e2e.sh" "$@" ;;
     edge)          exec sh "$LIB/edge.sh" "$@" ;;

@@ -1,0 +1,1 @@
+- **A screen reader names a contact's details.** Each email address, phone number, address and birthday reads as its value and kind, as a button where it opens something.
