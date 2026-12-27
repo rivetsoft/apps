@@ -33,12 +33,12 @@ A vault is any folder of `.md` files, so there's nothing to import and nothing l
   `{{date}}`, `{{time}}` and `{{title}}`, plus any property (`docs/templates.md`).
 - **Pictures and attachments**: drop files on a note; pictures show in place.
 - **Modules**: **Daily notes** (Ctrl+D), **Super todos**: todos with a due date, priority
-  and progress, rolled up on a Todos page as a list or a board, and **Journal blocks** (alpha,
-  off by default).
+  and progress, rolled up on a Todos page as a list or a board, and **Journal blocks** (off by
+  default).
 - **Rivet memories**: where Riveting is on the computer, Notes asks once whether to add its
   memory folder as a vault (or add it on the Vaults page of Preferences). Each Rivet's and each
   room's memory is a note, and a Rivet reads what you change on its next turn.
-- **Journal blocks (alpha module): long form and short form in one note.** Most editors make you pick a page
+- **Journal blocks: long form and short form in one note.** Most editors make you pick a page
   or an outliner. Here a note can be a paragraph, a few bullets, back to prose, then another
   block. Bullets fold, move and indent with the outliner's keys, carry bullet-journal
   signifiers (`- [>]` migrated, `- [o]` event…) and take a link of their own
