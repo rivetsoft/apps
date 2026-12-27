@@ -30,6 +30,8 @@ pub(super) struct Store {
     said: Option<(String, bool)>,
     /// The plugin Remove was clicked on, until it's confirmed or kept.
     removing: Option<String>,
+    /// The installed plugins whose own settings are folded open on the Plugins page.
+    unfolded: Vec<String>,
     /// The Get Plugins window: whether it's open, where it is, and which plugins it lists.
     pub(super) open: bool,
     win: Option<rivet_look::windows::WinState>,
@@ -53,8 +55,11 @@ impl Store {
     pub(super) fn asking(removing: Option<String>) -> Store {
         // Checks: RIVET_SHELL_PLUGIN_STORE=all|official|third-party opens the Get Plugins window on that choice.
         let show = std::env::var("RIVET_SHELL_PLUGIN_STORE").ok().filter(|_| std::env::args().any(|a| a == "--screenshot"));
+        // Checks: RIVET_SHELL_PLUGIN_OPEN=notes,color folds those plugins' settings open.
+        let unfolded = std::env::var("RIVET_SHELL_PLUGIN_OPEN").ok().filter(|_| std::env::args().any(|a| a == "--screenshot"));
         Store {
             removing,
+            unfolded: unfolded.map(|l| l.split(',').map(String::from).collect()).unwrap_or_default(),
             open: show.is_some(),
             show: match show.as_deref() {
                 Some("official") => Show::Official,
@@ -261,7 +266,7 @@ impl SettingsApp {
                         } else if super::controls::primary_if(ui, busy.is_none(), super::controls::Icon::Download, t!("set-plugins-install")).clicked() {
                             install = Some((*l).clone());
                         }
-                        if !l.homepage.is_empty() && super::controls::button(ui, super::controls::Icon::Out, t!("set-plugins-view-source")).on_hover_text(&l.homepage).clicked() {
+                        if !l.homepage.is_empty() && super::controls::quiet(ui, super::controls::Icon::Out, t!("set-plugins-view-source")).on_hover_text(&l.homepage).clicked() {
                             crate::sys::spawn("xdg-open", &[&l.homepage]);
                         }
                     });
@@ -339,6 +344,8 @@ impl SettingsApp {
                 let needs = m.needs();
                 let official = is_official(m, list);
                 let item = format!("plugin:{}", m.id);
+                let unfolded = self.store.unfolded.contains(&m.id);
+                let mut fold = false;
                 egui::Frame::NONE.fill(v.panel_fill).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
@@ -371,14 +378,14 @@ impl SettingsApp {
                             if !m.description.is_empty() {
                                 ui.label(egui::RichText::new(&m.description).size(12.5 * rivet_look::fonts::scale()));
                             }
+                            // Who made it, its version and what it asks for, on one quiet line.
                             let mut by = Vec::new();
                             if !m.author.is_empty() {
-                                by.push(t!("set-plugins-by", author = m.author.as_str()));
+                                by.push(t!("set-plugins-by", author = m.author.as_str()).to_string());
                             }
                             if !m.version.is_empty() {
-                                by.push(t!("set-plugins-version", version = m.version.as_str()));
+                                by.push(t!("set-plugins-version", version = m.version.as_str()).to_string());
                             }
-                            hint(ui, &by.join(" · "));
                             if !m.permissions.is_empty() {
                                 let names: Vec<&str> = m
                                     .permissions
@@ -394,8 +401,9 @@ impl SettingsApp {
                                         _ => None,
                                     })
                                     .collect();
-                                hint(ui, &t!("set-plugins-asks-for", list = names.join(", ")));
+                                by.push(t!("set-plugins-asks-for", list = names.join(", ")).to_string());
                             }
+                            hint(ui, &by.join(" · "));
                             if let Some(app) = needs {
                                 hint(ui, &t!("set-plugins-needs", app = app));
                             }
@@ -414,7 +422,7 @@ impl SettingsApp {
                                         super::controls::button_if(ui, false, super::controls::Icon::Reset, t!("set-plugins-working"));
                                         return;
                                     }
-                                    if super::controls::danger_if(ui, busy.is_none(), t!("set-plugins-remove")).clicked() {
+                                    if super::controls::trash(ui, busy.is_none(), &t!("set-plugins-remove-name", name = m.name.as_str())).clicked() {
                                         ask_remove = Some(m.id.clone());
                                     }
                                     if let Some(l) = plugin_store::update(m, &listed)
@@ -426,9 +434,18 @@ impl SettingsApp {
                                 if !on {
                                     return;
                                 }
+                                // Its own settings fold open under the row.
+                                if !m.settings.is_empty() {
+                                    let mut open = unfolded;
+                                    if super::controls::fold(ui, &mut open, t!("set-plugins-settings")).changed() {
+                                        fold = true;
+                                    }
+                                }
                                 if s.panels.iter().any(|p| p.has(&item)) {
-                                    ui.label(egui::RichText::new(t!("set-plugins-on-a-panel")).color(v.weak_text_color()).size(12.0 * rivet_look::fonts::scale()));
-                                } else if !s.panels.is_empty() && super::controls::button(ui, super::controls::Icon::Plus, t!("set-plugins-add-to-panel")).on_hover_text(t!("set-plugins-puts-its-item-on-the-first-panel-move-it-on-the")).clicked() {
+                                    ui.add_space(4.0);
+                                    ui.label(egui::RichText::new(t!("set-plugins-on-a-panel")).color(v.weak_text_color()).size(12.5 * rivet_look::fonts::scale()));
+                                    ui.add_space(4.0);
+                                } else if !s.panels.is_empty() && super::controls::quiet(ui, super::controls::Icon::Plus, t!("set-plugins-add-to-panel")).on_hover_text(t!("set-plugins-puts-its-item-on-the-first-panel-move-it-on-the")).clicked() {
                                     s.panels[0].zones[2].insert(0, item.clone());
                                 }
                             };
@@ -443,17 +460,17 @@ impl SettingsApp {
                     });
                     if self.store.removing.as_deref() == Some(m.id.as_str()) {
                         let title = t!("set-plugins-remove-q", name = m.name.as_str());
-                        let q = rivet_look::dialog::Question::danger(&title, t!("set-plugins-remove-plugin")).line(t!("set-plugins-your-settings-for-it-are-kept"));
+                        let q = rivet_look::dialog::Question::danger(&title, t!("set-plugins-remove-plugin")).line(t!("set-plugins-your-settings-for-it-are-kept")).no(rivet_look::dialog::cancel());
                         match rivet_look::dialog::confirm(ui.ctx(), ("shell-plugin-remove", &m.id), &q) {
                             Some(rivet_look::dialog::Answer::Yes) => remove = Some((m.id.clone(), m.name.clone())),
                             Some(rivet_look::dialog::Answer::No) => keep = true,
                             None => {}
                         }
                     }
-                    // Its own settings, while it's on.
-                    if on && !m.settings.is_empty() {
+                    // Its own settings, while it's on and folded open: under the name, with no line beside them.
+                    if on && unfolded && !m.settings.is_empty() {
                         ui.add_space(8.0);
-                        ui.indent(("shell-plugin-set", &m.id), |ui| {
+                        egui::Frame::NONE.inner_margin(egui::Margin { left: 46, ..Default::default() }).show(ui, |ui| {
                             rivet_look::prefs::grid(ui, &format!("shell-plugin-set-{}", m.id), |ui| {
                                 for set in &m.settings {
                                     let mut value = s.plugin_value(&m.id, &set.key).to_string();
@@ -488,9 +505,16 @@ impl SettingsApp {
                         });
                     }
                 });
-                ui.add_space(4.0);
+                if fold {
+                    if unfolded {
+                        self.store.unfolded.retain(|id| id != &m.id);
+                    } else {
+                        self.store.unfolded.push(m.id.clone());
+                    }
+                }
+                ui.add_space(6.0);
             }
-            ui.add_space(6.0);
+            ui.add_space(4.0);
             ui.horizontal(|ui| {
                 if super::controls::button(ui, super::controls::Icon::Download, t!("set-plugins-get-plugins-2")).clicked() {
                     self.store.open = true;
