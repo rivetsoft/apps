@@ -1,1 +1,1 @@
-- **Even icons in Settings.** Desktop, Printers and Accessibility were drawn with a heavier line than the other pages in every style. They use the same line now, and Desktop shows the overview it sets up instead of a monitor.
+- **Even icons in Settings.** The icons for Desktop, Printers and Accessibility were drawn with a heavier line than the other pages' icons, in every style. They use the same line now, and Desktop shows the overview it sets up instead of a monitor.
