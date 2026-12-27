@@ -99,7 +99,7 @@ steps (`cargo test -p rivet-notes graph` prints the timings).
 
 ## Journal blocks
 
-An alpha module, off by default: turn it on in Preferences → Modules. With it off, the same
+A module, off by default: turn it on in Preferences → Modules. With it off, the same
 lists are plain Markdown lists (Enter, Tab and Shift+Tab still work), with no folding, moving,
 selecting or zooming, and a link to a bullet scrolls to it instead of zooming in. The file is the
 same either way.
@@ -281,7 +281,7 @@ problem (in red); View → Status Bar hides it.
 ## Modules
 
 Optional features, turned on in Preferences → Modules: super todos, daily notes, and
-[journal blocks](#journal-blocks) (alpha).
+[journal blocks](#journal-blocks).
 
 - **Daily notes**: a note for each day, named by its date (`2026-11-16.md`) in a folder you
   pick (Daily by default; it's made when first needed). Ctrl+D, File → Daily Note, or

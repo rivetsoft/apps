@@ -72,7 +72,7 @@ pub struct Settings {
     pub attachments_folder: String,
     /// Module: super todos — tasks tagged with one of `todo_tags` get details and the Todos page.
     pub super_todos: bool,
-    /// Module (alpha): journal blocks — bullets as nodes that fold, move and zoom.
+    /// Module: journal blocks — bullets as nodes that fold, move and zoom.
     pub journal_blocks: bool,
     /// The tags that make a task a super todo (without `#`).
     pub todo_tags: Vec<String>,

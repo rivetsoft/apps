@@ -339,10 +339,7 @@ impl NotesApp {
                         });
                     });
                     section(ui, t!("prefs-journal"), &mut |ui| {
-                        ui.horizontal(|ui| {
-                            ui.checkbox(&mut self.s.journal_blocks, egui::RichText::new(t!("prefs-journal")).strong());
-                            rivet_look::widgets::tag(ui, "Alpha", ui.visuals().selection.bg_fill);
-                        });
+                        ui.checkbox(&mut self.s.journal_blocks, egui::RichText::new(t!("prefs-journal")).strong());
                         ui.add_space(2.0);
                         hint(ui, t!("prefs-journal-hint"));
                     });

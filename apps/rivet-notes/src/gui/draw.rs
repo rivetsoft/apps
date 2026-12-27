@@ -3240,7 +3240,7 @@ mod tests {
     }
 
     #[test]
-    fn journal_blocks_are_an_alpha_module_off_by_default() {
+    fn journal_blocks_are_a_module_off_by_default() {
         use super::super::live_edit::Hit;
         assert!(!crate::settings::Settings::default().journal_blocks);
         let mut e = Editor::new("journal-off", DAY);
