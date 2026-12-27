@@ -168,6 +168,7 @@ night-light	display	Night Light	s:moon,night-light
 dark-mode	display	Dark Style	weather-clear-night
 contrast	display	Contrast	s:contrast
 displays	display	Displays	s:displays,video-display
+printer	display	Printers	s:printer
 scale	display	Scale
 rotate-display	display	Rotate
 mirror-display	display	Mirror		dense,fine
@@ -222,7 +223,7 @@ tiles	notifications	Tiles		fine
 clipboard	notifications	Clipboard		dense,fine
 clipboard-clear	notifications	Clear the Clipboard		fine
 screenshot-tool	notifications	Take a Screenshot
-accessibility	notifications	Accessibility	preferences-desktop-accessibility
+accessibility	notifications	Accessibility	s:accessibility,preferences-desktop-accessibility
 panel	panel	Panel	s:panel	fine
 dock	panel	Dock	s:dock	fine
 tray	panel	Tray
@@ -235,7 +236,7 @@ widgets	panel	Widgets	s:widgets	dense,fine
 plugin	panel	Plugin	s:plugin,application-x-addon
 spacer	panel	Spacer		dense,fine
 softcore	panel	Softcore	s:softcore	dense,fine
-overview	panel	Overview		dense,fine
+overview	panel	Overview	s:overview	dense,fine
 default-apps	panel	Default Apps	s:default-apps	fine
 weather-clear	panel	Clear	weather-clear	dense,fine
 weather-partly	panel	Partly Cloudy	weather-few-clouds	fine
