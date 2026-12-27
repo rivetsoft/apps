@@ -162,7 +162,7 @@ pub(super) fn icon_name(page: Page) -> &'static str {
         Page::Panel => "rivet-panel-symbolic",
         Page::Dock => "rivet-dock-symbolic",
         Page::Widgets => "rivet-widgets-symbolic",
-        Page::Desktop => "computer-symbolic",
+        Page::Desktop => "rivet-overview-symbolic",
         Page::Launcher => "rivet-launcher-symbolic",
         Page::Notifications => "preferences-system-notifications-symbolic",
         Page::Displays => "video-display-symbolic",
@@ -340,4 +340,28 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
         }
     });
     picked
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rivet_look::icon::Icon;
+
+    /// Every page's symbol (the overview's tiles, the sidebar) is one of Rivet's icon family,
+    /// drawn with the line the family's renderer gives each size and style. A name that reaches
+    /// no family icon falls back to the old built-in set, a heavier line than the other tiles.
+    #[test]
+    fn every_page_draws_a_family_icon() {
+        let mut seen: Vec<(Icon, Page)> = Vec::new();
+        for page in Page::ALL {
+            let name = icon_name(page);
+            let (key, _) = rivet_look::builtin_icons::lookup(name).unwrap_or_else(|| panic!("{page:?}: {name} is in no icon set"));
+            let icon = Icon::for_key(key).unwrap_or_else(|| panic!("{page:?}: {name} ({key}) reaches no icon in crates/rivet-look/icons, so it draws the heavier built-in line"));
+            assert_eq!(icon.source().matches(r##"<g fill="none" stroke="#000" stroke-width="2">"##).count(), 1, "{page:?}: {} has no single shared line layer", icon.name());
+            if let Some((_, other)) = seen.iter().find(|(i, _)| *i == icon) {
+                panic!("{page:?} and {other:?} both draw {}", icon.name());
+            }
+            seen.push((icon, page));
+        }
+    }
 }
