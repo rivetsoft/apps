@@ -208,6 +208,64 @@ pub(super) fn icon_button(ui: &mut egui::Ui, icon: Icon) -> Response {
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// A row's quieter action (Add to Panel): its symbol and words in the weak color, with a
+/// background only under the pointer, so the row's name and description read first.
+pub(super) fn quiet(ui: &mut egui::Ui, icon: Icon, text: &str) -> Response {
+    let (r, resp, col) = quiet_shape(ui, text);
+    draw_icon(ui.painter(), icon, Pos2::new(r.left() + 13.0, r.center().y), col);
+    resp
+}
+
+/// A quiet toggle that folds a row's own settings open under it, behind a triangle.
+pub(super) fn fold(ui: &mut egui::Ui, open: &mut bool, text: &str) -> Response {
+    let (r, mut resp, col) = quiet_shape(ui, text);
+    if resp.clicked() {
+        *open = !*open;
+        resp.mark_changed();
+    }
+    rivet_look::list::paint_disclosure(ui.painter(), Pos2::new(r.left() + 12.0, r.center().y), *open, col);
+    resp.expanded(*open)
+}
+
+/// The shape `quiet` and `fold` share: room for a symbol, then the words.
+fn quiet_shape(ui: &mut egui::Ui, text: &str) -> (Rect, Response, Color32) {
+    let v = ui.visuals().clone();
+    let g = ui.painter().layout_no_wrap(text.to_string(), ui_font(12.5), Color32::PLACEHOLDER);
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(g.size().x + 34.0, 26.0), Sense::click());
+    let resp = resp.role(Role::Button, text);
+    let col = if resp.hovered() { v.text_color() } else { v.weak_text_color() };
+    if resp.hovered() {
+        ui.painter().rect_filled(r, r_button(), v.widgets.hovered.weak_bg_fill);
+    }
+    ui.painter().galley(Pos2::new(r.left() + 25.0, r.center().y - g.size().y / 2.0), g, col);
+    (r, resp.on_hover_cursor(egui::CursorIcon::PointingHand), col)
+}
+
+/// Remove, as a trash can alone: the weak color at rest, the danger color only under the
+/// pointer. `name` is its tooltip and what a screen reader calls it ("Remove Notes").
+pub(super) fn trash(ui: &mut egui::Ui, enabled: bool, name: &str) -> Response {
+    let v = ui.visuals().clone();
+    let (r, resp) = ui.allocate_exact_size(Vec2::splat(26.0), if enabled { Sense::click() } else { Sense::hover() });
+    let resp = resp.role(Role::Button, name);
+    let hot = enabled && resp.hovered();
+    let red = rivet_look::theme::status(ui.ctx()).danger;
+    if hot {
+        // Retro and Aged Beige: solid, never see-through.
+        let fill = if rivet_look::style::retro(ui.ctx()) || rivet_look::style::beige(ui.ctx()) { mix(v.faint_bg_color, red, 0.16) } else { red.gamma_multiply(0.16) };
+        ui.painter().rect_filled(r, r_button(), fill);
+    }
+    let col = if hot {
+        red
+    } else if enabled {
+        v.weak_text_color()
+    } else {
+        v.weak_text_color().gamma_multiply(0.5)
+    };
+    draw_icon(ui.painter(), Icon::Trash, r.center(), col);
+    let resp = resp.on_hover_text(name);
+    if enabled { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp }
+}
+
 /// On or off: the switch every Rivet app has, then what it turns on. Anywhere a checkbox would go.
 pub(super) fn switch(ui: &mut egui::Ui, on: &mut bool, text: impl ToString) -> Response {
     let text = text.to_string();
