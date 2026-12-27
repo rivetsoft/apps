@@ -176,6 +176,27 @@ pub(super) fn icon_name(page: Page) -> &'static str {
     }
 }
 
+/// A page's tile in Modern's sidebar: the accent's hue turned a sixth of the way round for each
+/// group, so a group's pages share a color and the next group has its own, and a few degrees
+/// more for each page in it, so neighbors differ. As vivid as the accent allows and dark enough
+/// for a white symbol (3 to 1). About is a gray of the accent.
+pub(super) fn tile_color(accent: Color32, page: Page) -> Color32 {
+    use egui::ecolor::HsvaGamma;
+    let a = HsvaGamma::from(accent);
+    let at = GROUPS.iter().enumerate().find_map(|(g, (name, pages))| pages.iter().position(|p| *p == page).map(|i| (g, i, pages.len(), name.is_empty())));
+    let (g, i, n, apart) = at.unwrap_or((0, 0, 1, true));
+    let h = a.h + g as f32 / 6.0 + (i as f32 - (n as f32 - 1.0) / 2.0) * 0.022;
+    let s = if apart { a.s.min(0.12) } else { a.s.clamp(0.62, 0.85) };
+    let mut v = a.v.clamp(0.6, 0.82);
+    loop {
+        let c = Color32::from(HsvaGamma { h: h.rem_euclid(1.0), s, v, a: 1.0 });
+        if rivet_look::theme::contrast(Color32::WHITE, c) >= 3.0 || v <= 0.2 {
+            return c;
+        }
+        v -= 0.03;
+    }
+}
+
 /// A page's symbol from Rivet's own icon set, `size` points across around `c`.
 pub(super) fn set_icon(p: &egui::Painter, icons: &mut IconTheme, page: Page, c: Pos2, size: f32, col: Color32) {
     let px = (size * p.ctx().pixels_per_point()).round() as u32;
@@ -293,7 +314,10 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
                     if resp.hovered() || resp.has_focus() {
                         ui.painter().rect_filled(r, r_md(), rivet_look::list::hover_fill(&v, v.panel_fill));
                     }
-                    // The page's line symbol in the accent, as in the sidebar.
+                    // The page's line symbol in the accent, as in the sidebar; in Glass, in a bubble.
+                    if rivet_look::style::glass(ui.ctx()) {
+                        rivet_look::prefs::glass_bubble(ui.painter(), Pos2::new(r.center().x, r.top() + 36.0), 26.0, &v);
+                    }
                     set_icon(ui.painter(), icons, *page, Pos2::new(r.center().x, r.top() + 36.0), 32.0, accent);
                     tile_name(ui.painter(), Pos2::new(r.center().x, r.bottom() - 16.0 * scale), page.label(), fonts::ui_font(12.5), v.text_color(), r.width());
                     if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -362,6 +386,23 @@ mod tests {
                 panic!("{page:?} and {other:?} both draw {}", icon.name());
             }
             seen.push((icon, page));
+        }
+    }
+
+    /// Modern's sidebar tiles keep a white symbol readable whatever the accent, and a group's
+    /// pages differ from each other and from the next group's.
+    #[test]
+    fn tiles_read_and_differ() {
+        for accent in [Color32::from_rgb(0x35, 0x84, 0xe4), Color32::from_rgb(0xe0, 0x4f, 0x9a), Color32::from_rgb(0xf6, 0xd3, 0x2d), Color32::from_rgb(0x80, 0x80, 0x80), Color32::WHITE, Color32::BLACK] {
+            let tiles: Vec<Color32> = Page::ALL.iter().map(|p| tile_color(accent, *p)).collect();
+            for (p, c) in Page::ALL.iter().zip(&tiles) {
+                assert!(rivet_look::theme::contrast(Color32::WHITE, *c) >= 3.0, "{p:?} on {accent:?}: {c:?}");
+            }
+            for (_, pages) in GROUPS {
+                for w in pages.windows(2) {
+                    assert_ne!(tile_color(accent, w[0]), tile_color(accent, w[1]), "{:?} and {:?} on {accent:?}", w[0], w[1]);
+                }
+            }
         }
     }
 }

@@ -1,0 +1,1 @@
+- In the Modern style, Settings' sidebar shows each page's symbol in white on a small colored tile. The colors come from your accent, and pages in the same group share a hue. In the Glass style, the symbols sit in a see-through bubble, in the sidebar and on the All Settings page.
