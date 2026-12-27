@@ -28,6 +28,9 @@ pub struct Tab<'a> {
     pub about: &'a str,
     /// More words the search finds the page by.
     pub keywords: &'a str,
+    /// In Modern, the symbol is white on a small rounded tile of this color; in Glass, it sits
+    /// in a see-through bubble. Retro and Aged Beige draw it as before.
+    pub tile: Option<Color32>,
 }
 
 impl<'a> Tab<'a> {
@@ -39,7 +42,7 @@ impl<'a> Tab<'a> {
             _ if label == t!("prefs-page-about") => Some(crate::glyphs::Glyph::Info),
             _ => None,
         };
-        Tab { label, icon, glyph, apart: false, group: None, about: "", keywords: "" }
+        Tab { label, icon, glyph, apart: false, group: None, about: "", keywords: "", tile: None }
     }
 
     /// The symbol drawn when there's no icon.
@@ -57,6 +60,10 @@ impl<'a> Tab<'a> {
 
     pub fn group(self, name: &'a str) -> Self {
         Tab { group: Some(name), ..self }
+    }
+
+    pub fn tile(self, color: Color32) -> Self {
+        Tab { tile: Some(color), ..self }
     }
 
     pub fn keywords(self, keywords: &'a str) -> Self {
@@ -441,8 +448,16 @@ fn row(ui: &mut egui::Ui, tab: &Tab, sel: bool, side: Color32, id: egui::Id, qui
         v.text_color()
     };
     let tint = if quiet && !sel { v.weak_text_color() } else { fg };
-    if let Some(t) = tab.icon {
+    let style = crate::style::of(ui.ctx());
+    if let (Some(t), Some(fill), crate::style::Style::Modern) = (tab.icon, tab.tile, style) {
+        let c = Pos2::new(r.left() + 21.0, r.center().y);
+        ui.painter().rect_filled(Rect::from_center_size(c, Vec2::splat(22.0)), 6.0, fill);
+        paint_tex(ui.painter(), t, Rect::from_center_size(c, Vec2::splat(14.0)), Color32::WHITE);
+    } else if let Some(t) = tab.icon {
         let at = Rect::from_center_size(Pos2::new(r.left() + 21.0, r.center().y), Vec2::splat(16.0));
+        if tab.tile.is_some() && style == crate::style::Style::Glass {
+            glass_bubble(ui.painter(), at.center(), 12.0, &v);
+        }
         crate::icon::paint_tone(ui.painter(), t.id(), at, tint, sel);
         paint_tex(ui.painter(), t, at, tint);
     } else if let Some(g) = tab.glyph {
@@ -450,6 +465,13 @@ fn row(ui: &mut egui::Ui, tab: &Tab, sel: bool, side: Color32, id: egui::Id, qui
     }
     ui.painter().text(Pos2::new(r.left() + 42.0, r.center().y), egui::Align2::LEFT_CENTER, tab.label, ui_font(13.5), fg);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+}
+
+/// Glass's see-through bubble behind a symbol, `radius` points around `c`: a little lighter than
+/// the surface when it's dark and a little darker when it's light, with a faint rim.
+pub fn glass_bubble(p: &egui::Painter, c: Pos2, radius: f32, v: &egui::Visuals) {
+    let (fill, rim) = if v.dark_mode { (Color32::from_white_alpha(18), Color32::from_white_alpha(34)) } else { (Color32::from_black_alpha(12), Color32::from_black_alpha(24)) };
+    p.circle(c, radius, fill, Stroke::new(1.0, rim));
 }
 
 /// How far Retro's title sticker needs to reach for its symbol and words.

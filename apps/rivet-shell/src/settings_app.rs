@@ -689,7 +689,7 @@ impl eframe::App for SettingsApp {
                 .iter()
                 .zip(&icons)
                 .map(|(p, t)| {
-                    let mut tab = prefs::Tab::new(p.label(), t.as_ref()).about(nav::about(*p));
+                    let mut tab = prefs::Tab::new(p.label(), t.as_ref()).about(nav::about(*p)).tile(nav::tile_color(accent, *p));
                     match nav::group(*p) {
                         "" => tab = tab.apart(true),
                         g if !grouped.contains(&g) => {
