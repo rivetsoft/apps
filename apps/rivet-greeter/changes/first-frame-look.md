@@ -1,1 +1,1 @@
-- The login screen starts out in your style and colors, without a one-frame blink of dark mode first.
+- The login screen shows your style and colors from the first frame, instead of blinking dark for one frame first.

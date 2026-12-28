@@ -1,1 +1,1 @@
-- The launcher, menus, panels and lock screen now show up already dressed in your style and colors. No more one-frame blink of dark mode before Aged Beige remembers what year it is.
+- **Aged Beige no longer forgets what year it is.** The launcher, menus, panels and lock screen show up in your style and colors from the first frame, instead of blinking dark for one frame first. Every style had the blink; light ones showed it most.
