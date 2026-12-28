@@ -11,7 +11,7 @@ invitations and PGP. [docs/mail.md](../../docs/mail.md) is the design and the pl
 
 - **Accounts.** Google and Microsoft sign in through the browser, with Quick Sign-In or your own
   Google or Microsoft app, and Gmail also takes an app password. An account is added once for
-  every Rivet app ([docs/accounts.md](../../docs/accounts.md)), so one used in Calendar too has
+  every Rivetsoft app ([docs/accounts.md](../../docs/accounts.md)), so one used in Calendar too has
   one sign-in. Any other address signs
   in with a password, kept in the keyring, and its servers are found from the address (common
   providers, then the Thunderbird provider database, then the domain's own settings). Server
@@ -80,7 +80,7 @@ podman run -d --name rivet-mail-test -p 127.0.0.1:3143:3143 -p 127.0.0.1:3025:30
 RIVET_MAIL_LIVE=127.0.0.1:3143:3025 cargo test -p rivet-mailbox --test live
 ```
 
-Release builds are given Rivet's client IDs as `RIVET_GOOGLE_CLIENT_ID`,
+Release builds are given Rivetsoft's client IDs as `RIVET_GOOGLE_CLIENT_ID`,
 `RIVET_GOOGLE_CLIENT_SECRET` and `RIVET_MICROSOFT_CLIENT_ID` when they're compiled (or from
 `keys.env`, never committed); a build without them asks for your own
 ([docs/calendar-accounts.md](../../docs/calendar-accounts.md)).

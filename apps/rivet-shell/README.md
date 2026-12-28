@@ -66,11 +66,11 @@ Rivet Manager, or download it from the [releases page](https://rivetsoft.org/rel
   the screen. Type to narrow its apps.
 - **Wallpaper and colors**: choose a picture in Settings; the shell shows it on every screen and
   runs [matugen](https://github.com/InioX/matugen) on it, so the desktop's colors (and every
-  Rivet app's, which follow matugen live) come from the picture.
+  Rivetsoft app's, which follow matugen live) come from the picture.
 - **Wallpaper item**: a panel item that shows the pictures in your wallpaper folder, with
   previous, random and next. Add it on Settings' Panels page.
 - **Dynamic icons**: your apps' icons on matching tiles, with folders and file types drawn to
-  match, in your colors. They become the icon theme for GTK, Qt and Rivet apps. Turn them on
+  match, in your colors. They become the icon theme for GTK, Qt and Rivetsoft apps. Turn them on
   from Settings' Appearance page.
 - **Settings** (`rivet-shell settings`): wallpaper, colors, panels, dock, widgets and notifications, like the
   other apps' Preferences. Changes apply to the running shell at once.
@@ -207,7 +207,7 @@ and neither does Lock before the computer sleeps, which needs logind.
 ## How it's made
 
 It sits still when you do: while nothing on screen changes, it uses no CPU and no GPU. Each part
-is a layer surface drawn with egui by Rivet's own software renderer (`rivet_kit::soft`) into
+is a layer surface drawn with egui by Rivetsoft's own software renderer (`rivet_kit::soft`) into
 shared memory, and painted again only when something moves (the clock each minute, a status,
 a hover). Settings live in
 `~/.config/rivet-shell/settings`.

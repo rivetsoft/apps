@@ -35,7 +35,7 @@ aliases = ["rivet-cursors"]
 # rivet copy sync (docs/copy.md).
 [package.metadata.rivet.copy]
 headline = "Get the point. In four styles."
-line = "Installs Rivet's Modern, Retro, Glass and Beige pointers, and any a plugin adds, as cursor themes your desktop and its apps can use."
+line = "Installs Rivetsoft's Modern, Retro, Glass and Beige pointers, and any a plugin adds, as cursor themes your desktop and its apps can use."
 short = "Modern, Retro, Glass and Beige cursor themes for any desktop"
 
 [[package.metadata.rivet.scene]]

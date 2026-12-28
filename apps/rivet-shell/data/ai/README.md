@@ -6,6 +6,6 @@ licence, https://github.com/lobehub/lobe-icons): `claude-color`, `openai` (shown
 used only to show which service a number is about. The ones with `fill="currentColor"` are drawn
 in the panel's text color.
 
-`hermes.svg` (Hermes Agent, by Nous Research) is drawn for Rivet: a winged staff, the sign of
+`hermes.svg` (Hermes Agent, by Nous Research) is drawn for Rivetsoft: a winged staff, the sign of
 Hermes, in the panel's text color. Nous Research's own artwork is an illustration that doesn't
 read at 16 pixels.

@@ -2,7 +2,7 @@
 
 # Rivet Reader
 
-Part of [Rivet Apps](../../README.md).
+Part of [Rivetsoft Apps](../../README.md).
 
 > **Released.** Rivet Reader has stable releases; every version is on the
 > [releases page](https://rivetsoft.org/releases/?app=reader). Rivet Manager and rivetctl

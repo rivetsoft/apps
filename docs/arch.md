@@ -1,6 +1,6 @@
-# Rivet on Arch Linux
+# Rivetsoft on Arch Linux
 
-Rivet's released apps come as Arch packages, in a signed pacman repository named `rivet`. pacman
+Rivetsoft's released apps come as Arch packages, in a signed pacman repository named `rivet`. pacman
 installs, updates and removes them like any other package, and each new release of an app is in
 the repository soon after it's published.
 

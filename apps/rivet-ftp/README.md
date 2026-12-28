@@ -2,7 +2,7 @@
 
 # Rivet FTP
 
-Part of [Rivet Apps](../../README.md).
+Part of [Rivetsoft Apps](../../README.md).
 
 > **Alpha.** Rivet FTP is young: things may still change or break, and its releases are
 > pre-releases ([every version](https://rivetsoft.org/releases/?app=ftp)).

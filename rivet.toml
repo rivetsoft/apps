@@ -92,6 +92,9 @@ export = "copy.json"
 headline-max = 56
 # AUR shows pkgdesc in one line of a list; Arch asks for under 80.
 short-max = 80
+# What an app's package description (pkgdesc) ends with, after its short, when the two fit
+# short-max and the short doesn't already name Rivetsoft.
+package-suffix = ", from Rivetsoft"
 # What never goes in a lead: a headline, line, summary field, README lead, page title or meta
 # description, or a badge. It goes in features or how it's built, lower down.
 built-with = [
@@ -130,13 +133,13 @@ manager = ['warm welcome']
 name = "Burrow Bubble"
 repo = "https://github.com/rivetsoft/burrow-bubble"
 headline = "Your own cloud, on your own server."
-line = "A server you run yourself, for the Rivet apps and your Rivets (the AI bots you chat with in Riveting). Your data never reaches our servers, because we don't have any."
-short = "The Rivet server you host yourself"
+line = "A server you run yourself, for Rivetsoft's apps and your Rivets (the AI bots you chat with in Riveting). Your data never reaches our servers, because we don't have any."
+short = "The Rivetsoft server you host yourself"
 
 # The site's home page and this README's first lines.
 [copy.home]
 headline = "Use one app, or use them all."
-line = "A slew of Linux apps and a desktop that look alike, work well together and are each great on their own, all dressed in your wallpaper's colors."
+line = "Rivetsoft is a slew of Linux apps and a desktop that look alike, work well together and are each great on their own, all dressed in your wallpaper's colors."
 short = "Linux apps and a desktop that work alike and match your wallpaper"
 promo = "Use one app, or use them all"
 

@@ -1,6 +1,6 @@
 # Components
 
-Every part a Rivet app shares, as the shared crates draw it, in light and dark. Each section has
+Every part a Rivetsoft app shares, as the shared crates draw it, in light and dark. Each section has
 the call that draws it, when to use it, and the `rivet check` rule that finds an app drawing its own
 version instead. If a part you need is here, use its call; if it's missing, add it to the crate
 rather than to one app ([AGENTS.md](../AGENTS.md#1-code-through-the-crates)).
@@ -15,7 +15,7 @@ rivet doc-pictures --only toolbar   # one of them
 
 (`utilities/rivet-dev doc-pictures` is the same command by its old name.) The program is
 `utilities/gallery`; its scenes use sample data only. How the parts sit together in a window is
-[the anatomy](ecosystem.md#anatomy-of-a-rivet-app-window).
+[the anatomy](ecosystem.md#anatomy-of-a-rivetsoft-app-window).
 
 Paths below are in `rivet_look` unless they say otherwise.
 
@@ -385,7 +385,7 @@ Page::About => prefs::about(ui, icon.as_ref(), "Rivet Stopwatch", env!("CARGO_PK
 
 ## Icons
 
-Rivet has five sets of icons, each for its own job. [Icons](icons.md) lists every one by name, with
+Rivetsoft has five sets of icons, each for its own job. [Icons](icons.md) lists every one by name, with
 the call that draws it, in light and dark, Modern and Retro.
 
 Which icons an app draws files with is one choice, `rivet_look::icons::IconSet`: Rivet's set (the default, an empty `icon_theme=`), the desktop's theme (`system`) or an installed theme by name. An app with no setting for it uses `IconSet::default()`.

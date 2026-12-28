@@ -8,7 +8,7 @@
 pkgname=rivet-desktop
 pkgver=1.2.0
 pkgrel=1
-pkgdesc='The Rivet desktop: Softcore, Rivet Shell, Rivet Greeter and the Rivet apps'
+pkgdesc="The Rivetsoft desktop: Softcore, Rivet Shell, Rivet Greeter and Rivetsoft's apps"
 arch=('any')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')

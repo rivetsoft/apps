@@ -125,6 +125,8 @@ accent-gray = Gray
 
 # Under the app's name on the About page. $version is like 0.6.1.
 about-version = Version { $version }
+# Under the version on the About page: who the app is from.
+about-publisher = From Rivetsoft
 # A link to the app's code on GitHub.
 about-source = Source code
 # Card title on the AI Tools page.

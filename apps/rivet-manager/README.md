@@ -13,13 +13,13 @@ keeps its settings, the versions you kept and the tray; `rivet-welcome` still st
 
 ![Rivet Manager with two updates ready](../../docs/screenshots/welcome-wide.png)
 
-- **Every app in one place.** Every released Rivet app, Rivet Manager itself and Softcore, each
+- **Every app in one place.** Every released Rivetsoft app, Rivet Manager itself and Softcore, each
   with what's installed, what's out, and Install, Update, Open or Remove. An app
   released after this version (a tag like `rivet-something-v0.1.0` with a Linux archive) shows
   up too, so nothing waits for Rivet Manager to learn its name.
 - **System updates on Rivet Mixtape.** There Rivet Manager is the system updater: its System
   view lists what would change and how much it downloads, and one Update Now covers Arch's,
-  CachyOS's and Rivet's packages and Flatpak apps, with a restart asked for when the kernel
+  CachyOS's and Rivetsoft's packages and Flatpak apps, with a restart asked for when the kernel
   changes. On other systems it names the updater you already have and leaves the job to it,
   unless you turn Manager's own on in Settings, Updates (through PackageKit, or pkg on FreeBSD).
   [How it works](../../docs/system-updates.md).
@@ -56,7 +56,7 @@ keeps its settings, the versions you kept and the tray; `rivet-welcome` still st
   updates it shows a dot and sends a notification once. Click it to open the window; its menu
   has Check for Updates and Install Updates. It works with any tray that speaks
   StatusNotifierItem: Rivet Shell, KDE, waybar and others. Turn it off in Settings.
-- **Online Accounts.** Settings → Online Accounts lists the accounts every Rivet app shares, which apps use
+- **Online Accounts.** Settings → Online Accounts lists the accounts every Rivetsoft app shares, which apps use
   each one, and adds or removes one for all of them at once
   ([docs/accounts.md](../../docs/accounts.md)).
 

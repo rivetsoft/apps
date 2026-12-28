@@ -77,6 +77,12 @@ class Writing(unittest.TestCase):
         self.assertEqual(rc.sh_quote("In your desktop's colors"), '"In your desktop\'s colors"')
         self.assertEqual(rc.sh_quote('Say "$HOME"'), "'Say \"$HOME\"'")
 
+    def test_package_desc_says_who_its_from_when_it_fits(self):
+        rules = {"package-suffix": ", from Rivetsoft", "short-max": 40}
+        self.assertEqual(rc.package_desc(rules, "Open archives"), "Open archives, from Rivetsoft")
+        self.assertEqual(rc.package_desc(rules, "Install Rivetsoft's apps"), "Install Rivetsoft's apps")
+        self.assertEqual(rc.package_desc(rules, "Play videos and music from files"), "Play videos and music from files")
+
     def test_table_cell_skips_a_short_that_is_the_headline(self):
         self.assertEqual(rc.table_cell({"headline": "The file manager your friends will want.", "short": "The file manager your friends will want"}), "**The file manager your friends will want.**")
         self.assertEqual(rc.table_cell({"headline": "A dope code editor.", "short": "A code editor"}), "**A dope code editor.** A code editor.")

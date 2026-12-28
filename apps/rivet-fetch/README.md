@@ -12,11 +12,11 @@ output leaves him out.
 
 ![rivetfetch in Rivet Terminal, beside the mascot](../../docs/screenshots/rivet-fetch-wide.png)
 
-- **In your colors.** The keys take the desktop's accent, from the same color files the other
-  Rivet apps follow, so a new wallpaper recolors them too.
+- **In your colors.** The keys take the desktop's accent, from the same color files Rivetsoft's
+  other apps follow, so a new wallpaper recolors them too.
 - **Fast.** Every module runs at once; it takes about 30 ms.
 - **Short by default:** OS, host, kernel, uptime, packages, shell, window manager, CPU, GPU and
-  memory. Screens, theme, disk, battery, the Rivet apps installed and more are in
+  memory. Screens, theme, disk, battery, Rivetsoft's apps installed and more are in
   `rivetfetch --list-modules`.
 - **Takes fastfetch logos.** A text logo file with `$1` to `$9` for its colors works as it is.
 

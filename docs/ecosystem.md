@@ -1,6 +1,6 @@
-# How the Rivet apps fit together
+# How Rivetsoft's apps fit together
 
-Rivet is a set of separate programs: a compositor (Softcore), a desktop shell (Rivet Shell),
+Rivetsoft is a set of separate programs: a compositor (Softcore), a desktop shell (Rivet Shell),
 about twenty apps, and Rivet Manager, which installs them. Each one is built and released on its
 own, and each one works without the others. They still look and behave like one system.
 
@@ -22,7 +22,7 @@ the code moved into crates.
   - [1. Code: the crates](#1-code-the-crates)
   - [2. Files on disk](#2-files-on-disk)
   - [3. Programs talking](#3-programs-talking)
-- [Anatomy of a Rivet app window](#anatomy-of-a-rivet-app-window)
+- [Anatomy of a Rivetsoft app window](#anatomy-of-a-rivetsoft-app-window)
 - [What every app is expected to share](#what-every-app-is-expected-to-share)
 - [Target state](#target-state)
 
@@ -156,15 +156,15 @@ flowchart LR
   vcf["~/.local/share/rivet-contacts<br/>one .vcf per contact"] -->|rivet-card| cards["Contacts, Mail, Calendar"]
   bm["~/.local/share/rivet-bookmarks/bookmarks"] --> bmapp["Bookmarks window, start page,<br/>shell plugin"]
   ftpconn["~/.config/rivet-ftp/connections.conf"] -->|rivet-connections| ftp["FTP window and command line,<br/>plain ssh through ssh config"]
-  xdgfiles["gtk-3.0/bookmarks, mimeapps.list,<br/>user-dirs, .desktop files"] -->|rivet-xdg| everyone["Every Rivet app,<br/>and other desktops' apps"]
+  xdgfiles["gtk-3.0/bookmarks, mimeapps.list,<br/>user-dirs, .desktop files"] -->|rivet-xdg| everyone["Every Rivetsoft app,<br/>and other desktops' apps"]
   vdir["vdirsyncer, khal, khard"] <--> calfiles
   vdir <--> vcf
 ```
 
 The colors are what make "one system" visible. Two seconds after the wallpaper changes, every
-running Rivet app has recolored itself, with no restart. The rest of the files let two programs
+running Rivetsoft app has recolored itself, with no restart. The rest of the files let two programs
 work on the same things: the Calendar window and its panel plugin, or Contacts and Mail's
-address suggestions. Because the folders use the vdir layout, tools outside Rivet (vdirsyncer,
+address suggestions. Because the folders use the vdir layout, tools outside Rivetsoft (vdirsyncer,
 khal, khard) can share them too.
 
 An app's own settings file is its own. Unknown keys are kept, so a file written by a newer
@@ -172,7 +172,7 @@ version still loads in an older one.
 
 ### 3. Programs talking
 
-When two programs need to talk, they use a standard desktop channel wherever one exists. Rivet
+When two programs need to talk, they use a standard desktop channel wherever one exists. Rivetsoft
 adds only two private channels: the shell's plugin protocol and its `msg` socket.
 
 ```mermaid
@@ -234,16 +234,16 @@ flowchart TB
 When one of the other programs is missing, the feature that needs it stays out of the way
 without an error. An app with no shell, or the shell with none of the apps, still works.
 
-## Anatomy of a Rivet app window
+## Anatomy of a Rivetsoft app window
 
-Every Rivet app is built from the same parts. The pictures below are drawn by the crates
+Every Rivetsoft app is built from the same parts. The pictures below are drawn by the crates
 themselves (`rivet doc-pictures`, from `utilities/gallery`), so they show what the parts look
 like today, with each part numbered and the call that draws it. [Components](components.md) shows
 each part on its own, in light and dark.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="screenshots/app-anatomy-light.png">
-  <img src="screenshots/app-anatomy.png" alt="A Rivet app window, each shared part numbered with the call that draws it">
+  <img src="screenshots/app-anatomy.png" alt="A Rivetsoft app window, each shared part numbered with the call that draws it">
 </picture>
 
 <picture>
@@ -304,7 +304,7 @@ An app must use these instead of drawing its own:
   `icon_menu_button` at `toolbar::BUTTON` (34×32), with the three-bar `toolbar::menu_button`
   at the right end. Any app with a row of buttons above its content uses it, the media apps
   included.
-- **Symbols:** `rivet_look::glyphs` is Rivet's one painted set (play, pause, next, previous,
+- **Symbols:** `rivet_look::glyphs` is Rivetsoft's one painted set (play, pause, next, previous,
   close, find, zoom, turn, open, save, back, forward, record, more and the rest of
   `Glyph::ALL`), with one line weight from the theme (`glyphs::weight`, heavier in Retro).
   Pass a `Glyph` straight to `icon_button`, or draw one with `glyphs::paint` or `show`.

@@ -18,7 +18,7 @@
   down out of the strip moves the same way, and Detach Pane, Move Pane To and the tab's
   right-click menu do it from the menus. The programs keep running as they move.
 - **Your colors.** It follows your desktop's colors (matugen / GTK) and accent, light or dark,
-  as the other Rivet apps do, with Rivet's sixteen terminal colors leaning toward your accent.
+  as Rivetsoft's other apps do, with Rivetsoft's sixteen terminal colors leaning toward your accent.
   Or pick any of Rivet Edit's 40 color themes (One Dark, Dracula, Catppuccin, Gruvbox, Tokyo
   Night…); Color Theme in the command list shows each as you move through.
 - **A real terminal.** 24-bit color, the alternate screen (vim, htop, less), mouse reporting,
@@ -27,7 +27,7 @@
   chafa and timg (`-f kitty`, `-pk`), yazi's previews, and apps built on ratatui-image. Pictures
   scroll with the text and go when the screen is cleared. Sixel and iTerm2 pictures aren't
   supported yet.
-- **The quick panel.** Ctrl+Shift+P runs any command, like the other Rivet apps.
+- **The quick panel.** Ctrl+Shift+P runs any command, like Rivetsoft's other apps.
 
 ## Keys
 

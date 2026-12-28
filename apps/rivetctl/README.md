@@ -1,7 +1,7 @@
 # rivetctl
 
 <!-- copy:lead -->
-**Easy app management… without the app.** Install, update, remove and build the Rivet apps in a full-screen list, or one command at a time for scripts. An AI assistant can do the same through rivetctl mcp, and nothing changes until it confirms.
+**Easy app management… without the app.** Install, update, remove and build Rivetsoft's apps in a full-screen list, or one command at a time for scripts. An AI assistant can do the same through rivetctl mcp, and nothing changes until it confirms.
 <!-- /copy:lead -->
 
 Rivet Manager for the terminal. **Stable** ([every version](https://rivetsoft.org/releases/?app=rivetctl)).
@@ -10,7 +10,7 @@ Run it on its own for a full-screen list of every app by category, with what's i
 what each channel offers. Give it a command and it does that one thing, for scripts. And
 `rivetctl mcp` lets an AI assistant do the same, asking first before anything changes.
 
-![rivetctl's list of the Rivet apps in Rivet Terminal](../../docs/screenshots/rivetctl-wide.png)
+![rivetctl's list of Rivetsoft's apps in Rivet Terminal](../../docs/screenshots/rivetctl-wide.png)
 
 It runs on the same engine as Rivet Manager (`crates/rivet-install`): the same releases, the
 same channels, the same installs in `~/.local/bin` and the same lock, so the two never disagree
@@ -115,7 +115,7 @@ Its own tools are `list_apps`, `app_status`, `install_app`, `update_apps`, `pin_
 `remove_app` and `doctor`. Installing, updating, pinning and removing change nothing until
 they're called with `confirm` set to true; without it they say what they would do.
 
-It also offers the tools of every Rivet app installed here, named for the app: `notes_search`,
+It also offers the tools of every Rivetsoft app installed here, named for the app: `notes_search`,
 `files_list`, `calendar_list_events`, `edit_open_file`, `bookmarks_add_link` and the rest. They
 work on the apps' files, so the apps' windows needn't be open. Before one of them changes
 something, rivetctl asks you through your AI program; a tool that destroys something (replacing

@@ -194,7 +194,7 @@ pub fn write_lists(docs: &Path) {
 
 <!-- Made by utilities/gallery (rivet doc-pictures). Change the generator, not this page. -->
 
-Every icon Rivet draws, by name, with the call that draws it. Each set has its own job:
+Every icon Rivetsoft draws, by name, with the call that draws it. Each set has its own job:
 
 | Set | For |
 | --- | --- |

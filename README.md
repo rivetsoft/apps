@@ -11,7 +11,7 @@
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
 
 <!-- copy:lead -->
-**Use one app, or use them all.** A slew of Linux apps and a desktop that look alike, work well together and are each great on their own, all dressed in your wallpaper's colors.
+**Use one app, or use them all.** Rivetsoft is a slew of Linux apps and a desktop that look alike, work well together and are each great on their own, all dressed in your wallpaper's colors.
 <!-- /copy:lead -->
 
 Run the full desktop, or add any single app to the one you already have.
@@ -25,7 +25,7 @@ The website and the docs are at [rivetsoft.org](https://rivetsoft.org/).
 
 What we're building next is on the [roadmap](https://rivetsoft.org/roadmap/), and your ideas go in [Discussions](https://github.com/rivetsoft/apps/discussions/categories/ideas).
 
-![The Rivet desktop in the Retro style: Rivet Shell's panel, widgets and dock over a pink dusk, with the launcher showing the Rivet apps](docs/screenshots/readme-desktop-retro.jpg)
+![The Rivetsoft desktop in the Retro style: Rivet Shell's panel, widgets and dock over a pink dusk, with the launcher showing Rivetsoft's apps](docs/screenshots/readme-desktop-retro.jpg)
 
 <table>
   <tr>
@@ -71,8 +71,8 @@ From the easiest way to the most hands-on:
    the apps you want from its list. They go in `~/.local/bin` and your launcher, with no
    password, and Rivet Manager tells you when there are updates. Steps on the site:
    [Install](https://rivetsoft.org/docs/getting-started/install/).
-2. **Arch Linux.** Every released app is a package in Rivet's signed pacman repository, updated
-   with the rest of your system. Add it as [Rivet on Arch Linux](docs/arch.md) shows, then
+2. **Arch Linux.** Every released app is a package in Rivetsoft's signed pacman repository, updated
+   with the rest of your system. Add it as [Rivetsoft on Arch Linux](docs/arch.md) shows, then
    `sudo pacman -Syu rivet-files` (or any other app's package).
 3. **An AppImage or the portable archive.** Each app's release has an AppImage you run as it is,
    and an archive with an `install.sh` that installs it for your user. Both are linked against
@@ -112,8 +112,8 @@ Released, each with its own version and changelog:
 | <img src="apps/rivet-fetch/data/rivet-fetch.svg" width="64" alt=""> | Rivet&nbsp;Fetch | **Fetch them deets.** This computer at a glance in the terminal, beside Rivet the mascot. | Alpha | [README](apps/rivet-fetch/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/fetch/) |
 | <img src="crates/rivet-icons/data/rivet-icons.svg" width="64" alt=""> | Rivet&nbsp;Icons | **Your icons, but they match.** Your apps on matching icon tiles, in your desktop's colors. | Alpha | [README](crates/rivet-icons/README.md) |
 | <img src="crates/rivet-cursor/data/rivet-cursors.svg" width="64" alt=""> | Rivet&nbsp;Cursors | **Get the point. In four styles.** Modern, Retro, Glass and Beige cursor themes for any desktop. | Alpha | [README](crates/rivet-cursor/README.md) |
-| <img src="apps/rivet-manager/data/rivet-manager.svg" width="64" alt=""> | Rivet&nbsp;Manager | **Easy app management… with an app!** Install and update the Rivet apps, with a tray icon for what's new. | Alpha | [README](apps/rivet-manager/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/welcome/) |
-| <img src="apps/rivetctl/data/rivetctl.svg" width="64" alt=""> | rivetctl | **Easy app management… without the app.** Install, update and build the Rivet apps from the terminal. | Stable | [README](apps/rivetctl/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/rivetctl/) |
+| <img src="apps/rivet-manager/data/rivet-manager.svg" width="64" alt=""> | Rivet&nbsp;Manager | **Easy app management… with an app!** Install and update Rivetsoft's apps, with a tray icon for what's new. | Alpha | [README](apps/rivet-manager/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/welcome/) |
+| <img src="apps/rivetctl/data/rivetctl.svg" width="64" alt=""> | rivetctl | **Easy app management… without the app.** Install, update and build Rivetsoft's apps from the terminal. | Stable | [README](apps/rivetctl/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/rivetctl/) |
 
 ### Not released yet
 
@@ -140,7 +140,7 @@ it.
 - **One look.** Every app takes your desktop's colors, fonts and icon theme, light or dark, in
   the Modern or Retro style, and shares the same menus, Preferences and quick panel (Ctrl+P).
 - **Colors from your wallpaper.** Rivet Shell has matugen make colors from the wallpaper you
-  pick, and running Rivet apps follow them with no restart.
+  pick, and Rivetsoft's apps follow them as they run, with no restart.
 - **One file picker.** Rivet Files can be the Open and Save window for every app, so your
   sidebar and bookmarks are the same everywhere.
 - **Apps on the panel.** Notes, FTP, Edit, Calendar, Color and Mail add items to Rivet Shell's
@@ -159,7 +159,7 @@ online.
 - [Development](docs/development.md): building, checking and the layout of this repository
 - [Making a new app](docs/new-app.md): the generator, the conformance check and the step-by-step, so a new app matches the rest
 
-Follow along: [Mastodon](https://mastodon.social/@rivetsoft) · [Bluesky](https://bsky.app/profile/rivetsoft.org) · [X](https://x.com/rivetsoft) · [YouTube](https://www.youtube.com/@rivetsoft)
+Follow along: [Bluesky](https://bsky.app/profile/rivetsoft.org) · [X](https://x.com/rivetsoft) · [YouTube](https://www.youtube.com/@rivetsoft)
 
 ## License
 

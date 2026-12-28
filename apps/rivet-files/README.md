@@ -7,7 +7,7 @@
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#-license)
 [![Platform: Linux](https://img.shields.io/badge/platform-Linux-informational)](#-install)
 
-Part of [Rivet Apps](../../README.md).
+Part of [Rivetsoft Apps](../../README.md).
 
 <!-- copy:lead -->
 **The file manager your friends will want.** Find any folder in a few keystrokes, preview files without opening them, and undo almost anything.
@@ -181,7 +181,7 @@ Appearance → Typography) and any installed Nerd Font.
 Every Rivet Files release is on the [releases page](https://rivetsoft.org/releases/?app=files). From the easiest way to the most hands-on:
 
 - **Rivet Manager** — install Rivet Files from its list, and it tells you when there are updates. Steps on the site: [Install](https://rivetsoft.org/docs/getting-started/install/).
-- **Arch Linux** — Rivet Files is the `rivet-files` package in Rivet's signed pacman repository. Add the repository as [Rivet on Arch Linux](../../docs/arch.md) shows, then run `sudo pacman -Syu rivet-files`. Updates come with the rest of your system.
+- **Arch Linux** — Rivet Files is the `rivet-files` package in Rivetsoft's signed pacman repository. Add the repository as [Rivetsoft on Arch Linux](../../docs/arch.md) shows, then run `sudo pacman -Syu rivet-files`. Updates come with the rest of your system.
 - **AppImage** — one file, nothing else to install: `chmod +x Rivet_Files-*.AppImage` and run it.
   It includes the keyboard libraries below and runs on Ubuntu 22.04, Debian 12, and newer.
   Preferences → System → *Add Rivet to the app launcher* puts it in your menus.

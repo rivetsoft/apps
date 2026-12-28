@@ -314,7 +314,7 @@ notify-open = 打开
 ## The command line: rivet-manager --help. Keep the commands and options as they are; the
 ## descriptions are lined up after them by the program.
 
-help-title = Rivet Manager：安装和更新 Rivet 应用，并用托盘图标提示新内容
+help-title = Rivet Manager：安装和更新 Rivetsoft 应用，并用托盘图标提示新内容
 help-usage = 用法：
 help-open = 打开窗口（开启托盘时也启动托盘）
 help-tray =

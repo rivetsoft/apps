@@ -1,0 +1,1 @@
+- **From Rivetsoft.** The About page in Preferences now says who the app is from.

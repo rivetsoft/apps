@@ -1,10 +1,10 @@
 # The rivet command
 
-`rivet` (apps/rivet-cli) is the command for Rivet apps: it makes a new app, runs it, checks it
+`rivet` (apps/rivet-cli) is the command for Rivetsoft's apps: it makes a new app, runs it, checks it
 against the shared crates, draws its pictures, bundles it and releases it. It works on a **Rivet
 app project**, a Cargo package with a `[package.metadata.rivet]` table, and on a **workspace** of
 them with a `rivet.toml` at the top. This repository is the workspace, and it's the main case:
-Rivet is one big monorepo. A repository holding one app of its own, an outside developer's, is the
+Rivetsoft Apps is one big monorepo. A repository holding one app of its own, an outside developer's, is the
 special case.
 
 `utilities/rivet-dev` was the entry point before. Every one of its commands is a `rivet` command
@@ -201,27 +201,27 @@ the edge builds only.
 
 ```mermaid
 flowchart LR
-    subgraph shared["Every Rivet app"]
+    subgraph shared["Every app"]
         B["rivet release bump"] --> S["rivet release ship<br/>tag and push"]
         S --> W["Release workflow<br/>tarball + AppImage, draft"]
         W --> L["rivet release live<br/>GitHub release published"]
     end
     L --> T{"rivet.toml targets?"}
-    T -- "Rivet's workspace" --> WEB["website rebuild"]
-    T -- "Rivet's workspace" --> MAN["Rivet Manager catalog<br/>and channels"]
-    T -- "Rivet's workspace" --> ARCH["Arch repository<br/>signed packages"]
+    T -- "Rivetsoft's workspace" --> WEB["website rebuild"]
+    T -- "Rivetsoft's workspace" --> MAN["Rivet Manager catalog<br/>and channels"]
+    T -- "Rivetsoft's workspace" --> ARCH["Arch repository<br/>signed packages"]
     T -- "Rivet Files only" --> AUR["AUR recipe, Flatpak"]
     T -- "an outside project:<br/>none" --> END["done: their own<br/>GitHub release"]
     N["every night"] --> EDGE["edge builds<br/>for the Edge channel"]
 ```
 
-## Outside Rivet's repository
+## Outside Rivetsoft's repository
 
 An outside developer's app is one project in a repository of its own: a Cargo.toml with
 `[package.metadata.rivet]` and no `rivet.toml`. Commands take no app name there, and a release ends
 at their own GitHub release with a tarball and an AppImage: there are no targets.
 
-The app depends on Rivet's crates straight from this monorepo, as **git dependencies pinned to
+The app depends on Rivetsoft's crates straight from this monorepo, as **git dependencies pinned to
 each crate's own tag**, so nothing is split out of it:
 
 ```toml
@@ -238,7 +238,7 @@ fetched.
 
 What works outside the repository today: `rivet dev`, `rivet check` (the metadata), `rivet
 doctor`, `rivet manifest`, `rivet release --dry-run` and `rivet plugin pack`. The rest say they
-need Rivet's workspace for now, until their scripts are in Rust and the crates have tags.
+need Rivetsoft's workspace for now, until their scripts are in Rust and the crates have tags.
 
 ## How it's built
 
@@ -259,7 +259,7 @@ These are later pull requests, one at a time:
 2. Commands move from `utilities/lib` into Rust one at a time, starting with `changes`, `bump`,
    `apps` and `app-shot`, then the release and bundle scripts. `utilities/rivet-dev` then forwards to
    `rivet` instead of the other way round, and is removed when it's empty.
-3. Rivet's crates get version tags (`rivet-look-v0.1.0`, `rivet-kit-v…`, `rivet-xdg-v…`,
+3. Rivetsoft's crates get version tags (`rivet-look-v0.1.0`, `rivet-kit-v…`, `rivet-xdg-v…`,
    `rivet-menu-v…`), so `rivet new` outside this repository makes a project that depends on them by
    tag, and `rivet bundle`, `shot` and `release` work there with a plain GitHub release at the end.
 4. `rivet new --kind tui`, `cli` and `server` templates.

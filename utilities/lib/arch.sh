@@ -93,8 +93,8 @@ has_release() {
 # libraries are loaded at run time (winit, glutin), so ldd doesn't show them; they're listed here.
 WINDOW_DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig'"
 app_meta() {
-    # The summary is the app's short, from [package.metadata.rivet.copy] (rivet copy), when it has one.
-    DESC=$(python3 "$ROOT/utilities/lib/rivet_copy.py" get "$APP_ID" short 2>/dev/null) || DESC=
+    # The description is the app's short, from [package.metadata.rivet.copy], as rivet copy words it for a package.
+    DESC=$(python3 "$ROOT/utilities/lib/rivet_copy.py" get "$APP_ID" package 2>/dev/null) || DESC=
     DEPS=$WINDOW_DEPS OPTDEPS= CONFLICTS= REPLACES= MAKEDEPS=
     case "$APP_ID" in
         files)
@@ -124,7 +124,7 @@ app_meta() {
             OPTDEPS="'git: build apps from source' 'rust: build apps from source'" ;;
         cli)
             # A tool for developers, with no public words of its own (docs/copy.md).
-            DESC="The rivet command: make, run, check, picture, bundle and release Rivet apps"
+            DESC="The rivet command: make, run, check, picture, bundle and release Rivetsoft apps"
             DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'git'"
             OPTDEPS="'rust: build and run the apps' 'curl: fetch PDFium for apps that bundle it' 'squashfs-tools: bundle AppImages' 'github-cli: ship and publish releases'"
             # Rivet Files' package had the program /usr/bin/rivet before 0.14.0.
@@ -349,7 +349,7 @@ write_cursors_package() {
     cat <<'EOF'
 
 package_rivet-cursors() {
-  pkgdesc="Rivet's Modern, Retro, Glass and Beige cursor themes for any desktop (Xcursor and hyprcursor)"
+  pkgdesc="Rivetsoft's Modern, Retro, Glass and Aged Beige cursor themes for any desktop (Xcursor and hyprcursor)"
   depends=('gcc-libs' 'glibc')
   optdepends=()
   cd "$_dir"
@@ -367,7 +367,7 @@ write_icons_package() {
     cat <<'EOF'
 
 package_rivet-icons() {
-  pkgdesc="Rivet's dynamic icons: your apps on matching tiles, in your desktop's colors, for any desktop"
+  pkgdesc="Rivetsoft's dynamic icons: your apps on matching tiles, in your desktop's colors, for any desktop"
   depends=('gcc-libs' 'glibc')
   optdepends=()
   cd "$_dir"

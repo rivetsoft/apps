@@ -1,7 +1,7 @@
 # Rivet Cursors
 
 <!-- copy:lead -->
-**Get the point. In four styles.** Installs Rivet's Modern, Retro, Glass and Beige pointers, and any a plugin adds, as cursor themes your desktop and its apps can use.
+**Get the point. In four styles.** Installs Rivetsoft's Modern, Retro, Glass and Beige pointers, and any a plugin adds, as cursor themes your desktop and its apps can use.
 <!-- /copy:lead -->
 
 **Alpha** ([every version](https://rivetsoft.org/releases/?app=rivet-cursors)).
@@ -9,7 +9,7 @@
 ![Rivet Cursors in Rivet Terminal](../../docs/screenshots/rivet-cursors-wide.png)
 
 ```sh
-rivet-cursors install    # Rivet's four themes, in ~/.local/share/icons
+rivet-cursors install    # Rivetsoft's four themes, in ~/.local/share/icons
 rivet-cursors list
 rivet-cursors remove
 ```

@@ -101,7 +101,7 @@ rivet-longshot --slideshow PICTURE
 ## Settings
 
 `~/.config/rivet-longshot/settings`, as `key=value` lines: `theme`, `accent`,
-`follow_desktop_colors` and `text_size` as in the other Rivet apps, `details` (the panel is
+`follow_desktop_colors` and `text_size` as in Rivetsoft's other apps, `details` (the panel is
 open), `strip` (the strip of pictures along the bottom) and `slideshow_seconds`.
 
 ## How it stays quick

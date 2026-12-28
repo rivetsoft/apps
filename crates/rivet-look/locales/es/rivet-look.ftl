@@ -71,6 +71,7 @@ accent-gray = Gris
 ## About and AI Tools
 
 about-version = Versión { $version }
+about-publisher = De Rivetsoft
 about-source = Código fuente
 tools-access = Acceso
 tools-let-use = Permitir que las herramientas de IA usen { $app }

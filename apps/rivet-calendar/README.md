@@ -48,8 +48,8 @@ Your events show on Rivet Shell's panel calendar too.
 - **Google and Microsoft.** Sign in in the browser and their calendars sync the same way
   (Google over CalDAV, Outlook and Microsoft 365 over Microsoft Graph), with Quick Sign-In for
   Google, or your own Google or Microsoft app.
-- **Added once.** An account added here, in another Rivet app or on the Accounts page of Rivet
-  Manager or Rivet Shell's Settings is there for every Rivet app, and removing it there removes
+- **Added once.** An account added here, in another Rivetsoft app or on the Accounts page of Rivet
+  Manager or Rivet Shell's Settings is there for every Rivetsoft app, and removing it there removes
   it here ([docs/accounts.md](../../docs/accounts.md)).
 - **On the panel.** Turn on the Calendar plugin in Rivet Shell's Settings, Plugins: days with
   events get a dot in the panel's calendar, and the chosen day's events are listed under it.
@@ -89,6 +89,6 @@ the editor on today's first event, `RIVET_CALENDAR_DETAILS=meet|meet-html|teams|
 a sample meeting in Work today and opens its details (with `RIVET_CALENDAR_EDIT=1`, its editor), `RIVET_CALENDAR_SUBSCRIBE=1` the subscribe dialog, `RIVET_CALENDAR_ACCOUNT=1` the add-account dialog (`=google`, `=microsoft`, `=google-own`
 for the others).
 
-Release builds are given Rivet's client IDs as `RIVET_GOOGLE_CLIENT_ID`,
+Release builds are given Rivetsoft's client IDs as `RIVET_GOOGLE_CLIENT_ID`,
 `RIVET_GOOGLE_CLIENT_SECRET` and `RIVET_MICROSOFT_CLIENT_ID` when they're compiled (or from
 `keys.env`, never committed); a build without them asks for your own.
