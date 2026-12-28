@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-# Rivet
+# Rivetsoft Apps
 
 [![CI](https://github.com/rivetsoft/apps/actions/workflows/ci.yml/badge.svg)](https://github.com/rivetsoft/apps/actions/workflows/ci.yml)
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
@@ -16,7 +16,7 @@
 
 Run the full desktop, or add any single app to the one you already have.
 
-Rivet is for people who run Linux and want their desktop and its everyday apps to look and work
+Rivetsoft is for people who run Linux and want their desktop and its everyday apps to look and work
 alike. Every app is released on its own and works on GNOME, KDE or any other
 desktop; together they follow the same colors from your wallpaper, the same fonts and the same
 style, Modern or Retro.
