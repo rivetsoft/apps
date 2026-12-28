@@ -729,6 +729,12 @@ impl Lock {
         rivet_look::a11y::setup(&surf.ctx, false);
         rivet_look::clip::without_menu(&surf.ctx);
         surf.access.before(&surf.ctx, &mut raw);
+        // A new screen's first frame is already in the look, not egui's dark one.
+        if surf.ctx.cumulative_pass_nr() == 0 {
+            let mut delta = rivet_look::live::dress(&surf.ctx, &raw, |ctx| surf.theme.begin(ctx, look));
+            surf.tex.update(&delta);
+            delta.clear();
+        }
         let out = surf.ctx.run_ui(raw, |ui| {
             surf.theme.begin(ui.ctx(), look);
             // The other screens: the wallpaper, darkened as the face's is.

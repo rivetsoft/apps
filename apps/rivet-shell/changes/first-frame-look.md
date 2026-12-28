@@ -1,0 +1,1 @@
+- The launcher, menus, panels and lock screen now show up already dressed in your style and colors. No more one-frame blink of dark mode before Aged Beige remembers what year it is.

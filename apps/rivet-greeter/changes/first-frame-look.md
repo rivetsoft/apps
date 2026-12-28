@@ -1,0 +1,1 @@
+- The login screen starts out in your style and colors, without a one-frame blink of dark mode first.

@@ -157,6 +157,16 @@ impl Appearance {
     }
 }
 
+/// For a surface's first frame, run `apply` (what sets its theme and fonts) in an empty pass
+/// of its own. egui takes a frame's root style and fonts from before the frame starts, so set
+/// inside the first one they only show from the second, after a flash of egui's own dark look.
+/// The textures returned are the painter's to take in.
+pub fn dress(ctx: &egui::Context, raw: &egui::RawInput, mut apply: impl FnMut(&egui::Context)) -> egui::TexturesDelta {
+    // The input's events are left for the frame that draws.
+    let first = egui::RawInput { viewport_id: raw.viewport_id, viewports: raw.viewports.clone(), screen_rect: raw.screen_rect, time: raw.time, focused: raw.focused, ..Default::default() };
+    ctx.run_ui(first, |ui| apply(ui.ctx())).textures_delta
+}
+
 /// The font family for an app's editor text (set up by `LiveLook::set_fonts`).
 pub fn editor_family() -> egui::FontFamily {
     egui::FontFamily::Name("editor".into())
