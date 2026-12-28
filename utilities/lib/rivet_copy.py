@@ -123,7 +123,7 @@ class Source:
         apps = {i: e for _, i, e in sorted(entries)}
         rules = {k: self.rules[k] for k in ("headline-max", "short-max", "built-with", "british", "names") if k in self.rules}
         return {
-            "about": "Rivet's public words, written by rivet copy sync in rivetsoft/apps from each app's [package.metadata.rivet.copy] and rivet.toml's [copy]. Change them there, not here.",
+            "about": "Rivetsoft's public words, written by rivet copy sync in rivetsoft/apps from each app's [package.metadata.rivet.copy] and rivet.toml's [copy]. Change them there, not here.",
             "home": pick(self.home),
             "cta": pick(self.cta),
             "apps": apps,

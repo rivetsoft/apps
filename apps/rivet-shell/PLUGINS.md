@@ -364,7 +364,7 @@ offline too, and installs the list's release in its place once it can reach the 
 ## Sharing a plugin
 
 The list is [`shell/registry.json`](https://github.com/rivetsoft/plugins/blob/main/shell/registry.json)
-in [rivetsoft/plugins](https://github.com/rivetsoft/plugins), where plugins for the Rivet apps are
+in [rivetsoft/plugins](https://github.com/rivetsoft/plugins), where plugins for Rivetsoft's apps are
 submitted. A plugin is added to it by a pull request, and so is each update. Rivetsoft reviews and
 approves every listing and every update before it's merged. Get Plugins has no ratings.
 

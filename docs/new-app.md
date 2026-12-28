@@ -96,5 +96,5 @@ Its "use this, not that" table names the crate function for each common piece. A
 it when they start an app; it reads as well for people.
 
 To see what a piece looks like before using it, [Components](components.md) shows each shared part
-in light and dark with the call that draws it, and [the anatomy](ecosystem.md#anatomy-of-a-rivet-app-window)
+in light and dark with the call that draws it, and [the anatomy](ecosystem.md#anatomy-of-a-rivetsoft-app-window)
 numbers every part of a window.
