@@ -2,7 +2,7 @@
   "about": "Rivet's public words, written by rivet copy sync in rivetsoft/apps from each app's [package.metadata.rivet.copy] and rivet.toml's [copy]. Change them there, not here.",
   "home": {
     "headline": "Use one app, or use them all.",
-    "line": "A slew of Linux apps and a desktop that look alike, work well together and are each great on their own, all dressed in your wallpaper's colors.",
+    "line": "Rivetsoft is a slew of Linux apps and a desktop that look alike, work well together and are each great on their own, all dressed in your wallpaper's colors.",
     "short": "Linux apps and a desktop that work alike and match your wallpaper",
     "promo": "Use one app, or use them all"
   },
@@ -14,7 +14,7 @@
     "burrow-bubble": {
       "name": "Burrow Bubble",
       "headline": "Your own cloud, on your own server.",
-      "line": "A server you run yourself, for the Rivet apps and your Rivets (the AI bots you chat with in Riveting). Your data never reaches our servers, because we don't have any.",
+      "line": "A server you run yourself, for Rivetsoft's apps and your Rivets (the AI bots you chat with in Riveting). Your data never reaches our servers, because we don't have any.",
       "short": "The Rivet server you host yourself"
     },
     "gaugectl": {

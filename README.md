@@ -11,7 +11,7 @@
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
 
 <!-- copy:lead -->
-**Use one app, or use them all.** A slew of Linux apps and a desktop that look alike, work well together and are each great on their own, all dressed in your wallpaper's colors.
+**Use one app, or use them all.** Rivetsoft is a slew of Linux apps and a desktop that look alike, work well together and are each great on their own, all dressed in your wallpaper's colors.
 <!-- /copy:lead -->
 
 Run the full desktop, or add any single app to the one you already have.
@@ -140,7 +140,7 @@ it.
 - **One look.** Every app takes your desktop's colors, fonts and icon theme, light or dark, in
   the Modern or Retro style, and shares the same menus, Preferences and quick panel (Ctrl+P).
 - **Colors from your wallpaper.** Rivet Shell has matugen make colors from the wallpaper you
-  pick, and Rivetsoft's running apps follow them with no restart.
+  pick, and Rivetsoft's apps follow them as they run, with no restart.
 - **One file picker.** Rivet Files can be the Open and Save window for every app, so your
   sidebar and bookmarks are the same everywhere.
 - **Apps on the panel.** Notes, FTP, Edit, Calendar, Color and Mail add items to Rivet Shell's
