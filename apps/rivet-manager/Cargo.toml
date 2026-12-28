@@ -3,7 +3,7 @@ name = "rivet-manager"
 version = "0.11.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Install and update the Rivet apps, with a tray icon for what's new"
+description = "Install and update Rivetsoft's apps, with a tray icon for what's new"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/rivetsoft/apps"
 publish = false
@@ -48,7 +48,7 @@ i18n = true
 [package.metadata.rivet.copy]
 headline = "Easy app management… with an app!"
 line = "Installs and updates Rivet Shell and the apps, checks each download against its published sha256, and tells you from the tray when there's something new. No password needed."
-short = "Install and update the Rivet apps, with a tray icon for what's new"
+short = "Install and update Rivetsoft's apps, with a tray icon for what's new"
 promo = "Easy app management… with an app!"
 
 [package.metadata.rivet.release]

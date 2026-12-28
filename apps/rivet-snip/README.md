@@ -109,7 +109,7 @@ The tools' letters and the keys with Ctrl can be changed on the Keyboard page in
 ## Settings
 
 `~/.config/rivet-snip/settings`, as `key=value` lines: `theme`, `accent`,
-`follow_desktop_colors` and `text_size` as in the other Rivet apps, `save_dir` (a folder;
+`follow_desktop_colors` and `text_size` as in Rivetsoft's other apps, `save_dir` (a folder;
 empty for Screenshots in your Pictures), and `close_after_copy` (also File, Close After Copying in the
 window). The color and thickness last used are remembered there too.
 

@@ -33,7 +33,7 @@ the rules below are what a machine can check.
 
 | Field | Written to |
 | --- | --- |
-| short | Cargo `description`; the `.desktop` `Comment`; the AppStream `<summary>`; `pkgdesc` in `packaging/arch/*/PKGBUILD` and the AUR recipes (and `.SRCINFO`); the blurb in Rivet Manager's catalog (`crates/rivet-install/catalog.json`); the `--help` banner after the program's name (`const HELP` in `main.rs`, or the English catalog's `help-title`, `help`, `cli-help-about` or `cli-help` for an app whose words are in Fluent) |
+| short | Cargo `description`; the `.desktop` `Comment`; the AppStream `<summary>`; `pkgdesc` in `packaging/arch/*/PKGBUILD` and the AUR recipes (and `.SRCINFO`), followed by `[copy]`'s `package-suffix` when the two fit in 80 characters and the short doesn't already name Rivetsoft; the blurb in Rivet Manager's catalog (`crates/rivet-install/catalog.json`); the `--help` banner after the program's name (`const HELP` in `main.rs`, or the English catalog's `help-title`, `help`, `cli-help-about` or `cli-help` for an app whose words are in Fluent) |
 | headline and line | the README's lead, between `<!-- copy:lead -->` and `<!-- /copy:lead -->` |
 | headline and short | the app's row in the main README's tables |
 | all of them | `copy.json`, which the website vendors |

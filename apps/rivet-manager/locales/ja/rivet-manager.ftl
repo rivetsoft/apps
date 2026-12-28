@@ -314,7 +314,7 @@ notify-open = 開く
 ## The command line: rivet-manager --help. Keep the commands and options as they are; the
 ## descriptions are lined up after them by the program.
 
-help-title = Rivet Manager: Rivetアプリのインストールと更新、新着をお知らせするトレイアイコン
+help-title = Rivet Manager: Rivetsoftアプリのインストールと更新、新着をお知らせするトレイアイコン
 help-usage = 使い方:
 help-open = ウィンドウを開く（オンのときはトレイも）
 help-tray =

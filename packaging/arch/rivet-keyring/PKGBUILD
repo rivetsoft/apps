@@ -6,7 +6,7 @@
 pkgname=rivet-keyring
 pkgver=20261216
 pkgrel=1
-pkgdesc="The key Rivet's pacman repository is signed with"
+pkgdesc="The key Rivetsoft's pacman repository is signed with"
 arch=('any')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')

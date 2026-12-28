@@ -2,7 +2,7 @@
 Type=Application
 Name=rivetctl
 GenericName=App Installer
-Comment=Install, update and build the Rivet apps from the terminal
+Comment=Install, update and build Rivetsoft's apps from the terminal
 Exec=rivetctl
 Icon=rivetctl
 Terminal=true

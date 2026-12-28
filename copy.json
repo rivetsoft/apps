@@ -67,7 +67,7 @@
     "cursors": {
       "name": "Rivet Cursors",
       "headline": "Get the point. In four styles.",
-      "line": "Installs Rivet's Modern, Retro, Glass and Beige pointers, and any a plugin adds, as cursor themes your desktop and its apps can use.",
+      "line": "Installs Rivetsoft's Modern, Retro, Glass and Beige pointers, and any a plugin adds, as cursor themes your desktop and its apps can use.",
       "short": "Modern, Retro, Glass and Beige cursor themes for any desktop"
     },
     "diskjockey": {
@@ -141,7 +141,7 @@
       "name": "Rivet Manager",
       "headline": "Easy app management… with an app!",
       "line": "Installs and updates Rivet Shell and the apps, checks each download against its published sha256, and tells you from the tray when there's something new. No password needed.",
-      "short": "Install and update the Rivet apps, with a tray icon for what's new",
+      "short": "Install and update Rivetsoft's apps, with a tray icon for what's new",
       "promo": "Easy app management… with an app!"
     },
     "notes": {
@@ -194,8 +194,8 @@
     "rivetctl": {
       "name": "rivetctl",
       "headline": "Easy app management… without the app.",
-      "line": "Install, update, remove and build the Rivet apps in a full-screen list, or one command at a time for scripts. An AI assistant can do the same through rivetctl mcp, and nothing changes until it confirms.",
-      "short": "Install, update and build the Rivet apps from the terminal"
+      "line": "Install, update, remove and build Rivetsoft's apps in a full-screen list, or one command at a time for scripts. An AI assistant can do the same through rivetctl mcp, and nothing changes until it confirms.",
+      "short": "Install, update and build Rivetsoft's apps from the terminal"
     },
     "riveting": {
       "name": "Riveting",

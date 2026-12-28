@@ -3,7 +3,7 @@
 pkgname=rivet-color
 pkgver=0.3.1
 pkgrel=1
-pkgdesc='Pick colors from the screen and keep them in palettes'
+pkgdesc='Pick colors from the screen and keep them in palettes, from Rivetsoft'
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')

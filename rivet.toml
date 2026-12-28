@@ -92,6 +92,9 @@ export = "copy.json"
 headline-max = 56
 # AUR shows pkgdesc in one line of a list; Arch asks for under 80.
 short-max = 80
+# What an app's package description (pkgdesc) ends with, after its short, when the two fit
+# short-max and the short doesn't already name Rivetsoft.
+package-suffix = ", from Rivetsoft"
 # What never goes in a lead: a headline, line, summary field, README lead, page title or meta
 # description, or a badge. It goes in features or how it's built, lower down.
 built-with = [

@@ -4,8 +4,8 @@ These pages are the project's wiki. They're kept in the repository so they chang
 commits as the code. Each page is one plain Markdown file, so it can also be copied into a
 GitHub wiki; links into the code (`../…`) would then need to become full GitHub links.
 
-[Rivet Apps](../README.md) is the front page: the apps, their status, and how to install them.
-[How the Rivet apps fit together](ecosystem.md) explains how they share code, files and messages,
+[Rivetsoft Apps](../README.md) is the front page: the apps, their status, and how to install them.
+[How Rivetsoft's apps fit together](ecosystem.md) explains how they share code, files and messages,
 and names the crate behind each part of an app's window.
 
 ## Building and releasing
@@ -14,7 +14,7 @@ and names the crate behind each part of an app's window.
 - [Releasing](releasing.md): from a changelog to a download in Rivet Manager and on the website
 - [The catalog of apps](catalog.md): what Rivet Manager and rivetctl fetch, how it's published and signed
 - [Signed downloads](signed-downloads.md): how each download's sum is signed and checked, and how to turn it on
-- [Rivet on Arch Linux](arch.md): the apps as pacman packages, and the repository they make
+- [Rivetsoft on Arch Linux](arch.md): the apps as pacman packages, and the repository they make
 - [System updates](system-updates.md): where Rivet Manager and rivetctl update the system itself (Rivet Mixtape), and how they stay out of the way elsewhere
 - [From alpha to stable](stability.md): the bar an app meets to be stable, and how to promote it
 - [Shared crates](shared-crates.md): which code the apps share, and the order of the move
@@ -33,7 +33,7 @@ and names the crate behind each part of an app's window.
 - [Finding files](search.md): the launcher's file results: the indexer's helper process, what it reads and never reads, the index, its budget and its numbers
 - [Memory](memory.md): what every app does about memory, from returning freed memory to the thumbnail cache
 - [Performance](performance.md): startup, idle and frame times on a small laptop, what was slow and what is left
-- [Launch tests on stock distros](testing.md): installing and opening Rivet on clean distributions, outside pull-request CI
+- [Launch tests on stock distros](testing.md): installing and opening Rivetsoft on clean distributions, outside pull-request CI
 - [User guide backlog](guide-backlog.md): the full explanations cut from the apps, waiting to become user docs
 
 ## Rivet Shell (alpha)
@@ -93,7 +93,7 @@ and names the crate behind each part of an app's window.
 - [Rivet Recap](recap.md): recording meetings through PipeWire, with no bot, into a Rivet Notes vault
 - [Rivet Mail](mail.md): the design, the accounts, the protocols, the cache, and the plan
 - [README](../apps/rivet-mail/README.md): features, keys, build and run
-- [Calendar and mail accounts](calendar-accounts.md): Rivet's Google and Microsoft client IDs, and what each provider asks before publishing
+- [Calendar and mail accounts](calendar-accounts.md): Rivetsoft's Google and Microsoft client IDs, and what each provider asks before publishing
 
 ## Rivet Bookmarks (not released yet)
 

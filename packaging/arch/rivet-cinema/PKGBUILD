@@ -3,7 +3,7 @@
 pkgname=rivet-cinema
 pkgver=0.1.0
 pkgrel=1
-pkgdesc='Play videos and music from files and folders'
+pkgdesc='Play videos and music from files and folders, from Rivetsoft'
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')

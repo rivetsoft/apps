@@ -3,7 +3,7 @@
 pkgname=rivetctl
 pkgver=0.5.0
 pkgrel=1
-pkgdesc='Install, update and build the Rivet apps from the terminal'
+pkgdesc="Install, update and build Rivetsoft's apps from the terminal"
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')

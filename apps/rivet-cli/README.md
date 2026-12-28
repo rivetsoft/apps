@@ -2,7 +2,7 @@
 
 ![The rivet command in Rivet Terminal, listing the apps in this repository with their kind, channel and version](../../docs/screenshots/rivet-cli-wide.png)
 
-`rivet` is the command for Rivet apps: it makes a new app, runs it, checks it against the shared
+`rivet` is the command for Rivetsoft apps: it makes a new app, runs it, checks it against the shared
 crates, draws its README pictures, bundles it and releases it. It works on any Cargo package with
 a `[package.metadata.rivet]` table in its Cargo.toml, and on a workspace of them with a `rivet.toml`
 at the top, like this repository. The design, the metadata's fields and how a project outside this

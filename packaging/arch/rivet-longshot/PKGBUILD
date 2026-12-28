@@ -3,7 +3,7 @@
 pkgname=rivet-longshot
 pkgver=0.2.0
 pkgrel=1
-pkgdesc='Look through the pictures in a folder'
+pkgdesc='Look through the pictures in a folder, from Rivetsoft'
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')

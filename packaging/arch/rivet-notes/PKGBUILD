@@ -3,7 +3,7 @@
 pkgname=rivet-notes
 pkgver=0.8.0
 pkgrel=1
-pkgdesc='Markdown notes in plain folders, with links, tags and todos'
+pkgdesc='Markdown notes in plain folders, with links, tags and todos, from Rivetsoft'
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')

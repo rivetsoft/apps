@@ -614,7 +614,7 @@ pub fn appearance(ui: &mut egui::Ui, palette: Option<&crate::palette::Palette>, 
 }
 
 /// The About page every app shows, last in Preferences' sidebar (`Tab::apart`, with no heading):
-/// the app's icon, name and version, one line on what it is, and a link to its source.
+/// the app's icon, name, version and publisher, one line on what it is, and a link to its source.
 pub fn about(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, name: &str, version: &str, line: &str) {
     let weak = ui.visuals().weak_text_color();
     ui.vertical_centered(|ui| {
@@ -625,6 +625,7 @@ pub fn about(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, name: &str, 
         ui.add_space(10.0);
         ui.label(egui::RichText::new(name).size(22.0 * crate::fonts::scale()).strong());
         ui.label(egui::RichText::new(t!("about-version", version = version)).color(weak));
+        ui.label(egui::RichText::new(t!("about-publisher")).color(weak));
         ui.add_space(14.0);
         ui.label(line);
         ui.add_space(14.0);

@@ -13,8 +13,8 @@
 **Open way too many windows. Keep scrolling.** Windows sit in columns on a strip that runs off both sides of the screen, and you scroll through them, side to side or up and down. Workspaces for each display, tabs, floating windows, and an overview for when you lose track of them all.
 <!-- /copy:lead -->
 
-It is the compositor of the [Rivet desktop](../../README.md), written in Rust on
-[Smithay](https://github.com/Smithay/smithay), and lives in the Rivet apps' repository beside
+It is the compositor of the [Rivetsoft desktop](../../README.md), written in Rust on
+[Smithay](https://github.com/Smithay/smithay), and lives in the Rivetsoft Apps repository beside
 Rivet Shell and the apps.
 
 The website and the docs are at [rivetsoft.org](https://rivetsoft.org/).
@@ -38,7 +38,7 @@ scratch: if you know niri's actions and `niri msg`, you already know Softcore's.
 - **Up and down too.** A workspace can scroll vertically, which suits a tall display.
 - **Or float, like other desktops.** Any workspace, display or the whole desktop can float
   its windows instead of scrolling them. Windows snap to halves and quarters of the screen,
-  and title bars of Softcore's own, in the Rivet colors, can go on floating windows or on all
+  and title bars of Softcore's own, in the Rivetsoft colors, can go on floating windows or on all
   of them.
 
 ![Rivet Files and Rivet Terminal with Aged Beige title bars that show each app's icon](../../docs/screenshots/softcore-title-bars.png)
@@ -88,7 +88,7 @@ Also: blur behind see-through windows and panels, shadows, animations, touchpad 
 X11 programs through Xwayland, a lock screen protocol, and `softcore msg` with an event stream
 for scripts and shells.
 
-## Made for Rivet
+## Made for Rivetsoft
 
 Softcore and [Rivet Shell](../rivet-shell/README.md) were
 made for each other, and each works without the other.
@@ -97,7 +97,7 @@ made for each other, and each works without the other.
   change when the desktop does.
 - **Rivet Shell on top.** Its panels, dock and launcher know Softcore's workspaces, window
   titles and displays, and its Settings has a page for Softcore.
-- **Shared pieces.** Anything Softcore draws itself goes through the Rivet apps' own crates
+- **Shared pieces.** Anything Softcore draws itself goes through the shared crates of Rivetsoft's apps
   (`rivet-look`, `rivet-kit`, `rivet-xdg`), built from the same checkout. In the Retro style
   its window borders take the apps' ink outline and hard shadow.
 - **The login screen too.** `softcore --greeter rivet-greeter` shows
@@ -127,8 +127,8 @@ sessions from the next time you log out. It needs glibc 2.39 or newer (Ubuntu 24
 40, Debian 13) and the libraries a Wayland desktop usually has: libseat, libinput, libgbm, EGL,
 libxkbcommon and PipeWire.
 
-On Arch Linux, it's the `softcore` package in Rivet's pacman repository
-([Rivet on Arch Linux](../../docs/arch.md)): `sudo pacman -S softcore rivet-shell`.
+On Arch Linux, it's the `softcore` package in Rivetsoft's pacman repository
+([Rivetsoft on Arch Linux](../../docs/arch.md)): `sudo pacman -S softcore rivet-shell`.
 
 To build it from source instead, you need Rust 1.88 or newer, clang (libclang, for the PipeWire
 bindings) and the same libraries with their headers, with libdrm, Wayland and libdisplay-info:
@@ -165,7 +165,7 @@ Mod+Shift+Slash shows every binding, and Mod+Shift+E leaves.
 - [What changed](CHANGELOG.md) in each release, and [how a release is made](../../docs/releasing.md)
 - [Softcore on the website](https://rivetsoft.org/softcore/), and its
   [docs](https://rivetsoft.org/docs/softcore/)
-- [Rivet Shell and the Rivet apps](../../README.md)
+- [Rivet Shell and Rivetsoft's apps](../../README.md)
 - [Contributing](../../CONTRIBUTING.md): how to send a change, and the rules it follows
 
 ## License
@@ -175,4 +175,4 @@ or the [Apache License 2.0](LICENSE-APACHE), at your option.
 
 Softcore is built on [Smithay](https://github.com/Smithay/smithay) (MIT). It follows
 [niri](https://github.com/YaLTeR/niri)'s behavior and uses none of its code.
-The wallpaper in the pictures is Rivet at dusk, from the Rivet website.
+The wallpaper in the pictures is Rivet at dusk, from the Rivetsoft website.

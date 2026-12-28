@@ -4,7 +4,7 @@
 pkgname=rivet-wallpapers
 pkgver=1.0.0
 pkgrel=1
-pkgdesc="Rivet's wallpapers: a retro dusk, with and without Rivet"
+pkgdesc="Rivetsoft's wallpapers: a retro dusk, with and without Rivet"
 arch=('any')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')

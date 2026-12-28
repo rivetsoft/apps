@@ -323,7 +323,7 @@ notify-open = Abrir
 ## The command line: rivet-manager --help. Keep the commands and options as they are; the
 ## descriptions are lined up after them by the program.
 
-help-title = Rivet Manager: instale e atualize os apps do Rivet, com um ícone na bandeja para as novidades
+help-title = Rivet Manager: instale e atualize os apps da Rivetsoft, com um ícone na bandeja para as novidades
 help-usage = Uso:
 help-open = Abrir a janela (e a bandeja, quando estiver ligada)
 help-tray =

@@ -3,7 +3,7 @@
 
   rivet copy sync [APP…]       Write every place from the source (below), or only those apps'
   rivet copy show [APP]        The source, as the export has it
-  rivet copy get APP FIELD     One field (headline, line, short, promo), for scripts
+  rivet copy get APP FIELD     One field (headline, line, short, promo, package), for scripts
   rivet check-copy [APP…]      Fail when a place drifts from the source, or the words break a rule
                                (also run by check-app, so CI)
 
@@ -12,7 +12,8 @@ promo, pending), and [copy] in rivet.toml (the home page's words, the call to ac
 rules). docs/copy.md has the design. What each field becomes:
 
   short     Cargo description, the .desktop Comment, the AppStream summary, the Arch and AUR
-            pkgdesc, Rivet Manager's catalog line and the --help banner
+            pkgdesc (with rivet.toml's package-suffix when it fits), Rivet Manager's catalog
+            line and the --help banner
   headline  README lead (bold), the main README's table, the site's card and page lead
   line      README lead (after the headline), the site's summary and meta description
   all       copy.json, which the site vendors (scripts/copy-sync.mjs there)
@@ -170,6 +171,14 @@ def table_cell(c):
     return f"**{c['headline']}** {short}."
 
 
+def package_desc(rules, short):
+    """The pkgdesc: the short, then who it's from when that fits and it doesn't say so already."""
+    full = short + rules.get("package-suffix", "")
+    if "Rivetsoft" in short or len(full) > rules.get("short-max", len(full)):
+        return short
+    return full
+
+
 class Place:
     """One field in one file: where it is and what it should say."""
 
@@ -211,12 +220,13 @@ def places(src, only=None):
             out.append(regex_place(os.path.join(a.dir, "data", a.desktop), ".desktop Comment", r"^Comment=(.*)$", short.rstrip(".")))
         for meta in glob.glob(os.path.join(a.dir, "packaging", "**", "*.metainfo.xml"), recursive=True):
             out.append(regex_place(meta, "AppStream summary", r"<summary>(.*?)</summary>", xml_text(short.rstrip("."))))
+        package = package_desc(src.rules, short)
         pkgbuilds = glob.glob(os.path.join(ROOT, "packaging", "arch", a.dist, "PKGBUILD"))
         pkgbuilds += glob.glob(os.path.join(a.dir, "packaging", "aur", "*", "PKGBUILD"))
         for pb in pkgbuilds:
-            out.append(regex_place(pb, "pkgdesc", r"^pkgdesc=(.*)$", sh_quote(short)))
+            out.append(regex_place(pb, "pkgdesc", r"^pkgdesc=(.*)$", sh_quote(package)))
         for si in glob.glob(os.path.join(a.dir, "packaging", "aur", "*", ".SRCINFO")):
-            out.append(regex_place(si, "pkgdesc", r"^\tpkgdesc = (.*)$", short))
+            out.append(regex_place(si, "pkgdesc", r"^\tpkgdesc = (.*)$", package))
         out.append(regex_place(os.path.join(ROOT, "crates", "rivet-install", "catalog.json"), f"{a.id}'s catalog line", r'"id": "' + re.escape(a.id) + r'",\n\s*"title": "(?:[^"\\]|\\.)*",\n\s*"blurb": ("(?:[^"\\]|\\.)*")', json.dumps(short, ensure_ascii=False)))
         if a.kind == "compositor":
             # Rivet Manager writes the login screen's session entry itself, the same as data/'s.
@@ -441,6 +451,9 @@ def main(argv):
             sys.exit("rivet copy get APP FIELD")
         src = Source()
         c = src.home if rest[0] == "home" else (src.app(rest[0]).copy or {})
+        if rest[1] == "package" and "short" in c:
+            print(package_desc(src.rules, c["short"]))
+            return 0
         if rest[1] not in c:
             sys.exit(f"rivet copy: {rest[0]} has no {rest[1]}")
         print(c[rest[1]])

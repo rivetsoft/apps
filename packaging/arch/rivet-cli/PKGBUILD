@@ -3,7 +3,7 @@
 pkgname=rivet-cli
 pkgver=0.1.0
 pkgrel=1
-pkgdesc='The rivet command: make, run, check, picture, bundle and release Rivet apps'
+pkgdesc='The rivet command: make, run, check, picture, bundle and release Rivetsoft apps'
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')

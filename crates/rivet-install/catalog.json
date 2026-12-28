@@ -658,7 +658,7 @@
     {
       "id": "rivetctl",
       "title": "rivetctl",
-      "blurb": "Install, update and build the Rivet apps from the terminal",
+      "blurb": "Install, update and build Rivetsoft's apps from the terminal",
       "kind": "command",
       "bin": "rivetctl",
       "dist": "rivetctl",
@@ -762,7 +762,7 @@
     {
       "id": "manager",
       "title": "Rivet Manager",
-      "blurb": "Install and update the Rivet apps, with a tray icon for what's new",
+      "blurb": "Install and update Rivetsoft's apps, with a tray icon for what's new",
       "kind": "manager",
       "bin": "rivet-manager",
       "dist": "rivet-manager",

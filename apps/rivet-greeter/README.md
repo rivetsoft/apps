@@ -44,8 +44,8 @@ It puts `rivet-greeter` in `/usr/local/bin` and runs `sudo rivet-greeter --setup
 source code, `apps/rivet-greeter/install.sh` builds it first. `./install.sh --uninstall` takes
 it away again, once greetd's settings no longer start it.
 
-On Arch Linux, it's the `rivet-greeter` package in Rivet's pacman repository
-([Rivet on Arch Linux](../../docs/arch.md)): `sudo pacman -S rivet-greeter` installs it with
+On Arch Linux, it's the `rivet-greeter` package in Rivetsoft's pacman repository
+([Rivetsoft on Arch Linux](../../docs/arch.md)): `sudo pacman -S rivet-greeter` installs it with
 greetd and makes the folder below, so only greetd's settings are left to you.
 
 `--setup` makes `/var/lib/rivet-greeter`, where each person's session leaves a copy of their
@@ -71,7 +71,7 @@ rivet-greeter sync --wallpaper ~/Pictures/dusk.png
 rivet-greeter sync --wallpaper ~/Pictures/dusk.png --clock "%-I:%M %p" --name "Sam Rivers"
 ```
 
-`sync` takes your desktop's colors the way every Rivet app does (`~/.config/rivet/colors.css`,
+`sync` takes your desktop's colors the way every Rivetsoft app does (`~/.config/rivet/colors.css`,
 matugen's colors, the GTK theme's), and the picture you give it. Run it again when you change
 the wallpaper, or from your wallpaper program's own hook. Without `--wallpaper` it updates the
 colors and keeps the picture left before.

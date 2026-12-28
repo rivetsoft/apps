@@ -32,7 +32,7 @@ it starts. Install it with the system's packages:
 | Fedora | `mpv-libs` |
 | Debian, Ubuntu 24.04 and later | `libmpv2` |
 | Ubuntu 22.04, Linux Mint 21 | `libmpv1` |
-| Arch | `mpv` (Rivet's Arch package brings it) |
+| Arch | `mpv` (Rivetsoft's Arch package brings it) |
 
 On Fedora the `mpv` player package doesn't bring `mpv-libs` with it, so install `mpv-libs` even
 when mpv is there. Without it the window still opens and says what to install, and the Doctor in
@@ -129,7 +129,7 @@ built from. How it uses libmpv keeps it that way:
   or FFmpeg; libmpv comes from the system's own packages.
 - **The person who installs libmpv combines the two**, on their own computer. Distributions
   build libmpv under the GPL (version 2 or later); the GPL is about passing software on, not
-  running it, and the MIT choice of Rivet's license is compatible with the GPL, so even a
+  running it, and the MIT choice of Rivetsoft's license is compatible with the GPL, so even a
   distribution that packages Rivet Cinema with libmpv can do so under the GPL's terms.
 - **The other libraries are permissive**: egui and eframe (MIT or Apache-2.0), zbus (MIT),
   libc (MIT or Apache-2.0), raw-window-handle (MIT, Apache-2.0 or Zlib). The Rust crates that
