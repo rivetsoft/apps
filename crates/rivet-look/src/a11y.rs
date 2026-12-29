@@ -698,13 +698,11 @@ mod tests {
     fn high_contrast_strengthens_the_theme() {
         let look = crate::theme::Look { mode: crate::theme::Mode::Dark, accent: egui::Color32::from_rgb(0x35, 0x84, 0xe4), palette: None, terminal: false, style: crate::style::Style::Modern };
         let ctx = egui::Context::default();
-        set_prefs(false, false);
-        crate::theme::apply(&ctx, &look);
+        let calm = crate::style::Strength::Calm;
+        crate::theme::apply_at(&ctx, &look, calm, crate::theme::Wishes::default());
         let plain = ctx.style_of(egui::Theme::Dark).visuals.clone();
-        set_prefs(true, true);
-        crate::theme::apply(&ctx, &look);
+        crate::theme::apply_at(&ctx, &look, calm, crate::theme::Wishes { high_contrast: true, reduced_motion: true });
         let strong = ctx.style_of(egui::Theme::Dark);
-        set_prefs(false, false);
         assert_ne!(plain.text_color(), strong.visuals.text_color());
         assert_ne!(plain.weak_text_color(), strong.visuals.weak_text_color());
         assert_ne!(plain.widgets.inactive.bg_stroke, strong.visuals.widgets.inactive.bg_stroke);
