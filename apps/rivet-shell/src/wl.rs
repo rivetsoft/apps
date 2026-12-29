@@ -176,6 +176,8 @@ struct Surf {
     /// it was being edited, its size): the next one over the same is drawn only where it differs.
     marks: soft::Marks,
     marks_over: Option<Over>,
+    /// Given its theme and fonts, which happens before its first frame (`Kit::dress`).
+    dressed: bool,
     // ---- a wallpaper surface's picture
     /// The picture showing, the one it's coming in over, and when that began.
     wall_now: Option<(PathBuf, Arc<Vec<u8>>)>,
@@ -801,6 +803,7 @@ impl Shell {
             last: Vec::new(),
             marks: soft::Marks::default(),
             marks_over: None,
+            dressed: false,
         }
     }
 
@@ -1608,8 +1611,11 @@ impl Shell {
         let extra = Extra::default();
         let mut pop = Popup::launcher("");
         let mut acts = Vec::new();
+        kit.face = ui::Face::Launcher;
+        let mut delta = kit.dress(&ctx, &self.s, &raw);
+        tex.update(&delta);
+        delta.clear();
         let out = ctx.run_ui(raw, |ui| {
-            kit.face = ui::Face::Launcher;
             kit.begin(ui.ctx(), &self.s);
             let mut m = Model { s: &self.s, status: &status, extra: &extra, apps: &self.apps, compositor: self.comp, output: "", acts: &mut acts };
             ui::popup(ui, &mut pop, &mut m, &mut kit);
@@ -2595,12 +2601,17 @@ impl Shell {
         let mut plain = egui::Color32::BLACK;
         let t_u0 = Instant::now();
         surf.access.before(&surf.ctx, &mut raw);
+        surf.kit.face = match kind {
+            Kind::Panel => ui::Face::Panel(idx),
+            Kind::Popup => popup.as_ref().map(|p| p.face()).unwrap_or_default(),
+            _ => ui::Face::Base,
+        };
+        if !std::mem::replace(&mut surf.dressed, true) {
+            let mut delta = surf.kit.dress(&surf.ctx, settings, &raw);
+            surf.tex.update(&delta);
+            delta.clear();
+        }
         let out = surf.ctx.run_ui(raw, |ui| {
-            surf.kit.face = match kind {
-                Kind::Panel => ui::Face::Panel(idx),
-                Kind::Popup => popup.as_ref().map(|p| p.face()).unwrap_or_default(),
-                _ => ui::Face::Base,
-            };
             surf.kit.begin(ui.ctx(), settings);
             plain = ui.visuals().extreme_bg_color;
             let mut m = Model { s: settings, status: &status, extra: &extra, apps, compositor: *comp, output: &output_name, acts: &mut acts };

@@ -612,6 +612,19 @@ impl Kit {
             .clone()
     }
 
+    /// Call before a surface's first frame, so that frame is already in the theme's style,
+    /// colors and fonts (`rivet_look::live::dress`). A context taken over from a closed popup
+    /// comes in as the theme is now, without fading from what it last had.
+    pub fn dress(&mut self, ctx: &egui::Context, s: &Settings, raw: &egui::RawInput) -> egui::TexturesDelta {
+        if self.recolor.from.is_some()
+            && let Some((target, _)) = self.recolor.target.take()
+        {
+            ctx.set_visuals(target);
+        }
+        self.recolor = Recolor::default();
+        rivet_look::live::dress(ctx, raw, |ctx| self.begin(ctx, s))
+    }
+
     /// Call first in every frame of the surface.
     pub fn begin(&mut self, ctx: &egui::Context, s: &Settings) {
         self.look.set_fonts(ctx, s.font_for(self.face), "", "");
@@ -2257,6 +2270,28 @@ mod tests {
         assert!(!rects.is_empty() && rects.iter().all(|q| q[1] >= 20 && q[1] + q[3] <= 25));
         let half = Rect::from_min_max(r.min, egui::pos2(210.0, 45.0));
         assert!(glass_rects(r, egui::CornerRadius::same(12), half).iter().any(|q| q[1] + q[3] == 45 && q[0] == 10 && q[2] == 200));
+    }
+
+    /// A surface's first frame is in the theme's colors, not egui's dark ones, and a context
+    /// taken over from a closed popup is in the colors of the theme now.
+    #[test]
+    fn a_first_frame_is_already_in_the_theme() {
+        let ctx = egui::Context::default();
+        let mut kit = Kit::new(false);
+        let raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(400.0, 300.0))), ..Default::default() };
+        for theme in [rivet_look::theme::Mode::Light, rivet_look::theme::Mode::Dark, rivet_look::theme::Mode::Light] {
+            let s = Settings { theme, follow_desktop_colors: false, ..Settings::default() };
+            kit.dress(&ctx, &s, &raw).clear();
+            let mut root = None;
+            let mut out = ctx.run_ui(raw.clone(), |ui| {
+                root = Some((ui.visuals().clone(), ui.style().spacing.button_padding));
+                kit.begin(ui.ctx(), &s);
+            });
+            out.textures_delta.clear();
+            let style = ctx.global_style();
+            assert_eq!(root, Some((style.visuals.clone(), style.spacing.button_padding)));
+            assert_eq!(style.visuals.dark_mode, theme == rivet_look::theme::Mode::Dark);
+        }
     }
 
     /// A pinned icon pressed, carried past the others and let go asks for its new place; a
