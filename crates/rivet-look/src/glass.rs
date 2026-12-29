@@ -344,7 +344,7 @@ pub(crate) fn apply(v: &mut egui::Visuals, g: &Glass, accent: Color32, dark: boo
     v.widgets.open.bg_stroke = Stroke::new(1.0, h);
     v.widgets.hovered.bg_stroke = Stroke::new(1.0, h);
     v.widgets.active.bg_stroke = Stroke::new(1.0, a);
-    let round = CornerRadius::same(crate::theme::r_button());
+    let round = CornerRadius::same(crate::theme::r_button_in(crate::style::Style::Glass));
     for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
         w.corner_radius = round;
         w.expansion = 0.0;

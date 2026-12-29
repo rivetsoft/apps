@@ -57,30 +57,59 @@ pub fn set_square(on: bool) {
 pub fn square() -> bool {
     SQUARE.load(Ordering::Relaxed)
 }
-fn radius(r: u8) -> u8 {
-    if square() || beige_drawn() { 0 } else { r }
+/// The style the theme last applied draws in, for drawing code with no context.
+fn drawn_now() -> crate::style::Style {
+    use crate::style::Style;
+    if retro() {
+        Style::Retro
+    } else if beige_drawn() {
+        Style::Beige
+    } else if glass_drawn() {
+        Style::Glass
+    } else {
+        Style::Modern
+    }
+}
+fn radius(style: crate::style::Style, r: u8) -> u8 {
+    if square() || style == crate::style::Style::Beige { 0 } else { r }
+}
+fn glass(style: crate::style::Style) -> bool {
+    style == crate::style::Style::Glass
 }
 pub fn r_xs() -> u8 {
-    radius(4)
+    radius(drawn_now(), 4)
 } // tiny things: swatches, selection band
 pub fn r_sm() -> u8 {
-    radius(if glass_drawn() { 8 } else { 6 })
+    r_sm_in(drawn_now())
 } // controls: buttons, pills, tabs, items, list rows
 pub fn r_md() -> u8 {
-    radius(if glass_drawn() { 16 } else { 10 })
+    r_md_in(drawn_now())
 } // bars and cards: location bar, sidebar rows, menus, settings cards
 pub fn r_lg() -> u8 {
-    radius(if glass_drawn() { 22 } else { 14 })
+    r_lg_in(drawn_now())
 } // big surfaces: the file area, in-app windows
 /// Buttons and the controls drawn like them (choices, dropdowns, symbol buttons): the control
 /// radius, in Retro 4 px, as on the website's buttons, and in Glass a capsule.
 pub fn r_button() -> u8 {
-    if RETRO.load(Ordering::Relaxed) {
-        radius(4)
-    } else if glass_drawn() {
-        radius(u8::MAX)
-    } else {
-        r_sm()
+    r_button_in(drawn_now())
+}
+/// The radii in a given style, for code that knows it (`apply` while it sets the style, and
+/// widget themes, which have the window's context): the flags behind `r_sm` and the rest are
+/// one per process, and another window or thread may set them in between.
+fn r_sm_in(style: crate::style::Style) -> u8 {
+    radius(style, if glass(style) { 8 } else { 6 })
+}
+fn r_md_in(style: crate::style::Style) -> u8 {
+    radius(style, if glass(style) { 16 } else { 10 })
+}
+fn r_lg_in(style: crate::style::Style) -> u8 {
+    radius(style, if glass(style) { 22 } else { 14 })
+}
+pub(crate) fn r_button_in(style: crate::style::Style) -> u8 {
+    match style {
+        crate::style::Style::Retro => radius(style, 4),
+        crate::style::Style::Glass => radius(style, u8::MAX),
+        _ => r_sm_in(style),
     }
 }
 
@@ -147,11 +176,19 @@ pub fn mix_visuals(a: &egui::Visuals, b: &egui::Visuals, t: f32) -> egui::Visual
 /// Set egui's light and dark styles from a look. A generated palette is made for one mode,
 /// so when there is one, the app follows that mode.
 pub fn apply(ctx: &egui::Context, look: &Look) {
-    apply_at(ctx, look, crate::style::strength());
+    apply_at(ctx, look, crate::style::strength(), Wishes { high_contrast: crate::a11y::high_contrast(), reduced_motion: crate::a11y::reduced_motion() });
 }
 
-/// `apply`, with Retro's strength given instead of read from the desktop's look file.
-fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) {
+/// The desktop's accessibility wishes a theme is built for, read once by `apply`.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Wishes {
+    pub high_contrast: bool,
+    pub reduced_motion: bool,
+}
+
+/// `apply`, with Retro's strength and the accessibility wishes given instead of read from the
+/// desktop, so a check never sees another's.
+pub(crate) fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength, wishes: Wishes) {
     crate::keys::quit_exactly(ctx);
     ctx.set_theme(match (look.palette, look.mode) {
         (Some(p), _) => {
@@ -172,7 +209,7 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
     let retro = look.style == crate::style::Style::Retro && !look.terminal;
     let beige = look.style == crate::style::Style::Beige && !look.terminal;
     // Glass gives way to solid surfaces where text must be strongest.
-    let glass = (look.style == crate::style::Style::Glass && !look.terminal && !crate::a11y::high_contrast()).then(crate::glass::desktop);
+    let glass = (look.style == crate::style::Style::Glass && !look.terminal && !wishes.high_contrast).then(crate::glass::desktop);
     RETRO.store(retro, Ordering::Relaxed);
     GLASS.store(glass.is_some(), Ordering::Relaxed);
     BEIGE.store(beige, Ordering::Relaxed);
@@ -228,10 +265,10 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
                 v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0xdc, 0xdc, 0xe0);
             }
             for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
-                w.corner_radius = CornerRadius::same(r_sm());
+                w.corner_radius = CornerRadius::same(r_sm_in(drawn));
             }
-            v.window_corner_radius = CornerRadius::same(r_lg());
-            v.menu_corner_radius = CornerRadius::same(r_md());
+            v.window_corner_radius = CornerRadius::same(r_lg_in(drawn));
+            v.menu_corner_radius = CornerRadius::same(r_md_in(drawn));
             if let Some(p) = pal.filter(|p| p.is_dark() == dark) {
                 let bg = p.window_bg.or(p.view_bg).unwrap_or(v.panel_fill);
                 let fg = p.window_fg.or(p.view_fg).unwrap_or(if dark { Color32::from_gray(225) } else { Color32::from_gray(30) });
@@ -322,15 +359,15 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
                 };
                 let loud = frame == line;
                 v.window_stroke = Stroke::new(2.0, frame);
-                v.window_corner_radius = CornerRadius::same(r_button());
-                v.menu_corner_radius = CornerRadius::same(r_button());
+                v.window_corner_radius = CornerRadius::same(r_button_in(drawn));
+                v.menu_corner_radius = CornerRadius::same(r_button_in(drawn));
                 v.window_shadow = egui::Shadow { offset: [6, 6], blur: 0, spread: 0, color: ink };
                 v.popup_shadow = egui::Shadow { offset: [4, 4], blur: 0, spread: 0, color: ink };
                 v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, if loud { mix(bg, line, if dark { 0.6 } else { 0.45 }) } else { frame });
                 for (w, c) in [(&mut v.widgets.inactive, control), (&mut v.widgets.hovered, line), (&mut v.widgets.active, line), (&mut v.widgets.open, control)] {
                     w.bg_stroke = Stroke::new(1.5, c);
                     w.expansion = 0.0;
-                    w.corner_radius = CornerRadius::same(r_button());
+                    w.corner_radius = CornerRadius::same(r_button_in(drawn));
                 }
                 let tint = |t: f32| mix(bg, accent, t);
                 v.widgets.hovered.weak_bg_fill = tint(0.3);
@@ -346,7 +383,7 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
             if beige {
                 aged_beige(v, accent, dark);
             }
-            if crate::a11y::high_contrast() {
+            if wishes.high_contrast {
                 // Higher contrast: plain black or white surfaces, text at full strength,
                 // secondary text close to it, every edge drawn, and the accent dark or light
                 // enough to read against the surface, in whichever style.
@@ -379,7 +416,7 @@ fn apply_at(ctx: &egui::Context, look: &Look, strength: crate::style::Strength) 
                 v.widgets.active.bg_stroke = Stroke::new(1.5, fg);
                 v.widgets.open.bg_stroke = edge;
             }
-            if crate::a11y::reduced_motion() {
+            if wishes.reduced_motion {
                 st.animation_time = 0.0;
                 st.scroll_animation = egui::style::ScrollAnimation::none();
             }
@@ -694,7 +731,7 @@ impl egui::theme::StyleProvider<egui::widget_style::ButtonStyle> for Buttons {
                 f.shadow = halo;
                 f.fill = crate::glow::solid(args, f.fill);
             }
-            f.corner_radius = CornerRadius::same(r_button());
+            f.corner_radius = CornerRadius::same(r_button_in(crate::style::Style::Retro));
             f.inner_margin = pad - egui::Margin::same(f.stroke.width.round() as i8);
             return s;
         }
@@ -715,7 +752,7 @@ impl egui::theme::StyleProvider<egui::widget_style::ButtonStyle> for Buttons {
         // A see-through fill (an outlined danger button) would show the hard shadow through it.
         f.fill = crate::glow::solid(args, f.fill);
         f.stroke = if focus { Stroke::new(ring.width, ring.color) } else { Stroke::new(1.5, retro_strong(v)) };
-        f.corner_radius = CornerRadius::same(r_button());
+        f.corner_radius = CornerRadius::same(r_button_in(crate::style::Style::Retro));
         f.inner_margin = pad - egui::Margin::same(f.stroke.width.round() as i8);
         f.outer_margin = egui::Margin { left: sunk, top: sunk, right: lift - sunk, bottom: lift - sunk };
         f.shadow = egui::Shadow { offset: [lift - sunk; 2], blur: 0, spread: 0, color: v.window_shadow.color };
@@ -820,8 +857,9 @@ impl egui::theme::StyleProvider<egui::widget_style::TextEditStyle> for Fields {
     fn style(&mut self, args: &egui::widget_style::StyleArgs<'_>) -> egui::widget_style::TextEditStyle {
         let mut s = egui::theme::StyleProvider::<egui::widget_style::TextEditStyle>::style(&mut egui::theme::DefaultStyle, args);
         let frame = &mut s.atom_layout.frame;
-        frame.corner_radius = field_corners(frame.corner_radius);
-        if crate::style::beige(args.ctx) && frame.fill != Color32::TRANSPARENT {
+        let style = crate::style::of(args.ctx);
+        frame.corner_radius = field_corners(frame.corner_radius, style);
+        if style == crate::style::Style::Beige && frame.fill != Color32::TRANSPARENT {
             // Sunk into the face, two pixels deep, with no shift on focus.
             let c = crate::beige::of(&args.style.visuals);
             let old = frame.stroke.width.round() as i8;
@@ -831,7 +869,7 @@ impl egui::theme::StyleProvider<egui::widget_style::TextEditStyle> for Fields {
             frame.inner_margin = frame.inner_margin - egui::Margin::same(2 - old);
             return s;
         }
-        if GLASS.load(Ordering::Relaxed) && frame.fill != Color32::TRANSPARENT {
+        if style == crate::style::Style::Glass && frame.fill != Color32::TRANSPARENT {
             crate::glass::field(&mut s, args);
             return s;
         }
@@ -848,8 +886,8 @@ impl egui::theme::StyleProvider<egui::widget_style::TextEditStyle> for Fields {
 }
 
 /// A text field's corners: the widgets' own, held to a card's radius.
-fn field_corners(c: CornerRadius) -> CornerRadius {
-    let most = r_md();
+fn field_corners(c: CornerRadius, style: crate::style::Style) -> CornerRadius {
+    let most = r_md_in(style);
     CornerRadius { nw: c.nw.min(most), ne: c.ne.min(most), sw: c.sw.min(most), se: c.se.min(most) }
 }
 
@@ -871,13 +909,13 @@ mod tests {
     #[test]
     fn a_tall_field_is_never_an_ellipse() {
         // Glass's controls are capsules (a radius of 255); a field keeps at most a card's corners.
-        assert_eq!(field_corners(CornerRadius::same(u8::MAX)), CornerRadius::same(r_md()));
-        assert_eq!(field_corners(CornerRadius::same(4)), CornerRadius::same(4));
+        assert_eq!(field_corners(CornerRadius::same(u8::MAX), Style::Glass), CornerRadius::same(r_md_in(Style::Glass)));
+        assert_eq!(field_corners(CornerRadius::same(4), Style::Glass), CornerRadius::same(4));
     }
 
     fn visuals(dark: bool, accent: Color32, pal: Option<&Palette>, style: Style, strength: Strength) -> egui::Visuals {
         let ctx = egui::Context::default();
-        apply_at(&ctx, &Look { mode: if dark { Mode::Dark } else { Mode::Light }, accent, palette: pal, terminal: false, style }, strength);
+        apply_at(&ctx, &Look { mode: if dark { Mode::Dark } else { Mode::Light }, accent, palette: pal, terminal: false, style }, strength, Wishes::default());
         ctx.style_of(if dark { egui::Theme::Dark } else { egui::Theme::Light }).visuals.clone()
     }
 
@@ -1008,7 +1046,7 @@ mod tests {
         let accent = Color32::from_rgb(ACCENTS[0].0[0], ACCENTS[0].0[1], ACCENTS[0].0[2]);
         for (style, dark) in [(Style::Retro, true), (Style::Retro, false), (Style::Modern, true)] {
             let ctx = egui::Context::default();
-            apply_at(&ctx, &Look { mode: if dark { Mode::Dark } else { Mode::Light }, accent, palette: None, terminal: false, style }, Strength::Calm);
+            apply_at(&ctx, &Look { mode: if dark { Mode::Dark } else { Mode::Light }, accent, palette: None, terminal: false, style }, Strength::Calm, Wishes::default());
             let mut out = ctx.run_ui(Default::default(), |ui| {
                 let none = egui::class::Classes::default();
                 let plain: ButtonStyle = ui.widget_style(ui.next_auto_id(), &none);
