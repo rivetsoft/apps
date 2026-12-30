@@ -409,7 +409,9 @@ fn sample(kind: &str) -> Json {
         "account" => json!({ "kind": "account", "app": "org.mozilla.firefox", "reason": "To show who's signed in on this computer.", "id": "sam", "name": "Sam Rivera" }),
         "launcher" => json!({ "kind": "launcher", "app": "org.mozilla.firefox", "name": "Rivetsoft", "web": true, "target": "https://rivetsoft.github.io", "editable": true, "picture": base64::engine::general_purpose::STANDARD.encode(crate::settings_app::ICON.modern) }),
         _ => {
-            json!({ "kind": "access", "app": "org.mozilla.firefox", "title": "Take screenshots without asking?", "line": "Firefox wants to take pictures of your screen whenever it needs to.", "body": "", "grant": null, "deny": null, "icon": null, "choices": [{ "id": "remember", "label": "Remember for this app", "options": [], "initial": "true" }] })
+            // What xdg-desktop-portal itself asks before an app's first screenshot without a
+            // chooser. It keeps the answer in its permission store, so it asks once.
+            json!({ "kind": "access", "app": "org.mozilla.firefox", "title": "Allow Firefox to take screenshots?", "line": "Firefox wants to be able to take screenshots at any time.", "body": "", "grant": null, "deny": null, "icon": null, "choices": [] })
         }
     }
 }
@@ -475,7 +477,9 @@ mod tests {
         let apps = Dialog::new(sample("apps"), None, None);
         assert_eq!(apps.reply(true)["choice"], "rivet-longshot");
         assert_eq!(apps.reply(false), json!({ "answer": "no" }));
-        assert_eq!(Dialog::new(sample("access"), None, None).reply(true)["choices"]["remember"], "true");
+        let mut asked = sample("access");
+        asked["choices"] = json!([{ "id": "size", "label": "Size", "options": [["s", "Small"], ["l", "Large"]], "initial": "l" }]);
+        assert_eq!(Dialog::new(asked, None, None).reply(true)["choices"]["size"], "l");
         assert_eq!(Dialog::new(sample("launcher"), None, None).reply(true)["name"], "Rivetsoft");
     }
 
