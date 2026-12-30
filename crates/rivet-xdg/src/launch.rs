@@ -72,6 +72,11 @@ fn app_dirs() -> Vec<PathBuf> {
     v
 }
 
+/// One desktop entry file, read as an app, whether or not menus show it; its id is the file's name.
+pub fn read_entry(path: &Path) -> Option<DesktopApp> {
+    parse_entry(path, path.file_name()?.to_str()?.to_string(), true)
+}
+
 fn parse_desktop(path: &Path, id: String) -> Option<DesktopApp> {
     parse_entry(path, id, false)
 }

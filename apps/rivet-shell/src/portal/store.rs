@@ -111,29 +111,12 @@ pub fn launchers(data: &Path) -> Vec<Launcher> {
             if !id.ends_with(".desktop") {
                 return None;
             }
-            let text = std::fs::read_to_string(e.path()).ok()?;
-            let key = |k: &str| entry_key(&text, k);
-            Some(Launcher { name: key("Name").unwrap_or_else(|| id.trim_end_matches(".desktop").to_string()), icon: key("Icon").unwrap_or_default(), id })
+            let app = rivet_xdg::launch::read_entry(&e.path());
+            Some(Launcher { name: app.as_ref().map_or_else(|| id.trim_end_matches(".desktop").to_string(), |a| a.name.clone()), icon: app.map(|a| a.icon).unwrap_or_default(), id })
         })
         .collect();
     all.sort_by_key(|l| l.name.to_lowercase());
     all
-}
-
-/// A key of the `[Desktop Entry]` group, untranslated.
-fn entry_key(text: &str, key: &str) -> Option<String> {
-    let mut in_entry = false;
-    for line in text.lines().map(str::trim) {
-        if line.starts_with('[') {
-            in_entry = line == "[Desktop Entry]";
-        } else if in_entry
-            && let Some((k, v)) = line.split_once('=')
-            && k.trim() == key
-        {
-            return Some(v.trim().to_string());
-        }
-    }
-    None
 }
 
 /// Removes a launcher: its link among the apps, its desktop file, and its icon when the portal
