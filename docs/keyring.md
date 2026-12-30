@@ -283,12 +283,16 @@ sequenceDiagram
   `org.rivetsoft.Lockbox1` starts the daemon if the session hasn't yet. Only `HOME`, `USER`,
   `LOGNAME`, `PATH`, `XDG_RUNTIME_DIR` and, when PAM's environment has them,
   `DBUS_SESSION_BUS_ADDRESS`, `XDG_DATA_HOME` and `XDG_CONFIG_HOME` reach the helper.
+- **Where the program is.** `helper=PATH` on the module's lines names it; without it the module
+  runs `/usr/bin/rivet-lockbox` (a package's place), or else `/usr/local/bin/rivet-lockbox`
+  (install.sh's), whichever is installed.
 - **Not as root, not for root.** The module drops to the person before running anything and
   checks it can't get root back; run by a non-root program (a test) it only runs the helper for
   that same person. It does nothing for root's own logins.
 - **Password changes** (`pam_sm_chauthtok`, on `PAM_UPDATE_AUTHTOK`): with the old and new
   passwords, the module forks, drops to the person and runs `rivet-lockbox rewrap` with both on
-  a pipe (separated by a zero byte), which re-wraps the login collection's key if the old password opens it. If it doesn't
+  a pipe (separated by a zero byte), which seals the login collection again under a new data key
+  and the new password if the old password opens it, keeping no backup the old one opens. If it doesn't
   (the keyring password was already different), or there's no old password (root ran `passwd
   bob`), it changes nothing; the next unlock prompt then says the keyring still uses the old
   password and offers to change it. The change makes a new data key, so a running daemon's key
