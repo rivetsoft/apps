@@ -22,6 +22,12 @@ impl<W> Default for Layouts<W> {
 }
 
 impl<W: Clone + Eq + Hash> Layouts<W> {
+    /// Forget each window's layout, as when the list of layouts changes, but not which window
+    /// is being typed in.
+    pub fn forget(&mut self) {
+        self.kept.clear();
+    }
+
     /// The keyboard goes from the window it was in, typing in `now`, to `to`. Gives the layout
     /// `to` was left in, the first one for a new window.
     fn turn(&mut self, to: W, now: Layout) -> Option<Layout> {
@@ -42,6 +48,8 @@ impl State {
         if mods.num_lock != on {
             mods.num_lock = on;
             keyboard.set_modifier_state(mods);
+            // The window being typed in keeps its own copy, which is only told on request.
+            keyboard.advertise_modifier_state(self);
             self.show_leds();
         }
     }
@@ -67,7 +75,13 @@ impl State {
     /// The keyboard's focus moved: with a layout for each window, put that window's in. Done
     /// once the move is over, as the keyboard is in use while it's being told.
     pub fn follow_keyboard_layout(&mut self, to: Option<WlSurface>) {
-        let Some(to) = to.filter(|_| self.config.layout_per_window) else { return };
+        let Some(to) = to else { return };
+        // Followed with the setting off too, so the window it's turned on in is known.
+        if !self.config.layout_per_window {
+            self.layouts.forget();
+            self.layouts.typing = Some(to);
+            return;
+        }
         self.handle.insert_idle(move |state| {
             let Some(keyboard) = state.seat.get_keyboard() else { return };
             state.layouts.kept.retain(|w, _| w.is_alive());
@@ -93,6 +107,10 @@ mod tests {
         assert_eq!(l.turn(2, Layout(1)), Some(Layout(0)));
         assert_eq!(l.turn(1, Layout(0)), Some(Layout(1)));
         assert_eq!(l.turn(1, Layout(1)), None);
+        // The list of layouts changed: every window starts on the first again.
+        l.forget();
+        assert_eq!(l.turn(2, Layout(1)), Some(Layout(0)));
+        assert_eq!(l.turn(1, Layout(0)), Some(Layout(1)));
     }
 
     #[test]

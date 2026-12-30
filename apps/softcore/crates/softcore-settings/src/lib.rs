@@ -1075,6 +1075,17 @@ mod tests {
     }
 
     #[test]
+    fn input_settings_out_of_range_are_refused() {
+        let c = Config::from_text("mouse_speed=5\ntouchpad_speed=NaN\nscroll_speed=0\nmouse_accel=fast\nclick_method=corners\nscroll_method=circle\nmouse_natural_scroll=yes\nnumlock=maybe\n");
+        let d = Config::default();
+        assert_eq!((c.mouse_speed, c.touchpad_speed, c.scroll_speed), (d.mouse_speed, d.touchpad_speed, d.scroll_speed));
+        assert_eq!((c.mouse_accel, c.click_method, c.edge_scroll, c.mouse_natural_scroll, c.numlock), (d.mouse_accel, d.click_method, d.edge_scroll, d.mouse_natural_scroll, d.numlock));
+        assert_eq!(c.errors.len(), 8, "{:?}", c.errors);
+        let c = Config::from_text("mouse_speed=-0.5\nscroll_speed=2\nmouse_accel=flat\nclick_method=fingers\nscroll_method=edge\nmouse_natural_scroll=off\n");
+        assert_eq!((c.mouse_speed, c.scroll_speed, c.mouse_accel, c.click_method, c.edge_scroll, c.mouse_natural_scroll), (-0.5, 2.0, Some(Accel::Flat), ClickBy::Fingers, true, Some(false)));
+    }
+
+    #[test]
     fn a_later_line_for_a_display_keeps_what_it_doesnt_name() {
         // Rivet Shell's Displays page writes resolution and place; HDR and VRR set by hand stay.
         let c = Config::from_text("output.DP-1=hdr=on vrr=on tearing=on icc=/p.icc scale=2\noutput.DP-1=mode=2560x1440@144 scale=1.5 position=0,0 transform=normal\noutput.DP-1=sdr-white=9\n");

@@ -1254,6 +1254,8 @@ impl State {
                 if k.set_xkb_config(self, xkb).is_err() {
                     self.config.errors.push("the keyboard layout couldn't be loaded".into());
                 }
+                // A window's layout was a place in the old list, which may now be another one.
+                self.layouts.forget();
             }
             k.change_repeat_info(self.config.repeat_rate, self.config.repeat_delay);
         }
