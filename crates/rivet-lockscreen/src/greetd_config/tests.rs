@@ -3,7 +3,7 @@ use super::*;
 const FILE: &str = "# Mine.\n[terminal]\n# the first\nvt = 1\n\n[default_session]\ncommand = \"agreety --cmd /bin/sh\"\nuser = \"greeter\"\nextra = true\n\n# About the next one.\n[general]\nsource_profile = true\n";
 
 fn ok(text: &str) -> Result<(), String> {
-    check(text, |u| ["greeter", "sam"].contains(&u), |p| ["cage", "agreety", "softcore-session"].contains(&p))
+    check(text, |u| ["greeter", "sam"].contains(&u), |p| ["cage", "agreety", "softcore-session"].contains(&p), |s| ["greetd", "login"].contains(&s))
 }
 
 #[test]
@@ -33,11 +33,15 @@ fn what_greetd_would_not_start_with_is_refused() {
         ("\"greeter\"", "\"nobody-here\""),
         ("agreety", "not-installed"),
         ("agreety --cmd /bin/sh", " "),
+        // greetd stops at a PAM service it can't find.
+        ("source_profile = true", "service = \"not-here\""),
+        ("source_profile = true", "service = login # the usual"),
     ] {
         assert!(ok(&FILE.replace(from, to)).is_err(), "{to}");
     }
     assert!(ok(&apply(FILE, &Change::Automatic(Run { command: "cage".into(), user: "gone".into() })).unwrap()).is_err());
     assert!(apply("[terminal\n", &Change::NoAutomatic).is_err(), "a broken file is left alone");
+    ok(&FILE.replace("source_profile = true", "service = \"login\"")).unwrap();
 }
 
 #[test]
