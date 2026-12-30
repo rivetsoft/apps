@@ -4,6 +4,7 @@
 
 mod handoff;
 mod keyring;
+mod portal;
 mod prompt;
 mod service;
 mod settings;
@@ -68,6 +69,7 @@ async fn serve() -> Result<(), String> {
     let server = conn.object_server();
     server.at(BASE, ServiceObj { shared: shared.clone() }).await.map_err(|e| e.to_string())?;
     server.at(OWN_PATH, OwnObj { shared: shared.clone() }).await.map_err(|e| e.to_string())?;
+    server.at(portal::PATH, portal::PortalObj { shared: shared.clone() }).await.map_err(|e| e.to_string())?;
     service::sync(&conn, &shared).await;
     match conn.request_name_with_flags(OWN_NAME, RequestNameFlags::DoNotQueue.into()).await {
         Ok(RequestNameReply::PrimaryOwner) => {}

@@ -328,7 +328,10 @@ goes there.
 daemon writes the app's own secret, 64 random bytes made on first use, to the descriptor. It's
 kept as an item in the login collection with the attributes
 `xdg:schema=org.rivetsoft.Lockbox.PortalSecret` and `app_id=<id>`, and shown in Settings as
-the app's name. A locked login collection brings up the unlock prompt first. libsecret inside the
+the app's id. A locked login collection brings up the unlock prompt first, and a missing one is
+made through the new-password prompt. Only the owner of `org.freedesktop.portal.Desktop` may
+call it: the app id is what the portal vouches for, so anyone else naming one would get that
+app's secret. libsecret inside the
 sandbox then keeps the app's secrets in a file of its own, encrypted with that secret.
 
 The backend's file, `rivet-lockbox.portal`, names the interface; softcore-portals.conf's line
