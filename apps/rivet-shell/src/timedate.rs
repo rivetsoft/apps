@@ -46,6 +46,11 @@ pub fn set_ntp(on: bool) -> Result<(), String> {
     call(&connect()?, NAME, PATH, NAME, "SetNTP", &(on, true)).map(|_| ())
 }
 
+/// Set the clock to a time, in microseconds since 1970 (UTC).
+pub fn set_time(micros: i64) -> Result<(), String> {
+    call(&connect()?, NAME, PATH, NAME, "SetTime", &(micros, false, true)).map(|_| ())
+}
+
 pub fn set_zone(zone: &str) -> Result<(), String> {
     call(&connect()?, NAME, PATH, NAME, "SetTimezone", &(zone, true)).map(|_| ())
 }
