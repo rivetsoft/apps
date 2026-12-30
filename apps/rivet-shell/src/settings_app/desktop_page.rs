@@ -91,11 +91,7 @@ impl SettingsApp {
             section(ui, "Windows", &mut |ui| {
                 super::softcore_page::rows(ui, "softcore-windows", &super::softcore_page::WINDOWS, accent);
             });
-            section(ui, "Keyboard and touchpad", &mut |ui| {
-                super::softcore_page::rows(ui, "softcore-input", &super::softcore_page::INPUT, accent);
-            });
         }
-        section(ui, "Input methods", &mut |ui| input_methods(ui));
     }
 }
 
@@ -115,7 +111,7 @@ fn corners(ui: &mut egui::Ui, value: &mut Corner) {
 
 /// Which input method there is (fcitx5 or IBus), and under Softcore whether it starts with
 /// the session. Looked for every couple of seconds while the page shows.
-fn input_methods(ui: &mut egui::Ui) {
+pub(super) fn input_methods(ui: &mut egui::Ui) {
     use crate::input_source::{self, Engine, Found};
     use std::sync::Mutex;
     use std::time::{Duration, Instant};

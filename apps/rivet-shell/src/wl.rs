@@ -318,6 +318,7 @@ pub struct Shell {
     osd_until: Option<Instant>,
     pub(crate) night: crate::night::Night,
     night_shown: Option<crate::night::Tile>,
+    zone: crate::timedate::Follow,
     inhibit_mgr: Option<ZwpIdleInhibitManagerV1>,
     inhibitor: Option<ZwpIdleInhibitorV1>,
     // ---- idle and the lock screen (idle.rs)
@@ -563,6 +564,7 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
         osd: None,
         osd_until: None,
         night: crate::night::Night::new(gamma_mgr),
+        zone: Default::default(),
         night_shown: None,
         inhibit_mgr,
         inhibitor: None,
@@ -1641,6 +1643,7 @@ impl Shell {
         self.set_media_awake();
         self.set_viz();
         self.night_tick();
+        self.zone.tick(self.s.timezone_auto);
         let now = Instant::now();
         // The colour files' dates only (reading them again is the surfaces' job, when they change).
         if self.palette_watch.iter().any(|(p, t)| mtime(p) != *t) {
