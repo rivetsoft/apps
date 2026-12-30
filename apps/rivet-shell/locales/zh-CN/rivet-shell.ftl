@@ -3095,7 +3095,6 @@ set-input-start-hint = 登录时启动，X11 应用也能使用。
 set-input-configure = 配置…
 
 ## The desktop portal's questions (src/portal)
-portal-an-app = 一个应用
 portal-allow = 允许
 portal-deny = 拒绝
 portal-open = 打开
@@ -3106,9 +3105,11 @@ portal-choose-app = 选择用来打开它的应用。
 portal-no-apps = 这台电脑上没有能打开它的应用。安装一个能打开的应用后再试。
 portal-share = 共享
 portal-share-details = 要与 { $app } 共享你的名字和头像吗？
+portal-share-details-unnamed = 与此应用共享你的姓名和照片？
 portal-share-details-line = 它可以显示你是谁，但看不到你的密码。
 portal-add = 添加
 portal-add-launcher = 要将“{ $name }”添加到你的应用吗？
 portal-launcher-web = { $target } 的网页应用。
 portal-launcher-app = { $app } 正在将它添加到启动器。
+portal-launcher-unnamed = 有应用正在将它添加到启动器。
 portal-launcher-name = 名称

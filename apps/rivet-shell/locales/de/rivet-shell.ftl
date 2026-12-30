@@ -3177,7 +3177,6 @@ set-input-start-hint = Sie startet beim Anmelden, und auch X11-Apps können sie 
 set-input-configure = Einrichten…
 
 ## The desktop portal's questions (src/portal)
-portal-an-app = Eine App
 portal-allow = Erlauben
 portal-deny = Ablehnen
 portal-open = Öffnen
@@ -3188,9 +3187,11 @@ portal-choose-app = Wähle eine App zum Öffnen.
 portal-no-apps = Keine App auf diesem Computer kann das öffnen. Installiere eine passende und versuche es erneut.
 portal-share = Teilen
 portal-share-details = Deinen Namen und dein Bild mit { $app } teilen?
+portal-share-details-unnamed = Deinen Namen und dein Bild mit dieser App teilen?
 portal-share-details-line = Die App kann zeigen, wer du bist, sieht aber dein Passwort nicht.
 portal-add = Hinzufügen
 portal-add-launcher = „{ $name }“ zu deinen Apps hinzufügen?
 portal-launcher-web = Eine Web-App für { $target }.
 portal-launcher-app = { $app } fügt sie dem Starter hinzu.
+portal-launcher-unnamed = Eine App fügt sie dem Starter hinzu.
 portal-launcher-name = Name
