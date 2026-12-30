@@ -46,6 +46,7 @@ mod browser_colors;
 mod themed_apps;
 mod palette_pick;
 mod printers_page;
+mod privacy_page;
 mod notes_preview;
 mod panel_editor;
 mod plugins;
@@ -100,13 +101,15 @@ enum Page {
     Accessibility,
     Idle,
     Plugins,
+    /// What apps asked through the desktop portal: only there where Rivet Shell answers it.
+    Privacy,
     /// Softcore's own settings: only there under Softcore.
     Softcore,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 26] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Printers, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Accessibility, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
+    const ALL: [Page; 27] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Printers, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Privacy, Page::Displays, Page::Accessibility, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
     /// The pages in the sidebar's order, as shown there.
     fn in_order() -> Vec<Page> {
         nav::GROUPS.iter().flat_map(|(_, pages)| pages.iter().copied()).filter(|p| p.shown()).collect()
@@ -126,6 +129,7 @@ impl Page {
         };
         match self {
             Page::Softcore => softcore_page::available(),
+            Page::Privacy => std::env::args().any(|a| a == "--screenshot") || crate::portal::store::answering(),
             Page::Network => has(0),
             Page::Bluetooth => has(1),
             Page::Sound => has(2),
@@ -157,6 +161,7 @@ impl Page {
             Page::Notifications => Ok("settings-notifications"),
             Page::Clipboard => Ok("settings-clipboard"),
             Page::DefaultApps => Ok("settings-default-apps"),
+            Page::Privacy => Ok("settings-privacy"),
             Page::Displays => Ok("settings-displays"),
             Page::Accessibility => Ok("settings-accessibility"),
             Page::Idle => Ok("settings-idle-lock"),
@@ -215,6 +220,7 @@ pub struct SettingsApp {
     vpn: vpn_page::State,
     net: net_more::State,
     printers: printers_page::State,
+    privacy: privacy_page::State,
     apps: Vec<DesktopApp>,
     /// The wallpaper folder's pictures and thumbnails.
     picker: crate::wall_pick::Picker,
@@ -465,6 +471,7 @@ impl SettingsApp {
             vpn: vpn_page::State::new(shot_mode),
             net: net_more::State::new(shot_mode),
             printers: printers_page::State::new(shot_mode),
+            privacy: privacy_page::State::new(shot_mode),
             // Checks: RIVET_SHELL_ACCOUNTS=add opens Add Account on the Online Accounts page.
             // Checks: RIVET_SHELL_CLOUD=none shows a computer not paired yet, =off paired with sync off.
             burrow: burrow_page::State::new(shot_mode),
@@ -752,6 +759,7 @@ impl eframe::App for SettingsApp {
                         Page::Notifications => self.notifications_page(ui),
                         Page::Clipboard => self.clipboard_page(ui),
                         Page::DefaultApps => self.default_apps_page(ui),
+                        Page::Privacy => self.privacy_page(ui),
                         Page::Displays => self.displays_page(ui, accent),
                         Page::Printers => self.printers_page(ui),
                         Page::Accessibility => self.access_page(ui, accent),
@@ -1260,6 +1268,7 @@ impl SettingsApp {
                 hint(ui, t!("settings-apps-that-ask-for-their-own-time-keep-it-and-urg"));
             });
         });
+        self.portal_notifications_section(ui);
         self.screenshots_section(ui);
         self.note_look_section(ui);
         section(ui, "Volume and brightness pop-up", &mut |ui| {

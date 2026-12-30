@@ -376,7 +376,7 @@ shield-check	security	Verified		fine
 fingerprint	security	Fingerprint		fine
 secret	security	Secret		fine
 certificate	security	Certificate		fine
-privacy	security	Privacy
+privacy	security	Privacy	s:privacy,preferences-system-privacy
 tracker-blocked	security	Trackers Blocked
 permissions-ask	security	Ask First		fine
 ok	status	Done	emblem-ok	fine

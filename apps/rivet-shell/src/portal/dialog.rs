@@ -72,6 +72,9 @@ struct Dialog {
     /// AppChooser: the apps, and the one chosen.
     apps: Vec<Choice>,
     chosen: Option<usize>,
+    /// AppChooser: the chosen app becomes the default for this kind of file or link (Settings'
+    /// Default apps shows it then).
+    always: bool,
     /// DynamicLauncher: the name, and the icon's picture.
     name: String,
     picture: Option<egui::ColorImage>,
@@ -103,6 +106,7 @@ impl Dialog {
             picks,
             apps: Vec::new(),
             chosen: None,
+            always: false,
             name: q["name"].as_str().unwrap_or_default().to_string(),
             picture: picture(&q),
             picture_tex: None,
@@ -200,7 +204,10 @@ impl Dialog {
         if yes {
             match self.kind.as_str() {
                 "access" => a["choices"] = json!(self.picks),
-                "apps" => a["choice"] = json!(self.chosen.and_then(|i| self.apps.get(i)).map(|c| c.id.clone())),
+                "apps" => {
+                    a["choice"] = json!(self.chosen.and_then(|i| self.apps.get(i)).map(|c| c.id.clone()));
+                    a["always"] = json!(self.always);
+                }
                 "launcher" => a["name"] = json!(self.name.trim()),
                 "print" => {
                     let mut job = self.job.clone();
@@ -289,7 +296,8 @@ impl Dialog {
         let ctx = ui.ctx().clone();
         let px = (32.0 * ctx.pixels_per_point()).round() as u32;
         let mut open = false;
-        let height = ui.available_height();
+        let kind = self.q["type"].as_str().filter(|t| !t.is_empty()).map(|t| t.starts_with("x-scheme-handler/"));
+        let height = ui.available_height() - if kind.is_some() { 34.0 } else { 0.0 };
         egui::ScrollArea::vertical().max_height(height).auto_shrink([false, true]).show(ui, |ui| {
             for i in 0..self.apps.len() {
                 let icon = self.icons.app_texture(&ctx, &[self.apps[i].icon.as_str(), "application-x-executable"], px);
@@ -316,6 +324,10 @@ impl Dialog {
                 }
             }
         });
+        if let Some(link) = kind {
+            ui.add_space(8.0);
+            ui.checkbox(&mut self.always, if link { t!("portal-always-links") } else { t!("portal-always-files") });
+        }
         if ui.input(|i| i.key_pressed(Key::ArrowDown)) {
             self.chosen = Some(self.chosen.map_or(0, |c| (c + 1).min(self.apps.len() - 1)));
         }
@@ -515,7 +527,7 @@ fn size(q: &Json) -> [f32; 2] {
 fn sample(kind: &str) -> Json {
     use base64::Engine as _;
     match kind {
-        "apps" => json!({ "kind": "apps", "app": "org.mozilla.firefox", "choices": ["rivet-longshot", "rivet-reader", "rivet-edit", "rivet-files"], "last": "rivet-longshot", "file": "harbor.jpg" }),
+        "apps" => json!({ "kind": "apps", "app": "org.mozilla.firefox", "choices": ["rivet-longshot", "rivet-reader", "rivet-edit", "rivet-files"], "last": "rivet-longshot", "type": "image/jpeg", "file": "harbor.jpg" }),
         "print" => {
             let job = super::print::Job { printer: "Office".into(), copies: 2, pages: None, paper: "na_letter".into(), landscape: false, color: true, sides: super::print::Sides::LongEdge };
             json!({ "kind": "print", "app": "org.mozilla.firefox", "title": "Trip report.pdf", "printers": [{ "name": "Office", "title": "Office Laser" }, { "name": "Photo", "title": "Photo Printer" }], "job": job.to_json() })
@@ -590,6 +602,7 @@ mod tests {
     fn the_answer_says_what_was_chosen() {
         let apps = Dialog::new(sample("apps"), None, None);
         assert_eq!(apps.reply(true)["choice"], "rivet-longshot");
+        assert_eq!(apps.reply(true)["always"], false);
         assert_eq!(apps.reply(false), json!({ "answer": "no" }));
         let mut asked = sample("access");
         asked["choices"] = json!([{ "id": "size", "label": "Size", "options": [["s", "Small"], ["l", "Large"]], "initial": "l" }]);

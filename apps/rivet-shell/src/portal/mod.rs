@@ -27,6 +27,7 @@ pub mod dialog;
 pub mod email;
 pub mod notify;
 pub mod print;
+pub mod store;
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -256,11 +257,18 @@ struct AppChooser {
 #[zbus::interface(name = "org.freedesktop.impl.portal.AppChooser")]
 impl AppChooser {
     async fn choose_application(&self, #[zbus(connection)] conn: &zbus::Connection, handle: OwnedObjectPath, app_id: String, _parent_window: String, choices: Vec<String>, options: Dict) -> (u32, Dict) {
-        let question = ask::apps(&app_id, &choices, get(&options, "last_choice"), get(&options, "content_type"), get(&options, "uri"), get(&options, "filename"));
+        let content_type: Option<String> = get(&options, "content_type");
+        let question = ask::apps(&app_id, &choices, get(&options, "last_choice"), content_type.clone(), get(&options, "uri"), get(&options, "filename"));
         let (response, answer) = self.shared.ask(conn, &handle, question).await;
         let mut results = Dict::new();
         match answer.get("choice").and_then(Json::as_str) {
             Some(choice) if response == RESPONSE_OK => {
+                if answer.get("always").and_then(Json::as_bool) == Some(true)
+                    && let Some(ty) = content_type.filter(|t| !t.is_empty())
+                    && let Err(e) = always_open(choice, &ty)
+                {
+                    eprintln!("rivet-shell portal: {choice} isn't the default for {ty}: {e}");
+                }
                 results.insert("choice".into(), owned(Value::from(choice.to_string())));
             }
             _ if response == RESPONSE_OK => return (RESPONSE_CANCELLED, results),
@@ -273,6 +281,17 @@ impl AppChooser {
     async fn update_choices(&self, handle: OwnedObjectPath, choices: Vec<String>) {
         self.shared.tell(handle.as_str(), &json!({ "choices": choices }));
     }
+}
+
+/// Makes the app chosen the default for a kind of file or link, in the person's own
+/// mimeapps.list, as Settings' Default apps does. A choice is a desktop entry's name without
+/// its `.desktop`.
+fn always_open(choice: &str, content_type: &str) -> Result<(), String> {
+    if choice.is_empty() || choice.contains('/') {
+        return Err("no app".into());
+    }
+    let id = if choice.ends_with(".desktop") { choice.to_string() } else { format!("{choice}.desktop") };
+    rivet_xdg::defaults::set_defaults(&id, &[content_type.to_string()])
 }
 
 // ------------------------------------------------------------------ Account
