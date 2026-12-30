@@ -3230,6 +3230,7 @@ set-inputs-caps-control = Ctrl
 set-inputs-caps-swap = Escape と入れ替え
 set-inputs-caps-off = 無効
 set-inputs-none = なし
+set-inputs-custom = カスタム
 set-inputs-right-alt = 右 Alt
 set-inputs-right-ctrl = 右 Ctrl
 set-inputs-menu-key = メニューキー

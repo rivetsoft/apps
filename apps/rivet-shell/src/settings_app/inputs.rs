@@ -220,7 +220,7 @@ impl SettingsApp {
                     ui.label(t!("set-inputs-switch-with"));
                     let now = xkb::option(&options, "grp:");
                     let choices = [("", t!("set-inputs-no-shortcut")), ("grp:alt_shift_toggle", "Alt+Shift"), ("grp:ctrl_shift_toggle", "Ctrl+Shift"), ("grp:win_space_toggle", "Super+Space"), ("grp:shifts_toggle", t!("set-inputs-both-shifts")), ("grp:caps_toggle", "Caps Lock")]; // check-app: allow (key names)
-                    let label = choices.iter().find(|c| c.0 == now).map_or(now, |c| c.1);
+                    let label = choices.iter().find(|c| c.0 == now).map_or(t!("set-inputs-custom"), |c| c.1);
                     egui::ComboBox::from_id_salt("shell-grp").width(220.0).selected_text(label).show_ui(ui, |ui| {
                         for (value, label) in choices {
                             if ui.selectable_label(value == now, label).clicked() && value != now {
@@ -252,7 +252,7 @@ impl SettingsApp {
                 for (group, label, choices) in rows {
                     ui.label(label);
                     let now = xkb::option(&options, group);
-                    let chosen = choices.iter().find(|c| c.0 == now).map_or(now, |c| c.1);
+                    let chosen = choices.iter().find(|c| c.0 == now).map_or(t!("set-inputs-custom"), |c| c.1);
                     egui::ComboBox::from_id_salt(("shell-xkb", group))
                         .width(220.0)
                         .selected_text(chosen)

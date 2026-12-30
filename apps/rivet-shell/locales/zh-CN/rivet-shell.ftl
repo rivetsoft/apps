@@ -3226,6 +3226,7 @@ set-inputs-caps-control = Ctrl
 set-inputs-caps-swap = 与 Esc 互换
 set-inputs-caps-off = 停用
 set-inputs-none = 无
+set-inputs-custom = 自定义
 set-inputs-right-alt = 右 Alt
 set-inputs-right-ctrl = 右 Ctrl
 set-inputs-menu-key = 菜单键

@@ -3504,6 +3504,7 @@ set-inputs-caps-control = Ctrl
 set-inputs-caps-swap = Swap with Escape
 set-inputs-caps-off = Off
 set-inputs-none = None
+set-inputs-custom = Custom
 set-inputs-right-alt = Right Alt
 set-inputs-right-ctrl = Right Ctrl
 set-inputs-menu-key = Menu key

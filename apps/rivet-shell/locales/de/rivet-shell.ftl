@@ -3308,6 +3308,7 @@ set-inputs-caps-control = Strg
 set-inputs-caps-swap = Mit Escape tauschen
 set-inputs-caps-off = Aus
 set-inputs-none = Keine
+set-inputs-custom = Eigene
 set-inputs-right-alt = Rechte Alt-Taste
 set-inputs-right-ctrl = Rechte Strg-Taste
 set-inputs-menu-key = Menütaste

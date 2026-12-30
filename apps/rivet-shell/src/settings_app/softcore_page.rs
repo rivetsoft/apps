@@ -118,6 +118,10 @@ impl Page {
         self.waiting = true;
         let (tx, ctx) = (self.tx(), ctx.clone());
         std::thread::spawn(move || {
+            // One change at a time, each with the reading after it, so two made together can't
+            // write the file over each other and the last answer has them both.
+            static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+            let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
             let refused = change.and_then(|(key, value)| {
                 let done = match &value {
                     Some(v) => softcore::set(&key, v),

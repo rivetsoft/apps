@@ -3306,6 +3306,7 @@ set-inputs-caps-control = Ctrl
 set-inputs-caps-swap = Trocar com Esc
 set-inputs-caps-off = Desativada
 set-inputs-none = Nenhuma
+set-inputs-custom = Personalizado
 set-inputs-right-alt = Alt direito
 set-inputs-right-ctrl = Ctrl direito
 set-inputs-menu-key = Tecla Menu

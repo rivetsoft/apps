@@ -300,8 +300,8 @@ const SAMPLE_LISTING: &str = "# /home/rivet/.config/softcore/settings
  touch_gestures=true                          # Touchscreen gestures
  touch_output=                              # Touchscreen's display
  pen_output=                              # Tablet's display
- pen_button_1=right                         # First pen button
- pen_button_2=middle                        # Second pen button
+ pen_button_1=right                         # Lower pen button
+ pen_button_2=middle                        # Upper pen button
 # Keyboard
  mod=auto                                 # The Mod key
  default_binds=true                       # Softcore's own key bindings

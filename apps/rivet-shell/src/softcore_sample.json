@@ -49,6 +49,6 @@
 {"default":"true","group":"Gestures","help":"","key":"touch_gestures","kind":{"type":"bool"},"label":"Touchscreen gestures"},
 {"default":"","group":"Gestures","help":"","key":"touch_output","kind":{"type":"text"},"label":"Touchscreen's display"},
 {"default":"","group":"Pen","help":"","key":"pen_output","kind":{"type":"text"},"label":"Tablet's display"},
-{"default":"right","group":"Pen","help":"","key":"pen_button_1","kind":{"type":"choice","choices":["right","middle","back","forward","nothing"]},"label":"First pen button"},
-{"default":"middle","group":"Pen","help":"","key":"pen_button_2","kind":{"type":"choice","choices":["right","middle","back","forward","nothing"]},"label":"Second pen button"}
+{"default":"right","group":"Pen","help":"","key":"pen_button_1","kind":{"type":"choice","choices":["right","middle","back","forward","nothing"]},"label":"Lower pen button"},
+{"default":"middle","group":"Pen","help":"","key":"pen_button_2","kind":{"type":"choice","choices":["right","middle","back","forward","nothing"]},"label":"Upper pen button"}
 ]}
