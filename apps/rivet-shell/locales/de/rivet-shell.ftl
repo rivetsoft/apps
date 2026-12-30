@@ -1853,7 +1853,7 @@ set-look-opts-radius-pt = { $n } pt
 
 ## Settings: pages
 
-set-nav-your-picture-and-the-place-the-weather-is-for = Dein Konto und der Ort für das Wetter
+set-nav-your-picture-and-the-place-the-weather-is-for = Dein Konto und dein Wetterstandort
 set-nav-accounts-every-rivet-app-can-use = Konten, die jede Rivet-App nutzen kann
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Dein eigener Server und was die Apps damit synchronisieren
 set-nav-your-setup-as-a-profile-export-it-import-one-or = Deine Einrichtung als Datei: exportieren, eine importieren oder auf Burrow Bubble aufbewahren
@@ -3248,9 +3248,9 @@ section-other-users = Andere Benutzer
 set-user-page-no-other-users = Noch keine anderen Benutzer.
 set-user-page-administrator = Administrator
 set-user-page-remove-user = { $name } entfernen
-set-user-page-remove-question = { $name } entfernen? Gelöschte Dateien lassen sich nicht wiederherstellen.
-set-user-page-keep-files = Dateien behalten
-set-user-page-delete-files = Dateien löschen
+set-user-page-remove-question = { $name } entfernen? Die Dateien kannst du behalten oder löschen. Gelöschte Dateien lassen sich nicht wiederherstellen.
+set-user-page-keep-files = Entfernen, Dateien behalten
+set-user-page-delete-files = Entfernen, Dateien löschen
 set-user-page-cancel = Abbrechen
 set-user-page-add-user = Benutzer hinzufügen
 set-user-page-username = Benutzername

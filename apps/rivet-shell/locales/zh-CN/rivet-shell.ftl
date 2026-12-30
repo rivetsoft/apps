@@ -1791,7 +1791,7 @@ set-look-opts-radius-pt = { $n } pt
 
 ## Settings: pages
 
-set-nav-your-picture-and-the-place-the-weather-is-for = 你的账户和天气地点
+set-nav-your-picture-and-the-place-the-weather-is-for = 你的账户和天气位置
 set-nav-accounts-every-rivet-app-can-use = 所有 Rivet 应用都能使用的账户
 set-nav-your-own-server-and-what-the-apps-sync-with-it = 你自己的服务器，以及应用与它同步的内容
 set-nav-your-setup-as-a-profile-export-it-import-one-or = 保存为文件的设置：导出、导入，或保存在 Burrow Bubble 上
@@ -3166,9 +3166,9 @@ section-other-users = 其他用户
 set-user-page-no-other-users = 还没有其他用户。
 set-user-page-administrator = 管理员
 set-user-page-remove-user = 删除 { $name }
-set-user-page-remove-question = 删除 { $name }？删除的文件无法恢复。
-set-user-page-keep-files = 保留文件
-set-user-page-delete-files = 删除文件
+set-user-page-remove-question = 删除 { $name }？可以保留或删除其文件。删除的文件无法恢复。
+set-user-page-keep-files = 删除用户，保留文件
+set-user-page-delete-files = 删除用户和文件
 set-user-page-cancel = 取消
 set-user-page-add-user = 添加用户
 set-user-page-username = 用户名

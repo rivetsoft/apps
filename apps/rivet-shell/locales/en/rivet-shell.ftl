@@ -1953,7 +1953,7 @@ set-look-opts-radius-pt = { $n } pt
 
 ## Settings: pages
 
-set-nav-your-picture-and-the-place-the-weather-is-for = Your account and the place the weather is for
+set-nav-your-picture-and-the-place-the-weather-is-for = Your account and your weather location
 set-nav-accounts-every-rivet-app-can-use = Accounts every Rivet app can use
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Your own server, and what the apps sync with it
 set-nav-your-setup-as-a-profile-export-it-import-one-or = Your setup, saved to a file: export it, import one, or keep it on Burrow Bubble
@@ -3444,9 +3444,9 @@ section-other-users = Other users
 set-user-page-no-other-users = No other users yet.
 set-user-page-administrator = Administrator
 set-user-page-remove-user = Remove { $name }
-set-user-page-remove-question = Remove { $name }? Deleted files can't be recovered.
-set-user-page-keep-files = Keep Files
-set-user-page-delete-files = Delete Files
+set-user-page-remove-question = Remove { $name }? You can keep their files or delete them. Deleted files can't be recovered.
+set-user-page-keep-files = Remove and Keep Files
+set-user-page-delete-files = Remove and Delete Files
 set-user-page-cancel = Cancel
 set-user-page-add-user = Add User
 set-user-page-username = Username

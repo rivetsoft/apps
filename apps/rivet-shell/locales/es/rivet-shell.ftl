@@ -1853,7 +1853,7 @@ set-look-opts-radius-pt = { $n } pt
 
 ## Settings: pages
 
-set-nav-your-picture-and-the-place-the-weather-is-for = Tu cuenta y el lugar del que se muestra el tiempo
+set-nav-your-picture-and-the-place-the-weather-is-for = Tu cuenta y tu ubicación para el tiempo
 set-nav-accounts-every-rivet-app-can-use = Cuentas que pueden usar todas las apps de Rivet
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Tu propio servidor y lo que las apps sincronizan con él
 set-nav-your-setup-as-a-profile-export-it-import-one-or = Tu configuración, guardada en un archivo: expórtala, importa una o guárdala en Burrow Bubble
@@ -3247,9 +3247,9 @@ section-other-users = Otros usuarios
 set-user-page-no-other-users = Todavía no hay otros usuarios.
 set-user-page-administrator = Administrador
 set-user-page-remove-user = Quitar a { $name }
-set-user-page-remove-question = ¿Quitar a { $name }? Los archivos eliminados no se pueden recuperar.
-set-user-page-keep-files = Conservar archivos
-set-user-page-delete-files = Eliminar archivos
+set-user-page-remove-question = ¿Quitar a { $name }? Puedes conservar sus archivos o eliminarlos. Los archivos eliminados no se pueden recuperar.
+set-user-page-keep-files = Quitar y conservar archivos
+set-user-page-delete-files = Quitar y eliminar archivos
 set-user-page-cancel = Cancelar
 set-user-page-add-user = Añadir usuario
 set-user-page-username = Nombre de usuario

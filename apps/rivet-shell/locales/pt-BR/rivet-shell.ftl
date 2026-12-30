@@ -1853,7 +1853,7 @@ set-look-opts-radius-pt = { $n } pt
 
 ## Settings: pages
 
-set-nav-your-picture-and-the-place-the-weather-is-for = Sua conta e o lugar da previsão do tempo
+set-nav-your-picture-and-the-place-the-weather-is-for = Sua conta e seu local do tempo
 set-nav-accounts-every-rivet-app-can-use = Contas que todos os apps do Rivet podem usar
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Seu próprio servidor e o que os apps sincronizam com ele
 set-nav-your-setup-as-a-profile-export-it-import-one-or = Sua configuração, salva em um arquivo: exporte, importe uma ou guarde no Burrow Bubble
@@ -3246,9 +3246,9 @@ section-other-users = Outros usuários
 set-user-page-no-other-users = Ainda não há outros usuários.
 set-user-page-administrator = Administrador
 set-user-page-remove-user = Remover { $name }
-set-user-page-remove-question = Remover { $name }? Arquivos apagados não podem ser recuperados.
-set-user-page-keep-files = Manter arquivos
-set-user-page-delete-files = Apagar arquivos
+set-user-page-remove-question = Remover { $name }? Você pode manter os arquivos ou apagá-los. Arquivos apagados não podem ser recuperados.
+set-user-page-keep-files = Remover e manter arquivos
+set-user-page-delete-files = Remover e apagar arquivos
 set-user-page-cancel = Cancelar
 set-user-page-add-user = Adicionar usuário
 set-user-page-username = Nome de usuário
