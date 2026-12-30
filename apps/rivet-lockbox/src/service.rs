@@ -822,6 +822,9 @@ impl OwnObj {
     /// Unlocks the login collection with the password read from `fd`, as the lock screen does
     /// after PAM accepted it. Through a descriptor, so the password is never in a bus message.
     async fn unlock_with_password(&self, fd: OwnedFd, #[zbus(connection)] conn: &Connection) -> bool {
+        if self.shared.keyring().adopt(crate::keyring::LOGIN) {
+            sync(conn, &self.shared).await;
+        }
         let shared = self.shared.clone();
         let fd: std::os::fd::OwnedFd = fd.into();
         let ok = blocking::unblock(move || {
