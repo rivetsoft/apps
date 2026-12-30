@@ -17,7 +17,7 @@ mod schema;
 
 pub use file::SettingsFile;
 pub use rules::{InputRule, LayerRule, Match, ScratchpadRule, WindowRule, WorkspaceRef, WorkspaceRule, glob, parse_input_rule};
-pub use schema::{Config, EdgeSwipe, Group, Kind, SETTINGS, Setting, check, config_file, setting};
+pub use schema::{Accel, ClickBy, Config, EdgeSwipe, Group, Kind, SETTINGS, Setting, check, config_file, setting};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dir {
@@ -1072,6 +1072,17 @@ mod tests {
         assert_eq!((three.hdr, three.icc, three.sdr_white), (None, None, None));
         assert!(o("DP-4").is_none() && c.errors.len() == 1);
         assert_eq!((c.sdr_white, Config::from_text("").sdr_white), (180.0, 203.0));
+    }
+
+    #[test]
+    fn input_settings_out_of_range_are_refused() {
+        let c = Config::from_text("mouse_speed=5\ntouchpad_speed=NaN\nscroll_speed=0\nmouse_accel=fast\nclick_method=corners\nscroll_method=circle\nmouse_natural_scroll=yes\nnumlock=maybe\n");
+        let d = Config::default();
+        assert_eq!((c.mouse_speed, c.touchpad_speed, c.scroll_speed), (d.mouse_speed, d.touchpad_speed, d.scroll_speed));
+        assert_eq!((c.mouse_accel, c.click_method, c.edge_scroll, c.mouse_natural_scroll, c.numlock), (d.mouse_accel, d.click_method, d.edge_scroll, d.mouse_natural_scroll, d.numlock));
+        assert_eq!(c.errors.len(), 8, "{:?}", c.errors);
+        let c = Config::from_text("mouse_speed=-0.5\nscroll_speed=2\nmouse_accel=flat\nclick_method=fingers\nscroll_method=edge\nmouse_natural_scroll=off\n");
+        assert_eq!((c.mouse_speed, c.scroll_speed, c.mouse_accel, c.click_method, c.edge_scroll, c.mouse_natural_scroll), (-0.5, 2.0, Some(Accel::Flat), ClickBy::Fingers, true, Some(false)));
     }
 
     #[test]

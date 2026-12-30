@@ -1,0 +1,2 @@
+- **Your account** on Settings' Profile page: change your name and your password.
+- Administrators can add and remove users, and make other users administrators, on the same page.
