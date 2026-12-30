@@ -8,7 +8,7 @@ use std::process::ExitCode;
 /// have it (a package, or a link to a build), since greetd's user has nobody's own folders on
 /// its path. Otherwise where this program is, in quotes when the path has a space, which would
 /// split the command in two.
-fn command_name() -> String {
+pub fn command_name() -> String {
     let here = std::env::current_exe().ok();
     let real = here.as_ref().and_then(|p| std::fs::canonicalize(p).ok());
     if ["/usr/bin/rivet-greeter", "/usr/local/bin/rivet-greeter"].iter().any(|p| std::fs::canonicalize(p).ok() == real && real.is_some()) {
@@ -18,8 +18,8 @@ fn command_name() -> String {
 }
 
 /// A path as one word of a shell command.
-fn quoted(path: &str) -> String {
-    if path.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+".contains(c)) { path.to_string() } else { format!("'{}'", path.replace('\'', "'\\''")) }
+pub fn quoted(path: &str) -> String {
+    if path.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+=:".contains(c)) { path.to_string() } else { format!("'{}'", path.replace('\'', "'\\''")) }
 }
 
 /// The account greetd runs the greeter as: the `user` of its default session, else `greeter`.

@@ -1,0 +1,1 @@
+- Rivet Shell's Settings can change the login screen: automatic sign-in and who is listed. greetd's settings are checked before they're written, and the file before is kept.

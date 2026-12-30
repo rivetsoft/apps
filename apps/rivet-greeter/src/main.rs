@@ -8,6 +8,7 @@
 //! folder their session fills (rivet_lockscreen::handoff): Rivet Shell does it by itself, and
 //! `rivet-greeter sync` does it from any other desktop (sync.rs).
 
+mod configure;
 mod setup;
 mod sync;
 
@@ -22,6 +23,7 @@ Usage:
   rivet-greeter                    The login screen (greetd runs this, in cage, Sway or Softcore)
   sudo rivet-greeter --setup       Make the folder each person's wallpaper and look are left in,
                                    and print the lines for greetd's settings
+  sudo rivet-greeter configure ...  Change the login screen (Rivet Shell's Settings does this)
   rivet-greeter sync [OPTIONS]     Leave your wallpaper and colors for the login screen, from a
                                    desktop without Rivet Shell (it does this by itself)
       --wallpaper PICTURE          The picture to show behind it
@@ -45,6 +47,7 @@ fn main() -> ExitCode {
     match args.first().map(String::as_str) {
         None => greet(),
         Some("sync") => sync::run(&args[1..]),
+        Some("configure") => configure::run(&args[1..]),
         Some("-h" | "--help" | "help") => {
             print!("{HELP}");
             ExitCode::SUCCESS

@@ -60,6 +60,7 @@ mod search;
 mod shortcuts;
 mod softcore_page;
 mod startup_page;
+mod login_page;
 mod weather_opts;
 mod window_look;
 
@@ -112,6 +113,8 @@ enum Page {
     PenTouch,
     /// High contrast, the text size for every app and less motion.
     Accessibility,
+    /// The login screen: only there with Rivet Greeter.
+    LoginScreen,
     /// What opens at sign-in: only there where the session runs it.
     Startup,
     /// The clock and time zone.
@@ -126,7 +129,7 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 33] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Printers, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Startup, Page::Displays, Page::Keyboard, Page::Mouse, Page::Touchpad, Page::PenTouch, Page::Accessibility, Page::DateTime, Page::Region, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
+    const ALL: [Page; 34] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Printers, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Startup, Page::LoginScreen, Page::Displays, Page::Keyboard, Page::Mouse, Page::Touchpad, Page::PenTouch, Page::Accessibility, Page::DateTime, Page::Region, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
     /// The pages in the sidebar's order, as shown there.
     fn in_order() -> Vec<Page> {
         nav::GROUPS.iter().flat_map(|(_, pages)| pages.iter().copied()).filter(|p| p.shown()).collect()
@@ -136,12 +139,12 @@ impl Page {
     /// that isn't running or for programs that aren't installed. Screenshots show every one.
     fn shown(self) -> bool {
         use std::sync::OnceLock;
-        static HAS: OnceLock<[bool; 6]> = OnceLock::new();
+        static HAS: OnceLock<[bool; 7]> = OnceLock::new();
         let has = |i: usize| {
             HAS.get_or_init(|| {
                 let shot = std::env::args().any(|a| a == "--screenshot");
                 let there = |cmd: &str| shot || crate::browser::on_path(cmd).is_some();
-                [there("nmcli"), there("bluetoothctl") && (shot || std::fs::read_dir("/sys/class/bluetooth").is_ok_and(|mut d| d.next().is_some())), there("pactl"), shot || crate::vpn::any_installed(), shot || crate::region::available(), shot || startup_page::available()]
+                [there("nmcli"), there("bluetoothctl") && (shot || std::fs::read_dir("/sys/class/bluetooth").is_ok_and(|mut d| d.next().is_some())), there("pactl"), shot || crate::vpn::any_installed(), shot || crate::region::available(), shot || startup_page::available(), shot || crate::login_screen::program().is_some()]
             })[i]
         };
         match self {
@@ -154,6 +157,7 @@ impl Page {
             Page::Vpn => has(3),
             Page::Region => has(4),
             Page::Startup => has(5),
+            Page::LoginScreen => has(6),
             _ => true,
         }
     }
@@ -182,6 +186,7 @@ impl Page {
             Page::Clipboard => Ok("settings-clipboard"),
             Page::DefaultApps => Ok("settings-default-apps"),
             Page::Startup => Ok("settings-startup-apps"),
+            Page::LoginScreen => Ok("settings-login-screen"),
             Page::Displays => Ok("settings-displays"),
             Page::Accessibility => Ok("settings-accessibility"),
             Page::Keyboard => Ok("settings-keyboard"),
@@ -249,6 +254,7 @@ pub struct SettingsApp {
     datetime: datetime_page::State,
     region: region_page::State,
     startup: startup_page::State,
+    login: login_page::State,
     inputs: inputs::Inputs,
     apps: Vec<DesktopApp>,
     /// The wallpaper folder's pictures and thumbnails.
@@ -503,6 +509,7 @@ impl SettingsApp {
             datetime: datetime_page::State::new(shot_mode),
             region: region_page::State::new(shot_mode),
             startup: startup_page::State::new(shot_mode),
+            login: login_page::State::new(shot_mode),
             inputs: inputs::Inputs::new(),
             // Checks: RIVET_SHELL_ACCOUNTS=add opens Add Account on the Online Accounts page.
             // Checks: RIVET_SHELL_CLOUD=none shows a computer not paired yet, =off paired with sync off.
@@ -801,6 +808,7 @@ impl eframe::App for SettingsApp {
                         Page::DateTime => self.datetime_page(ui),
                         Page::Region => self.region_page(ui),
                         Page::Startup => self.startup_page(ui),
+                        Page::LoginScreen => self.login_page(ui),
                         Page::Idle => self.idle_page(ui),
                         Page::Plugins => self.plugins_page(ui),
                         Page::Softcore => self.softcore_page(ui, accent),

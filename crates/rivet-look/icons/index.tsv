@@ -342,7 +342,7 @@ disconnect	transfer	Disconnect	network-disconnect	fine
 bandwidth	transfer	Speed Limit
 account	accounts	Account	avatar-default	fine
 account-add	accounts	Add Account	s:account-add
-sign-in	accounts	Sign In
+sign-in	accounts	Sign In	s:sign-in
 sign-out	accounts	Sign Out		fine
 cloud	accounts	Burrow Bubble	s:cloud
 cloud-off	accounts	Offline
