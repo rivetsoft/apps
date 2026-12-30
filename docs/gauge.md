@@ -22,7 +22,7 @@ monitor for the terminal. Both are early alpha and held back from release (`HOLD
 - **File Systems**: each mounted disk once (btrfs subvolumes and loop devices left out), with its
   free space.
 - **Startup Apps**: the XDG autostart entries, the person's own (`~/.config/autostart`) over the
-  system's (`/etc/xdg/autostart`). Turning one off writes the person's copy with `Hidden=true`;
+  system's (`/etc/xdg/autostart`), read by `rivet_xdg::autostart` as Shell Settings reads them. Turning one off writes the person's copy with `Hidden=true`;
   turning it on writes `Hidden=false`, so a system entry is never touched.
 
 `rivet-gauge mcp` serves `usage` and `processes` (they read) and `end_process` (it destroys, so

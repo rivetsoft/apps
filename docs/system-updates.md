@@ -111,6 +111,4 @@ nothing is run as root. `RIVET_MANAGER_VIEW=system` with `RIVET_MANAGER_SYSTEM=m
 - PackageKit is spoken to through `pkcon`, so a system with the service but not the command
   (Debian's `packagekit-tools`) can't turn updates on. Its D-Bus interface would lift that and
   give sizes.
-- Softcore doesn't start the session's autostart entries, so on a Rivet desktop the tray starts
-  from Softcore's settings (`spawn=rivet-manager --tray`, which Rivet Mixtape gives new accounts).
 - pkg's path is checked against stand-ins only, not on a FreeBSD machine.

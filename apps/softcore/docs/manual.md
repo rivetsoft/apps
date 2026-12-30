@@ -1440,6 +1440,22 @@ entries only, since their windows all come through one program. Windows put away
 scratchpad go back by that scratchpad's rule. xdg-session-management, by which an app would
 ask for its own windows' places, isn't offered yet (see below).
 
+## What starts when you sign in
+
+Softcore runs the desktop's autostart entries: the `.desktop` files in `~/.config/autostart` over
+those in `/etc/xdg/autostart`, leaving out the ones marked `Hidden=true`, the ones whose
+`OnlyShowIn` or `NotShowIn` rules out `softcore` (the name in `XDG_CURRENT_DESKTOP`), and the
+ones whose `TryExec` program isn't installed. Rivet Shell's Settings lists them on Startup Apps.
+
+With systemd, `softcore-session.target` wants `xdg-desktop-autostart.target`, so each entry is a
+user service of its own, with its output in the journal (`journalctl --user -u 'app-*@autostart*'`),
+and it stops when you log out. systemd doesn't read `X-GNOME-Autostart-enabled=false`, so Softcore
+holds those entries' services back itself. Without systemd, Softcore starts the entries itself. A Softcore
+in a window of another desktop, and the login screen, start none.
+
+A program both a `spawn=` line and an autostart entry start is started twice, unless it keeps to
+one copy of itself.
+
 ## Sandboxed apps
 
 Recent versions of Flatpak, and other sandboxes that support it, give each app a Wayland

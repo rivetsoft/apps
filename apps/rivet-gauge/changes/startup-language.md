@@ -1,0 +1,1 @@
+- Startup Apps shows each app's name and description in your language.

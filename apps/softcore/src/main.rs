@@ -295,14 +295,30 @@ fn main() {
     let session_mark = (!state.nested && greeter.is_none()).then(|| std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir).join(format!("softcore-session.{}", std::process::id())));
     if let Some(mark) = &session_mark {
         let display = if state.x11.is_some() { " DISPLAY" } else { "" };
+        // Entries turned off the GNOME way, which systemd would start all the same.
+        if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
+            use rivet_xdg::autostart;
+            let entries = autostart::Startup::from(&autostart::own_dir(), &autostart::system_dirs(), "softcore");
+            if let Err(e) = autostart::hold_back_units(&entries, std::path::Path::new(&runtime)) {
+                eprintln!("softcore: couldn't hold back a startup app: {e}");
+            }
+        }
         state.spawn(&format!(
-            "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE SOFTCORE_SOCKET RIVET_GLASS_BAND{display} ${{QT_QPA_PLATFORMTHEME:+QT_QPA_PLATFORMTHEME}} ${{XCURSOR_THEME:+XCURSOR_THEME}} ${{XCURSOR_SIZE:+XCURSOR_SIZE}} ${{LANG:+LANG}} ${{LANGUAGE:+LANGUAGE}} ${{LC_MESSAGES:+LC_MESSAGES}} ${{LC_TIME:+LC_TIME}} ${{LC_NUMERIC:+LC_NUMERIC}} ${{LC_MONETARY:+LC_MONETARY}} ${{LC_PAPER:+LC_PAPER}} ${{LC_MEASUREMENT:+LC_MEASUREMENT}}; systemctl --user is-active -q softcore-session.target || {{ systemctl --user start softcore-session.target && : > '{}'; }}",
+            "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE SOFTCORE_SOCKET RIVET_GLASS_BAND{display} ${{QT_QPA_PLATFORMTHEME:+QT_QPA_PLATFORMTHEME}} ${{XCURSOR_THEME:+XCURSOR_THEME}} ${{XCURSOR_SIZE:+XCURSOR_SIZE}} ${{LANG:+LANG}} ${{LANGUAGE:+LANGUAGE}} ${{LC_MESSAGES:+LC_MESSAGES}} ${{LC_TIME:+LC_TIME}} ${{LC_NUMERIC:+LC_NUMERIC}} ${{LC_MONETARY:+LC_MONETARY}} ${{LC_PAPER:+LC_PAPER}} ${{LC_MEASUREMENT:+LC_MEASUREMENT}}; systemctl --user is-active -q softcore-session.target || {{ systemctl --user daemon-reload; systemctl --user start softcore-session.target && : > '{}'; }}",
             mark.display()
         ));
     }
     let from_settings = if greeter.is_none() { state.config.spawn.clone() } else { Vec::new() };
     for c in from_settings.iter().chain(&spawn) {
         state.spawn(c);
+    }
+    // What starts at sign-in (XDG autostart). With systemd the session's target has it done;
+    // without (FreeBSD, and some Linux systems) Softcore starts the entries itself.
+    if session_mark.is_some() && !std::path::Path::new("/run/systemd/system").is_dir() {
+        use rivet_xdg::autostart;
+        for e in autostart::Startup::from(&autostart::own_dir(), &autostart::system_dirs(), "softcore").to_run() {
+            state.spawn(&format!("exec {}", e.shell_line()));
+        }
     }
     // The windows of the session before this one, after what the settings start.
     if greeter.is_none() {
