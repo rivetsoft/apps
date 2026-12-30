@@ -53,6 +53,17 @@ fn valid(key: &str, value: &str) -> Result<(), String> {
     Err(format!("softcore has no setting called {key:?} (softcore settings lists them)"))
 }
 
+/// Hold the settings' folder for as long as one change reads the file and writes it back, so
+/// two changes at once (Settings and a terminal) don't each write over the other's.
+fn one_change_at_a_time(path: &std::path::Path) -> Option<std::fs::File> {
+    use std::os::fd::AsRawFd;
+    let dir = path.parent()?;
+    std::fs::create_dir_all(dir).ok()?;
+    let held = std::fs::File::open(dir).ok()?;
+    // SAFETY: flock only takes the open folder's descriptor, kept open while it's held.
+    (unsafe { libc::flock(held.as_raw_fd(), libc::LOCK_EX) } == 0).then_some(held)
+}
+
 pub fn run(args: &[String]) -> i32 {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let path = config_file();
@@ -101,15 +112,19 @@ pub fn run(args: &[String]) -> i32 {
         },
         ["set", key, value @ ..] => {
             let value = value.join(" ");
+            let _held = one_change_at_a_time(&path);
             done(valid(key, &value).and_then(|()| open()).and_then(|mut f| {
                 f.set(key, &value);
                 f.save().map_err(|e| format!("couldn't write {}: {e}", path.display()))
             }))
         }
-        ["unset", key] => done(open().and_then(|mut f| {
-            f.unset(key);
-            f.save().map_err(|e| format!("couldn't write {}: {e}", path.display()))
-        })),
+        ["unset", key] => {
+            let _held = one_change_at_a_time(&path);
+            done(open().and_then(|mut f| {
+                f.unset(key);
+                f.save().map_err(|e| format!("couldn't write {}: {e}", path.display()))
+            }))
+        }
         ["describe"] => {
             let all: Vec<_> = SETTINGS.iter().map(|s| json!({"key": s.key, "group": s.group.label(), "label": s.label, "help": s.help, "default": s.default, "kind": kind_json(s.kind)})).collect();
             println!("{}", serde_json::to_string_pretty(&json!({"file": path, "settings": all, "keyed": ["bind.KEYS=ACTION", "bind.KEYS,KEYS=ACTION", "chord.KEYS=NAME", "output.NAME=mode=WxH@HZ scale=N position=X,Y scroll=horizontal|vertical|auto layout=scrolling|floating | off", "env.NAME=VALUE", "rule.NAME=app-id=GLOB title=GLOB floating|tiled workspace=NAME output=NAME width=N% maximized fullscreen focus=false scratchpad=NAME opacity=N border=off shadow=off blur=off title-bar=on|off", "layer.NAMESPACE=opacity=N blur shadow", "input.DEVICE=output=NAME", "workspace.NAME=output=NAME scroll=horizontal|vertical|auto layout=scrolling|floating", "scratchpad.NAME=app-id=GLOB title=GLOB command=COMMAND size=N"], "lists": ["spawn"]})).unwrap_or_default());
