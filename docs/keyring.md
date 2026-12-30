@@ -376,7 +376,7 @@ files or code.
   its own prompt), and adds each item to Rivet Lockbox's login collection with its label,
   attributes, content type and secret. An item already here with the same attributes is skipped,
   so importing twice doesn't double anything. The count imported and skipped is reported.
-- `rivet-lockbox import` and Settings' Import Its Passwords run it. Turning the other keyring
+- `rivet-lockbox import` and Settings' Import Passwords run it. Turning the other keyring
   off is left to the person for now (its units differ by distribution); the moment it leaves
   the bus, Rivet Lockbox takes the name. Offering `systemctl --user mask` of its units from
   Settings comes later.
