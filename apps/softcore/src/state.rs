@@ -150,6 +150,10 @@ pub struct State {
     pub debug_pens: Vec<(String, smithay::backend::input::TabletToolDescriptor)>,
     /// The tablets' pads (pads.rs), and each tablet's device group.
     pub pads: Vec<crate::pads::Pad>,
+    /// The keyboards, mice and touchpads libinput has, to set again when the settings change.
+    pub input_devices: Vec<smithay::reexports::input::Device>,
+    /// The layout each window was last typed in with (`layout_per_window`), and whose turn it is.
+    pub layouts: crate::keyboard::Layouts,
     pub tablet_groups: Vec<(String, smithay::input::tablet::TabletDescriptor)>,
 
     pub config: Config,
@@ -379,6 +383,13 @@ impl State {
             seat.add_keyboard(XkbConfig::default(), config.repeat_delay, config.repeat_rate).expect("no keyboard layout could be loaded");
         }
         seat.add_pointer();
+        if config.numlock
+            && let Some(k) = seat.get_keyboard()
+        {
+            let mut mods = k.modifier_state();
+            mods.num_lock = true;
+            k.set_modifier_state(mods);
+        }
 
         let still = !rivet_look::palette::animations_enabled();
         let layout = Layout::new(Self::layout_options(&config, still));
@@ -410,6 +421,8 @@ impl State {
             swipe: None,
             pad_swipe: false,
             pads: Vec::new(),
+            input_devices: Vec::new(),
+            layouts: Default::default(),
             tablet_groups: Vec::new(),
             touches: Default::default(),
             pen_clicks: Vec::new(),
@@ -1233,6 +1246,7 @@ impl State {
             w.rule = self.config.window_rule_tagged(&app_id, &title, tag.as_deref());
             self.layout.set_bar_rule(*id, w.rule.title_bar);
         }
+        let num_lock = self.seat.get_keyboard().map(|k| k.modifier_state().num_lock);
         if let Some(k) = self.seat.get_keyboard() {
             if (&old.xkb_layout, &old.xkb_variant, &old.xkb_options) != (&self.config.xkb_layout, &self.config.xkb_variant, &self.config.xkb_options) {
                 let c = self.config.clone();
@@ -1242,6 +1256,19 @@ impl State {
                 }
             }
             k.change_repeat_info(self.config.repeat_rate, self.config.repeat_delay);
+        }
+        // Num Lock is set when it's asked for anew, and otherwise left as the person has it,
+        // which a new layout would forget.
+        if old.numlock != self.config.numlock {
+            self.set_num_lock(self.config.numlock);
+        } else if let Some(on) = num_lock {
+            self.set_num_lock(on);
+        }
+        for d in &mut self.input_devices {
+            crate::pointers::apply(d, &self.config);
+        }
+        if !self.config.middle_click_paste {
+            smithay::wayland::selection::primary_selection::clear_primary_selection(&self.dh, &self.seat);
         }
         let config = self.config.clone();
         let out = self.access.configure(&config);
