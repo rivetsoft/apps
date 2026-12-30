@@ -3173,3 +3173,64 @@ set-input-not-running = { $name } está instalado, mas não em execução
 set-input-start = Iniciar { $name } com a sessão
 set-input-start-hint = Ele inicia quando você entra, e apps X11 também podem usá-lo.
 set-input-configure = Configurar…
+
+## Settings: system services
+
+sysbus-not-allowed = Nada mudou, porque a senha não foi informada.
+set-search-menu-search = Pesquisar
+set-search-menu-nothing-matches = Nada encontrado.
+
+## Settings: Date & Time
+
+settings-date-time = Data e hora
+set-nav-the-clock-and-time-zone = O relógio e o fuso horário
+section-clock = Relógio
+section-time = Hora
+section-time-zone = Fuso horário
+set-datetime-time = Formato de hora
+set-datetime-24-hour = 24 horas
+set-datetime-12-hour = 12 horas
+set-datetime-date = Data
+set-datetime-no-date = Sem data
+set-datetime-custom = Personalizado
+set-datetime-shows-as = Aparece como
+set-datetime-automatic-time = Ajustar a hora automaticamente
+set-datetime-no-time-service = Nenhum serviço de hora está instalado.
+set-datetime-automatic-zone = Ajustar o fuso horário automaticamente
+set-datetime-automatic-zone-about = Envia sua localização aproximada ao Open-Meteo para achar o fuso.
+set-datetime-zone = Fuso horário
+set-datetime-reading = Lendo…
+set-datetime-manual = Data e hora
+set-datetime-year = Ano
+set-datetime-month = Mês
+set-datetime-day = Dia
+set-datetime-hour = Hora
+set-datetime-minute = Minuto
+set-datetime-set-time = Ajustar hora
+find-time-and-date-format = Formato de hora e data
+find-time-and-date-format-words = 24 horas 12 horas am pm relógio painel
+find-set-the-time-automatically = Ajustar a hora automaticamente
+find-set-the-time-automatically-words = relógio rede ntp sincronizar
+find-time-zone = Fuso horário
+find-time-zone-words = cidade região localização horário de verão
+
+## Settings: Region & Language
+
+settings-region-language = Região e idioma
+set-nav-language-and-formats = Seu idioma e formatos
+section-language = Idioma
+section-whole-computer = Computador inteiro
+set-region-language = Idioma
+set-region-formats = Formatos
+set-region-computers = Igual ao computador
+set-region-same-as-language = Igual ao idioma
+set-region-next-sign-in = Vale a partir do próximo início de sessão.
+set-region-installed-only = Só aparecem os idiomas instalados neste computador.
+set-region-not-set = Não definido
+set-region-use-for-everyone = Usar para todos
+set-region-everyone-about = Também vale para contas novas e a tela de login.
+set-region-reading = Lendo…
+find-language = Idioma
+find-language-words = região tradução inglês alemão francês espanhol japonês chinês
+find-formats = Formatos
+find-formats-words = números datas moeda dinheiro papel unidades região

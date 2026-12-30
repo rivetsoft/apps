@@ -3093,3 +3093,64 @@ set-input-not-running = { $name } 已安装，但未运行
 set-input-start = 随会话启动 { $name }
 set-input-start-hint = 登录时启动，X11 应用也能使用。
 set-input-configure = 配置…
+
+## Settings: system services
+
+sysbus-not-allowed = 未提供密码，因此未做更改。
+set-search-menu-search = 搜索
+set-search-menu-nothing-matches = 没有匹配项。
+
+## Settings: Date & Time
+
+settings-date-time = 日期和时间
+set-nav-the-clock-and-time-zone = 时钟和时区
+section-clock = 时钟
+section-time = 时间
+section-time-zone = 时区
+set-datetime-time = 小时制
+set-datetime-24-hour = 24 小时制
+set-datetime-12-hour = 12 小时制
+set-datetime-date = 日期
+set-datetime-no-date = 不显示日期
+set-datetime-custom = 自定义
+set-datetime-shows-as = 显示效果
+set-datetime-automatic-time = 自动设置时间
+set-datetime-no-time-service = 未安装时间服务。
+set-datetime-automatic-zone = 自动设置时区
+set-datetime-automatic-zone-about = 将你的大致位置发送给 Open-Meteo 以确定时区。
+set-datetime-zone = 时区
+set-datetime-reading = 正在读取…
+set-datetime-manual = 日期和时间
+set-datetime-year = 年
+set-datetime-month = 月
+set-datetime-day = 日
+set-datetime-hour = 时
+set-datetime-minute = 分
+set-datetime-set-time = 设置时间
+find-time-and-date-format = 时间和日期格式
+find-time-and-date-format-words = 24 小时 12 小时 上午 下午 时钟 面板
+find-set-the-time-automatically = 自动设置时间
+find-set-the-time-automatically-words = 时钟 网络 ntp 同步
+find-time-zone = 时区
+find-time-zone-words = 城市 地区 位置 夏令时
+
+## Settings: Region & Language
+
+settings-region-language = 区域和语言
+set-nav-language-and-formats = 你的语言和格式
+section-language = 语言
+section-whole-computer = 整台电脑
+set-region-language = 语言
+set-region-formats = 格式
+set-region-computers = 与电脑相同
+set-region-same-as-language = 与语言相同
+set-region-next-sign-in = 下次登录时生效。
+set-region-installed-only = 仅列出此电脑上已安装的语言。
+set-region-not-set = 未设置
+set-region-use-for-everyone = 应用于所有人
+set-region-everyone-about = 也用于新账户和登录界面。
+set-region-reading = 正在读取…
+find-language = 语言
+find-language-words = 区域 翻译 地区 英语 日语 中文
+find-formats = 格式
+find-formats-words = 数字 日期 货币 纸张 单位 地区

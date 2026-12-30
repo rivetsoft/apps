@@ -3097,3 +3097,64 @@ set-input-not-running = { $name } はインストール済みですが、実行�
 set-input-start = セッション開始時に { $name } を起動
 set-input-start-hint = ログイン時に起動し、X11 アプリでも使えます。
 set-input-configure = 設定…
+
+## Settings: system services
+
+sysbus-not-allowed = パスワードが入力されなかったため、変更されませんでした。
+set-search-menu-search = 検索
+set-search-menu-nothing-matches = 一致するものはありません。
+
+## Settings: Date & Time
+
+settings-date-time = 日付と時刻
+set-nav-the-clock-and-time-zone = 時計とタイムゾーン
+section-clock = 時計
+section-time = 時刻
+section-time-zone = タイムゾーン
+set-datetime-time = 時間表示
+set-datetime-24-hour = 24時間
+set-datetime-12-hour = 12時間
+set-datetime-date = 日付
+set-datetime-no-date = 日付なし
+set-datetime-custom = カスタム
+set-datetime-shows-as = 表示例
+set-datetime-automatic-time = 時刻を自動的に設定
+set-datetime-no-time-service = 時刻同期サービスがインストールされていません。
+set-datetime-automatic-zone = タイムゾーンを自動的に設定
+set-datetime-automatic-zone-about = おおよその現在地を Open-Meteo に送ってタイムゾーンを調べます。
+set-datetime-zone = タイムゾーン
+set-datetime-reading = 読み込み中…
+set-datetime-manual = 日付と時刻
+set-datetime-year = 年
+set-datetime-month = 月
+set-datetime-day = 日
+set-datetime-hour = 時
+set-datetime-minute = 分
+set-datetime-set-time = 時刻を設定
+find-time-and-date-format = 時刻と日付の形式
+find-time-and-date-format-words = 24時間 12時間 午前 午後 時計 パネル
+find-set-the-time-automatically = 時刻を自動的に設定
+find-set-the-time-automatically-words = 時計 ネットワーク ntp 同期
+find-time-zone = タイムゾーン
+find-time-zone-words = 都市 地域 現在地 夏時間
+
+## Settings: Region & Language
+
+settings-region-language = 地域と言語
+set-nav-language-and-formats = 言語と表示形式
+section-language = 言語
+section-whole-computer = このコンピューター全体
+set-region-language = 言語
+set-region-formats = 表示形式
+set-region-computers = コンピューターと同じ
+set-region-same-as-language = 言語と同じ
+set-region-next-sign-in = 次回のサインインから反映されます。
+set-region-installed-only = このコンピューターにインストールされた言語のみ表示されます。
+set-region-not-set = 未設定
+set-region-use-for-everyone = 全員に適用
+set-region-everyone-about = 新しいアカウントとログイン画面にも使われます。
+set-region-reading = 読み込み中…
+find-language = 言語
+find-language-words = ロケール 翻訳 地域 英語 日本語 中国語
+find-formats = 表示形式
+find-formats-words = 数値 日付 通貨 用紙 単位 地域
