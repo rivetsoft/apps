@@ -1,0 +1,23 @@
+# Rivet Lockbox for systemd's user manager. Started with a Softcore session (its target wants
+# this unit), or by D-Bus when something asks for org.rivetsoft.Lockbox1; enable it for another
+# desktop with: systemctl --user enable rivet-lockbox. It holds org.freedesktop.secrets only when
+# no other keyring has it (docs/keyring.md, Only one keyring).
+[Unit]
+Description=Rivet Lockbox keyring
+Documentation=https://github.com/rivetsoft/apps/blob/main/docs/keyring.md
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=org.rivetsoft.Lockbox1
+ExecStart=/usr/bin/rivet-lockbox serve
+Restart=on-failure
+# No core files, no gaining privileges, and only local sockets (the session and system buses).
+# Inherited by the prompter it starts, so nothing here may stop a window from drawing.
+LimitCORE=0
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=softcore-session.target
