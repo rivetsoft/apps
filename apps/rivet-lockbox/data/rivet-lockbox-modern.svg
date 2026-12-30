@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Rivet Lockbox, Modern: a strongbox, a dial and a handle in its door -->
+  <defs><filter id="soft" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation="2.6"/></filter></defs>
+  <g filter="url(#soft)" fill="#24121b" opacity="0.18" transform="translate(0 3)"><rect x="14" y="22" width="96" height="92" rx="14"/></g>
+
+  <rect x="26" y="100" width="10" height="14" rx="4" fill="#005f86"/>
+  <rect x="88" y="100" width="10" height="14" rx="4" fill="#005f86"/>
+  <rect x="14" y="25" width="96" height="83" rx="14" fill="#006c99"/>
+  <rect x="14" y="22" width="96" height="83" rx="14" fill="#0084b8"/>
+  <rect x="24" y="32" width="76" height="63" rx="9" fill="#2ea3d4"/>
+  <circle cx="56" cy="65" r="17" fill="#fff270"/>
+  <path d="M56 48a17 17 0 0 1 0 34z" fill="#d9c840"/>
+  <circle cx="56" cy="65" r="6" fill="#d53f8c"/>
+  <rect x="82" y="51" width="8" height="28" rx="4" fill="#d53f8c"/>
+  <rect x="86" y="51" width="4" height="28" rx="2" fill="#b8357a"/>
+</svg>

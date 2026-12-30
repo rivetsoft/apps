@@ -32,10 +32,13 @@ sha2 = { version = "0.11", default-features = false }
 id = "lockbox"
 name = "Rivet Lockbox"
 program = "rivet-lockbox"
+icon = "rivet-lockbox"
 kind = "server"
 launcher = false
 aliases = ["rivet-lockbox"]
 runs-on = ["linux"]
+# Its PAM module (crates/pam-rivet-lockbox) links Linux-PAM; the daemon needs no library.
+system-deps = ["pam-dev"]
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run
 # rivet copy sync (docs/copy.md).
@@ -46,6 +49,9 @@ short = "A keyring for passwords and keys, encrypted on disk"
 pending = true
 
 [package.metadata.rivet.release]
-channel = "unreleased"
+channel = "alpha"
 tag = "rivet-lockbox-v"
 dist = "rivet-lockbox"
+held = true
+system = true
+freebsd = false

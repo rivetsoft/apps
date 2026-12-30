@@ -341,6 +341,31 @@
       }
     },
     {
+      "id": "lockbox",
+      "title": "Rivet Lockbox",
+      "blurb": "A keyring for passwords and keys, encrypted on disk",
+      "kind": "command",
+      "bin": "rivet-lockbox",
+      "dist": "rivet-lockbox",
+      "tag_prefix": "rivet-lockbox-v",
+      "held": true,
+      "edge_while_held": false,
+      "system": true,
+      "os": [
+        "linux"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-lockbox.svg",
+          "sha256": "d727f40104cd2750f336ffadedeff06da75d9ebff08ccea8a2e219c64dd628dc"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-lockbox-modern.svg",
+          "sha256": "9e8f69847079bba458204aa8aa785d4e1bd119ee94500bffbcdf0b2f3c9ff96b"
+        }
+      }
+    },
+    {
       "id": "mail",
       "title": "Rivet Mail",
       "blurb": "Read and send mail from your accounts, as conversations",
