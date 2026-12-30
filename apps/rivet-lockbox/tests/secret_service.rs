@@ -169,6 +169,9 @@ fn secret_tool_stores_finds_locks_unlocks_and_clears() {
     let Some(mut bus) = Bus::new("tool") else { return };
     bus.start();
     assert!(bus.has_owner("org.freedesktop.secrets"));
+    // Once its own name is there (what bus activation waits for), it already says it answers.
+    let first = String::from_utf8_lossy(&bus.lockbox(&["status"]).stdout).into_owned();
+    assert!(first.contains("Rivet Lockbox answers as the Secret Service."), "{first}");
 
     // No login collection yet: libsecret makes the default one, and the prompt asks for its password.
     bus.answers(&["correct horse battery"]);
