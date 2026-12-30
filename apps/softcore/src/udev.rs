@@ -450,8 +450,12 @@ pub fn init(event_loop: &EventLoop<'static, State>, state: &mut State) -> Result
                 state.set_lid(SwitchToggleEvent::state(toggle) == SwitchState::On);
             }
             if let InputEvent::DeviceAdded { device } = &mut event {
-                let _ = device.config_tap_set_enabled(state.config.tap_to_click);
-                let _ = device.config_scroll_set_natural_scroll_enabled(state.config.natural_scroll);
+                crate::pointers::apply(device, &state.config);
+                state.input_devices.push(device.clone());
+                state.show_leds();
+            }
+            if let InputEvent::DeviceRemoved { device } = &event {
+                state.input_devices.retain(|d| d != device);
             }
             // A tablet's pad (pads.rs): libinput's own events, and the tablet it goes with.
             match &event {

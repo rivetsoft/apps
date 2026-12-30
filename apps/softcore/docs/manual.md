@@ -234,8 +234,10 @@ The plain settings: `gaps`, `gaps_out`, `border`, `radius`, `border_active`,
 `accent`, `follow_desktop_colors`, `background`, `mod`, `default_binds`, `chord_panel`,
 `chord_vim`, `xwayland`, `xkb_layout`,
 `xkb_variant`, `xkb_options`, `repeat_delay`, `repeat_rate`, `sticky_keys`, `slow_keys`,
-`slow_keys_delay`, `bounce_keys`, `bounce_keys_delay`, `tap_to_click`, `lid_off_when_docked`,
-`natural_scroll`, `cursor_theme`, `cursor_size`, `screenshot_dir`, `screenshot_edit`, `gestures`,
+`slow_keys_delay`, `bounce_keys`, `bounce_keys_delay`, `numlock`, `layout_per_window`,
+`tap_to_click`, `tap_and_drag`, `disable_while_typing`, `click_method`, `scroll_method`,
+`natural_scroll`, `mouse_natural_scroll`, `mouse_speed`, `mouse_accel`, `touchpad_speed`,
+`touchpad_accel`, `left_handed`, `middle_click_paste`, `scroll_speed`, `lid_off_when_docked`, `cursor_theme`, `cursor_size`, `screenshot_dir`, `screenshot_edit`, `gestures`,
 `gesture_up_down`, `gesture_speed`, `touch_gestures`, `touch_clicks`, `touch_edge_top`, `touch_edge_bottom`, `touch_output`, `pen_output`, `pen_button_1`, `pen_button_2`, `zoom_follows`, `zoom_step`, `zoom_max`, `session_restore`. `softcore settings` says what each is.
 
 A binding's value is an action, named as niri names them (`focus-column-left`,

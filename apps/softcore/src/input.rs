@@ -384,12 +384,14 @@ impl State {
         }
         let source = event.source();
         let mut frame = AxisFrame::new(event.time()).source(source);
+        // A wheel's clicks go as far as the settings say; fingers on a touchpad are left alone.
+        let far = if source == AxisSource::Wheel { self.config.scroll_speed } else { 1.0 };
         for axis in [Axis::Horizontal, Axis::Vertical] {
-            let amount = event.amount(axis).unwrap_or_else(|| event.amount_v120(axis).unwrap_or(0.0) * 15.0 / 120.0);
+            let amount = far * event.amount(axis).unwrap_or_else(|| event.amount_v120(axis).unwrap_or(0.0) * 15.0 / 120.0);
             if amount != 0.0 {
                 frame = frame.value(axis, amount);
                 if let Some(d) = event.amount_v120(axis) {
-                    frame = frame.v120(axis, d as i32);
+                    frame = frame.v120(axis, (d * far) as i32);
                 }
             } else if source == AxisSource::Finger && event.amount(axis) == Some(0.0) {
                 frame = frame.stop(axis);

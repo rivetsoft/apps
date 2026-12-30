@@ -17,7 +17,7 @@ mod schema;
 
 pub use file::SettingsFile;
 pub use rules::{InputRule, LayerRule, Match, ScratchpadRule, WindowRule, WorkspaceRef, WorkspaceRule, glob, parse_input_rule};
-pub use schema::{Config, EdgeSwipe, Group, Kind, SETTINGS, Setting, check, config_file, setting};
+pub use schema::{Accel, ClickBy, Config, EdgeSwipe, Group, Kind, SETTINGS, Setting, check, config_file, setting};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dir {
