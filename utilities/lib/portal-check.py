@@ -108,7 +108,12 @@ def account():
     code, results = request("Account", "GetUserInformation", ("", {"reason": GLib.Variant("s", "A check")}), "(sa{sv})")
     if code != 0:
         raise RuntimeError("answered %d" % code)
-    return "id %s" % results.get("id")
+    # A sandboxed app gets only a picture that is a file, so there is always one.
+    image = results.get("image", "")
+    path = Gio.File.new_for_uri(image).get_path() if image.startswith("file://") else None
+    if not path or not os.path.isfile(path):
+        raise RuntimeError("image %r is not a file" % image)
+    return "id %s, image %s" % (results.get("id"), os.path.basename(path))
 
 
 def notification():

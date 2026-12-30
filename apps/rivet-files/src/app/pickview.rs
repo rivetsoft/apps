@@ -47,6 +47,10 @@ impl RivetApp {
     /// Cancel and Open / Save. Call before the other panels so it sits outermost.
     pub(super) fn picker_bar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let Some(req) = picker::request() else { return };
+        self.picker_bar_for(ui, ctx, req);
+    }
+
+    fn picker_bar_for(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, req: &picker::Request) {
         let fill = ctx.global_style().visuals.panel_fill;
         let mut accept = false;
         let mut cancel = false;
@@ -73,7 +77,7 @@ impl RivetApp {
             };
             let mut resort = false;
             if narrow {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| resort |= type_list(ui));
+                ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 32.0), egui::Layout::right_to_left(egui::Align::Center), |ui| resort |= type_list(ui));
                 ui.add_space(6.0);
             }
             ui.horizontal(|ui| {
@@ -392,5 +396,43 @@ impl RivetApp {
         self.picked = true;
         picker::finish(Answer { paths, filter: picker::chosen_filter() });
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::Settings;
+
+    /// The Save strip at a window's width: where the name field ends up, and the screen's height.
+    fn name_field_at(width: f32) -> (egui::Rect, f32) {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let dir = std::env::temp_dir().join(format!("rivet-files-pickbar-{}-{width}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut app = RivetApp::new(&cc, Settings::default(), Some(dir.clone()), Some(dir.join("unused.png")), None);
+        let filter = |name: &str, glob: &str| picker::TypeFilter { name: name.into(), globs: vec![glob.into()], mimes: Vec::new() };
+        let req = picker::Request { mode: Mode::Save, name: "page.html".into(), filters: vec![filter("Web page, complete", "*.html"), filter("Text files", "*.txt")], current_filter: Some(0), ..Default::default() };
+        let height = 720.0;
+        let screen = egui::Rect::from_min_size(Pos2::ZERO, Vec2::new(width, height));
+        for _ in 0..3 {
+            let raw = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+            let mut out = ctx.run_ui(raw, |ui| {
+                let ctx = ui.ctx().clone();
+                app.picker_bar_for(ui, &ctx, &req);
+            });
+            out.textures_delta.clear();
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        (ctx.read_response(Id::unique("picker-name")).expect("the name field is drawn").rect, height)
+    }
+
+    #[test]
+    fn the_save_strip_keeps_its_name_field_and_buttons_at_any_width() {
+        for width in [1100.0, 700.0, 640.0, 560.0, 480.0] {
+            let (field, height) = name_field_at(width);
+            assert!(field.top() > height - 140.0 && field.bottom() <= height, "at {width}: the name field is at {field:?}, not along the bottom");
+            assert!(field.right() <= width - 160.0, "at {width}: no room is left for Cancel and Save beside the name field ({field:?})");
+        }
     }
 }

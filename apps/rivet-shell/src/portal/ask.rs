@@ -75,8 +75,9 @@ impl Me {
         Me { id: std::env::var("USER").unwrap_or_default(), name: crate::sys::user_name(), picture: crate::user::face() }
     }
 
-    /// The portal's results: `id`, `name` and `image`, a file:// URI or "" without a picture.
-    /// xdg-desktop-portal needs all three, and fails the request without `image`.
+    /// The portal's results: `id`, `name` and `image`, a file:// URI ("" only when not even a
+    /// stand-in picture could be made). xdg-desktop-portal needs all three, fails the request
+    /// without `image`, and drops an `image` that isn't a file for a sandboxed app.
     pub fn results(&self) -> Vec<(&'static str, String)> {
         vec![("id", self.id.clone()), ("name", self.name.clone()), ("image", self.picture.as_deref().map(file_uri).unwrap_or_default())]
     }
