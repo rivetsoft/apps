@@ -25,6 +25,10 @@ impl Bus {
         Some(Bus { daemon, address })
     }
 
+    pub fn address(&self) -> &str {
+        &self.address
+    }
+
     pub fn connect(&self) -> Connection {
         zbus::blocking::connection::Builder::address(self.address.as_str()).unwrap().build().unwrap()
     }

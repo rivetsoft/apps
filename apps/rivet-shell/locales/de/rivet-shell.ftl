@@ -3176,6 +3176,26 @@ set-input-start = { $name } mit der Sitzung starten
 set-input-start-hint = Sie startet beim Anmelden, und auch X11-Apps können sie nutzen.
 set-input-configure = Einrichten…
 
+## The desktop portal's questions (src/portal)
+portal-allow = Erlauben
+portal-deny = Ablehnen
+portal-open = Öffnen
+portal-open-file = „{ $file }“ öffnen
+portal-open-link = Link öffnen
+portal-open-with = Öffnen mit
+portal-choose-app = Wähle eine App zum Öffnen.
+portal-no-apps = Keine App auf diesem Computer kann das öffnen. Installiere eine passende und versuche es erneut.
+portal-share = Teilen
+portal-share-details = Deinen Namen und dein Bild mit { $app } teilen?
+portal-share-details-unnamed = Deinen Namen und dein Bild mit dieser App teilen?
+portal-share-details-line = Die App kann zeigen, wer du bist, sieht aber dein Passwort nicht.
+portal-add = Hinzufügen
+portal-add-launcher = „{ $name }“ zu deinen Apps hinzufügen?
+portal-launcher-web = Eine Web-App für { $target }.
+portal-launcher-app = { $app } fügt sie dem Starter hinzu.
+portal-launcher-unnamed = Eine App fügt sie dem Starter hinzu.
+portal-launcher-name = Name
+
 ## Settings: system services
 
 sysbus-not-allowed = Nicht geändert, weil das Passwort nicht eingegeben wurde.

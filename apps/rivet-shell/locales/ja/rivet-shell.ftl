@@ -3098,6 +3098,26 @@ set-input-start = セッション開始時に { $name } を起動
 set-input-start-hint = ログイン時に起動し、X11 アプリでも使えます。
 set-input-configure = 設定…
 
+## The desktop portal's questions (src/portal)
+portal-allow = 許可
+portal-deny = 拒否
+portal-open = 開く
+portal-open-file = 「{ $file }」を開く
+portal-open-link = リンクを開く
+portal-open-with = このアプリで開く
+portal-choose-app = 開くアプリを選んでください。
+portal-no-apps = このコンピューターにはこれを開けるアプリがありません。開けるアプリを入れてから、もう一度試してください。
+portal-share = 共有
+portal-share-details = 名前と写真を { $app } と共有しますか？
+portal-share-details-unnamed = 名前と写真をこのアプリと共有しますか？
+portal-share-details-line = あなたが誰かを表示できますが、パスワードは見えません。
+portal-add = 追加
+portal-add-launcher = 「{ $name }」をアプリに追加しますか？
+portal-launcher-web = { $target } の Web アプリです。
+portal-launcher-app = { $app } がランチャーに追加しようとしています。
+portal-launcher-unnamed = アプリがランチャーに追加しようとしています。
+portal-launcher-name = 名前
+
 ## Settings: system services
 
 sysbus-not-allowed = パスワードが入力されなかったため、変更されませんでした。

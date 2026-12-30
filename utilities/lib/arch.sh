@@ -260,6 +260,14 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
   install -Dm644 $APP/data/softcore.portal -t \"\$pkgdir/usr/share/xdg-desktop-portal/portals\"
   install -Dm644 $APP/data/softcore-portals.conf -t \"\$pkgdir/usr/share/xdg-desktop-portal\"
   install -Dm644 $APP/docs/manual.md -t \"\$pkgdir/usr/share/doc/\$pkgname\"" ;;
+        # Rivet Shell: its desktop portal backend (src/portal), which the session bus starts. A
+        # release from before it had one has no files for it.
+        shell)
+            system="
+  if [ -f $APP/data/rivet-shell.portal ]; then
+    install -Dm644 $APP/data/rivet-shell.portal -t \"\$pkgdir/usr/share/xdg-desktop-portal/portals\"
+    install -Dm644 $APP/data/org.freedesktop.impl.portal.desktop.rivetshell.service -t \"\$pkgdir/usr/share/dbus-1/services\"
+  fi" ;;
         greeter)
             install=$DIST_NAME.install
             system="
