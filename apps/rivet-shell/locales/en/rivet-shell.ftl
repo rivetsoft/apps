@@ -3371,3 +3371,57 @@ set-input-not-running = { $name } is installed but not running
 set-input-start = Start { $name } with the session
 set-input-start-hint = It starts when you log in, and X11 apps can use it too.
 set-input-configure = Configure…
+
+## Settings: system services
+
+sysbus-not-allowed = Not changed, because the password wasn't given.
+set-search-menu-search = Search
+set-search-menu-nothing-matches = Nothing matches.
+
+## Settings: Date & Time
+
+settings-date-time = Date & Time
+set-nav-the-clock-and-time-zone = The clock and time zone
+section-clock = Clock
+section-time = Time
+section-time-zone = Time zone
+set-datetime-time = Hours
+set-datetime-24-hour = 24-hour
+set-datetime-12-hour = 12-hour
+set-datetime-date = Date
+set-datetime-no-date = No date
+set-datetime-custom = Custom
+set-datetime-shows-as = Shows as
+set-datetime-automatic-time = Set the time automatically
+set-datetime-no-time-service = No time service is installed.
+set-datetime-automatic-zone = Set the time zone automatically
+set-datetime-automatic-zone-about = Sends your approximate location to Open-Meteo to find the zone.
+set-datetime-zone = Time zone
+set-datetime-reading = Reading…
+find-time-and-date-format = Time and date format
+find-time-and-date-format-words = 24 hour 12 hour am pm clock panel
+find-set-the-time-automatically = Set the time automatically
+find-set-the-time-automatically-words = clock network ntp sync
+find-time-zone = Time zone
+find-time-zone-words = timezone city region location daylight saving
+
+## Settings: Region & Language
+
+settings-region-language = Region & Language
+set-nav-language-and-formats = Your language and formats
+section-language = Language
+section-whole-computer = Whole computer
+set-region-language = Language
+set-region-formats = Formats
+set-region-computers = Same as the computer
+set-region-same-as-language = Same as the language
+set-region-next-sign-in = Applies the next time you sign in.
+set-region-installed-only = Only languages installed on this computer are listed.
+set-region-not-set = Not set
+set-region-use-for-everyone = Use for Everyone
+set-region-everyone-about = Also used for new accounts and the login screen.
+set-region-reading = Reading…
+find-language = Language
+find-language-words = locale translation region english german french spanish japanese chinese
+find-formats = Formats
+find-formats-words = locale numbers dates currency money paper units region

@@ -26,6 +26,10 @@ mod nav;
 mod net_more;
 mod night;
 mod controls;
+mod datetime_page;
+mod region_page;
+mod remote;
+mod search_menu;
 mod appearance;
 mod title_bars;
 mod cursor_pick;
@@ -98,6 +102,10 @@ enum Page {
     Displays,
     /// High contrast, the text size for every app and less motion.
     Accessibility,
+    /// The clock and time zone.
+    DateTime,
+    /// The language and formats: only there where the computer lists its locales.
+    Region,
     Idle,
     Plugins,
     /// Softcore's own settings: only there under Softcore.
@@ -106,7 +114,7 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 26] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Printers, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Accessibility, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
+    const ALL: [Page; 28] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Printers, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Accessibility, Page::DateTime, Page::Region, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
     /// The pages in the sidebar's order, as shown there.
     fn in_order() -> Vec<Page> {
         nav::GROUPS.iter().flat_map(|(_, pages)| pages.iter().copied()).filter(|p| p.shown()).collect()
@@ -116,12 +124,12 @@ impl Page {
     /// that isn't running or for programs that aren't installed. Screenshots show every one.
     fn shown(self) -> bool {
         use std::sync::OnceLock;
-        static HAS: OnceLock<[bool; 4]> = OnceLock::new();
+        static HAS: OnceLock<[bool; 5]> = OnceLock::new();
         let has = |i: usize| {
             HAS.get_or_init(|| {
                 let shot = std::env::args().any(|a| a == "--screenshot");
                 let there = |cmd: &str| shot || crate::browser::on_path(cmd).is_some();
-                [there("nmcli"), there("bluetoothctl") && (shot || std::fs::read_dir("/sys/class/bluetooth").is_ok_and(|mut d| d.next().is_some())), there("pactl"), shot || crate::vpn::any_installed()]
+                [there("nmcli"), there("bluetoothctl") && (shot || std::fs::read_dir("/sys/class/bluetooth").is_ok_and(|mut d| d.next().is_some())), there("pactl"), shot || crate::vpn::any_installed(), shot || crate::region::available()]
             })[i]
         };
         match self {
@@ -130,6 +138,7 @@ impl Page {
             Page::Bluetooth => has(1),
             Page::Sound => has(2),
             Page::Vpn => has(3),
+            Page::Region => has(4),
             _ => true,
         }
     }
@@ -159,6 +168,8 @@ impl Page {
             Page::DefaultApps => Ok("settings-default-apps"),
             Page::Displays => Ok("settings-displays"),
             Page::Accessibility => Ok("settings-accessibility"),
+            Page::DateTime => Ok("settings-date-time"),
+            Page::Region => Ok("settings-region-language"),
             Page::Idle => Ok("settings-idle-lock"),
             Page::Plugins => Ok("settings-plugins"),
             Page::Softcore => Err("Softcore"),
@@ -215,6 +226,8 @@ pub struct SettingsApp {
     vpn: vpn_page::State,
     net: net_more::State,
     printers: printers_page::State,
+    datetime: datetime_page::State,
+    region: region_page::State,
     apps: Vec<DesktopApp>,
     /// The wallpaper folder's pictures and thumbnails.
     picker: crate::wall_pick::Picker,
@@ -465,6 +478,8 @@ impl SettingsApp {
             vpn: vpn_page::State::new(shot_mode),
             net: net_more::State::new(shot_mode),
             printers: printers_page::State::new(shot_mode),
+            datetime: datetime_page::State::new(shot_mode),
+            region: region_page::State::new(shot_mode),
             // Checks: RIVET_SHELL_ACCOUNTS=add opens Add Account on the Online Accounts page.
             // Checks: RIVET_SHELL_CLOUD=none shows a computer not paired yet, =off paired with sync off.
             burrow: burrow_page::State::new(shot_mode),
@@ -755,6 +770,8 @@ impl eframe::App for SettingsApp {
                         Page::Displays => self.displays_page(ui, accent),
                         Page::Printers => self.printers_page(ui),
                         Page::Accessibility => self.access_page(ui, accent),
+                        Page::DateTime => self.datetime_page(ui),
+                        Page::Region => self.region_page(ui),
                         Page::Idle => self.idle_page(ui),
                         Page::Plugins => self.plugins_page(ui),
                         Page::Softcore => self.softcore_page(ui, accent),

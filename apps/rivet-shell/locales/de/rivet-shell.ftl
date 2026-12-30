@@ -3175,3 +3175,57 @@ set-input-not-running = { $name } ist installiert, läuft aber nicht
 set-input-start = { $name } mit der Sitzung starten
 set-input-start-hint = Sie startet beim Anmelden, und auch X11-Apps können sie nutzen.
 set-input-configure = Einrichten…
+
+## Settings: system services
+
+sysbus-not-allowed = Nicht geändert, weil das Passwort nicht eingegeben wurde.
+set-search-menu-search = Suchen
+set-search-menu-nothing-matches = Keine Treffer.
+
+## Settings: Date & Time
+
+settings-date-time = Datum & Uhrzeit
+set-nav-the-clock-and-time-zone = Uhr und Zeitzone
+section-clock = Uhr
+section-time = Uhrzeit
+section-time-zone = Zeitzone
+set-datetime-time = Stundenformat
+set-datetime-24-hour = 24 Stunden
+set-datetime-12-hour = 12 Stunden
+set-datetime-date = Datum
+set-datetime-no-date = Kein Datum
+set-datetime-custom = Eigenes
+set-datetime-shows-as = Anzeige
+set-datetime-automatic-time = Uhrzeit automatisch einstellen
+set-datetime-no-time-service = Es ist kein Zeitdienst installiert.
+set-datetime-automatic-zone = Zeitzone automatisch einstellen
+set-datetime-automatic-zone-about = Sendet deinen ungefähren Standort an Open-Meteo, um die Zone zu finden.
+set-datetime-zone = Zeitzone
+set-datetime-reading = Wird gelesen …
+find-time-and-date-format = Uhrzeit- und Datumsformat
+find-time-and-date-format-words = 24 stunden 12 stunden am pm uhr leiste
+find-set-the-time-automatically = Uhrzeit automatisch einstellen
+find-set-the-time-automatically-words = uhr netzwerk ntp synchronisieren
+find-time-zone = Zeitzone
+find-time-zone-words = stadt region standort sommerzeit
+
+## Settings: Region & Language
+
+settings-region-language = Region & Sprache
+set-nav-language-and-formats = Deine Sprache und Formate
+section-language = Sprache
+section-whole-computer = Ganzer Computer
+set-region-language = Sprache
+set-region-formats = Formate
+set-region-computers = Wie der Computer
+set-region-same-as-language = Wie die Sprache
+set-region-next-sign-in = Gilt ab der nächsten Anmeldung.
+set-region-installed-only = Nur auf diesem Computer installierte Sprachen werden angezeigt.
+set-region-not-set = Nicht festgelegt
+set-region-use-for-everyone = Für alle verwenden
+set-region-everyone-about = Gilt auch für neue Konten und den Anmeldebildschirm.
+set-region-reading = Wird gelesen …
+find-language = Sprache
+find-language-words = region übersetzung englisch deutsch französisch spanisch japanisch chinesisch
+find-formats = Formate
+find-formats-words = zahlen datum währung geld papier einheiten region

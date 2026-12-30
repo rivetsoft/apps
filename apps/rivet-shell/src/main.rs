@@ -62,6 +62,7 @@ mod power_ui;
 mod printers;
 mod quick;
 mod radio;
+mod region;
 mod settings_app;
 mod shot;
 mod softcore;
@@ -71,6 +72,8 @@ mod start_menu;
 mod sound_pop;
 mod style;
 mod sys;
+mod sysbus;
+mod timedate;
 mod toplevel;
 #[cfg(target_os = "freebsd")]
 mod freebsd;

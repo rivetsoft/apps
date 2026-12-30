@@ -3173,3 +3173,57 @@ set-input-not-running = { $name } est installé, mais ne tourne pas
 set-input-start = Démarrer { $name } avec la session
 set-input-start-hint = Elle démarre à la connexion, et les apps X11 peuvent l’utiliser aussi.
 set-input-configure = Configurer…
+
+## Settings: system services
+
+sysbus-not-allowed = Aucun changement : le mot de passe n'a pas été saisi.
+set-search-menu-search = Rechercher
+set-search-menu-nothing-matches = Aucun résultat.
+
+## Settings: Date & Time
+
+settings-date-time = Date et heure
+set-nav-the-clock-and-time-zone = L'horloge et le fuseau horaire
+section-clock = Horloge
+section-time = Heure
+section-time-zone = Fuseau horaire
+set-datetime-time = Format horaire
+set-datetime-24-hour = 24 heures
+set-datetime-12-hour = 12 heures
+set-datetime-date = Date
+set-datetime-no-date = Sans date
+set-datetime-custom = Personnalisé
+set-datetime-shows-as = Affichage
+set-datetime-automatic-time = Régler l'heure automatiquement
+set-datetime-no-time-service = Aucun service d'heure n'est installé.
+set-datetime-automatic-zone = Régler le fuseau horaire automatiquement
+set-datetime-automatic-zone-about = Envoie votre position approximative à Open-Meteo pour trouver le fuseau.
+set-datetime-zone = Fuseau horaire
+set-datetime-reading = Lecture…
+find-time-and-date-format = Format de l'heure et de la date
+find-time-and-date-format-words = 24 heures 12 heures am pm horloge panneau
+find-set-the-time-automatically = Régler l'heure automatiquement
+find-set-the-time-automatically-words = horloge réseau ntp synchroniser
+find-time-zone = Fuseau horaire
+find-time-zone-words = ville région position heure d'été
+
+## Settings: Region & Language
+
+settings-region-language = Région et langue
+set-nav-language-and-formats = Votre langue et vos formats
+section-language = Langue
+section-whole-computer = Tout l'ordinateur
+set-region-language = Langue
+set-region-formats = Formats
+set-region-computers = Comme l'ordinateur
+set-region-same-as-language = Comme la langue
+set-region-next-sign-in = S'applique à la prochaine connexion.
+set-region-installed-only = Seules les langues installées sur cet ordinateur sont proposées.
+set-region-not-set = Non défini
+set-region-use-for-everyone = Utiliser pour tous
+set-region-everyone-about = Sert aussi aux nouveaux comptes et à l'écran de connexion.
+set-region-reading = Lecture…
+find-language = Langue
+find-language-words = région traduction anglais allemand français espagnol japonais chinois
+find-formats = Formats
+find-formats-words = nombres dates monnaie argent papier unités région
