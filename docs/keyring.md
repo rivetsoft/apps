@@ -84,9 +84,13 @@ Key hierarchy, per collection:
    header: the format version, the Argon2id settings and salt, and the lookup key. Lowering the
    settings or swapping the lookup key therefore makes the right password fail; it can never
    make the file open with less work.
-3. Changing the password keeps the data key and the lookup key: a new salt (and today's default
-   settings) wraps the same data key, and the body is sealed again under it with a fresh nonce.
-   A daemon that unlocked the file before the change keeps working with the key it holds.
+3. Changing the password makes a new data key: a new salt (and today's default settings) wraps
+   a fresh data key, and the body is sealed again under it. The lookup key stays, so the
+   fingerprints do too. The old password with a copy of the old file (a backup, a disk image)
+   opens only what the collection held then, and never what's written after the change; the
+   folder keeps no copy the old password opens (below). The daemon that made the change holds
+   the new key; another daemon finds its key no longer opens the file, and locks the collection
+   (below).
 
 Argon2id's default: 64 MiB, 3 passes, 1 lane (RFC 9106's second recommended choice, at one lane
 because the crate computes one). That's about 0.12 seconds on a Ryzen 9 6900HX, and a few times
@@ -159,7 +163,12 @@ Writing: under an advisory lock (`flock` on `.lock` in the folder), read the cur
 from disk (the PAM module may have re-wrapped the key since), write the new file to a temporary
 file 0600 in the same folder, `fsync`, `rename` over the old one, `fsync` the folder. The
 previous file is kept as `<id>.lockbox.bak` so a crash or bug can't cost more than the last
-change. The parser is fuzzed (below).
+change. A password change is the exception: the backup is replaced by the new file too (a hard
+link renamed over it, then the new file renamed into place), so after it nothing in the folder
+opens with the old password. A crash between the two renames leaves the old file in place and
+the new one as the backup, and the next write puts things right. Deleting a file doesn't scrub
+the disk: copies on the disk's free space, in snapshots or in backups stay what they were. The
+parser is fuzzed (below).
 
 ## The daemon
 
@@ -268,8 +277,10 @@ sequenceDiagram
   a pipe, which re-wraps the login collection's key if the old password opens it. If it doesn't
   (the keyring password was already different), or there's no old password (root ran `passwd
   bob`), it changes nothing; the next unlock prompt then says the keyring still uses the old
-  password and offers to change it. A running daemon keeps working: the data key is the same,
-  and it reads the header fresh before each write.
+  password and offers to change it. The change makes a new data key, so a running daemon's key
+  no longer opens the file: it reads the file fresh before each write, and when its key doesn't
+  open it, it locks the collection, refuses that change, and the next use asks for the new
+  password.
 - **The lock screen.** Rivet Shell's lock screen checks the password with PAM as now; on
   success, if the login collection is locked, it passes the same password to
   `UnlockWithPassword`. No change to the lock screen's PAM stack.
