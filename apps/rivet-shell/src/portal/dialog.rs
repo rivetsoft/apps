@@ -16,7 +16,7 @@ use eframe::egui::{self, Align, Color32, Key, Layout, RichText, Vec2};
 use rivet_i18n::t;
 use rivet_look::icons::IconTheme;
 use rivet_look::live::LiveLook;
-use rivet_look::theme::{StatusColors, r_button, r_md};
+use rivet_look::theme::{r_button, r_md};
 use serde_json::{Value as Json, json};
 
 use crate::config::Settings;
@@ -333,7 +333,7 @@ fn picture(q: &Json) -> Option<egui::ColorImage> {
 fn primary(ui: &mut egui::Ui, text: &str) -> egui::Response {
     use egui::class::HasClasses as _;
     let accent = ui.visuals().selection.bg_fill;
-    ui.add(egui::Button::new(RichText::new(text).color(StatusColors::on(accent))).fill(accent).corner_radius(r_button()).with_class(rivet_look::theme::PRIMARY))
+    ui.add(egui::Button::new(RichText::new(text).color(rivet_look::theme::on(accent))).fill(accent).corner_radius(r_button()).with_class(rivet_look::theme::PRIMARY))
 }
 
 impl eframe::App for Dialog {
