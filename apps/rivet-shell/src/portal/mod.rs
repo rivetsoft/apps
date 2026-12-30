@@ -11,6 +11,10 @@
 //! - `org.freedesktop.impl.portal.Print`: which printer, how many copies, which pages; then the
 //!   file the app drew goes to CUPS with `lp` (`print.rs`, and the queues from `printers.rs`,
 //!   which Settings' Printers page uses too).
+//! - `org.freedesktop.impl.portal.Notification`: sent on to the desktop's notification
+//!   service (Rivet Shell's cards), with its buttons and clicks coming back (`notify.rs`).
+//! - `org.freedesktop.impl.portal.Email`: a new message in the person's mail app, through a
+//!   `mailto:` link (`email.rs`).
 //!
 //! The session bus starts it when the portal first asks (its .service file), and it goes after
 //! a while with nothing asked. Each question is a window of its own: a `rivet-shell
@@ -20,6 +24,8 @@
 
 pub mod ask;
 pub mod dialog;
+pub mod email;
+pub mod notify;
 pub mod print;
 
 use std::collections::HashMap;
@@ -56,6 +62,9 @@ pub struct Shared {
     last_used: Arc<Mutex<Option<Instant>>>,
     /// Print settings chosen in PreparePrint, by the token the app brings back to Print.
     tokens: Arc<Mutex<HashMap<u32, print::Job>>>,
+    /// Notifications sent on and not yet closed: (app id, the app's id) to the service's
+    /// number and what its actions stand for.
+    notes: Arc<Mutex<HashMap<(String, String), Sent>>>,
     /// The program that asks, for tests: this one's `portal-dialog` otherwise.
     asker: Option<Arc<PathBuf>>,
 }
@@ -65,8 +74,10 @@ impl Shared {
         *self.last_used.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
     }
 
+    /// A question is on screen, or a notification is up whose buttons need this service to
+    /// tell its app.
     fn busy(&self) -> bool {
-        !self.open.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
+        !self.open.lock().unwrap_or_else(|e| e.into_inner()).is_empty() || !self.notes.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
     }
 
     fn idle(&self) -> bool {
@@ -425,6 +436,137 @@ fn send(fd: std::os::fd::OwnedFd, job: &print::Job, title: &str) -> Result<(), S
     sent
 }
 
+// ------------------------------------------------------------------ Notification
+
+/// A notification sent on: the service's number for it, and its actions.
+struct Sent {
+    id: u32,
+    keys: HashMap<String, notify::Action>,
+}
+
+const NOTIFICATIONS: &str = "org.freedesktop.Notifications";
+const NOTIFICATIONS_PATH: &str = "/org/freedesktop/Notifications";
+const NOTIFICATION: &str = "org.freedesktop.impl.portal.Notification";
+
+struct Notification {
+    shared: Shared,
+}
+
+#[zbus::interface(name = "org.freedesktop.impl.portal.Notification")]
+impl Notification {
+    async fn add_notification(&self, #[zbus(connection)] conn: &zbus::Connection, app_id: String, id: String, notification: Dict) -> zbus::fdo::Result<()> {
+        self.shared.touch();
+        let out = notify::translate(&app_id, &notification, |data| icon_file(&app_id, &id, data));
+        let (name, desktop_icon) = dialog::asker_of(&app_id);
+        let icon = if out.icon.is_empty() { desktop_icon } else { out.icon.clone() };
+        let replaces = self.shared.notes.lock().unwrap_or_else(|e| e.into_inner()).get(&(app_id.clone(), id.clone())).map_or(0, |s| s.id);
+        let reply = conn.call_method(Some(NOTIFICATIONS), NOTIFICATIONS_PATH, Some(NOTIFICATIONS), "Notify", &(name.as_str(), replaces, icon.as_str(), out.summary.as_str(), out.body.as_str(), &out.actions, &out.hints, out.expire)).await.map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
+        let sent: u32 = reply.body().deserialize().map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?;
+        self.shared.notes.lock().unwrap_or_else(|e| e.into_inner()).insert((app_id, id), Sent { id: sent, keys: out.keys });
+        Ok(())
+    }
+
+    async fn remove_notification(&self, #[zbus(connection)] conn: &zbus::Connection, app_id: String, id: String) {
+        let sent = self.shared.notes.lock().unwrap_or_else(|e| e.into_inner()).remove(&(app_id, id));
+        if let Some(s) = sent {
+            let _ = conn.call_method(Some(NOTIFICATIONS), NOTIFICATIONS_PATH, Some(NOTIFICATIONS), "CloseNotification", &(s.id,)).await;
+        }
+    }
+
+    #[zbus(property, name = "SupportedOptions")]
+    fn supported_options(&self) -> Dict {
+        notify::supported()
+    }
+
+    #[zbus(property, name = "version")]
+    fn version(&self) -> u32 {
+        2
+    }
+}
+
+/// An icon sent as bytes or a file descriptor, kept as a file (0600, this person's runtime
+/// folder) for the desktop's service to show, named for the notification so the next one
+/// replaces it.
+fn icon_file(app_id: &str, id: &str, data: &OwnedValue) -> Option<PathBuf> {
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    let bytes: Vec<u8> = match &**data {
+        Value::Fd(fd) => {
+            let fd = std::os::fd::AsFd::as_fd(fd).try_clone_to_owned().ok()?;
+            let mut b = Vec::new();
+            std::fs::File::from(fd).take(4 << 20).read_to_end(&mut b).ok()?;
+            b
+        }
+        _ => Vec::<u8>::try_from(data.try_clone().ok()?).ok()?,
+    };
+    let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from)?.join("rivet-shell-portal");
+    std::fs::create_dir_all(&dir).ok()?;
+    let ext = if bytes.starts_with(b"\x89PNG") {
+        "png"
+    } else if bytes.starts_with(&[0xff, 0xd8]) {
+        "jpg"
+    } else {
+        "svg"
+    };
+    let name: String = format!("{app_id}-{id}").chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).take(120).collect();
+    let file = dir.join(format!("{name}.{ext}"));
+    let _ = std::fs::remove_file(&file);
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&file).ok()?;
+    std::io::Write::write_all(&mut f, &bytes).ok()?;
+    Some(file)
+}
+
+/// Hear the desktop's service: a pressed action goes to its app as the portal's
+/// `ActionInvoked`, and a closed notification is forgotten. Runs until the bus goes.
+fn hear_notifications(conn: zbus::blocking::Connection, shared: Shared) {
+    let rule = |member: &'static str| zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).interface(NOTIFICATIONS).and_then(|b| b.member(member)).map(|b| b.build());
+    let (Ok(invoked), Ok(closed)) = (rule("ActionInvoked"), rule("NotificationClosed")) else { return };
+    let (Ok(a), Ok(c)) = (zbus::blocking::MessageIterator::for_match_rule(invoked, &conn, Some(64)), zbus::blocking::MessageIterator::for_match_rule(closed, &conn, Some(64))) else { return };
+    let (shared2, conn2) = (shared.clone(), conn.clone());
+    std::thread::spawn(move || {
+        for m in c.flatten() {
+            let Ok((id, _reason)) = m.body().deserialize::<(u32, u32)>() else { continue };
+            shared2.notes.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, s| s.id != id);
+        }
+        drop(conn2);
+    });
+    for m in a.flatten() {
+        let Ok((id, key)) = m.body().deserialize::<(u32, String)>() else { continue };
+        let found = shared.notes.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(_, s)| s.id == id).and_then(|((app, nid), s)| Some((app.clone(), nid.clone(), notify::invoked(&s.keys, &key)?)));
+        if let Some((app, nid, (action, parameter))) = found {
+            let _ = conn.emit_signal(None::<&str>, PATH, NOTIFICATION, "ActionInvoked", &(app.as_str(), nid.as_str(), action.as_str(), parameter));
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Email
+
+struct Email;
+
+#[zbus::interface(name = "org.freedesktop.impl.portal.Email")]
+impl Email {
+    async fn compose_email(&self, _handle: OwnedObjectPath, _app_id: String, _parent_window: String, options: Dict) -> (u32, Dict) {
+        let mut to: Vec<String> = get(&options, "addresses").unwrap_or_default();
+        if let Some(a) = get::<String>(&options, "address") {
+            to.insert(0, a);
+        }
+        let message = email::Message { to, cc: get(&options, "cc").unwrap_or_default(), bcc: get(&options, "bcc").unwrap_or_default(), subject: get(&options, "subject"), body: get(&options, "body"), attachments: get(&options, "attachments").unwrap_or_default() };
+        let link = message.mailto();
+        match off_thread(move || rivet_xdg::launch::open_url(&link)).await {
+            Some(Ok(())) => (RESPONSE_OK, Dict::new()),
+            other => {
+                eprintln!("rivet-shell portal: no mail app opened: {other:?}");
+                (RESPONSE_OTHER, Dict::new())
+            }
+        }
+    }
+
+    #[zbus(property, name = "version")]
+    fn version(&self) -> u32 {
+        4
+    }
+}
+
 /// The service on `builder`'s bus, with every interface it answers.
 fn serve(builder: zbus::blocking::connection::Builder<'_>, shared: &Shared) -> zbus::Result<zbus::blocking::Connection> {
     builder
@@ -434,6 +576,8 @@ fn serve(builder: zbus::blocking::connection::Builder<'_>, shared: &Shared) -> z
         .serve_at(PATH, Account { shared: shared.clone() })?
         .serve_at(PATH, DynamicLauncher { shared: shared.clone() })?
         .serve_at(PATH, Print { shared: shared.clone() })?
+        .serve_at(PATH, Notification { shared: shared.clone() })?
+        .serve_at(PATH, Email)?
         .build()
 }
 
@@ -448,6 +592,8 @@ pub fn run() -> std::process::ExitCode {
         }
     };
     shared.touch();
+    let (heard, kept) = (conn.clone(), shared.clone());
+    std::thread::spawn(move || hear_notifications(heard, kept));
     let me = conn.unique_name().map(|n| n.to_string());
     loop {
         std::thread::sleep(Duration::from_secs(20));
@@ -541,6 +687,52 @@ mod tests {
         assert_eq!(get::<f64>(&setup, "Width"), Some(148.0));
         let q: Json = serde_json::from_str(&std::fs::read_to_string(asked).unwrap()).unwrap();
         assert_eq!((q["kind"].as_str(), q["job"]["copies"].as_u64()), (Some("print"), Some(3)));
+    }
+
+    /// App name, replaced number, summary and actions.
+    type Notified = (String, u32, String, Vec<String>);
+
+    /// The desktop's notification service, as far as the portal uses it: it keeps what it's sent.
+    struct FakeNotifications {
+        sent: Arc<Mutex<Vec<Notified>>>,
+    }
+
+    #[zbus::interface(name = "org.freedesktop.Notifications")]
+    impl FakeNotifications {
+        #[allow(clippy::too_many_arguments)]
+        fn notify(&self, app_name: String, replaces_id: u32, _icon: String, summary: String, _body: String, actions: Vec<String>, _hints: HashMap<String, OwnedValue>, _expire: i32) -> u32 {
+            self.sent.lock().unwrap().push((app_name, replaces_id, summary, actions));
+            7
+        }
+
+        fn close_notification(&self, _id: u32) {}
+    }
+
+    #[test]
+    fn a_notification_goes_on_and_its_button_comes_back() {
+        let Some((bus, conn, client, _)) = service(r#"{"answer":"no"}"#) else { return };
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let fake = zbus::blocking::connection::Builder::address(bus.address()).unwrap().name(NOTIFICATIONS).unwrap().serve_at(NOTIFICATIONS_PATH, FakeNotifications { sent: sent.clone() }).unwrap().build().unwrap();
+        let shared = conn.object_server().interface::<_, Notification>(PATH).unwrap().get().shared.clone();
+        let (heard, kept) = (conn.clone(), shared.clone());
+        std::thread::spawn(move || hear_notifications(heard, kept));
+        let rule = zbus::MatchRule::builder().msg_type(zbus::message::Type::Signal).interface(NOTIFICATION).unwrap().member("ActionInvoked").unwrap().build();
+        let mut invoked = zbus::blocking::MessageIterator::for_match_rule(rule, &client, Some(8)).unwrap();
+        let button = HashMap::from([("label", Value::from("Reply")), ("action", Value::from("app.reply")), ("target", Value::from("chat-7"))]);
+        let mut n = HashMap::<&str, Value>::new();
+        n.insert("title", Value::from("New message"));
+        n.insert("buttons", Value::from(vec![button]));
+        client.call_method(Some(BUS_NAME), PATH, Some(NOTIFICATION), "AddNotification", &("org.example.Chat", "m1", n)).unwrap();
+        assert_eq!(sent.lock().unwrap()[0], ("Chat".to_string(), 0, "New message".to_string(), vec!["portal-0".to_string(), "Reply".to_string()]));
+        std::thread::sleep(Duration::from_millis(200));
+        fake.emit_signal(None::<&str>, NOTIFICATIONS_PATH, NOTIFICATIONS, "ActionInvoked", &(7u32, "portal-0")).unwrap();
+        let m = invoked.next().unwrap().unwrap();
+        let (app, id, action, parameter): (String, String, String, Vec<OwnedValue>) = m.body().deserialize().unwrap();
+        assert_eq!((app.as_str(), id.as_str(), action.as_str()), ("org.example.Chat", "m1", "app.reply"));
+        assert_eq!(String::try_from(parameter[0].try_clone().unwrap()).unwrap(), "chat-7");
+        // The same id again replaces it.
+        client.call_method(Some(BUS_NAME), PATH, Some(NOTIFICATION), "AddNotification", &("org.example.Chat", "m1", HashMap::<&str, Value>::from([("title", Value::from("Two messages"))]))).unwrap();
+        assert_eq!(sent.lock().unwrap()[1].1, 7);
     }
 
     #[test]

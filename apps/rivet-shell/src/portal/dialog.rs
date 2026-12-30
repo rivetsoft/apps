@@ -44,6 +44,10 @@ fn pretty(app_id: &str) -> String {
 
 /// The asking app's name and icon: its desktop entry's, else made from its id, else none (an
 /// app outside a sandbox may not say who it is), and the question words it without a name.
+pub fn asker_of(app_id: &str) -> (String, String) {
+    asker(app_id)
+}
+
 fn asker(app_id: &str) -> (String, String) {
     if app_id.is_empty() {
         return (String::new(), String::new());
