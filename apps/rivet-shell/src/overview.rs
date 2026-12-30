@@ -343,7 +343,7 @@ fn contents(ui: &mut egui::Ui, r: Rect, kind: &DashKind, tab: &mut Tab, m: &mut 
         DashKind::Clock => {
             let resp = ui.interact(r, egui::Id::unique("overview-clock"), Sense::click()).role(Role::Button, t!("config-calendar"));
             let now = Local::now();
-            let big = p.layout_no_wrap(now.format("%H:%M").to_string(), ui_font(48.0), v.strong_text_color()); // check-app: allow (as the HUD's clock, 24-hour in every language)
+            let big = p.layout_no_wrap(now.format(rivet_lockscreen::face::time_part(&m.s.clock_format)).to_string(), ui_font(48.0), v.strong_text_color());
             let date = one_line(&p, &crate::ui::weekday_month_day(&now), ui_font(14.0), v.weak_text_color(), r.width() - 2.0 * CARD_PAD);
             let h = big.size().y + date.size().y;
             p.galley(Pos2::new(r.left() + CARD_PAD, r.center().y - h / 2.0), big.clone(), v.strong_text_color());

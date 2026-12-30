@@ -26,6 +26,10 @@ mod nav;
 mod net_more;
 mod night;
 mod controls;
+mod datetime_page;
+mod region_page;
+mod remote;
+mod search_menu;
 mod appearance;
 mod title_bars;
 mod cursor_pick;
@@ -41,6 +45,7 @@ mod sound;
 mod user_page;
 mod vpn_page;
 mod icon_pick;
+mod inputs;
 mod dynamic_icons;
 mod browser_colors;
 mod themed_apps;
@@ -96,8 +101,20 @@ enum Page {
     /// The app for each role: web browser, terminal, music and the rest.
     DefaultApps,
     Displays,
+    /// Layouts, key repeat, the on-screen keyboard and input methods.
+    Keyboard,
+    /// Only there where the shell can set the pointer (Softcore).
+    Mouse,
+    /// Only there with a touchpad, where the shell can set it.
+    Touchpad,
+    /// A pen tablet's or a touchscreen's: only there with one.
+    PenTouch,
     /// High contrast, the text size for every app and less motion.
     Accessibility,
+    /// The clock and time zone.
+    DateTime,
+    /// The language and formats: only there where the computer lists its locales.
+    Region,
     Idle,
     Plugins,
     /// Softcore's own settings: only there under Softcore.
@@ -106,7 +123,7 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 26] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Printers, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Accessibility, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
+    const ALL: [Page; 32] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Printers, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Keyboard, Page::Mouse, Page::Touchpad, Page::PenTouch, Page::Accessibility, Page::DateTime, Page::Region, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
     /// The pages in the sidebar's order, as shown there.
     fn in_order() -> Vec<Page> {
         nav::GROUPS.iter().flat_map(|(_, pages)| pages.iter().copied()).filter(|p| p.shown()).collect()
@@ -116,20 +133,23 @@ impl Page {
     /// that isn't running or for programs that aren't installed. Screenshots show every one.
     fn shown(self) -> bool {
         use std::sync::OnceLock;
-        static HAS: OnceLock<[bool; 4]> = OnceLock::new();
+        static HAS: OnceLock<[bool; 5]> = OnceLock::new();
         let has = |i: usize| {
             HAS.get_or_init(|| {
                 let shot = std::env::args().any(|a| a == "--screenshot");
                 let there = |cmd: &str| shot || crate::browser::on_path(cmd).is_some();
-                [there("nmcli"), there("bluetoothctl") && (shot || std::fs::read_dir("/sys/class/bluetooth").is_ok_and(|mut d| d.next().is_some())), there("pactl"), shot || crate::vpn::any_installed()]
+                [there("nmcli"), there("bluetoothctl") && (shot || std::fs::read_dir("/sys/class/bluetooth").is_ok_and(|mut d| d.next().is_some())), there("pactl"), shot || crate::vpn::any_installed(), shot || crate::region::available()]
             })[i]
         };
         match self {
-            Page::Softcore => softcore_page::available(),
+            Page::Softcore | Page::Mouse => softcore_page::available(),
+            Page::Touchpad => softcore_page::available() && inputs::plugged().touchpad,
+            Page::PenTouch => softcore_page::available() && (inputs::plugged().tablet || inputs::plugged().touchscreen),
             Page::Network => has(0),
             Page::Bluetooth => has(1),
             Page::Sound => has(2),
             Page::Vpn => has(3),
+            Page::Region => has(4),
             _ => true,
         }
     }
@@ -159,6 +179,12 @@ impl Page {
             Page::DefaultApps => Ok("settings-default-apps"),
             Page::Displays => Ok("settings-displays"),
             Page::Accessibility => Ok("settings-accessibility"),
+            Page::Keyboard => Ok("settings-keyboard"),
+            Page::Mouse => Ok("settings-mouse"),
+            Page::Touchpad => Ok("settings-touchpad"),
+            Page::PenTouch => Ok("settings-pen-touch"),
+            Page::DateTime => Ok("settings-date-time"),
+            Page::Region => Ok("settings-region-language"),
             Page::Idle => Ok("settings-idle-lock"),
             Page::Plugins => Ok("settings-plugins"),
             Page::Softcore => Err("Softcore"),
@@ -215,6 +241,9 @@ pub struct SettingsApp {
     vpn: vpn_page::State,
     net: net_more::State,
     printers: printers_page::State,
+    datetime: datetime_page::State,
+    region: region_page::State,
+    inputs: inputs::Inputs,
     apps: Vec<DesktopApp>,
     /// The wallpaper folder's pictures and thumbnails.
     picker: crate::wall_pick::Picker,
@@ -461,10 +490,13 @@ impl SettingsApp {
             sound: sound::State::new(shot_mode),
             defaults: Default::default(),
             editor: (None, None),
-            user: Default::default(),
+            user: user_page::State::new(shot_mode),
             vpn: vpn_page::State::new(shot_mode),
             net: net_more::State::new(shot_mode),
             printers: printers_page::State::new(shot_mode),
+            datetime: datetime_page::State::new(shot_mode),
+            region: region_page::State::new(shot_mode),
+            inputs: inputs::Inputs::new(),
             // Checks: RIVET_SHELL_ACCOUNTS=add opens Add Account on the Online Accounts page.
             // Checks: RIVET_SHELL_CLOUD=none shows a computer not paired yet, =off paired with sync off.
             burrow: burrow_page::State::new(shot_mode),
@@ -753,8 +785,14 @@ impl eframe::App for SettingsApp {
                         Page::Clipboard => self.clipboard_page(ui),
                         Page::DefaultApps => self.default_apps_page(ui),
                         Page::Displays => self.displays_page(ui, accent),
+                        Page::Keyboard => self.keyboard_page(ui),
+                        Page::Mouse => self.mouse_page(ui),
+                        Page::Touchpad => self.touchpad_page(ui),
+                        Page::PenTouch => self.pen_page(ui),
                         Page::Printers => self.printers_page(ui),
                         Page::Accessibility => self.access_page(ui, accent),
+                        Page::DateTime => self.datetime_page(ui),
+                        Page::Region => self.region_page(ui),
                         Page::Idle => self.idle_page(ui),
                         Page::Plugins => self.plugins_page(ui),
                         Page::Softcore => self.softcore_page(ui, accent),
@@ -1606,7 +1644,12 @@ impl SettingsApp {
         match want {
             Want::Wallpaper => self.set_wall(p.to_string_lossy().into_owned()),
             Want::WallpaperFolder => self.set_wall_dir(&p),
-            Want::Face => self.user.said = crate::user::set_face(&p).err().map(|e| t!("settings-that-picture-couldnt-be-used", e = e.to_string())),
+            Want::Face => {
+                self.user.said = crate::user::set_face(&p).err().map(|e| t!("settings-that-picture-couldnt-be-used", e = e.to_string()));
+                if self.user.said.is_none() {
+                    self.share_picture(ctx);
+                }
+            }
             Want::Profile(screen) => self.chose_profile(&screen, &p),
             Want::LauncherIcon => self.s.launcher_custom = p.to_string_lossy().into_owned(),
             Want::RivetIcon => self.s.appmenu_custom = p.to_string_lossy().into_owned(),

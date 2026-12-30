@@ -193,9 +193,23 @@ pub const SETTINGS: &[Setting] = &[
     s("slow_keys_delay", Group::Keyboard, "Slow keys delay", "How long a key is held before it counts, in milliseconds.", Kind::Int { min: 50, max: 2000 }, "300"),
     s("bounce_keys", Group::Keyboard, "Bounce keys", "A key pressed again right after it was let go is ignored.", Kind::Bool, "false"),
     s("bounce_keys_delay", Group::Keyboard, "Bounce keys delay", "How long after a key is let go a second press of it is ignored, in milliseconds.", Kind::Int { min: 50, max: 2000 }, "300"),
+    s("numlock", Group::Keyboard, "Num Lock on", "Num Lock is on when you sign in.", Kind::Bool, "false"),
+    s("layout_per_window", Group::Keyboard, "A layout for each window", "Each window keeps the keyboard layout it was last typed in with. Off: one layout for everything.", Kind::Bool, "false"),
     s("lid_off_when_docked", Group::Windows, "Closing the lid turns the laptop's screen off", "When another display is connected: its workspaces move there until the lid opens.", Kind::Bool, "true"),
     s("tap_to_click", Group::Pointer, "Tap to click", "On touchpads.", Kind::Bool, "true"),
-    s("natural_scroll", Group::Pointer, "Natural scrolling", "The page follows the fingers.", Kind::Bool, "false"),
+    s("natural_scroll", Group::Pointer, "Natural scrolling", "The page moves with your fingers. Mice too, unless the next setting says otherwise.", Kind::Bool, "false"),
+    s("mouse_natural_scroll", Group::Pointer, "Natural scrolling with a mouse", "same: as Natural scrolling is set.", Kind::Choice(&["same", "on", "off"]), "same"),
+    s("tap_and_drag", Group::Pointer, "Tap and drag", "On a touchpad, tap, then touch again and move to drag.", Kind::Bool, "true"),
+    s("disable_while_typing", Group::Pointer, "Ignore the touchpad while typing", "", Kind::Bool, "true"),
+    s("click_method", Group::Pointer, "Clicking a touchpad", "default: the touchpad's own. areas: where it's pressed picks the button. fingers: how many fingers press picks it.", Kind::Choice(&["default", "areas", "fingers"]), "default"),
+    s("scroll_method", Group::Pointer, "Scrolling on a touchpad", "two-finger: with two fingers. edge: with one finger along the right edge.", Kind::Choice(&["two-finger", "edge"]), "two-finger"),
+    s("mouse_speed", Group::Pointer, "Mouse speed", "0 is usual, -1 slowest, 1 fastest.", Kind::Float { min: -1.0, max: 1.0, step: 0.05 }, "0"),
+    s("mouse_accel", Group::Pointer, "Mouse acceleration", "default: the mouse's own. adaptive: faster moves go farther. flat: the same distance at any speed.", Kind::Choice(&["default", "adaptive", "flat"]), "default"),
+    s("touchpad_speed", Group::Pointer, "Touchpad speed", "0 is usual, -1 slowest, 1 fastest.", Kind::Float { min: -1.0, max: 1.0, step: 0.05 }, "0"),
+    s("touchpad_accel", Group::Pointer, "Touchpad acceleration", "The same choices as the mouse's.", Kind::Choice(&["default", "adaptive", "flat"]), "default"),
+    s("left_handed", Group::Pointer, "Left-handed buttons", "The right button clicks and the left one opens menus.", Kind::Bool, "false"),
+    s("middle_click_paste", Group::Pointer, "Middle-click paste", "The middle button pastes what is selected.", Kind::Bool, "true"),
+    s("scroll_speed", Group::Pointer, "Mouse wheel speed", "1 is usual, 2 twice as far.", Kind::Float { min: 0.25, max: 4.0, step: 0.25 }, "1"),
     s("screenshot_dir", Group::Look, "Where screenshots go", "A folder. Empty: Screenshots in your Pictures.", Kind::Text, ""),
     s("screenshot_edit", Group::Look, "Marks screenshots up", "The program E opens a screenshot in, as it is chosen. The picture's file is added to the end. Empty: none.", Kind::Text, "rivet-snip --replace"),
     s("cursor_theme", Group::Pointer, "Cursor theme", "Empty: Rivet's own for the style. system: the desktop's. Or a theme's name, such as rivet-retro.", Kind::Text, ""),
@@ -210,8 +224,8 @@ pub const SETTINGS: &[Setting] = &[
     s("touch_edge_bottom", Group::Gestures, "Swipe up from the bottom edge", "A swipe from the bottom edge of a touchscreen.", Kind::Choice(&["nothing", "overview", "launcher"]), "launcher"),
     s("touch_output", Group::Gestures, "Touchscreen's display", "The display a touchscreen lies over, by its name, such as eDP-1. Empty: the laptop's own screen, else the first.", Kind::Text, ""),
     s("pen_output", Group::Pen, "Tablet's display", "The display a pen tablet draws on, by its name, such as DP-1. Empty: the laptop's own screen, else the first.", Kind::Text, ""),
-    s("pen_button_1", Group::Pen, "First pen button", "What the button nearer the tip clicks as in apps that don't take pens. Apps that take pens get the button itself.", Kind::Choice(&["right", "middle", "back", "forward", "nothing"]), "right"),
-    s("pen_button_2", Group::Pen, "Second pen button", "What the button farther from the tip clicks as in apps that don't take pens.", Kind::Choice(&["right", "middle", "back", "forward", "nothing"]), "middle"),
+    s("pen_button_1", Group::Pen, "Lower pen button", "What it clicks as in apps that don't take pens. Apps that take pens get the button itself.", Kind::Choice(&["right", "middle", "back", "forward", "nothing"]), "right"),
+    s("pen_button_2", Group::Pen, "Upper pen button", "What it clicks as in apps that don't take pens. Apps that take pens get the button itself.", Kind::Choice(&["right", "middle", "back", "forward", "nothing"]), "middle"),
     s("zoom_follows", Group::Zoom, "Zoom follows", "pointer: the view moves when the pointer nears its edge. focus: it jumps to a window as it takes the focus. both: whichever moved last.", Kind::Choice(&["both", "pointer", "focus"]), "both"),
     s("zoom_step", Group::Zoom, "Zoom step", "How much each zoom in or out adds to the size, where 1 is the usual size.", Kind::Float { min: 0.1, max: 2.0, step: 0.1 }, "0.5"),
     s("zoom_max", Group::Zoom, "Maximum zoom", "How many times larger the screen can get.", Kind::Float { min: 1.5, max: 20.0, step: 0.5 }, "8"),
@@ -262,6 +276,32 @@ pub fn check(s: &Setting, v: &str) -> Result<(), String> {
 pub fn config_file() -> PathBuf {
     let var = |k: &str| std::env::var_os(k).map(PathBuf::from).filter(|p| !p.as_os_str().is_empty());
     var("SOFTCORE_CONFIG").unwrap_or_else(|| var("XDG_CONFIG_HOME").or_else(|| var("HOME").map(|h| h.join(".config"))).unwrap_or_else(|| PathBuf::from(".config")).join("softcore/settings"))
+}
+
+/// How the pointer's speed follows the hand's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Accel {
+    Adaptive,
+    Flat,
+}
+
+impl Accel {
+    fn named(v: &str) -> Option<Accel> {
+        match v {
+            "adaptive" => Some(Accel::Adaptive),
+            "flat" => Some(Accel::Flat),
+            _ => None,
+        }
+    }
+}
+
+/// How a touchpad that presses as one piece tells which button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ClickBy {
+    #[default]
+    Default,
+    Areas,
+    Fingers,
 }
 
 /// The settings as values.
@@ -339,6 +379,23 @@ pub struct Config {
     pub xkb_options: String,
     pub natural_scroll: bool,
     pub tap_to_click: bool,
+    /// None: as `natural_scroll`.
+    pub mouse_natural_scroll: Option<bool>,
+    pub tap_and_drag: bool,
+    pub disable_while_typing: bool,
+    pub click_method: ClickBy,
+    /// Scrolling with a finger along the edge, not two fingers.
+    pub edge_scroll: bool,
+    pub mouse_speed: f64,
+    /// None: the device's own.
+    pub mouse_accel: Option<Accel>,
+    pub touchpad_speed: f64,
+    pub touchpad_accel: Option<Accel>,
+    pub left_handed: bool,
+    pub middle_click_paste: bool,
+    pub scroll_speed: f64,
+    pub numlock: bool,
+    pub layout_per_window: bool,
     pub lid_off_when_docked: bool,
     /// Three and four fingers on a touchpad are Softcore's.
     pub gestures: bool,
@@ -456,6 +513,20 @@ impl Default for Config {
             xkb_options: String::new(),
             natural_scroll: false,
             tap_to_click: true,
+            mouse_natural_scroll: None,
+            tap_and_drag: true,
+            disable_while_typing: true,
+            click_method: ClickBy::Default,
+            edge_scroll: false,
+            mouse_speed: 0.0,
+            mouse_accel: None,
+            touchpad_speed: 0.0,
+            touchpad_accel: None,
+            left_handed: false,
+            middle_click_paste: true,
+            scroll_speed: 1.0,
+            numlock: false,
+            layout_per_window: false,
             lid_off_when_docked: true,
             gestures: true,
             gesture_up_down_overview: false,
@@ -770,6 +841,26 @@ impl Config {
             "tap_to_click" => self.tap_to_click = boolean(),
             "lid_off_when_docked" => self.lid_off_when_docked = boolean(),
             "natural_scroll" => self.natural_scroll = boolean(),
+            "mouse_natural_scroll" => self.mouse_natural_scroll = (v != "same").then(|| v == "on"),
+            "tap_and_drag" => self.tap_and_drag = boolean(),
+            "disable_while_typing" => self.disable_while_typing = boolean(),
+            "click_method" => {
+                self.click_method = match v {
+                    "areas" => ClickBy::Areas,
+                    "fingers" => ClickBy::Fingers,
+                    _ => ClickBy::Default,
+                }
+            }
+            "scroll_method" => self.edge_scroll = v == "edge",
+            "mouse_speed" => self.mouse_speed = v.parse().unwrap_or(0.0),
+            "mouse_accel" => self.mouse_accel = Accel::named(v),
+            "touchpad_speed" => self.touchpad_speed = v.parse().unwrap_or(0.0),
+            "touchpad_accel" => self.touchpad_accel = Accel::named(v),
+            "left_handed" => self.left_handed = boolean(),
+            "middle_click_paste" => self.middle_click_paste = boolean(),
+            "scroll_speed" => self.scroll_speed = v.parse().unwrap_or(1.0),
+            "numlock" => self.numlock = boolean(),
+            "layout_per_window" => self.layout_per_window = boolean(),
             "cursor_theme" => self.cursor_theme = v.to_string(),
             "screenshot_dir" => self.screenshot_dir = v.to_string(),
             "screenshot_edit" => self.screenshot_edit = v.to_string(),

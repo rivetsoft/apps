@@ -32,7 +32,7 @@ use smithay::wayland::output::OutputHandler;
 use smithay::wayland::pointer_constraints::PointerConstraintsHandler;
 use smithay::wayland::selection::SelectionHandler;
 use smithay::wayland::selection::data_device::{DataDeviceHandler, DataDeviceState, WaylandDndGrabHandler, set_data_device_focus};
-use smithay::wayland::selection::primary_selection::{PrimarySelectionHandler, PrimarySelectionState, set_primary_focus};
+use smithay::wayland::selection::primary_selection::{PrimarySelectionHandler, PrimarySelectionState, clear_primary_selection, set_primary_focus};
 use smithay::wayland::selection::wlr_data_control::{DataControlHandler, DataControlState};
 use smithay::wayland::session_lock::{LockSurface, SessionLockHandler, SessionLockManagerState, SessionLocker};
 use smithay::wayland::shell::wlr_layer::{KeyboardInteractivity, Layer, LayerSurface as WlrLayerSurface, LayerSurfaceData, WlrLayerShellHandler, WlrLayerShellState};
@@ -508,6 +508,11 @@ impl SeatHandler for State {
         set_data_device_focus(&self.dh, seat, client.clone());
         set_primary_focus(&self.dh, seat, client);
         self.pads_follow(focused);
+        self.follow_keyboard_layout(focused.cloned());
+    }
+
+    fn led_state_changed(&mut self, _seat: &Seat<Self>, state: smithay::input::keyboard::LedState) {
+        self.light(state);
     }
 }
 
@@ -551,6 +556,14 @@ impl smithay::wayland::input_method::InputMethodHandler for State {
 impl SelectionHandler for State {
     /// A screenshot on the clipboard, as a PNG.
     type SelectionUserData = std::sync::Arc<[u8]>;
+
+    /// With middle-click paste off, what an app offers for it is taken back at once.
+    fn new_selection(&mut self, ty: smithay::wayland::selection::SelectionTarget, source: Option<smithay::wayland::selection::SelectionSource>, _seat: Seat<Self>) {
+        if ty == smithay::wayland::selection::SelectionTarget::Primary && source.is_some() && !self.config.middle_click_paste {
+            // Once the selection has been taken, which is after this returns.
+            self.handle.insert_idle(|state| clear_primary_selection(&state.dh, &state.seat));
+        }
+    }
 
     fn send_selection(&mut self, _ty: smithay::wayland::selection::SelectionTarget, _mime_type: String, fd: std::os::fd::OwnedFd, _seat: Seat<Self>, data: &Self::SelectionUserData) {
         // A reader may take its time, or leave half way: not on the compositor's own thread.
