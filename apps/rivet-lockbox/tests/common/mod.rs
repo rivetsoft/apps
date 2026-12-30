@@ -55,16 +55,17 @@ impl Bus {
         }
         let dir = std::env::temp_dir().join(format!("rivet-lockbox-it-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        for d in ["home", "data", "config", "runtime", "prompter"] {
+        for d in ["home", "data", "config", "runtime", "prompter", "services"] {
             std::fs::create_dir_all(dir.join(d)).unwrap();
         }
         let socket = dir.join("bus");
         let config = format!(
             "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN\" \"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd\">
-<busconfig><type>session</type><listen>unix:path={}</listen><auth>EXTERNAL</auth>
+<busconfig><type>session</type><listen>unix:path={}</listen><auth>EXTERNAL</auth><servicedir>{}</servicedir>
 <limit name=\"max_match_rules_per_connection\">100000</limit>
 <policy context=\"default\"><allow send_destination=\"*\" eavesdrop=\"true\"/><allow eavesdrop=\"true\"/><allow own=\"*\"/></policy></busconfig>",
-            socket.display()
+            socket.display(),
+            dir.join("services").display()
         );
         std::fs::write(dir.join("bus.conf"), config).unwrap();
         let bus = Command::new("dbus-daemon").arg(format!("--config-file={}", dir.join("bus.conf").display())).arg("--nofork").stdout(Stdio::null()).spawn().unwrap();
@@ -96,6 +97,14 @@ impl Bus {
     pub fn start(&mut self) {
         self.daemon = Some(self.command(BIN).spawn().unwrap());
         self.wait_for("org.rivetsoft.Lockbox1");
+    }
+
+    /// Makes `name` one the bus starts `exec` for, as an installed activation file does.
+    #[allow(dead_code)]
+    pub fn activates(&self, name: &str, exec: &str) {
+        std::fs::write(self.dir.join("services").join(format!("{name}.service")), format!("[D-BUS Service]\nName={name}\nExec={exec}\n")).unwrap();
+        let out = self.command("gdbus").args(["call", "--address", &self.address, "--dest", "org.freedesktop.DBus", "--object-path", "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.ReloadConfig"]).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     }
 
     pub fn has_owner(&self, name: &str) -> bool {

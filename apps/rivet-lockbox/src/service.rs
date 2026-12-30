@@ -947,7 +947,16 @@ impl OwnObj {
     /// client: (added, already here). Its own prompt unlocks it; Rivet Lockbox's unlocks (or
     /// makes) the login collection first.
     async fn import(&self, #[zbus(header)] hdr: Header<'_>, #[zbus(connection)] conn: &Connection) -> Result<(u32, u32)> {
-        let other = owner(conn, crate::import::SECRETS_NAME).await;
+        let mut other = owner(conn, crate::import::SECRETS_NAME).await;
+        if other.is_empty() {
+            // Waiting for an import, nothing has asked for the other keyring yet: the bus starts it.
+            if let Ok(bus) = zbus::fdo::DBusProxy::new(conn).await
+                && let Ok(name) = zbus::names::WellKnownName::try_from(crate::import::SECRETS_NAME)
+            {
+                let _ = bus.start_service_by_name(name, 0).await;
+            }
+            other = owner(conn, crate::import::SECRETS_NAME).await;
+        }
         if other.is_empty() || other == conn.unique_name().map(|n| n.to_string()).unwrap_or_default() {
             return Err(fdo(zbus::fdo::Error::Failed("no other keyring answers as the Secret Service".into())));
         }
