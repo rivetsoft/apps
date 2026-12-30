@@ -36,6 +36,7 @@ mod dock_ui;
 mod find;
 mod glyph;
 mod greeter;
+mod login_screen;
 mod guard;
 mod idle;
 mod ipc;

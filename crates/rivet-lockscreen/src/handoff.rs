@@ -193,6 +193,56 @@ pub fn full_name() -> String {
 
 // ------------------------------------------------------------------ the greeter's side
 
+/// The accounts left off the login screen, one login to a line. Trusted only from root, which
+/// writes it (`rivet-greeter configure`): anyone may add a file to the shared folder.
+pub const HIDDEN: &str = ".hidden";
+
+pub fn hidden() -> Vec<String> {
+    hidden_in(&dir())
+}
+
+fn hidden_in(root: &Path) -> Vec<String> {
+    // A folder named by RIVET_GREETER_DIR is this account's own, for checks.
+    let owner = if root == Path::new(DIR) { 0 } else { unsafe { libc::geteuid() } };
+    read_own(&root.join(HIDDEN), owner).map(|t| t.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect()).unwrap_or_default()
+}
+
+/// Leave the desktop this person signs in to unless they pick another at the login screen.
+pub fn leave_session(command: &str) -> Result<(), String> {
+    let root = dir();
+    let login = crate::login_name();
+    if !root.is_dir() || login.is_empty() {
+        return Ok(());
+    }
+    let dir = root.join(&login);
+    own_folder(&dir)?;
+    let tmp = dir.join(".session.new");
+    std::fs::write(&tmp, command).and_then(|_| std::fs::rename(&tmp, dir.join("session"))).map_err(|e| format!("Couldn't write session ({e})"))
+}
+
+/// The accounts the login screen can list, hidden or not: each one's login and name.
+pub fn accounts() -> Vec<(String, String)> {
+    accounts_in(&std::fs::read_to_string("/etc/passwd").unwrap_or_default())
+}
+
+pub fn accounts_in(passwd: &str) -> Vec<(String, String)> {
+    passwd
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split(':').collect();
+            let (login, uid, gecos, shell) = (*f.first()?, f.get(2)?.parse::<u32>().ok()?, *f.get(4)?, *f.get(6)?);
+            let listed = (1000..60000).contains(&uid) && !shell.ends_with("nologin") && !shell.ends_with("false");
+            let name = gecos.split(',').next().map(str::trim).filter(|g| !g.is_empty()).unwrap_or(login);
+            listed.then(|| (login.to_string(), name.to_string()))
+        })
+        .collect()
+}
+
+/// The command of the session running now, when it's one of the installed ones.
+pub fn session_now() -> Option<String> {
+    current_session()
+}
+
 /// The people who can sign in (accounts with a home and a real shell), the one who changed
 /// their wallpaper last first. Anyone who hasn't left a wallpaper gets Rivet's own, when it's
 /// installed.
@@ -202,6 +252,7 @@ pub fn people() -> Vec<Person> {
 
 fn people_in(passwd: &str, root: &Path, default_wallpaper: Option<PathBuf>) -> Vec<Person> {
     let fallback = sessions().into_iter().next().map(|s| s.exec).unwrap_or_default();
+    let hidden = hidden_in(root);
     let mut out: Vec<(Person, Option<SystemTime>)> = passwd
         .lines()
         .filter_map(|l| {
@@ -226,6 +277,10 @@ fn people_in(passwd: &str, root: &Path, default_wallpaper: Option<PathBuf>) -> V
             Some((Person { login: login.to_string(), name, look: Look::from_text(&read("look")), wallpaper, faces, session: command(&session) }, changed))
         })
         .collect();
+    // Never everyone: with nobody listed, nobody could sign in.
+    if out.iter().any(|(p, _)| !hidden.contains(&p.login)) {
+        out.retain(|(p, _)| !hidden.contains(&p.login));
+    }
     out.sort_by_key(|(_, changed)| std::cmp::Reverse(*changed));
     out.into_iter().map(|(p, _)| p).collect()
 }
@@ -391,6 +446,19 @@ mod tests {
         assert_eq!(people_in(&passwd, &dir, None)[0].session, ["chosen-desktop"]);
         at(&left, 3_000);
         assert_eq!(people_in(&passwd, &dir, None)[0].session, ["left-desktop", "--x"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn hidden_accounts_are_left_off_but_never_all_of_them() {
+        let dir = std::env::temp_dir().join(format!("rivet-greeter-hidden-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let passwd = "sam:x:1000:1000:Sam:/home/sam:/bin/bash\nkim:x:1001:1001:Kim:/home/kim:/bin/bash\n";
+        let names = |dir: &Path| people_in(passwd, dir, None).into_iter().map(|p| p.login).collect::<Vec<_>>();
+        std::fs::write(dir.join(HIDDEN), "kim\n").unwrap();
+        assert_eq!(names(&dir), ["sam"]);
+        std::fs::write(dir.join(HIDDEN), "kim\nsam\n").unwrap();
+        assert_eq!(names(&dir).len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

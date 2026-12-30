@@ -64,6 +64,25 @@ With Sway, put `exec "rivet-greeter; swaymsg exit"` in a file and use
 `command = "sway --config FILE"`. Then change your wallpaper (or run `rivet-greeter sync`) so
 yours is there, and restart greetd.
 
+## From Rivet Shell's Settings
+
+With Rivet Greeter installed, Settings has a Login Screen page. Its changes to greetd's settings
+go through `rivet-greeter configure` as root:
+
+```sh
+sudo rivet-greeter configure --use                  # greetd shows Rivet Greeter
+sudo rivet-greeter configure --auto sam softcore-session   # sign sam in without asking
+sudo rivet-greeter configure --no-auto
+sudo rivet-greeter configure --hide kim             # leave kim off the login screen
+sudo rivet-greeter configure --undo                 # put back greetd's previous settings
+```
+
+The desktop given to `--auto` is a session file's `Exec` line, as written there. Before writing,
+the new file is checked the way greetd reads it (a comment on the same line as a value stops
+greetd starting), and the previous file is kept as `config.toml.rivet-backup` (or
+`greetd.conf.rivet-backup`, where greetd reads that file instead). None of this changes which
+login manager the computer starts.
+
 ## Your wallpaper without Rivet Shell
 
 ```sh

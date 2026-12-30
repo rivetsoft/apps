@@ -1025,6 +1025,10 @@ pub struct Settings {
     /// (empty: this one). A panel's own is in its settings.
     pub font: String,
     pub launcher_font: String,
+    /// The login screen takes this person's wallpaper and colors as they change.
+    pub greeter_follow: bool,
+    /// The desktop the login screen offers first, as its session's command (empty: the last used).
+    pub greeter_session: String,
     /// The panels' and the dock's look (each can change any of it).
     pub look: crate::style::Style,
     // ---- wallpaper and colours
@@ -1338,6 +1342,8 @@ impl Default for Settings {
             color_use: 1,
             font: String::new(),
             launcher_font: String::new(),
+            greeter_follow: true,
+            greeter_session: String::new(),
             look: crate::style::Style::default(),
             wallpaper: String::new(),
             wallpaper_dir: default_wallpaper_dir(),
@@ -1851,6 +1857,8 @@ impl Settings {
                 "dock_places" => self.dock_places = b,
                 "blur" => self.blur = b,
                 "settings_view" => self.settings_simple = v == "simple",
+                "greeter_follow" => self.greeter_follow = v != "false",
+                "greeter_session" => self.greeter_session = v.to_string(),
                 "border_panels" => self.border_panels = b,
                 "border_popups" => self.border_popups = b,
                 "bar_light" => self.bar_light = b,
@@ -2038,6 +2046,7 @@ impl Settings {
         ));
         t.push_str(&format!("dock_places={}\nblur={}\n", self.dock_places, self.blur));
         t.push_str(&format!("settings_view={}\n", if self.settings_simple { "simple" } else { "advanced" }));
+        t.push_str(&format!("greeter_follow={}\ngreeter_session={}\n", self.greeter_follow, self.greeter_session.replace('\n', " ")));
         t.push_str(&format!("border_panels={}\nborder_popups={}\nborder_windows={}\n", self.border_panels, self.border_popups, self.border_windows));
         t.push_str(&format!("bar_light={}\nbar_sweep={}\npopup_motion={}\npopup_spring={}\n", self.bar_light, self.bar_sweep, self.popup_motion.name(), self.popup_spring.name()));
         t.push_str(&format!("launch_rows={}\nlaunch_cols={}\n", self.launch_rows, self.launch_cols));

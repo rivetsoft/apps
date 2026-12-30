@@ -22,6 +22,12 @@ pub fn publish(s: &Settings, colors: [[u8; 3]; 3]) {
     if !dir().is_dir() {
         return;
     }
+    let pinned = s.greeter_session.clone();
+    if !s.greeter_follow {
+        // The look stays as it was left; the desktop chosen in Settings still counts.
+        std::thread::spawn(move || leave_pinned(&pinned));
+        return;
+    }
     let mut look = s.lock_look();
     look.accent = colors[0];
     look.secondary = Some(colors[1]);
@@ -37,7 +43,14 @@ pub fn publish(s: &Settings, colors: [[u8; 3]; 3]) {
             libc::setpriority(libc::PRIO_PROCESS, libc::gettid() as libc::id_t, 19)
         };
         let _ = rivet_lockscreen::handoff::publish(&look, &name, wallpaper.as_deref());
+        leave_pinned(&pinned);
     });
+}
+
+fn leave_pinned(session: &str) {
+    if !session.is_empty() {
+        let _ = rivet_lockscreen::handoff::leave_session(session);
+    }
 }
 
 /// This wallpaper, as it is on disk now, was the last one left for the greeter: when only the

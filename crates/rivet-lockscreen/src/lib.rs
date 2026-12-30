@@ -18,6 +18,7 @@
 
 pub mod face;
 pub mod greetd;
+pub mod greetd_config;
 pub mod handoff;
 pub mod look;
 mod modern;

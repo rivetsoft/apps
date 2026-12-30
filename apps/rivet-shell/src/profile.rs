@@ -137,7 +137,7 @@ pub const AREAS: &[(&str, &[&str])] = &[
 /// of this computer's files the launcher finds.
 #[cfg(test)]
 pub const LEFT_OUT: &[&str] =
-    &["wallpaper_dir", "wallpaper_dirs", "wallpaper.", "display.", "matugen_screen", "quick_vpn", "zerotier_networks", "idle_on", "idle_dim", "idle_lock", "idle_screen_off", "idle_suspend", "idle_media", "lock_on_sleep", "lock_cmd", "picture_editor", "hook.", "settings_view", "osk", "osk_auto", "osk_float", "osk_size", "osk_dwell", "osk_dwell_ms", "osk_x", "osk_y", "find_files", "find_folders", "find_excluded", "timezone_auto"];
+    &["wallpaper_dir", "wallpaper_dirs", "wallpaper.", "display.", "matugen_screen", "quick_vpn", "zerotier_networks", "idle_on", "idle_dim", "idle_lock", "idle_screen_off", "idle_suspend", "idle_media", "lock_on_sleep", "lock_cmd", "picture_editor", "hook.", "settings_view", "greeter_follow", "greeter_session", "osk", "osk_auto", "osk_float", "osk_size", "osk_dwell", "osk_dwell_ms", "osk_x", "osk_y", "find_files", "find_folders", "find_excluded", "timezone_auto"];
 
 /// Settings that may name a picture on this computer: the picture goes along in the profile.
 pub const PICTURES: &[&str] = &["wallpaper", "launcher_custom", "appmenu_custom"];

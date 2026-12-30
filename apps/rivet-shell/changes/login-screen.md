@@ -1,0 +1,1 @@
+- Settings has a Login Screen page when Rivet Greeter is installed: set it up, keep it in your wallpaper and colors, choose the desktop it offers, sign in automatically and choose who it lists.
