@@ -1,0 +1,1 @@
+- **GNOME apps follow your settings.** Apps that read GNOME's settings through the desktop now get Rivet's font, cursor, clock, icon theme, title bar buttons and accent from Softcore, so they match the rest of your desktop with no other desktop installed.
