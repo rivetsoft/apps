@@ -1,0 +1,1 @@
+- Your own language and formats, from `~/.config/locale.conf`, now apply to your Softcore session when you sign in.

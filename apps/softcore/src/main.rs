@@ -32,9 +32,11 @@ mod idle_hold;
 mod input;
 mod install;
 mod ipc;
+mod keyboard;
 mod layout;
 mod lease;
 mod lid;
+mod locale;
 mod limits;
 mod mesh;
 mod output_management;
@@ -42,6 +44,7 @@ mod output_power;
 mod overview;
 mod pacing;
 mod pads;
+mod pointers;
 mod picker;
 mod portal;
 mod portal_desktop;
@@ -195,6 +198,12 @@ fn main() {
         }
     }
 
+    // A session on displays of its own, not a window on another desktop or the login screen.
+    if greeter.is_none() && matches!(place, Where::Auto | Where::Tty) && std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_none() {
+        // SAFETY: no thread has been started yet.
+        unsafe { locale::load() };
+    }
+
     if let Ok(filter) = tracing_subscriber::EnvFilter::try_from_default_env() {
         tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).init();
     } else {
@@ -287,7 +296,7 @@ fn main() {
     if let Some(mark) = &session_mark {
         let display = if state.x11.is_some() { " DISPLAY" } else { "" };
         state.spawn(&format!(
-            "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE SOFTCORE_SOCKET RIVET_GLASS_BAND{display} ${{QT_QPA_PLATFORMTHEME:+QT_QPA_PLATFORMTHEME}} ${{XCURSOR_THEME:+XCURSOR_THEME}} ${{XCURSOR_SIZE:+XCURSOR_SIZE}}; systemctl --user is-active -q softcore-session.target || {{ systemctl --user start softcore-session.target && : > '{}'; }}",
+            "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE SOFTCORE_SOCKET RIVET_GLASS_BAND{display} ${{QT_QPA_PLATFORMTHEME:+QT_QPA_PLATFORMTHEME}} ${{XCURSOR_THEME:+XCURSOR_THEME}} ${{XCURSOR_SIZE:+XCURSOR_SIZE}} ${{LANG:+LANG}} ${{LANGUAGE:+LANGUAGE}} ${{LC_MESSAGES:+LC_MESSAGES}} ${{LC_TIME:+LC_TIME}} ${{LC_NUMERIC:+LC_NUMERIC}} ${{LC_MONETARY:+LC_MONETARY}} ${{LC_PAPER:+LC_PAPER}} ${{LC_MEASUREMENT:+LC_MEASUREMENT}}; systemctl --user is-active -q softcore-session.target || {{ systemctl --user start softcore-session.target && : > '{}'; }}",
             mark.display()
         ));
     }
