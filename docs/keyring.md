@@ -20,7 +20,7 @@ against. So:
 | Package and program | `rivet-lockbox` (one program: the daemon, its commands and its helpers) |
 | PAM module | `pam_rivet_lockbox.so` |
 | Own D-Bus name and interface | `org.rivetsoft.Lockbox1` at `/org/rivetsoft/Lockbox1` |
-| Portal backend | `rivet-lockbox.portal`, bus name `org.freedesktop.impl.portal.desktop.rivet-lockbox` |
+| Portal backend | `rivet-lockbox.portal`, served on the daemon's own bus name, `org.rivetsoft.Lockbox1` |
 | Files | `~/.local/share/rivet-lockbox/`, `~/.config/rivet-lockbox/settings` |
 
 "Lockbox" avoids "vault", which is Notes' word, and "wallet", which is KDE's. The words people
@@ -358,6 +358,22 @@ org.freedesktop.impl.portal.Secret=rivet-lockbox;gnome-keyring;oo7-portal;
 
 GNOME Keyring and oo7 stay after it for a Softcore session without Rivet Lockbox. That line is
 the only change to the file; APPS-530 owns the rest of it.
+
+The `.portal` file has no `UseIn`, so in any other session xdg-desktop-portal uses Rivet Lockbox
+only where its configuration names it. Its configuration is one file per session, found by the
+desktop's name (`$XDG_CURRENT_DESKTOP`): `~/.config/xdg-desktop-portal/NAME-portals.conf` first,
+then `/etc/xdg-desktop-portal/`, then `/usr/share/xdg-desktop-portal/`, and the first one found
+is the whole configuration. A file of Rivet Lockbox's own with only the Secret line would
+therefore take every other portal away from that session, so none is installed. Instead, copy
+the session's file (for niri, `/usr/share/xdg-desktop-portal/niri-portals.conf`) to
+`~/.config/xdg-desktop-portal/`, add this line under `[preferred]`, and log in again:
+
+```
+org.freedesktop.impl.portal.Secret=rivet-lockbox;gnome-keyring;
+```
+
+A session with no such file gets a new one with `[preferred]`, `default=gtk;` (or what the
+session's portals use) and the line. install.sh prints these steps.
 
 ## Settings
 
