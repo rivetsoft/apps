@@ -2,6 +2,7 @@
 //! settings, in the Rivet apps' look.
 
 mod access;
+mod accounts;
 use rivet_i18n::t;
 use rivet_usage as ai;
 mod ai_pop;
@@ -27,6 +28,7 @@ mod clip;
 mod clip_pop;
 mod cover;
 mod comp;
+mod devices;
 mod displays;
 mod config;
 mod conn;
@@ -63,6 +65,7 @@ mod power_ui;
 mod printers;
 mod quick;
 mod radio;
+mod region;
 mod settings_app;
 mod shot;
 mod softcore;
@@ -72,6 +75,8 @@ mod start_menu;
 mod sound_pop;
 mod style;
 mod sys;
+mod sysbus;
+mod timedate;
 mod toplevel;
 #[cfg(target_os = "freebsd")]
 mod freebsd;
@@ -82,6 +87,7 @@ mod viz;
 mod wall;
 mod wall_pick;
 mod wl;
+mod xkb;
 mod wall_pop;
 mod weather;
 mod weather_ui;
