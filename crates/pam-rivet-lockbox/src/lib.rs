@@ -14,7 +14,8 @@
 //! -password  optional  pam_rivet_lockbox.so
 //! ```
 //!
-//! `helper=PATH` names the program (`/usr/bin/rivet-lockbox` by default).
+//! `helper=PATH` names the program; without it, `/usr/bin/rivet-lockbox` or else
+//! `/usr/local/bin/rivet-lockbox`, whichever is installed.
 //!
 //! Linux-PAM only: elsewhere this builds to nothing.
 

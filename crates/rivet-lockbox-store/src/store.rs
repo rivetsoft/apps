@@ -1,7 +1,8 @@
 //! The folder collections are kept in, `~/.local/share/rivet-lockbox` for the daemon (the caller
 //! says where). The folder is 0700 and every file 0600, owned by the person; a file opened is
 //! never followed through a link. Writes take the folder's lock, go to a new file that's synced
-//! and renamed over the old one, and keep the previous version as `ID.lockbox.bak`.
+//! and renamed over the old one, and keep the previous version as `ID.lockbox.bak`, except a
+//! password change (`replace`), which keeps nothing the old password opens.
 
 use crate::{Error, MAX_FILE};
 use std::fs::{self, File, OpenOptions};
@@ -130,6 +131,35 @@ impl Store {
         Ok(())
     }
 
+    /// Writes a collection file in place of the old one and makes the backup the new file too,
+    /// so nothing from before is kept: for a password change, after which the old password must
+    /// open nothing here. Needs the folder's lock.
+    pub fn replace(&self, _guard: &Guard, id: &str, bytes: &[u8]) -> Result<(), Error> {
+        let path = self.path(id)?;
+        let tmp = self.dir.join(format!(".{id}.{}.tmp", std::process::id()));
+        let _ = fs::remove_file(&tmp);
+        let written = (|| {
+            let mut f = OpenOptions::new().write(true).create_new(true).mode(0o600).custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC).open(&tmp)?;
+            f.write_all(bytes)?;
+            f.sync_all()?;
+            let backup = self.dir.join(format!("{id}.lockbox.bak"));
+            let new_backup = self.dir.join(format!(".{id}.{}.bak.tmp", std::process::id()));
+            let _ = fs::remove_file(&new_backup);
+            fs::hard_link(&tmp, &new_backup)?;
+            if let Err(e) = fs::rename(&new_backup, &backup) {
+                let _ = fs::remove_file(&new_backup);
+                return Err(e);
+            }
+            fs::rename(&tmp, &path)
+        })();
+        if let Err(e) = written {
+            let _ = fs::remove_file(&tmp);
+            return Err(e.into());
+        }
+        File::open(&self.dir)?.sync_all()?;
+        Ok(())
+    }
+
     /// Deletes a collection file and its backup.
     pub fn remove(&self, _guard: &Guard, id: &str) -> Result<(), Error> {
         let path = self.path(id)?;
@@ -195,6 +225,24 @@ mod tests {
         assert!(store.ids().unwrap().is_empty());
         assert!(!dir.join("login.lockbox.bak").exists());
         assert!(fs::read_dir(&dir).unwrap().all(|e| e.unwrap().file_name() == ".lock"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_replacement_keeps_nothing_from_before() {
+        let dir = temp("replace");
+        let store = Store::open(&dir).unwrap();
+        let guard = store.lock().unwrap();
+        store.write(&guard, "login", b"one").unwrap();
+        store.write(&guard, "login", b"two").unwrap();
+        store.replace(&guard, "login", b"three").unwrap();
+        assert_eq!(store.read("login").unwrap().unwrap(), b"three");
+        assert_eq!(fs::read(dir.join("login.lockbox.bak")).unwrap(), b"three");
+        assert_eq!(fs::metadata(dir.join("login.lockbox.bak")).unwrap().mode() & 0o777, 0o600);
+        let names: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).filter(|n| n != ".lock").collect();
+        assert_eq!(names.len(), 2, "{names:?}");
+        store.write(&guard, "login", b"four").unwrap();
+        assert_eq!(fs::read(dir.join("login.lockbox.bak")).unwrap(), b"three");
         fs::remove_dir_all(dir).unwrap();
     }
 

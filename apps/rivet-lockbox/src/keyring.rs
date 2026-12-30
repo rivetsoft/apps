@@ -372,7 +372,17 @@ impl Keyring {
         let open = self.open_mut(id)?;
         let Some(key) = &open.key else { return Ok(()) };
         let sealed = fresh.ok_or(Fail::Invalid("the collection's file is gone"))?;
-        let bytes = sealed.reseal(&open.collection, key)?;
+        let bytes = match sealed.reseal(&open.collection, key) {
+            Ok(b) => b,
+            // Its password was changed elsewhere, which made a new data key: what this daemon
+            // holds is stale, so it locks and asks for the new password next time.
+            Err(rivet_lockbox_store::Error::KeyMismatch) => {
+                drop(guard);
+                self.lock(id)?;
+                return Err(Fail::IsLocked);
+            }
+            Err(e) => return Err(e.into()),
+        };
         self.store.write(&guard, id, &bytes)?;
         Ok(())
     }
@@ -454,17 +464,33 @@ impl Keyring {
         Ok(())
     }
 
+    /// After this collection's password changed (`change_password`): its file as it is now, and
+    /// the new data key kept if it's unlocked.
+    pub fn rekey(&mut self, id: &str, key: DataKey) {
+        let fresh = self.fresh(id).ok();
+        if let Some(c) = self.cols.get_mut(id) {
+            if let Some(s) = fresh {
+                c.sealed = Some(s);
+            }
+            if let Some(open) = c.open.as_mut() {
+                open.key = Some(key);
+            }
+        }
+    }
+
     /// A new password for a collection, given the one it has now.
     #[cfg(test)]
     pub fn change_password(&mut self, id: &str, old: &[u8], new: &[u8]) -> Result<(), Fail> {
-        change_password(&self.store, id, old, new)
+        let key = change_password(&self.store, id, old, new)?;
+        self.rekey(id, key);
+        Ok(())
     }
 }
 
-/// A new password for a collection, given the one it has now: its key wrapped again, as the
-/// file is on disk now, under the folder's lock. The data key stays, so an unlocked collection
-/// stays unlocked.
-pub fn change_password(store: &Store, id: &str, old: &[u8], new: &[u8]) -> Result<(), Fail> {
+/// A new password for a collection, given the one it has now, as the file is on disk now,
+/// under the folder's lock: sealed again under a new data key, which it returns for
+/// `Keyring::rekey`, with no backup kept that the old password opens.
+pub fn change_password(store: &Store, id: &str, old: &[u8], new: &[u8]) -> Result<DataKey, Fail> {
     if new.is_empty() {
         return Err(Fail::Invalid("a collection needs a password"));
     }
@@ -473,9 +499,10 @@ pub fn change_password(store: &Store, id: &str, old: &[u8], new: &[u8]) -> Resul
     }
     let guard = store.lock()?;
     let sealed = Sealed::parse(&store.read(id)?.ok_or(Fail::NoSuchObject)?)?;
-    let bytes = sealed.rewrap(old, new)?;
-    store.write(&guard, id, &bytes)?;
-    Ok(())
+    let (_, old_key) = sealed.unlock(old)?;
+    let (bytes, key) = sealed.change_password(&old_key, new)?;
+    store.replace(&guard, id, &bytes)?;
+    Ok(key)
 }
 
 /// Opens a collection's file with its password, as it is on disk now. A file with weaker key
@@ -487,9 +514,10 @@ pub fn open_with_password(store: &Store, id: &str, password: &[u8]) -> Result<(C
         && let Ok(guard) = store.lock()
         && let Ok(Some(bytes)) = store.read(id)
         && let Ok(fresh) = Sealed::parse(&bytes)
-        && let Ok(bytes) = fresh.change_password(&key, password)
+        && let Ok((bytes, new_key)) = fresh.change_password(&key, password)
+        && store.write(&guard, id, &bytes).is_ok()
     {
-        let _ = store.write(&guard, id, &bytes);
+        return Ok((collection, new_key));
     }
     Ok((collection, key))
 }
@@ -596,19 +624,31 @@ mod tests {
     }
 
     #[test]
-    fn a_password_changed_elsewhere_doesnt_stop_an_unlocked_keyring() {
+    fn a_password_changed_elsewhere_locks_an_unlocked_keyring() {
         let store = temp("rewrap");
         let (mut k, _) = Keyring::load(store.clone()).unwrap();
         k.create_collection("", "default", b"old-password").unwrap();
+        k.create_item("login", "before", vec![], secret("s"), "", false).unwrap();
         // What the PAM module does when the login password changes.
         let (other, _) = Keyring::load(store.clone()).unwrap();
         let mut other = other;
         other.change_password("login", b"old-password", b"new-password").unwrap();
-        k.create_item("login", "after", vec![], secret("s"), "", false).unwrap();
-        k.lock("login").unwrap();
+        // The old password opens neither the file nor its backup.
+        for name in ["login.lockbox", "login.lockbox.bak"] {
+            let sealed = Sealed::parse(&std::fs::read(store.dir().join(name)).unwrap()).unwrap();
+            assert!(matches!(sealed.unlock(b"old-password"), Err(rivet_lockbox_store::Error::WrongPassword)), "{name}");
+            assert!(sealed.unlock(b"new-password").is_ok(), "{name}");
+        }
+        // This daemon's key is stale now: it locks rather than write.
+        assert!(matches!(k.create_item("login", "after", vec![], secret("s"), "", false), Err(Fail::IsLocked)));
         assert!(matches!(k.unlock("login", b"old-password"), Err(Fail::WrongPassword)));
         k.unlock("login", b"new-password").unwrap();
         assert_eq!(k.get("login").unwrap().item_ids().len(), 1);
+        k.create_item("login", "after", vec![], secret("s"), "", false).unwrap();
+        // The daemon that changed it keeps its collection open, with the new key.
+        other.unlock("login", b"new-password").unwrap();
+        other.change_password("login", b"new-password", b"newer-password").unwrap();
+        other.create_item("login", "newest", vec![], secret("s"), "", false).unwrap();
         std::fs::remove_dir_all(store.dir()).unwrap();
     }
 
