@@ -90,7 +90,7 @@ impl Startup {
     /// The entries in `own` over those in `system` (earlier folders first), by name, without
     /// the ones meant for other desktops (`desktops` as XDG_CURRENT_DESKTOP gives it).
     pub fn from(own: &Path, system: &[PathBuf], desktops: &str) -> Startup {
-        let desktops: Vec<String> = desktops.split(':').filter(|d| !d.is_empty()).map(str::to_lowercase).collect();
+        let desktops: Vec<String> = desktops.split(':').filter(|d| !d.is_empty()).map(String::from).collect();
         let mut s = Startup { entries: Vec::new(), own: own.to_path_buf(), system: system.to_vec(), desktops };
         s.reload();
         s
@@ -119,7 +119,7 @@ impl Startup {
             (None, Some((p, s))) => (p, s),
             (None, None) => return None,
         };
-        // Session parts that systemd's generator leaves out.
+        // What systemd's generator leaves out, or its condition keeps from this desktop.
         if p.skipped || !p.shown_in(&self.desktops) {
             return None;
         }
@@ -314,13 +314,15 @@ struct Parsed {
     enabled: bool,
     no_display: bool,
     skipped: bool,
+    /// X-GNOME-Autostart-Phase: GNOME's session starts it, so systemd leaves it to GNOME alone.
+    gnome_phase: bool,
     only: Option<String>,
     not: Option<String>,
 }
 
 impl Parsed {
     fn of(text: &str, lang: &Language) -> Parsed {
-        let mut p = Parsed { name: String::new(), comment: String::new(), exec: String::new(), icon: String::new(), try_exec: String::new(), hidden: false, enabled: true, no_display: false, skipped: false, only: None, not: None };
+        let mut p = Parsed { name: String::new(), comment: String::new(), exec: String::new(), icon: String::new(), try_exec: String::new(), hidden: false, enabled: true, no_display: false, skipped: false, gnome_phase: false, only: None, not: None };
         let mut in_group = false;
         // How close the language of the name and comment kept so far is.
         let (mut name_rank, mut comment_rank) = (usize::MAX, usize::MAX);
@@ -352,7 +354,7 @@ impl Parsed {
                 "Hidden" => p.hidden = v.eq_ignore_ascii_case("true"),
                 "NoDisplay" => p.no_display = v.eq_ignore_ascii_case("true"),
                 "X-GNOME-Autostart-enabled" => p.enabled = !v.eq_ignore_ascii_case("false"),
-                "X-GNOME-Autostart-Phase" => p.skipped = true,
+                "X-GNOME-Autostart-Phase" => p.gnome_phase = true,
                 "X-systemd-skip" => p.skipped |= v.eq_ignore_ascii_case("true"),
                 "OnlyShowIn" => p.only = Some(v),
                 "NotShowIn" => p.not = Some(v),
@@ -362,10 +364,12 @@ impl Parsed {
         p
     }
 
-    /// Whether OnlyShowIn and NotShowIn let these desktops have it.
+    /// Whether OnlyShowIn and NotShowIn let these desktops have it. Names are matched exactly,
+    /// as systemd's condition matches them.
     fn shown_in(&self, desktops: &[String]) -> bool {
-        let named = |list: &str| list.split(';').filter(|d| !d.is_empty()).any(|d| desktops.contains(&d.to_lowercase()));
-        self.only.as_deref().is_none_or(named) && !self.not.as_deref().is_some_and(named)
+        let named = |list: &str| list.split(';').filter(|d| !d.is_empty()).any(|d| desktops.iter().any(|x| x == d));
+        let gnome = self.gnome_phase && desktops.iter().any(|d| d == "GNOME");
+        self.only.as_deref().is_none_or(named) && !self.not.as_deref().is_some_and(named) && !gnome
     }
 }
 
