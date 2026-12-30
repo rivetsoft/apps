@@ -8,6 +8,9 @@
 //! - `org.freedesktop.impl.portal.AppChooser`: which app opens this file or link?
 //! - `org.freedesktop.impl.portal.Account`: may this app have your name and picture?
 //! - `org.freedesktop.impl.portal.DynamicLauncher`: add this app or web app to your apps?
+//! - `org.freedesktop.impl.portal.Print`: which printer, how many copies, which pages; then the
+//!   file the app drew goes to CUPS with `lp` (`print.rs`, and the queues from `printers.rs`,
+//!   which Settings' Printers page uses too).
 //!
 //! The session bus starts it when the portal first asks (its .service file), and it goes after
 //! a while with nothing asked. Each question is a window of its own: a `rivet-shell
@@ -17,6 +20,7 @@
 
 pub mod ask;
 pub mod dialog;
+pub mod print;
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -50,6 +54,8 @@ pub struct Shared {
     /// Questions on screen, by their request's path.
     open: Arc<Mutex<HashMap<String, Open>>>,
     last_used: Arc<Mutex<Option<Instant>>>,
+    /// Print settings chosen in PreparePrint, by the token the app brings back to Print.
+    tokens: Arc<Mutex<HashMap<u32, print::Job>>>,
     /// The program that asks, for tests: this one's `portal-dialog` otherwise.
     asker: Option<Arc<PathBuf>>,
 }
@@ -182,6 +188,21 @@ impl RequestObject {
     }
 }
 
+/// Run `work` on a thread of its own (it runs programs and waits) without holding up the bus.
+async fn off_thread<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(work());
+    });
+    loop {
+        match rx.try_recv() {
+            Ok(v) => return Some(v),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => return None,
+            Err(std::sync::mpsc::TryRecvError::Empty) => async_io::Timer::after(Duration::from_millis(50)).await,
+        };
+    }
+}
+
 pub fn get<T>(o: &Dict, key: &str) -> Option<T>
 where
     T: TryFrom<OwnedValue>,
@@ -309,9 +330,111 @@ impl DynamicLauncher {
     }
 }
 
+// ------------------------------------------------------------------ Print
+
+struct Print {
+    shared: Shared,
+}
+
+impl Print {
+    /// Show the print window for `job`; the job as chosen, or the response when it wasn't.
+    async fn choose(&self, conn: &zbus::Connection, handle: &OwnedObjectPath, app_id: &str, title: &str, job: print::Job) -> Result<print::Job, u32> {
+        let printers = off_thread(|| match crate::printers::read() {
+            crate::printers::Printers::List(l) => l,
+            _ => Vec::new(),
+        })
+        .await
+        .unwrap_or_default();
+        let mut job = job;
+        if !printers.iter().any(|p| p.name == job.printer) {
+            job.printer = printers.iter().find(|p| p.default).or(printers.first()).map(|p| p.name.clone()).unwrap_or_default();
+        }
+        let question = ask::print(app_id, title, &printers, &job);
+        match self.shared.ask(conn, handle, question).await {
+            (RESPONSE_OK, answer) => Ok(print::Job::from_json(&answer["job"], &job)),
+            (response, _) => Err(response),
+        }
+    }
+}
+
+/// A token for a job: a number no other app can guess.
+fn token() -> u32 {
+    use std::io::Read;
+    let mut b = [0u8; 4];
+    let _ = std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b));
+    u32::from_ne_bytes(b).max(1)
+}
+
+#[zbus::interface(name = "org.freedesktop.impl.portal.Print")]
+impl Print {
+    #[allow(clippy::too_many_arguments)]
+    async fn prepare_print(&self, #[zbus(connection)] conn: &zbus::Connection, handle: OwnedObjectPath, app_id: String, _parent_window: String, title: String, settings: Dict, _page_setup: Dict, _options: Dict) -> (u32, Dict) {
+        let was = print::Job::from_settings(|k| get::<String>(&settings, k), "");
+        let job = match self.choose(conn, &handle, &app_id, &title, was).await {
+            Ok(j) => j,
+            Err(response) => return (response, Dict::new()),
+        };
+        let mut results = Dict::new();
+        let settings: HashMap<String, Value> = job.settings().into_iter().map(|(k, v)| (k.to_string(), Value::from(v))).collect();
+        let (strings, numbers) = job.page_setup();
+        let mut setup: HashMap<String, Value> = strings.into_iter().map(|(k, v)| (k.to_string(), Value::from(v))).collect();
+        setup.extend(numbers.into_iter().map(|(k, v)| (k.to_string(), Value::from(v))));
+        results.insert("settings".into(), owned(Value::from(settings)));
+        results.insert("page-setup".into(), owned(Value::from(setup)));
+        let t = token();
+        self.shared.tokens.lock().unwrap_or_else(|e| e.into_inner()).insert(t, job);
+        results.insert("token".into(), OwnedValue::from(t));
+        (RESPONSE_OK, results)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn print(&self, #[zbus(connection)] conn: &zbus::Connection, handle: OwnedObjectPath, app_id: String, _parent_window: String, title: String, fd: zbus::zvariant::OwnedFd, options: Dict) -> (u32, Dict) {
+        let kept = get::<u32>(&options, "token").and_then(|t| self.shared.tokens.lock().unwrap_or_else(|e| e.into_inner()).remove(&t));
+        let job = match kept {
+            Some(j) => j,
+            // No token: the app didn't ask first, so the window asks now.
+            None => match self.choose(conn, &handle, &app_id, &title, print::Job::from_settings(|_| None, "")).await {
+                Ok(j) => j,
+                Err(response) => return (response, Dict::new()),
+            },
+        };
+        let fd: std::os::fd::OwnedFd = fd.into();
+        let printed = off_thread(move || send(fd, &job, &title)).await.unwrap_or_else(|| Err("stopped".into()));
+        match printed {
+            Ok(()) => (RESPONSE_OK, Dict::new()),
+            Err(e) => {
+                eprintln!("rivet-shell portal: couldn't print: {e}");
+                (RESPONSE_OTHER, Dict::new())
+            }
+        }
+    }
+}
+
+/// The file the app drew, copied out of `fd` into a file of this person's own, and sent.
+fn send(fd: std::os::fd::OwnedFd, job: &print::Job, title: &str) -> Result<(), String> {
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let file = dir.join(format!("rivet-shell-print-{}-{}", std::process::id(), token()));
+    let mut out = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&file).map_err(|e| e.to_string())?;
+    // At most 1 GB: more than any document an app sends.
+    let copied = std::io::copy(&mut std::fs::File::from(fd).take(1 << 30), &mut out).map_err(|e| e.to_string());
+    drop(out);
+    let sent = copied.and_then(|_| crate::printers::print(&job.printer, &file, &job.lp_args(title)));
+    let _ = std::fs::remove_file(&file);
+    sent
+}
+
 /// The service on `builder`'s bus, with every interface it answers.
 fn serve(builder: zbus::blocking::connection::Builder<'_>, shared: &Shared) -> zbus::Result<zbus::blocking::Connection> {
-    builder.name(BUS_NAME)?.serve_at(PATH, Access { shared: shared.clone() })?.serve_at(PATH, AppChooser { shared: shared.clone() })?.serve_at(PATH, Account { shared: shared.clone() })?.serve_at(PATH, DynamicLauncher { shared: shared.clone() })?.build()
+    builder
+        .name(BUS_NAME)?
+        .serve_at(PATH, Access { shared: shared.clone() })?
+        .serve_at(PATH, AppChooser { shared: shared.clone() })?
+        .serve_at(PATH, Account { shared: shared.clone() })?
+        .serve_at(PATH, DynamicLauncher { shared: shared.clone() })?
+        .serve_at(PATH, Print { shared: shared.clone() })?
+        .build()
 }
 
 /// Serve the portal until nothing has been asked for a while.
@@ -400,6 +523,24 @@ mod tests {
         let (response, results) = call(&client, "org.freedesktop.impl.portal.Access", "AccessDialog", &(handle, "org.example.App", "", "Take screenshots?", "", "", options));
         assert_eq!(response, RESPONSE_OK);
         assert_eq!(get::<Vec<(String, String)>>(&results, "choices"), Some(vec![("remember".into(), "false".into()), ("size".into(), "s".into())]));
+    }
+
+    #[test]
+    fn printing_is_prepared_with_a_token() {
+        let Some((_bus, _conn, client, asked)) = service(r#"{"answer":"yes","job":{"printer":"Office","copies":2,"paper":"iso_a5","sides":"long"}}"#) else { return };
+        let handle = ObjectPath::try_from("/org/freedesktop/portal/desktop/request/1_1/p").unwrap();
+        let mut settings = HashMap::<&str, Value>::new();
+        settings.insert("n-copies", Value::from("3"));
+        let reply = client.call_method(Some(BUS_NAME), PATH, Some("org.freedesktop.impl.portal.Print"), "PreparePrint", &(handle, "org.example.App", "", "Trip report", settings, HashMap::<&str, Value>::new(), HashMap::<&str, Value>::new())).unwrap();
+        let (response, results) = reply.body().deserialize::<(u32, Dict)>().unwrap();
+        assert_eq!(response, RESPONSE_OK);
+        let s: HashMap<String, String> = get(&results, "settings").unwrap();
+        assert_eq!((s["printer"].as_str(), s["n-copies"].as_str(), s["paper-format"].as_str(), s["duplex"].as_str()), ("Office", "2", "iso_a5", "horizontal"));
+        assert!(get::<u32>(&results, "token").is_some_and(|t| t > 0));
+        let setup: HashMap<String, OwnedValue> = get(&results, "page-setup").unwrap();
+        assert_eq!(get::<f64>(&setup, "Width"), Some(148.0));
+        let q: Json = serde_json::from_str(&std::fs::read_to_string(asked).unwrap()).unwrap();
+        assert_eq!((q["kind"].as_str(), q["job"]["copies"].as_u64()), (Some("print"), Some(3)));
     }
 
     #[test]
