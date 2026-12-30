@@ -3117,6 +3117,27 @@ portal-launcher-web = { $target } の Web アプリです。
 portal-launcher-app = { $app } がランチャーに追加しようとしています。
 portal-launcher-unnamed = アプリがランチャーに追加しようとしています。
 portal-launcher-name = 名前
+portal-print = 印刷
+portal-print-title = 印刷
+portal-print-named = 「{ $title }」を印刷
+portal-print-no-printers = プリンターはまだありません。設定の「プリンター」ページで追加してください。
+portal-print-printer = プリンター
+portal-print-copies = 部数
+portal-print-pages = ページ
+portal-print-all = すべて
+portal-print-some = 指定
+portal-print-paper = 用紙
+portal-print-orientation = 向き
+portal-print-portrait = 縦
+portal-print-landscape = 横
+portal-print-color = カラー
+portal-print-in-color = カラー
+portal-print-black-and-white = 白黒
+portal-print-two-sided = 両面
+portal-print-one-sided = オフ
+portal-print-long-edge = 長辺とじ
+portal-print-short-edge = 短辺とじ
+
 
 ## Settings: system services
 

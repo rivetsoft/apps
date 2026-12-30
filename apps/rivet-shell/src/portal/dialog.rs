@@ -4,7 +4,7 @@
 //! Closing the window any other way is No.
 //!
 //! `--screenshot FILE` draws a sample question in memory instead (`RIVET_PORTAL_SAMPLE`:
-//! access, apps, account or launcher), for checks and the docs.
+//! access, apps, account, launcher or print), for checks and the docs.
 
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -72,6 +72,11 @@ struct Dialog {
     name: String,
     picture: Option<egui::ColorImage>,
     picture_tex: Option<egui::TextureHandle>,
+    /// Print: the job, the queues (name, title), and the pages as typed.
+    job: super::print::Job,
+    printers: Vec<(String, String)>,
+    some_pages: bool,
+    pages: String,
 }
 
 impl Dialog {
@@ -81,7 +86,32 @@ impl Dialog {
         let s = Settings::load();
         let icons = crate::ui::icon_theme(&s);
         let picks = q["choices"].as_array().filter(|_| kind == "access").map(|cs| cs.iter().filter_map(|c| Some((c["id"].as_str()?.to_string(), c["initial"].as_str().unwrap_or_default().to_string()))).collect()).unwrap_or_default();
-        let mut d = Dialog { kind, look: LiveLook::new(), s, icons, shot: shot.map(rivet_kit::Shot::new), updates, answered: false, app_name, app_icon, picks, apps: Vec::new(), chosen: None, name: q["name"].as_str().unwrap_or_default().to_string(), picture: picture(&q), picture_tex: None, q };
+        let mut d = Dialog {
+            kind,
+            look: LiveLook::new(),
+            s,
+            icons,
+            shot: shot.map(rivet_kit::Shot::new),
+            updates,
+            answered: false,
+            app_name,
+            app_icon,
+            picks,
+            apps: Vec::new(),
+            chosen: None,
+            name: q["name"].as_str().unwrap_or_default().to_string(),
+            picture: picture(&q),
+            picture_tex: None,
+            job: super::print::Job::from_json(&q["job"], &super::print::Job::from_settings(|_| None, "")),
+            printers: q["printers"].as_array().map(|a| a.iter().filter_map(|p| Some((p["name"].as_str()?.to_string(), p["title"].as_str().unwrap_or_default().to_string()))).collect()).unwrap_or_default(),
+            some_pages: false,
+            pages: String::new(),
+            q,
+        };
+        if let Some(p) = d.job.pages.clone() {
+            d.some_pages = true;
+            d.pages = p.replace(',', ", ");
+        }
         if d.kind == "apps" {
             d.set_choices(d.q["choices"].clone());
         }
@@ -106,6 +136,10 @@ impl Dialog {
             "account" if self.app_name.is_empty() => t!("portal-share-details-unnamed").to_string(),
             "account" => t!("portal-share-details", app = self.app_name.as_str()).to_string(),
             "launcher" => t!("portal-add-launcher", name = self.name.trim()).to_string(),
+            "print" => match q["title"].as_str().filter(|t| !t.trim().is_empty()) {
+                Some(t) => t!("portal-print-named", title = t).to_string(),
+                None => t!("portal-print-title").to_string(),
+            },
             _ => String::new(),
         }
     }
@@ -132,6 +166,7 @@ impl Dialog {
             "apps" => (t!("portal-open").to_string(), self.chosen.is_some()),
             "account" => (t!("portal-share").to_string(), true),
             "launcher" => (t!("portal-add").to_string(), !self.name.trim().is_empty()),
+            "print" => (t!("portal-print").to_string(), !self.printers.is_empty() && (!self.some_pages || super::print::tidy_pages(&self.pages).is_some())),
             _ => (String::new(), false),
         }
     }
@@ -165,6 +200,11 @@ impl Dialog {
                 "access" => a["choices"] = json!(self.picks),
                 "apps" => a["choice"] = json!(self.chosen.and_then(|i| self.apps.get(i)).map(|c| c.id.clone())),
                 "launcher" => a["name"] = json!(self.name.trim()),
+                "print" => {
+                    let mut job = self.job.clone();
+                    job.pages = if self.some_pages { super::print::tidy_pages(&self.pages) } else { None };
+                    a["job"] = job.to_json();
+                }
                 _ => {}
             }
         }
@@ -203,6 +243,7 @@ impl Dialog {
             "apps" => self.apps_body(ui),
             "account" => self.account_body(ui),
             "launcher" => self.launcher_body(ui),
+            "print" => self.print_body(ui),
             _ => {}
         }
     }
@@ -320,6 +361,70 @@ impl Dialog {
     }
 }
 
+impl Dialog {
+    fn print_body(&mut self, ui: &mut egui::Ui) {
+        use super::print::{PAPERS, Sides};
+        if self.printers.is_empty() {
+            ui.label(RichText::new(t!("portal-print-no-printers")).color(ui.visuals().weak_text_color()));
+            return;
+        }
+        let paper_name = |n: &str| PAPERS.iter().find(|(p, ..)| *p == n).map(|(_, c, ..)| c.to_string()).unwrap_or_default();
+        egui::Grid::new("portal-print").num_columns(2).spacing(Vec2::new(16.0, 10.0)).min_col_width(96.0).show(ui, |ui| {
+            ui.label(t!("portal-print-printer"));
+            let shown = self.printers.iter().find(|(n, _)| *n == self.job.printer).map(|(n, t)| if t.is_empty() { n.clone() } else { t.clone() }).unwrap_or_default();
+            egui::ComboBox::from_id_salt("portal-printer").width(260.0).selected_text(shown).show_ui(ui, |ui| {
+                for (n, t) in &self.printers {
+                    ui.selectable_value(&mut self.job.printer, n.clone(), if t.is_empty() { n } else { t });
+                }
+            });
+            ui.end_row();
+
+            ui.label(t!("portal-print-copies"));
+            ui.add(egui::DragValue::new(&mut self.job.copies).range(1..=999));
+            ui.end_row();
+
+            ui.label(t!("portal-print-pages"));
+            ui.horizontal(|ui| {
+                rivet_look::widgets::segmented(ui, &mut self.some_pages, &[(false, t!("portal-print-all")), (true, t!("portal-print-some"))]);
+                if self.some_pages {
+                    let bad = !self.pages.trim().is_empty() && super::print::tidy_pages(&self.pages).is_none();
+                    let r = ui.add(egui::TextEdit::singleline(&mut self.pages).hint_text("1-3, 5").desired_width(96.0)).accessible_name(t!("portal-print-pages"));
+                    if bad {
+                        ui.painter().rect_stroke(r.rect, r_md(), egui::Stroke::new(1.5, rivet_look::theme::status(ui.ctx()).danger), egui::StrokeKind::Outside);
+                    }
+                }
+            });
+            ui.end_row();
+
+            ui.label(t!("portal-print-paper"));
+            egui::ComboBox::from_id_salt("portal-paper").width(160.0).selected_text(paper_name(&self.job.paper)).show_ui(ui, |ui| {
+                for (n, c, ..) in PAPERS {
+                    ui.selectable_value(&mut self.job.paper, n.to_string(), *c);
+                }
+            });
+            ui.end_row();
+
+            ui.label(t!("portal-print-orientation"));
+            rivet_look::widgets::segmented(ui, &mut self.job.landscape, &[(false, t!("portal-print-portrait")), (true, t!("portal-print-landscape"))]);
+            ui.end_row();
+
+            ui.label(t!("portal-print-color"));
+            rivet_look::widgets::segmented(ui, &mut self.job.color, &[(true, t!("portal-print-in-color")), (false, t!("portal-print-black-and-white"))]);
+            ui.end_row();
+
+            ui.label(t!("portal-print-two-sided"));
+            let sides = [(Sides::One, t!("portal-print-one-sided")), (Sides::LongEdge, t!("portal-print-long-edge")), (Sides::ShortEdge, t!("portal-print-short-edge"))];
+            let shown = sides.iter().find(|(s, _)| *s == self.job.sides).map(|(_, l)| *l).unwrap_or_default();
+            egui::ComboBox::from_id_salt("portal-sides").width(160.0).selected_text(shown).show_ui(ui, |ui| {
+                for (s, l) in sides {
+                    ui.selectable_value(&mut self.job.sides, s, l);
+                }
+            });
+            ui.end_row();
+        });
+    }
+}
+
 /// The launcher's icon as a picture, from the bytes the app sent: PNG or JPEG, else SVG.
 fn picture(q: &Json) -> Option<egui::ColorImage> {
     use base64::Engine as _;
@@ -399,6 +504,7 @@ fn size(q: &Json) -> [f32; 2] {
         "access" => [480.0, 240.0 + 36.0 * q["choices"].as_array().map_or(0, Vec::len) as f32 + if q["body"].as_str().is_some_and(|b| !b.is_empty()) { 48.0 } else { 0.0 }],
         "account" => [440.0, 260.0],
         "launcher" => [460.0, 280.0],
+        "print" => [520.0, 430.0],
         _ => [440.0, 260.0],
     }
 }
@@ -408,6 +514,10 @@ fn sample(kind: &str) -> Json {
     use base64::Engine as _;
     match kind {
         "apps" => json!({ "kind": "apps", "app": "org.mozilla.firefox", "choices": ["rivet-longshot", "rivet-reader", "rivet-edit", "rivet-files"], "last": "rivet-longshot", "file": "harbor.jpg" }),
+        "print" => {
+            let job = super::print::Job { printer: "Office".into(), copies: 2, pages: None, paper: "na_letter".into(), landscape: false, color: true, sides: super::print::Sides::LongEdge };
+            json!({ "kind": "print", "app": "org.mozilla.firefox", "title": "Trip report.pdf", "printers": [{ "name": "Office", "title": "Office Laser" }, { "name": "Photo", "title": "Photo Printer" }], "job": job.to_json() })
+        }
         "account" => json!({ "kind": "account", "app": "org.mozilla.firefox", "reason": "To show who's signed in on this computer.", "id": "sam", "name": "Sam Rivera" }),
         "launcher" => json!({ "kind": "launcher", "app": "org.mozilla.firefox", "name": "Rivetsoft", "web": true, "target": "https://rivetsoft.github.io", "editable": true, "picture": base64::engine::general_purpose::STANDARD.encode(crate::settings_app::ICON.modern) }),
         _ => {
@@ -483,11 +593,17 @@ mod tests {
         asked["choices"] = json!([{ "id": "size", "label": "Size", "options": [["s", "Small"], ["l", "Large"]], "initial": "l" }]);
         assert_eq!(Dialog::new(asked, None, None).reply(true)["choices"]["size"], "l");
         assert_eq!(Dialog::new(sample("launcher"), None, None).reply(true)["name"], "Rivetsoft");
+        let mut print = Dialog::new(sample("print"), None, None);
+        assert_eq!(print.reply(true)["job"]["copies"], 2);
+        (print.some_pages, print.pages) = (true, "4-2".into());
+        assert!(!print.yes().1);
+        print.pages = "2-4".into();
+        assert_eq!(print.reply(true)["job"]["pages"], "2-4");
     }
 
     #[test]
     fn every_sample_has_a_title_and_an_action() {
-        for kind in ["access", "apps", "account", "launcher"] {
+        for kind in ["access", "apps", "account", "launcher", "print"] {
             let d = Dialog::new(sample(kind), None, None);
             assert!(!d.title().is_empty(), "{kind}");
             assert!(!d.yes().0.is_empty(), "{kind}");

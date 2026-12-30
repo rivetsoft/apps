@@ -3193,6 +3193,27 @@ portal-launcher-web = Um app web de { $target }.
 portal-launcher-app = { $app } está adicionando ao lançador.
 portal-launcher-unnamed = Um app está adicionando ao lançador.
 portal-launcher-name = Nome
+portal-print = Imprimir
+portal-print-title = Imprimir
+portal-print-named = Imprimir “{ $title }”
+portal-print-no-printers = Nenhuma impressora ainda. Adicione uma em Configurações, na página Impressoras.
+portal-print-printer = Impressora
+portal-print-copies = Cópias
+portal-print-pages = Páginas
+portal-print-all = Todas
+portal-print-some = Algumas
+portal-print-paper = Papel
+portal-print-orientation = Orientação
+portal-print-portrait = Retrato
+portal-print-landscape = Paisagem
+portal-print-color = Cor
+portal-print-in-color = Colorido
+portal-print-black-and-white = Preto e Branco
+portal-print-two-sided = Frente e verso
+portal-print-one-sided = Não
+portal-print-long-edge = Borda Longa
+portal-print-short-edge = Borda Curta
+
 
 ## Settings: system services
 

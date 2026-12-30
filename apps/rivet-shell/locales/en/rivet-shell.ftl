@@ -3391,6 +3391,27 @@ portal-launcher-web = A web app for { $target }.
 portal-launcher-app = { $app } is adding it to the launcher.
 portal-launcher-unnamed = An app is adding it to the launcher.
 portal-launcher-name = Name
+portal-print = Print
+portal-print-title = Print
+portal-print-named = Print “{ $title }”
+portal-print-no-printers = No printers yet. Add one on Settings' Printers page.
+portal-print-printer = Printer
+portal-print-copies = Copies
+portal-print-pages = Pages
+portal-print-all = All
+portal-print-some = Some
+portal-print-paper = Paper
+portal-print-orientation = Orientation
+portal-print-portrait = Portrait
+portal-print-landscape = Landscape
+portal-print-color = Color
+portal-print-in-color = Color
+portal-print-black-and-white = Black and White
+portal-print-two-sided = Two-sided
+portal-print-one-sided = Off
+portal-print-long-edge = Long Edge
+portal-print-short-edge = Short Edge
+
 
 ## Settings: system services
 

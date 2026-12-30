@@ -120,6 +120,17 @@ pub fn launcher(app: &str, name: &str, picture: Option<&[u8]>, kind: u32, target
     })
 }
 
+/// Print this: the queues to choose from, and the job as it stands.
+pub fn print(app: &str, title: &str, printers: &[crate::printers::Printer], job: &super::print::Job) -> Json {
+    json!({
+        "kind": "print",
+        "app": app,
+        "title": clip(title, 200),
+        "printers": printers.iter().take(MOST).map(|p| json!({ "name": p.name, "title": p.title() })).collect::<Vec<_>>(),
+        "job": job.to_json(),
+    })
+}
+
 /// An icon as the portal sends one (a serialized GIcon): `("bytes", <ay>)`. Other kinds of
 /// icon (a themed name, a file) aren't what DynamicLauncher sends, and give None.
 pub fn icon_bytes(v: &OwnedValue) -> Option<Vec<u8>> {
