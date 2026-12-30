@@ -69,11 +69,13 @@ async fn serve() -> Result<(), String> {
     server.at(BASE, ServiceObj { shared: shared.clone() }).await.map_err(|e| e.to_string())?;
     server.at(OWN_PATH, OwnObj { shared: shared.clone() }).await.map_err(|e| e.to_string())?;
     service::sync(&conn, &shared).await;
+    // The Secret Service's name first, so the first Status after starting for OWN_NAME (bus
+    // activation) already says who answers. A second copy gives it back when it exits.
+    take_secrets(&conn, &shared).await;
     match conn.request_name_with_flags(OWN_NAME, RequestNameFlags::DoNotQueue.into()).await {
         Ok(RequestNameReply::PrimaryOwner) => {}
         _ => return Err("Rivet Lockbox is already running in this session".into()),
     }
-    take_secrets(&conn, &shared).await;
     let watch = watch_names(conn.clone(), shared.clone());
     conn.executor().spawn(watch, "rivet-lockbox names").detach();
     let suspend = watch_suspend(conn.clone(), shared.clone());

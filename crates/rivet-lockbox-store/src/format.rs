@@ -301,18 +301,22 @@ impl Sealed {
         Ok(write(self.flags, self.created, &self.kdf, &self.lookup_key, &self.wrapped, collection, key))
     }
 
-    /// The file with a new password (fresh salt, today's default settings), given its data key.
-    pub fn change_password(&self, key: &DataKey, new_password: &[u8]) -> Result<Vec<u8>, Error> {
+    /// The file with a new password (fresh salt, today's default settings), given its data key:
+    /// the file's bytes and its new data key. The collection is sealed again under a fresh data
+    /// key, so the old password with any copy of the old file never opens the new one.
+    pub fn change_password(&self, key: &DataKey, new_password: &[u8]) -> Result<(Vec<u8>, DataKey), Error> {
         let collection = self.open(key)?;
         let kdf = Kdf::new();
-        let wrapped = wrap(&kdf, &self.lookup_key, self.flags, self.created, key, new_password)?;
-        Ok(write(self.flags, self.created, &kdf, &self.lookup_key, &wrapped, &collection, key))
+        let fresh = DataKey::random();
+        let wrapped = wrap(&kdf, &self.lookup_key, self.flags, self.created, &fresh, new_password)?;
+        Ok((write(self.flags, self.created, &kdf, &self.lookup_key, &wrapped, &collection, &fresh), fresh))
     }
 
-    /// The file with a new password, given the old one: what a login password change does.
+    /// The file with a new password, given the old one: what a login password change does. Its
+    /// data key is new too (`change_password`).
     pub fn rewrap(&self, old_password: &[u8], new_password: &[u8]) -> Result<Vec<u8>, Error> {
         let (_, key) = self.unlock(old_password)?;
-        self.change_password(&key, new_password)
+        Ok(self.change_password(&key, new_password)?.0)
     }
 
     fn wrap_aad(&self) -> Vec<u8> {

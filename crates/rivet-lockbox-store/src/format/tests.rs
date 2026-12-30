@@ -82,19 +82,24 @@ fn a_held_key_writes_changes_and_new_ids_are_never_reused() {
 }
 
 #[test]
-fn a_password_change_keeps_the_data_key_and_the_fingerprints() {
+fn a_password_change_makes_a_new_data_key_and_keeps_the_fingerprints() {
     let (bytes, key) = seal(&sample(), b"old-password").unwrap();
     let sealed = Sealed::parse(&bytes).unwrap();
     let changed = Sealed::parse(&sealed.rewrap(b"old-password", b"new-password").unwrap()).unwrap();
     assert!(matches!(changed.unlock(b"old-password"), Err(Error::WrongPassword)));
-    let (opened, _) = changed.unlock(b"new-password").unwrap();
+    let (opened, new_key) = changed.unlock(b"new-password").unwrap();
     same(&sample(), &opened);
     assert_ne!(changed.kdf().salt, sealed.kdf().salt);
-    // A daemon that unlocked the file before the change goes on writing to it.
-    let c = changed.open(&key).unwrap();
-    assert!(changed.reseal(&c, &key).is_ok());
+    // The old password opens the old file, and its key opens nothing written since.
+    assert!(matches!(changed.open(&key), Err(Error::KeyMismatch)));
+    assert!(matches!(changed.reseal(&opened, &key), Err(Error::KeyMismatch)));
+    assert!(changed.reseal(&opened, &new_key).is_ok());
     assert_eq!(changed.search(&[("service", "rivet-ftp")]), vec![1]);
     assert!(matches!(sealed.rewrap(b"wrong", b"new-password"), Err(Error::WrongPassword)));
+    let (again, newer) = changed.change_password(&new_key, b"new-password").unwrap();
+    let again = Sealed::parse(&again).unwrap();
+    assert!(matches!(again.open(&new_key), Err(Error::KeyMismatch)));
+    same(&sample(), &again.open(&newer).unwrap());
 }
 
 #[test]

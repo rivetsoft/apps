@@ -372,7 +372,17 @@ impl Keyring {
         let open = self.open_mut(id)?;
         let Some(key) = &open.key else { return Ok(()) };
         let sealed = fresh.ok_or(Fail::Invalid("the collection's file is gone"))?;
-        let bytes = sealed.reseal(&open.collection, key)?;
+        let bytes = match sealed.reseal(&open.collection, key) {
+            Ok(b) => b,
+            // Its password was changed elsewhere, which made a new data key: what this daemon
+            // holds is stale, so it locks and asks for the new password next time.
+            Err(rivet_lockbox_store::Error::KeyMismatch) => {
+                drop(guard);
+                self.lock(id)?;
+                return Err(Fail::IsLocked);
+            }
+            Err(e) => return Err(e.into()),
+        };
         self.store.write(&guard, id, &bytes)?;
         Ok(())
     }
@@ -465,8 +475,16 @@ impl Keyring {
         }
         let guard = self.store.lock()?;
         let sealed = self.fresh(id)?;
-        let bytes = sealed.rewrap(old, new)?;
-        self.store.write(&guard, id, &bytes)?;
+        let (_, old_key) = sealed.unlock(old)?;
+        let (bytes, key) = sealed.change_password(&old_key, new)?;
+        self.store.replace(&guard, id, &bytes)?;
+        let fresh = Sealed::parse(&bytes)?;
+        if let Some(c) = self.cols.get_mut(id) {
+            c.sealed = Some(fresh);
+            if let Some(open) = c.open.as_mut() {
+                open.key = Some(key);
+            }
+        }
         Ok(())
     }
 }
@@ -480,9 +498,10 @@ pub fn open_with_password(store: &Store, id: &str, password: &[u8]) -> Result<(C
         && let Ok(guard) = store.lock()
         && let Ok(Some(bytes)) = store.read(id)
         && let Ok(fresh) = Sealed::parse(&bytes)
-        && let Ok(bytes) = fresh.change_password(&key, password)
+        && let Ok((bytes, new_key)) = fresh.change_password(&key, password)
+        && store.write(&guard, id, &bytes).is_ok()
     {
-        let _ = store.write(&guard, id, &bytes);
+        return Ok((collection, new_key));
     }
     Ok((collection, key))
 }
@@ -589,19 +608,31 @@ mod tests {
     }
 
     #[test]
-    fn a_password_changed_elsewhere_doesnt_stop_an_unlocked_keyring() {
+    fn a_password_changed_elsewhere_locks_an_unlocked_keyring() {
         let store = temp("rewrap");
         let (mut k, _) = Keyring::load(store.clone()).unwrap();
         k.create_collection("", "default", b"old-password").unwrap();
+        k.create_item("login", "before", vec![], secret("s"), "", false).unwrap();
         // What the PAM module does when the login password changes.
         let (other, _) = Keyring::load(store.clone()).unwrap();
         let mut other = other;
         other.change_password("login", b"old-password", b"new-password").unwrap();
-        k.create_item("login", "after", vec![], secret("s"), "", false).unwrap();
-        k.lock("login").unwrap();
+        // The old password opens neither the file nor its backup.
+        for name in ["login.lockbox", "login.lockbox.bak"] {
+            let sealed = Sealed::parse(&std::fs::read(store.dir().join(name)).unwrap()).unwrap();
+            assert!(matches!(sealed.unlock(b"old-password"), Err(rivet_lockbox_store::Error::WrongPassword)), "{name}");
+            assert!(sealed.unlock(b"new-password").is_ok(), "{name}");
+        }
+        // This daemon's key is stale now: it locks rather than write.
+        assert!(matches!(k.create_item("login", "after", vec![], secret("s"), "", false), Err(Fail::IsLocked)));
         assert!(matches!(k.unlock("login", b"old-password"), Err(Fail::WrongPassword)));
         k.unlock("login", b"new-password").unwrap();
         assert_eq!(k.get("login").unwrap().item_ids().len(), 1);
+        k.create_item("login", "after", vec![], secret("s"), "", false).unwrap();
+        // The daemon that changed it keeps its collection open, with the new key.
+        other.unlock("login", b"new-password").unwrap();
+        other.change_password("login", b"new-password", b"newer-password").unwrap();
+        other.create_item("login", "newest", vec![], secret("s"), "", false).unwrap();
         std::fs::remove_dir_all(store.dir()).unwrap();
     }
 
