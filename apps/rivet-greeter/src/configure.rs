@@ -54,6 +54,11 @@ fn has_program(name: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()))
 }
 
+/// Where greetd looks for a PAM service.
+fn has_pam(name: &str) -> bool {
+    ["/etc/pam.d", "/usr/lib/pam.d"].iter().any(|d| std::path::Path::new(&format!("{d}/{name}")).exists())
+}
+
 fn has_user(name: &str) -> bool {
     std::fs::read_to_string("/etc/passwd").is_ok_and(|t| t.lines().any(|l| l.split(':').next() == Some(name)))
 }
@@ -65,7 +70,7 @@ fn save(change: Change) -> Result<(), String> {
     if after == before {
         return Ok(());
     }
-    config::check(&after, has_user, has_program)?;
+    config::check(&after, has_user, has_program, has_pam)?;
     config::write(&path, &after)
 }
 
@@ -73,7 +78,7 @@ fn undo() -> Result<(), String> {
     let path = config::path();
     let backup = config::backup_path(&path);
     let before = std::fs::read_to_string(&backup).map_err(|e| format!("There's nothing to put back ({e})"))?;
-    config::check(&before, has_user, has_program)?;
+    config::check(&before, has_user, has_program, has_pam)?;
     config::write(&path, &before)
 }
 

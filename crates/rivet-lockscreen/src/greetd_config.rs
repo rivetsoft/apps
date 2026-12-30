@@ -11,8 +11,13 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 /// The settings file (RIVET_GREETD_CONFIG names another, for checks; pkexec drops it).
+/// greetd reads greetd.conf when there is one, and config.toml only without it.
 pub fn path() -> PathBuf {
-    std::env::var_os("RIVET_GREETD_CONFIG").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/etc/greetd/config.toml"))
+    if let Some(p) = std::env::var_os("RIVET_GREETD_CONFIG") {
+        return PathBuf::from(p);
+    }
+    let conf = PathBuf::from("/etc/greetd/greetd.conf");
+    if conf.is_file() { conf } else { PathBuf::from("/etc/greetd/config.toml") }
 }
 
 /// Where the file from before the last change is kept.
@@ -200,10 +205,15 @@ pub fn apply(text: &str, change: &Change) -> Result<String, String> {
     Ok(out)
 }
 
-/// What greetd needs to start and let someone in. `has_user` and `has_program` look on this
-/// computer.
-pub fn check(text: &str, has_user: impl Fn(&str) -> bool, has_program: impl Fn(&str) -> bool) -> Result<(), String> {
+/// What greetd needs to start and let someone in. `has_user`, `has_program` and `has_pam`
+/// (a PAM service's file) look on this computer.
+pub fn check(text: &str, has_user: impl Fn(&str) -> bool, has_program: impl Fn(&str) -> bool, has_pam: impl Fn(&str) -> bool) -> Result<(), String> {
     let all = sections(text)?;
+    // greetd won't start without its own PAM service.
+    let service = all.get("general").and_then(|s| s.get("service")).map_or(Ok("greetd".to_string()), |v| unquote(v))?;
+    if !has_pam(&service) {
+        return Err(format!("greetd's settings name a PAM service that isn't here: {service}"));
+    }
     let terminal = all.get("terminal").ok_or("greetd's settings name no terminal to use")?;
     let vt = unquote(terminal.get("vt").map_or("", String::as_str))?;
     if !["next", "current", "none"].contains(&vt.as_str()) && !vt.parse::<u8>().is_ok_and(|n| (1..=63).contains(&n)) {

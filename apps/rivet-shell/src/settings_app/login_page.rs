@@ -72,7 +72,7 @@ impl SettingsApp {
                 if !l.set_up && controls::button_if(ui, !busy, controls::Icon::Check, t!("set-login-set-up")).clicked() {
                     ask = Some(Ask::Root(vec!["--setup"], Vec::new()));
                 }
-                if l.greetd.is_ok() && !uses && controls::button_if(ui, !busy, controls::Icon::Check, t!("set-login-use")).clicked() {
+                if l.set_up && l.greetd.is_ok() && !uses && controls::button_if(ui, !busy, controls::Icon::Check, t!("set-login-use")).clicked() {
                     ask = Some(Ask::Root(vec!["configure", "--use"], Vec::new()));
                 }
             }

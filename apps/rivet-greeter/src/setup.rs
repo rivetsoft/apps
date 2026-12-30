@@ -46,7 +46,7 @@ fn ids(passwd: &str, login: &str) -> Option<(u32, u32)> {
 /// Make the greeter's own folder for each person's chosen desktop, owned by its account, so
 /// nobody else can make it first and turn remembering off. One someone else made is replaced.
 fn make_chosen(root: &std::path::Path) -> Result<(), String> {
-    let user = greeter_user(&std::fs::read_to_string("/etc/greetd/config.toml").unwrap_or_default());
+    let user = greeter_user(&std::fs::read_to_string(rivet_lockscreen::greetd_config::path()).unwrap_or_default());
     let (uid, gid) = ids(&std::fs::read_to_string("/etc/passwd").unwrap_or_default(), &user).ok_or_else(|| format!("There's no {user} account for greetd to run the greeter as"))?;
     let dir = root.join(rivet_lockscreen::handoff::CHOSEN);
     if std::fs::symlink_metadata(&dir).is_ok_and(|m| !m.is_dir() || m.uid() != uid) {
@@ -109,7 +109,7 @@ pub fn run() -> ExitCode {
          leaves yours, and restart greetd.",
         root.display()
     );
-    if std::fs::read_to_string("/etc/greetd/config.toml").is_ok_and(|c| old_command(&c)) {
+    if std::fs::read_to_string(rivet_lockscreen::greetd_config::path()).is_ok_and(|c| old_command(&c)) {
         println!(
             "\nYour greetd settings still start the greeter with `rivet-shell greeter`. That keeps\n\
              working for now, through this program, but Rivet Shell will stop offering it: change\n\
