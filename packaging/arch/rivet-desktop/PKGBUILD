@@ -20,7 +20,7 @@ depends=(
   'rivet-vice' 'rivet-calendar' 'rivet-color' 'rivet-fetch' 'rivet-longshot' 'rivet-reader'
   'rivet-cinema'
   'rivet-manager' 'rivetctl' 'rivet-cli'
-  # Rivet's look: its interface font, and the portal apps open files, share screens and ask
+  # Rivetsoft's look: its interface font, and the portal apps open files, share screens and ask
   # through. Its backends are Softcore's, Rivet Shell's and Rivet Files' (docs/portal.md).
   'noto-fonts' 'xdg-desktop-portal'
 )

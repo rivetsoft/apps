@@ -224,8 +224,8 @@ flowchart TB
     `com.canonical.dbusmenu` to the shell's App Menu item.
   - **Media:** players reach Now Playing through MPRIS.
 - **The portal.** Every app opens and saves through xdg-desktop-portal (`rivet_look::chooser`).
-  In a Softcore session its backends are all Rivetsoft's: Softcore's, Rivet Files' and Rivet
-  Shell's. [The desktop portal](portal.md) says which answers what.
+  In a Softcore session its backends are Rivetsoft's (Softcore's, Rivet Files' and Rivet
+  Shell's), all but the keyring's. [The desktop portal](portal.md) says which answers what.
 - **Softcore.** The shell asks `softcore msg` about workspaces and windows, as it asks `niri msg`
   on niri. The shell's Settings draws Softcore's page from `softcore settings describe`, so
   Softcore owns its own settings file.
