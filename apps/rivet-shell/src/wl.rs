@@ -89,6 +89,10 @@ pub enum Msg {
     Viz,
     /// From the password prompt's threads.
     Polkit(crate::polkit::Event),
+    /// From the keyring prompt's thread.
+    Keyring(crate::keyring::Event),
+    /// A saved password read for Settings' Copy, for the clipboard.
+    CopySecret(crate::clip::Secret),
     Apps(Vec<rivet_xdg::launch::DesktopApp>),
     /// Caps Lock (else Num Lock) turned on or off.
     LockKey { caps: bool, on: bool },
@@ -313,6 +317,8 @@ pub struct Shell {
     note_server: Option<notes::Server>,
     /// The password prompt, while the shell is the session's polkit agent.
     polkit: Option<crate::polkit::Agent>,
+    /// The keyring's password prompt, while Rivet Lockbox is there to ask.
+    keyring: Option<crate::keyring::Agent>,
     dnd: bool,
     osd: Option<(OsdKind, u32, bool)>,
     osd_until: Option<Instant>,
@@ -559,6 +565,7 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
         notes: Notes::default(),
         note_server: None,
         polkit: None,
+        keyring: None,
         dnd: false,
         osd: None,
         osd_until: None,
@@ -605,6 +612,7 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
     };
     shell.set_notifications();
     shell.set_polkit();
+    shell.set_keyring();
     shell.set_ai();
     shell.apply_comp();
     shell.turn_off_revoked();
@@ -848,10 +856,35 @@ impl Shell {
         }
     }
 
+    /// Draw the keyring's password questions, whenever Rivet Lockbox is running.
+    fn set_keyring(&mut self) {
+        let tx = self.tx.clone();
+        match crate::keyring::Agent::start(move |e| {
+            let _ = tx.send(Msg::Keyring(e));
+        }) {
+            Ok(a) => self.keyring = Some(a),
+            Err(e) => eprintln!("rivet-shell: keyring prompt: {e}"),
+        }
+    }
+
+    /// What the password dialog shows: polkit's question first, then the keyring's.
+    fn auth_view(&self) -> Option<crate::polkit::View> {
+        self.polkit.as_ref().and_then(|a| a.view()).or_else(|| self.keyring.as_ref().and_then(|k| k.view()))
+    }
+
+    /// The person said no to the question showing.
+    fn auth_cancel(&mut self) {
+        if let Some(a) = self.polkit.as_mut().filter(|a| a.view().is_some()) {
+            a.cancel();
+        } else if let Some(k) = self.keyring.as_mut() {
+            k.cancel();
+        }
+    }
+
     /// The password dialog follows what's being asked: opened for a request, closed when none
     /// is left.
     fn sync_auth(&mut self) {
-        let asking = self.polkit.as_ref().is_some_and(|a| a.view().is_some());
+        let asking = self.auth_view().is_some();
         let open = self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Auth { .. }));
         if asking && !open {
             self.open_popup(Popup::at(PopupKind::Auth { typed: String::new(), round: 0 }, f32::NAN, ""));
@@ -1330,8 +1363,8 @@ impl Shell {
             let s = self.surfs.remove(i);
             self.retire(s, moves);
         }
-        if auth && let Some(a) = self.polkit.as_mut() {
-            a.cancel();
+        if auth {
+            self.auth_cancel();
             // Another request may have been waiting behind it.
             self.sync_auth();
         }
@@ -1402,6 +1435,12 @@ impl Shell {
                     self.sync_auth();
                 }
             }
+            Msg::Keyring(e) => {
+                if self.keyring.as_mut().is_some_and(|k| k.on_event(e)) {
+                    self.sync_auth();
+                }
+            }
+            Msg::CopySecret(secret) => self.clip.run(crate::clip::Job::Secret(secret)),
             Msg::Note(NoteMsg::New(n)) => {
                 self.event("notification", &[("app", &n.app), ("summary", &n.summary), ("body", &n.body), ("urgency", ["low", "normal", "critical"][n.urgency.min(2) as usize])]);
                 // Do Not Disturb keeps them off the screen (all but the urgent), not out of the history.
@@ -1493,6 +1532,17 @@ impl Shell {
                     ("media" | "player", "") => self.open_popup(Popup::at(PopupKind::Media, f32::NAN, "")),
                     // The clipboard history, where there is one: its popup, a copy in its list
                     // (1 is the first) put back on the clipboard, or the copies not pinned cleared.
+                    // Settings' Copy on the Passwords page: the shell reads the password itself, so
+                    // it never passes through this socket, and holds the clipboard for it.
+                    ("keyring", a) if a.starts_with("copy ") => {
+                        let item = a["copy ".len()..].trim().to_string();
+                        let tx = self.tx.clone();
+                        std::thread::spawn(move || {
+                            if let Some(text) = crate::keyring::secret(&item) {
+                                let _ = tx.send(Msg::CopySecret(crate::clip::Secret(text)));
+                            }
+                        });
+                    }
                     ("clipboard" | "clip", _) if self.clip.get().is_none() => {}
                     ("clipboard" | "clip", "") => self.open_popup(Popup::at(PopupKind::Clipboard { sel: None }, f32::NAN, "")),
                     ("clipboard" | "clip", "clear") => self.clip.run(crate::clip::Job::Clear),
@@ -2518,7 +2568,7 @@ impl Shell {
             tray: if matches!(kind, Kind::Panel | Kind::Popup) { self.tray.get() } else { Default::default() },
             join: if kind == Kind::Panel { self.popup.as_ref().filter(|p| p.output.is_empty() || p.output == self.surfs[i].output_name).and_then(|p| Some((p.attach?, p.join?.0, p.join?.1))) } else { None },
             opened: if kind == Kind::Panel { self.popup.as_ref().filter(|p| p.output.is_empty() || p.output == self.surfs[i].output_name).and_then(|p| Some((p.panel?, p.anchor_x))) } else { None },
-            auth: if kind == Kind::Popup { self.polkit.as_ref().and_then(|a| a.view()) } else { None },
+            auth: if kind == Kind::Popup { self.auth_view() } else { None },
             viz: self.viz.able().then(|| if matches!(kind, Kind::Panel | Kind::Popup) { self.viz.get() } else { Vec::new() }),
             drop: if kind == Kind::Dock { self.drag_in.as_ref().map(|d| ui::DockDrop { pos: d.pos, mimes: d.mimes.clone() }) } else { None },
             clip: if matches!(kind, Kind::Panel | Kind::Popup) { self.clip.get() } else { None },
@@ -2962,8 +3012,12 @@ impl Shell {
             Act::SubPanel(name, what, output) => self.sub_panel(&name, what, &output),
             Act::CloseWindows(ids) => sys::close_windows(self.comp, ids),
             Act::Auth(mut text) => {
-                if let Some(a) = self.polkit.as_mut() {
+                if let Some(a) = self.polkit.as_mut().filter(|a| a.view().is_some()) {
                     a.answer(&text);
+                } else if let Some(k) = self.keyring.as_mut() {
+                    k.answer(&text);
+                    // The keyring's dialog closes when the last step is answered.
+                    self.sync_auth();
                 }
                 // Overwritten before it's let go, as far as a String allows.
                 unsafe { text.as_bytes_mut() }.iter_mut().for_each(|b| *b = 0);
@@ -3399,8 +3453,8 @@ impl LayerShellHandler for Shell {
             self.audio.want(false);
             self.softcore.want(false);
             // The compositor took the password dialog away: a no.
-            if auth && let Some(a) = self.polkit.as_mut() {
-                a.cancel();
+            if auth {
+                self.auth_cancel();
             }
         }
         self.surfs.retain(|s| &s.layer != layer);

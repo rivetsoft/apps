@@ -2,7 +2,7 @@
 //! widgets, the panel, the dock, a popup when asked), drawn by the same code as the real shell,
 //! with made-up status, so checks never show the person's wallpaper or machine.
 //!
-//! Hooks: RIVET_SHELL_POPUP=launcher|calendar|power|control|notifications|dock-menu|downloads|trash|auth (the password dialog), RIVET_SHELL_THEME=light|dark,
+//! Hooks: RIVET_SHELL_POPUP=launcher|calendar|power|control|notifications|dock-menu|downloads|trash|auth (the password dialog)|keyring (the keyring's), RIVET_SHELL_THEME=light|dark,
 //! RIVET_SHELL_POPUP=battery (RIVET_SHELL_BATTERY, RIVET_SHELL_PROFILES: see demo_power), RIVET_SHELL_EDGE=bottom, RIVET_SHELL_ACCENT=rrggbb, RIVET_SHELL_CARDS=1|screenshot (notification cards),
 //! RIVET_SHELL_OSD=1|caps (the volume or Caps Lock display), RIVET_SHELL_POPUP=sound, RIVET_SHELL_QUERY=text (typed into the launcher), RIVET_SHELL_FILES=1 (files it found),
 //! RIVET_SHELL_WS=pills|dots|numbers (the workspaces item's style), RIVET_SHELL_LEVELS=both|icon|text
@@ -603,7 +603,7 @@ impl ShotApp {
                 Some(pop)
             }
             Ok("media") => Some(Popup { kind: PopupKind::Media, anchor_x: 760.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
-            Ok("auth") => Some(Popup { kind: PopupKind::Auth { typed: "secret".into(), round: 1 }, anchor_x: 0.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("auth" | "keyring") => Some(Popup { kind: PopupKind::Auth { typed: "secret".into(), round: 1 }, anchor_x: 0.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             Ok("plugin") => Some(Popup { kind: PopupKind::Plugin { id: if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("bookmarks") { "bookmarks".into() } else { "disk".into() } }, anchor_x: 640.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             Ok("tray") => Some(Popup { kind: PopupKind::TrayMenu { key: ":1.chat/StatusNotifierItem".into(), path: Vec::new() }, anchor_x: 760.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             Ok("panel-dock-menu") => Some(Popup { kind: PopupKind::DockMenu { app: "rivet-files".into(), pinned: true }, anchor_x: 330.0, output: String::new(), focus: false, from: Some((Edge::Top, if attached { 40.0 } else { 44.0 })), attach: attached.then_some(0), panel: Some(0), join: None, card: None }),
@@ -705,7 +705,7 @@ impl ShotApp {
             },
             join: None,
             opened: None,
-            auth: Some(crate::polkit::demo()),
+            auth: Some(if std::env::var("RIVET_SHELL_POPUP").as_deref() == Ok("keyring") { crate::keyring::demo_view() } else { crate::polkit::demo() }),
             viz: Some(crate::viz::demo()),
             drop: None,
             clip: if std::env::var("RIVET_SHELL_CLIP").as_deref() == Ok("empty") {

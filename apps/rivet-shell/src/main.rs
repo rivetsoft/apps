@@ -37,6 +37,7 @@ mod greeter;
 mod guard;
 mod idle;
 mod ipc;
+mod keyring;
 mod launcher;
 mod lock;
 mod media_pop;

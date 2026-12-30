@@ -177,6 +177,28 @@ auth-pop-allow = Allow
 auth-pop-cancel = Cancel
 auth-couldnt-check-the-password-try-again = Couldn't check the password. Try again.
 
+## The keyring's password window (Rivet Lockbox)
+
+# Title. { $collection } is the keyring's name, such as Login.
+keyring-unlock-collection = Unlock { $collection }
+# Title, for a new keyring.
+keyring-choose-a-password-for-collection = Choose a password for { $collection }
+keyring-change-the-password-for-collection = Change the password for { $collection }
+# { $app } is the name of the app asking.
+keyring-app-wants-to-use-your-saved-passwords = { $app } wants to use your saved passwords.
+keyring-an-app-wants-to-use-your-saved-passwords = An app wants to use your saved passwords.
+keyring-use-your-login-password-to-unlock-it-when-you-log-in = Use your login password and it unlocks when you log in.
+keyring-apps-keep-their-saved-passwords = Your saved passwords stay as they are.
+keyring-password = Password
+keyring-new-password = New password
+keyring-new-password-again = New password again
+keyring-wrong-password-try-again = That password wasn't right. Try again.
+keyring-the-passwords-didnt-match = The passwords didn't match. Try again.
+keyring-unlock = Unlock
+keyring-next = Next
+keyring-create = Create
+keyring-change = Change
+
 ## The panel
 
 bar-more-items = More items
@@ -1125,6 +1147,7 @@ wl-screen-corner = Screen corner
 
 settings-system-user = Profile
 settings-online-accounts = Online Accounts
+settings-passwords = Passwords
 settings-import-export = Import / Export
 settings-wallpaper = Wallpaper
 settings-appearance = Appearance
@@ -1955,6 +1978,7 @@ set-look-opts-radius-pt = { $n } pt
 
 set-nav-your-picture-and-the-place-the-weather-is-for = Your picture, and the place the weather is for
 set-nav-accounts-every-rivet-app-can-use = Accounts every Rivet app can use
+set-nav-the-passwords-apps-saved-and-when-they-lock = The passwords apps saved, and when they lock
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Your own server, and what the apps sync with it
 set-nav-your-setup-as-a-profile-export-it-import-one-or = Your setup, saved to a file: export it, import one, or keep it on Burrow Bubble
 set-nav-the-desktop-picture-and-how-a-new-one-appears = The desktop picture and how a new one appears
@@ -3139,6 +3163,45 @@ cli-greeter-made = Made { $path }. Each person's Rivet Shell now leaves its wall
 cli-greeter-config = To use the login screen, set greetd's default session in { $file }:
 # After the lines.
 cli-greeter-after = Then change your wallpaper (or restart Rivet Shell) so it leaves yours, and restart greetd.
+
+## Passwords page (Rivet Lockbox)
+
+# Card title.
+section-saved-passwords = Saved passwords
+# Card title.
+section-keyring = Keyring
+# Search result.
+find-saved-passwords = Saved passwords
+# Other words search matches.
+find-saved-passwords-words = keyring secrets lockbox copy delete search unlock wallet
+# Search result.
+find-keyring-password = Keyring password
+# Other words search matches.
+find-keyring-password-words = change password lock now screen locks sleep suspend lockbox
+set-passwords-reading = Reading your saved passwords…
+set-passwords-the-keyring-isnt-running = Couldn't reach Rivet Lockbox.
+# { $other } is the other keyring program's name, such as gnome-keyring-daemon.
+set-passwords-other-keyring-answers = { $other } answers for saved passwords now, so apps don't save new ones here.
+set-passwords-search = Search passwords
+set-passwords-none-yet = No saved passwords yet. They show up here when an app saves one.
+set-passwords-locked = Locked
+set-passwords-unlock = Unlock
+# A saved password with no name.
+set-passwords-untitled = Untitled
+set-passwords-copy = Copy
+set-passwords-delete = Delete
+set-passwords-copy-password = Copy Password
+set-passwords-keep = Keep
+set-passwords-it-leaves-the-clipboard-after-30-seconds = It leaves the clipboard after 30 seconds.
+set-passwords-apps-will-ask-for-it-again = The app that saved it will ask for it again.
+set-passwords-copied-cleared-in-30-seconds = Copied. It leaves the clipboard in 30 seconds.
+# { $date } is a date.
+set-passwords-changed-date = Changed { $date }
+set-passwords-that-didnt-work = That didn't work
+set-passwords-change-password = Change Password
+set-passwords-lock-now = Lock Now
+set-passwords-lock-when-the-screen-locks = Lock when the screen locks
+set-passwords-lock-before-the-computer-sleeps = Lock before the computer sleeps
 
 ## Printers
 

@@ -352,8 +352,12 @@ A Passwords page in Rivet Shell's Settings, shown only when `rivet-lockbox` is i
 - Lock when the screen locks; lock before suspend; lock after a time unused; Lock Now.
 - When another keyring answers: who it is, and Import (below).
 
-Settings reads secrets as any client does, through a Secret Service session with the encrypted
-transport, and only the one being copied.
+Settings never reads a secret itself. Copy asks the running shell (`rivet-shell msg keyring copy
+ITEM`), which reads that one password through a plain Secret Service session (two of the
+person's own processes on the session bus; the encrypted transport would guard nothing more
+there), puts it on the clipboard with KDE's `x-kde-passwordManagerHint` type saying `secret`,
+so no clipboard history keeps it, and takes it off again after 30 seconds if nothing was copied
+over it. The shell holds the clipboard, so it stays after Settings closes.
 
 ## Moving over from another keyring
 
