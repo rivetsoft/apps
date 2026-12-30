@@ -163,7 +163,8 @@ Rivet can be the Open and Save window for every app that asks the desktop for on
 xdg-desktop-portal): your sidebar, views, Quick Open and theme, with a name field when saving, the
 app's file types, and a check before replacing a file. Turn it on in Preferences → System → File
 picker, or run `rivet-files --file-picker on`. The picker you used before stays as the fallback, and
-turning it off puts your settings back as they were.
+turning it off puts your settings back as they were. In a Softcore session it's the picker from the
+start ([the desktop portal](../../docs/portal.md)).
 
 ![Rivet as another app's Save window](../../docs/screenshots/file-picker-wide.png)
 

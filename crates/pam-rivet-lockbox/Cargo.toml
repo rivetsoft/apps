@@ -1,0 +1,16 @@
+[package]
+name = "pam-rivet-lockbox"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Rivet Lockbox's PAM module: unlocks the login keyring with the login password, and keeps the two in step"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# pam_rivet_lockbox.so, once installed under that name in the system's security folder.
+[lib]
+name = "pam_rivet_lockbox"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"

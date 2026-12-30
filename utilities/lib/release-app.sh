@@ -87,6 +87,13 @@ if [ "$BUNDLE" = pdfium ]; then
     sh ./utilities/lib/pdfium.sh "$STAGE/lib/$BIN" "$STAGE/licenses/pdfium"
     ./utilities/lib/check-glibc.sh --max "$GLIBC_MAX_VERSION" "$STAGE/lib/$BIN/libpdfium.so"
 fi
+# Rivet Lockbox's PAM module, linked for the same glibc, beside the program.
+if [ "$APP_ID" = lockbox ]; then
+    triple=$(./utilities/lib/gnu-triple.sh)
+    cargo zigbuild --profile dist --locked --target "$triple.${LINK_GLIBC:-$GLIBC_LINK_VERSION}" -p pam-rivet-lockbox
+    strip -o "$STAGE/libpam_rivet_lockbox.so" "target/$triple/dist/libpam_rivet_lockbox.so"
+    ./utilities/lib/check-glibc.sh --max "$GLIBC_MAX_VERSION" "$STAGE/libpam_rivet_lockbox.so"
+fi
 stage_files "$STAGE"
 tar -C dist -czf "dist/$NAME.tar.gz" "$NAME"
 # The same download under the name the app had before (OLD_NAME: rivet-welcome), for a release of
@@ -108,7 +115,25 @@ awk -v v="## $VERSION" '$0 ~ "^## " { p = (index($0, v) == 1) } p' "$APP/CHANGEL
 if [ -n "$STABLE" ]; then ALPHA=; else ALPHA="
 $TITLE is an early alpha: some things are missing or rough, and it can break.
 "; fi
-if [ -n "$SYSTEM" ]; then
+if [ "$APP_ID" = lockbox ]; then
+cat >> "$NOTES" <<EOF
+
+### Install
+$ALPHA
+$TITLE is installed for everyone, with its PAM module, so there's no AppImage. Download
+\`$NAME.tar.gz\`, then:
+
+\`\`\`sh
+tar xzf $NAME.tar.gz
+cd $NAME
+./install.sh          # asks for your password: $BIN in /usr/local/bin, its PAM module, its user unit
+\`\`\`
+
+It prints the lines that unlock it at login, for your login screen's PAM file. \`./install.sh --uninstall\` takes it away again.
+
+Portable $ARCH build, linked against glibc ${LINK_GLIBC:-$GLIBC_LINK_VERSION}. Or build from source: \`cargo build --release -p $PKG -p pam-rivet-lockbox\`.
+EOF
+elif [ -n "$SYSTEM" ]; then
 cat >> "$NOTES" <<EOF
 
 ### Install

@@ -10,3 +10,7 @@ session-ask-windows = { $count ->
     }
 session-restore = 復元
 session-not-now = 今はしない
+portal-wallpaper-ask = 「{ $name }」を壁紙にしますか？
+portal-wallpaper-asker = { $app } が壁紙を変更しようとしています。
+portal-wallpaper-asker-unnamed = アプリが壁紙を変更しようとしています。
+portal-wallpaper-set = 壁紙に設定

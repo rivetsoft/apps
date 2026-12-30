@@ -10,3 +10,7 @@ session-ask-windows = { $count ->
     }
 session-restore = 恢复
 session-not-now = 暂不
+portal-wallpaper-ask = 将“{ $name }”设为壁纸？
+portal-wallpaper-asker = { $app } 想要更改你的壁纸。
+portal-wallpaper-asker-unnamed = 有应用想要更改你的壁纸。
+portal-wallpaper-set = 设为壁纸

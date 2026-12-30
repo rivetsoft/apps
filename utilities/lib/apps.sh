@@ -17,7 +17,7 @@
 # Welcome doesn't offer it, and `release` and `bump` refuse it even when it's named: releasing it
 # takes removing HOLD=1 from its line. A held app also gets no nightly edge build unless it has
 # EDGE_WHILE_HELD=1 too. See docs/releasing.md.
-ALL_APPS="files notes edit terminal ftp snip shell softcore vice calendar color fetch icons cursors longshot reader cinema greeter mail contacts bookmarks recap rivetctl cli riveting manager calc gauge gaugectl diskjockey"
+ALL_APPS="files notes edit terminal ftp snip shell softcore vice calendar color fetch icons cursors longshot reader cinema greeter mail contacts bookmarks recap rivetctl cli riveting manager calc gauge gaugectl diskjockey lockbox"
 
 app_select() {
     # STABLE=1: published as a full release, not a pre-release (Rivet Welcome badges
@@ -105,6 +105,10 @@ app_select() {
             APP_ID=gaugectl TITLE=gaugectl HOLD=1 ;;
         diskjockey | rivet-diskjockey)
             APP_ID=diskjockey TITLE="Rivet Disk Jockey" HOLD=1 NO_FREEBSD=1 ;;
+        # Installed for everyone (its PAM module, its user unit), and held back until the login
+        # hand-off has run on real logins (docs/keyring.md).
+        lockbox | rivet-lockbox)
+            APP_ID=lockbox TITLE="Rivet Lockbox" SYSTEM=1 NO_FREEBSD=1 ;;
         rivetctl | ctl)
             APP_ID=rivetctl TITLE=rivetctl STABLE=1 ;;
         cli | rivet-cli)
@@ -154,10 +158,12 @@ app_select() {
     # Rivet Shell is started by the compositor; what goes in the launcher is its Settings window.
     DESKTOP=$DIST_NAME.desktop
     [ "$APP_ID" = shell ] && DESKTOP=rivet-shell-settings.desktop
+    # A daemon started with the session: no launcher entry.
+    [ "$APP_ID" = lockbox ] && DESKTOP=
     # A program for the terminal (rivetfetch, rivetctl, gaugectl) gets no launcher entry when installed,
-    # and neither does the login screen (greetd starts Rivet Greeter).
+    # and neither does the login screen (greetd starts Rivet Greeter) or the keyring (the session does).
     LAUNCHER=1
-    case "$APP_ID" in fetch | icons | cursors | greeter | rivetctl | gaugectl | cli | softcore) LAUNCHER= ;; esac
+    case "$APP_ID" in fetch | icons | cursors | greeter | rivetctl | gaugectl | cli | softcore | lockbox) LAUNCHER= ;; esac
     # The glibc the release program is linked for. Rivet Shell and Rivet Greeter link
     # libxkbcommon themselves (their keyboard handling, rivet-lockscreen's for the greeter), and Ubuntu 22.04's libxkbcommon needs glibc 2.33; the others load it
     # at run time and keep 2.31 (ensure-zigbuild.sh). Both run on Ubuntu 22.04 and Debian 12.
@@ -195,6 +201,13 @@ release_follow() {
 # Puts in DIR what a release archive holds beside the program and its libraries, on every system:
 # the desktop file, icons, README, changelog, licenses and install.sh. stage_files DIR
 stage_files() {
+    # Rivet Lockbox: its install.sh, with the unit, D-Bus and portal files it puts in place (its
+    # PAM module is staged by release-app.sh, built beside the program).
+    if [ "$APP_ID" = lockbox ]; then
+        cp "$APP/install.sh" "$APP/data/rivet-lockbox.service" "$APP/data/org.rivetsoft.Lockbox1.service" "$APP/data/rivet-lockbox.portal" "$APP/README.md" "$APP/CHANGELOG.md" LICENSE-MIT LICENSE-APACHE "$1/"
+        chmod +x "$1/install.sh"
+        return
+    fi
     if [ "$APP_ID" = files ]; then
         cp "$APP/data/rivet-files.desktop" "$APP/data/rivet-files.svg" utilities/lib/install.sh "$APP/README.md" "$APP/CHANGELOG.md" LICENSE-MIT LICENSE-APACHE "$1/"
         cp -r "$APP/data/icons" "$1/icons"

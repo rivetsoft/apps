@@ -1463,6 +1463,7 @@ const C_COMPILER_NAME: &str = "a C compiler";
 const APP_LIBS: &[(&str, &[&str])] = &[
     ("shell", &["xkbcommon", "pam"]),
     ("greeter", &["xkbcommon"]),
+    ("lockbox", &["pam"]),
     ("softcore", &["libseat", "libinput", "libudev", "gbm", "libdrm", "xkbcommon", "egl", "wayland-server", "libpipewire-0.3", "libdisplay-info", "libclang"]),
 ];
 

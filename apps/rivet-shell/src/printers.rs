@@ -362,6 +362,17 @@ pub fn test_page(name: &str) -> Result<(), String> {
     run("lp", &["-d", name, file], 30).map(|_| ()).map_err(|e| short(&e))
 }
 
+/// Send a file to a queue, with `lp`'s other options (`portal::print::Job::lp_args`).
+pub fn print(name: &str, file: &std::path::Path, options: &[String]) -> Result<(), String> {
+    checked(queue_ok(name))?;
+    let file = file.to_str().ok_or_else(|| t!("printers-it-didnt-work").to_string())?;
+    let mut args: Vec<&str> = vec!["-d", name];
+    args.extend(options.iter().map(String::as_str));
+    // The file after "--", so no name is read as an option.
+    args.extend(["--", file]);
+    run("lp", &args, 120).map(|_| ()).map_err(|e| short(&e))
+}
+
 /// CUPS' web page for one queue, or its page for administration.
 pub fn web_page(name: Option<&str>) -> String {
     match name {
