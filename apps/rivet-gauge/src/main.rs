@@ -8,7 +8,7 @@ mod prefs;
 mod props;
 mod sample;
 mod settings;
-mod startup;
+use rivet_xdg::autostart as startup;
 
 use std::process::ExitCode;
 

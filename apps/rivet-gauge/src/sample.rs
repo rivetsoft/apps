@@ -122,15 +122,12 @@ pub fn open_files() -> Vec<(u32, Open)> {
 
 /// Startup Apps as a new laptop might have them.
 pub fn startup() -> crate::startup::Startup {
-    let e = |file: &str, name: &str, comment: &str, on: bool| crate::startup::Entry { file: file.into(), name: name.into(), comment: comment.into(), exec: String::new(), on, path: file.into() };
-    crate::startup::Startup {
-        entries: vec![
-            e("nm-applet.desktop", "Network", "Manage your network connections", true),
-            e("rivet-manager.desktop", "Rivet Manager", "Keep the Rivet apps up to date", true),
-            e("rivet-recap.desktop", "Rivet Recap", "Record meetings with notes", false),
-            e("syncthing-start.desktop", "Syncthing", "Start Syncthing", true),
-            e("xdg-user-dirs.desktop", "User folders update", "Update common folders names to match current locale", true),
-        ],
-        own: Default::default(),
-    }
+    let e = |file: &str, name: &str, comment: &str, on: bool| crate::startup::Entry { file: file.into(), name: name.into(), comment: comment.into(), on, path: file.into(), ..Default::default() };
+    crate::startup::Startup::listing(vec![
+        e("nm-applet.desktop", "Network", "Manage your network connections", true),
+        e("rivet-manager.desktop", "Rivet Manager", "Keep the Rivet apps up to date", true),
+        e("rivet-recap.desktop", "Rivet Recap", "Record meetings with notes", false),
+        e("syncthing-start.desktop", "Syncthing", "Start Syncthing", true),
+        e("xdg-user-dirs.desktop", "User folders update", "Update common folders names to match current locale", true),
+    ])
 }
