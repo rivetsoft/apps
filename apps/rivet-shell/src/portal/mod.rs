@@ -23,6 +23,7 @@
 //! process, never the service. A request's `Close` (the app gave up) closes its window.
 
 pub mod ask;
+mod avatar;
 pub mod dialog;
 pub mod email;
 pub mod notify;
@@ -303,11 +304,14 @@ struct Account {
 #[zbus::interface(name = "org.freedesktop.impl.portal.Account")]
 impl Account {
     async fn get_user_information(&self, #[zbus(connection)] conn: &zbus::Connection, handle: OwnedObjectPath, app_id: String, _window: String, options: Dict) -> (u32, Dict) {
-        let me = ask::Me::now();
+        let mut me = ask::Me::now();
         let question = ask::account(&app_id, get(&options, "reason"), &me);
         let (response, _) = self.shared.ask(conn, &handle, question).await;
         let mut results = Dict::new();
         if response == RESPONSE_OK {
+            if me.picture.is_none() {
+                me.picture = avatar::stand_in(if me.name.is_empty() { &me.id } else { &me.name });
+            }
             for (k, v) in me.results() {
                 results.insert(k.into(), owned(Value::from(v)));
             }
