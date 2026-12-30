@@ -174,7 +174,8 @@ parser is fuzzed (below).
 
 `rivet-lockbox` (the daemon is the program with no arguments, or `rivet-lockbox serve`),
 async on zbus 5 as the rest of the workspace uses it. No window and no interface crates, so it
-stays small and starts fast.
+stays small and starts fast. It stops when its session bus goes away, so a session run under
+`dbus-run-session` leaves no daemon behind.
 
 ### Secret Service surface
 

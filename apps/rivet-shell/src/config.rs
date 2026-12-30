@@ -970,6 +970,34 @@ pub fn font_name(v: &str) -> String {
     v.replace([';', '=', '\n', '\t'], "").trim().to_string()
 }
 
+/// The date the clock writes before the time.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ClockDate {
+    None,
+    Short,
+    Long,
+    Iso,
+}
+
+pub fn clock_format_for(hours24: bool, date: ClockDate) -> String {
+    let time = if hours24 { "%H:%M" } else { "%-I:%M %p" };
+    let date = match date {
+        ClockDate::None => return time.to_string(),
+        ClockDate::Short => "%a %b %-d",
+        ClockDate::Long => "%A %-d %B",
+        ClockDate::Iso => "%Y-%m-%d",
+    };
+    format!("{date}  {time}")
+}
+
+/// Whether a clock format is 24-hour, and which date it writes (None: a pattern of the
+/// person's own).
+pub fn clock_parts(format: &str) -> (bool, Option<ClockDate>) {
+    let hours24 = rivet_lockscreen::face::time_part(format) == "%H:%M";
+    let date = [ClockDate::None, ClockDate::Short, ClockDate::Long, ClockDate::Iso].into_iter().find(|d| clock_format_for(hours24, *d) == format);
+    (hours24, date)
+}
+
 /// The clock formats Settings offers.
 pub const CLOCK_PRESETS: [&str; 6] = ["%H:%M", "%a %b %-d  %H:%M", "%A %-d %B  %H:%M", "%-I:%M %p", "%a %b %-d  %-I:%M %p", "%Y-%m-%d  %H:%M"];
 
@@ -1035,6 +1063,8 @@ pub struct Settings {
     pub clock_format: String,
     /// Clicking a panel's clock opens the overview rather than the calendar.
     pub clock_overview: bool,
+    /// The time zone follows where the computer is (crate::timedate).
+    pub timezone_auto: bool,
     /// The overview's tabs in order, each on or off.
     pub overview_tabs: Vec<(OverviewTab, bool)>,
     /// The overview's dashboard, in order.
@@ -1326,6 +1356,7 @@ impl Default for Settings {
             panels: vec![PanelCfg::default()],
             clock_format: "%a %b %-d  %H:%M".into(),
             clock_overview: false,
+            timezone_auto: false,
             overview_tabs: OverviewTab::ALL.into_iter().map(|t| (t, true)).collect(),
             overview_items: default_dash(),
             ws_style: WsStyle::Pills,
@@ -1689,6 +1720,7 @@ impl Settings {
                 "show_bell" => shown("notifications", &mut old),
                 "clock_format" => self.clock_format = v.to_string(),
                 "clock_overview" => self.clock_overview = b,
+                "timezone_auto" => self.timezone_auto = b,
                 "overview_tabs" => self.overview_tabs = parse_tabs(v),
                 "overview_items" => self.overview_items = parse_dash(v),
                 "ws_style" => self.ws_style = WsStyle::from(v),
@@ -1951,6 +1983,7 @@ impl Settings {
             self.overview_tabs.iter().map(|(t, on)| format!("{}{}", if *on { "" } else { "-" }, t.name())).collect::<Vec<_>>().join(","),
             self.overview_items.iter().map(|i| format!("{}:{}", i.kind.name(), if i.wide { 2 } else { 1 })).collect::<Vec<_>>().join(",")
         ));
+        t.push_str(&format!("timezone_auto={}\n", self.timezone_auto));
         t.push_str(&format!("font={}\nlauncher_font={}\n", font_name(&self.font), font_name(&self.launcher_font)));
         t.push_str(&format!("quick_icon={}\n", self.quick_icon.name()));
         t.push_str(&format!("launcher_icon={}\nlauncher_custom={}\n", self.launcher_icon.name(), self.launcher_custom.replace('\n', "")));

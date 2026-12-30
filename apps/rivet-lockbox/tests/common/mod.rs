@@ -43,7 +43,7 @@ pub fn have_python_secret() -> bool {
 pub struct Bus {
     pub dir: PathBuf,
     pub address: String,
-    bus: Child,
+    pub bus: Child,
     pub daemon: Option<Child>,
 }
 
