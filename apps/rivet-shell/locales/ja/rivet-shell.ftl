@@ -1788,7 +1788,7 @@ set-look-opts-radius-pt = { $n } pt
 
 ## Settings: pages
 
-set-nav-your-picture-and-the-place-the-weather-is-for = 自分の画像と、天気を表示する場所
+set-nav-your-picture-and-the-place-the-weather-is-for = アカウントと天気の場所
 set-nav-accounts-every-rivet-app-can-use = すべてのRivetアプリで使えるアカウント
 set-nav-your-own-server-and-what-the-apps-sync-with-it = 自分のサーバーと、アプリが同期する内容
 set-nav-your-setup-as-a-profile-export-it-import-one-or = ファイルに保存した構成: エクスポート、インポート、またはBurrow Bubbleに保存します
@@ -3158,3 +3158,35 @@ find-language = 言語
 find-language-words = ロケール 翻訳 地域 英語 日本語 中国語
 find-formats = 表示形式
 find-formats-words = 数値 日付 通貨 用紙 単位 地域
+
+## Settings: your account and other users
+
+accounts-wrong-password = 現在のパスワードが正しくありません。
+accounts-password-not-changed = パスワードは変更されませんでした。
+set-user-page-name = 名前
+set-user-page-save = 保存
+section-password = パスワード
+set-user-page-current-password = 現在のパスワード
+set-user-page-new-password = パスワード
+set-user-page-change-to = 新しいパスワード
+set-user-page-new-password-again = パスワード（確認）
+set-user-page-passwords-differ = パスワードが一致しません。
+set-user-page-change-password = パスワードを変更
+set-user-page-password-changed = パスワードを変更しました。
+section-other-users = ほかのユーザー
+set-user-page-no-other-users = ほかのユーザーはまだいません。
+set-user-page-administrator = 管理者
+set-user-page-remove-user = { $name }を削除
+set-user-page-remove-question = { $name }を削除しますか？ファイルは残すことも削除することもできます。削除したファイルは元に戻せません。
+set-user-page-keep-files = 削除してファイルを残す
+set-user-page-delete-files = ファイルも削除
+set-user-page-cancel = キャンセル
+set-user-page-add-user = ユーザーを追加
+set-user-page-username = ユーザー名
+set-user-page-username-taken = そのユーザー名は使われています。
+set-user-page-username-rule = 小文字、数字、-、_ を使い、文字で始めてください。
+set-user-page-add = 追加
+find-change-your-password = パスワードの変更
+find-change-your-password-words = ログイン アカウント
+find-other-users = ほかのユーザー
+find-other-users-words = 追加 削除 アカウント 管理者

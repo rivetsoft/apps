@@ -68,7 +68,7 @@ impl<T: Send + 'static> Remote<T> {
 
     /// Make a change, then read again. A screenshot's sample is left alone.
     pub fn change(&mut self, ctx: &egui::Context, read: fn() -> Result<T, String>, change: impl FnOnce() -> Result<(), String> + Send + 'static) {
-        if self.read_at.is_finite() && self.waiting.is_none() {
+        if self.read_at != f64::INFINITY && self.waiting.is_none() {
             self.error = None;
             self.start(ctx, Some(Box::new(change)), read);
         }

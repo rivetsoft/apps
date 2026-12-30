@@ -1853,7 +1853,7 @@ set-look-opts-radius-pt = { $n } pt
 
 ## Settings: pages
 
-set-nav-your-picture-and-the-place-the-weather-is-for = Votre image, et le lieu de la météo
+set-nav-your-picture-and-the-place-the-weather-is-for = Votre compte et votre lieu météo
 set-nav-accounts-every-rivet-app-can-use = Les comptes que toutes les apps Rivet peuvent utiliser
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Votre propre serveur, et ce que les apps y synchronisent
 set-nav-your-setup-as-a-profile-export-it-import-one-or = Votre configuration, enregistrée dans un fichier : exportez-la, importez-en une ou gardez-la sur Burrow Bubble
@@ -3234,3 +3234,35 @@ find-language = Langue
 find-language-words = région traduction anglais allemand français espagnol japonais chinois
 find-formats = Formats
 find-formats-words = nombres dates monnaie argent papier unités région
+
+## Settings: your account and other users
+
+accounts-wrong-password = Le mot de passe actuel est incorrect.
+accounts-password-not-changed = Le mot de passe n'a pas été modifié.
+set-user-page-name = Nom
+set-user-page-save = Enregistrer
+section-password = Mot de passe
+set-user-page-current-password = Mot de passe actuel
+set-user-page-new-password = Mot de passe
+set-user-page-change-to = Nouveau mot de passe
+set-user-page-new-password-again = Répétez le mot de passe
+set-user-page-passwords-differ = Les mots de passe ne correspondent pas.
+set-user-page-change-password = Changer le mot de passe
+set-user-page-password-changed = Mot de passe modifié.
+section-other-users = Autres utilisateurs
+set-user-page-no-other-users = Pas encore d'autres utilisateurs.
+set-user-page-administrator = Administrateur
+set-user-page-remove-user = Supprimer { $name }
+set-user-page-remove-question = Supprimer { $name } ? Vous pouvez garder ses fichiers ou les supprimer. Les fichiers supprimés sont irrécupérables.
+set-user-page-keep-files = Supprimer et garder les fichiers
+set-user-page-delete-files = Supprimer avec les fichiers
+set-user-page-cancel = Annuler
+set-user-page-add-user = Ajouter un utilisateur
+set-user-page-username = Identifiant
+set-user-page-username-taken = Cet identifiant est déjà pris.
+set-user-page-username-rule = Minuscules, chiffres, - et _, en commençant par une lettre.
+set-user-page-add = Ajouter
+find-change-your-password = Changer votre mot de passe
+find-change-your-password-words = connexion compte
+find-other-users = Autres utilisateurs
+find-other-users-words = ajouter supprimer compte administrateur personnes

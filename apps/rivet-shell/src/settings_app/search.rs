@@ -197,6 +197,8 @@ pub const INDEX: &[Entry] = &[
     e(Page::Idle, "Passwords", "Ask for the password for administrator rights", "polkit authentication agent prompt pkexec sudo root admin authorize"),
     e(Page::Widgets, "On the desktop", "Widgets side", "left right"),
     e(Page::User, "You", "Your picture", "avatar face photo profile system user account name lock login"),
+    e(Page::User, "Password", "Change your password", "login passwd sign in account"),
+    e(Page::User, "Other users", "Other users", "add remove account administrator admin people"),
     e(Page::User, "Weather", "Weather place and units", "city town location celsius fahrenheit forecast"),
     e(Page::Accounts, "", "Online Accounts", "accounts google gmail microsoft outlook icloud yahoo fastmail aol sign in app password mail calendar contacts"),
     e(Page::Accounts, "", "Your own Google or Microsoft app", "client id secret oauth own app sign in"),

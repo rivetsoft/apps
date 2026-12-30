@@ -1853,7 +1853,7 @@ set-look-opts-radius-pt = { $n } pt
 
 ## Settings: pages
 
-set-nav-your-picture-and-the-place-the-weather-is-for = Dein Bild und der Ort für das Wetter
+set-nav-your-picture-and-the-place-the-weather-is-for = Dein Konto und dein Wetterstandort
 set-nav-accounts-every-rivet-app-can-use = Konten, die jede Rivet-App nutzen kann
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Dein eigener Server und was die Apps damit synchronisieren
 set-nav-your-setup-as-a-profile-export-it-import-one-or = Deine Einrichtung als Datei: exportieren, eine importieren oder auf Burrow Bubble aufbewahren
@@ -3236,3 +3236,35 @@ find-language = Sprache
 find-language-words = region übersetzung englisch deutsch französisch spanisch japanisch chinesisch
 find-formats = Formate
 find-formats-words = zahlen datum währung geld papier einheiten region
+
+## Settings: your account and other users
+
+accounts-wrong-password = Das aktuelle Passwort ist nicht richtig.
+accounts-password-not-changed = Das Passwort wurde nicht geändert.
+set-user-page-name = Name
+set-user-page-save = Speichern
+section-password = Passwort
+set-user-page-current-password = Aktuelles Passwort
+set-user-page-new-password = Passwort
+set-user-page-change-to = Neues Passwort
+set-user-page-new-password-again = Passwort wiederholen
+set-user-page-passwords-differ = Die Passwörter stimmen nicht überein.
+set-user-page-change-password = Passwort ändern
+set-user-page-password-changed = Passwort geändert.
+section-other-users = Andere Benutzer
+set-user-page-no-other-users = Noch keine anderen Benutzer.
+set-user-page-administrator = Administrator
+set-user-page-remove-user = { $name } entfernen
+set-user-page-remove-question = { $name } entfernen? Die Dateien kannst du behalten oder löschen. Gelöschte Dateien lassen sich nicht wiederherstellen.
+set-user-page-keep-files = Entfernen, Dateien behalten
+set-user-page-delete-files = Entfernen, Dateien löschen
+set-user-page-cancel = Abbrechen
+set-user-page-add-user = Benutzer hinzufügen
+set-user-page-username = Benutzername
+set-user-page-username-taken = Dieser Benutzername ist vergeben.
+set-user-page-username-rule = Kleinbuchstaben, Ziffern, - und _, mit einem Buchstaben am Anfang.
+set-user-page-add = Hinzufügen
+find-change-your-password = Passwort ändern
+find-change-your-password-words = anmeldung konto
+find-other-users = Andere Benutzer
+find-other-users-words = hinzufügen entfernen konto administrator personen
