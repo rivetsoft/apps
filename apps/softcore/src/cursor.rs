@@ -75,6 +75,22 @@ fn loaded(c: Cursor) -> Option<Loaded> {
     (!frames.is_empty()).then_some(Loaded { frames, delay_ms: c.delay_ms })
 }
 
+/// The installed Xcursor theme for `cursor_theme=` (`choice`) in a style (`look`): see
+/// `Cursors::xcursor_theme`. The Settings portal tells apps it too (`appearance.rs`).
+pub fn xcursor_theme(choice: &Choice, look: Look) -> Option<String> {
+    use rivet_cursor::export;
+    let id = match choice {
+        Choice::Style => rivet_cursor::rivet_id(look),
+        Choice::Theme(id) => id.clone(),
+        Choice::System => return None,
+    };
+    if !id.starts_with("rivet-") && !id.contains('/') {
+        return rivet_cursor::system::exists(&id).then_some(id);
+    }
+    let folder = export::folder_name(&id);
+    rivet_cursor::icon_dirs().iter().any(|d| export::written_id(&d.join(&folder)).as_deref() == Some(id.as_str())).then_some(folder)
+}
+
 pub struct Cursors {
     theme: Theme,
     /// The desktop's Xcursor theme, for shapes the chosen one doesn't have (None: it's the chosen one).
@@ -124,17 +140,7 @@ impl Cursors {
     /// `softcore install` wrote it, an Xcursor theme chosen by name, and None for `system`,
     /// which is XCURSOR_THEME already.
     pub fn xcursor_theme(&self) -> Option<String> {
-        use rivet_cursor::export;
-        let id = match &self.key.choice {
-            Choice::Style => rivet_cursor::rivet_id(self.key.look),
-            Choice::Theme(id) => id.clone(),
-            Choice::System => return None,
-        };
-        if !id.starts_with("rivet-") && !id.contains('/') {
-            return rivet_cursor::system::exists(&id).then_some(id);
-        }
-        let folder = export::folder_name(&id);
-        rivet_cursor::icon_dirs().iter().any(|d| export::written_id(&d.join(&folder)).as_deref() == Some(id.as_str())).then_some(folder)
+        xcursor_theme(&self.key.choice, self.key.look)
     }
 
     /// A cursor's frame for a display at `scale` at this moment (milliseconds since any fixed
