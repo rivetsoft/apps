@@ -618,7 +618,7 @@ three-finger swipes. On the lock screen, edges do nothing.
 A pen moves the pointer and gives the app under it pressure, tilt and its buttons through
 tablet-v2, and its other end as an eraser. An app that doesn't take pens gets clicks
 instead: the tip is the left button, and the pen's two buttons are the right and the middle.
-`pen_button_1` (the button nearer the tip) and `pen_button_2` change what they click as:
+`pen_button_1` (the lower button, nearest the tip) and `pen_button_2` change what they click as:
 `right`, `middle`, `back`, `forward` or `nothing`. An app that takes pens always gets the
 buttons themselves.
 

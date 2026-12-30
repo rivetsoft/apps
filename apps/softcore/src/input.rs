@@ -391,7 +391,7 @@ impl State {
             if amount != 0.0 {
                 frame = frame.value(axis, amount);
                 if let Some(d) = event.amount_v120(axis) {
-                    frame = frame.v120(axis, (d * far) as i32);
+                    frame = frame.v120(axis, (d * far).round() as i32);
                 }
             } else if source == AxisSource::Finger && event.amount(axis) == Some(0.0) {
                 frame = frame.stop(axis);
