@@ -13,3 +13,8 @@ session-ask-windows = { $count ->
 session-restore = Restore
 # The button that leaves them closed.
 session-not-now = Not Now
+# The question before an app's picture becomes the wallpaper (the Wallpaper portal, with a preview).
+portal-wallpaper-ask = Set “{ $name }” as your wallpaper?
+portal-wallpaper-asker = { $app } wants to change your wallpaper.
+portal-wallpaper-asker-unnamed = An app wants to change your wallpaper.
+portal-wallpaper-set = Set Wallpaper

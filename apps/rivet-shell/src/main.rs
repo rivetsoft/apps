@@ -40,6 +40,7 @@ mod login_screen;
 mod guard;
 mod idle;
 mod ipc;
+mod keyring;
 mod launcher;
 mod lock;
 mod media_pop;
@@ -60,6 +61,7 @@ mod plugin_view;
 mod plugins;
 mod profile;
 mod polkit;
+mod portal;
 mod power_dialog;
 mod power_ui;
 mod printers;
@@ -150,7 +152,13 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     let entry = data.join("applications/rivet-shell-settings.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-shell.svg");
     let text = include_str!("../data/rivet-shell-settings.desktop").replace("Exec=rivet-shell", &format!("Exec=\"{}\"", exe.display()));
-    for (p, body) in [(&entry, text.as_str()), (&icon, settings_app::ICON.desktop())] {
+    // The desktop portal's backend (src/portal), for the session bus to start with this program.
+    let portal = data.join("xdg-desktop-portal/portals/rivet-shell.portal");
+    let bus = data.join("dbus-1/services").join(format!("{}.service", portal::BUS_NAME));
+    let program = std::env::var_os("APPIMAGE").map(PathBuf::from).unwrap_or_else(|| exe.clone()).display().to_string();
+    let program = if program.contains(' ') { format!("\"{}\"", program.replace('\\', "\\\\").replace('"', "\\\"")) } else { program };
+    let service = include_str!("../data/org.freedesktop.impl.portal.desktop.rivetshell.service").replace("Exec=/usr/bin/rivet-shell", &format!("Exec={program}"));
+    for (p, body) in [(&entry, text.as_str()), (&icon, settings_app::ICON.desktop()), (&portal, include_str!("../data/rivet-shell.portal")), (&bus, service.as_str())] {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
@@ -362,6 +370,10 @@ fn main() -> ExitCode {
         // The file indexer, started by the shell as a helper (src/find.rs).
         Some(find::WORD) => rivet_search::serve(&args[1..]),
         Some("settings") => settings_window(screenshot),
+        // The desktop portal's questions (src/portal): the service the session bus starts, and
+        // the window it opens for each question.
+        Some("portal") => portal::run(),
+        Some("portal-dialog") => portal::dialog::run(screenshot),
         Some("greeter") => greeter::run(&args[1..]),
         Some("lock") => match screenshot {
             Some(p) => lock::screenshot(p),

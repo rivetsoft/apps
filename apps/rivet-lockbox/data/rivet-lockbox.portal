@@ -1,0 +1,3 @@
+[portal]
+DBusName=org.rivetsoft.Lockbox1
+Interfaces=org.freedesktop.impl.portal.Secret;

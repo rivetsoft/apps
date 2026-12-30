@@ -1,0 +1,1 @@
+- **Rivet Lockbox for sandboxed apps.** The Secret portal asks Rivet Lockbox first, then GNOME Keyring, then oo7, so Flatpak apps keep their passwords in Rivetsoft's keyring when it's installed.

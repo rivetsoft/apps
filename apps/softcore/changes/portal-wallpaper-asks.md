@@ -1,0 +1,1 @@
+- An app that offers a wallpaper with a preview now asks you first, every time, instead of setting it right away.
