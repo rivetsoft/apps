@@ -95,7 +95,7 @@ WINDOW_DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' '
 app_meta() {
     # The description is the app's short, from [package.metadata.rivet.copy], as rivet copy words it for a package.
     DESC=$(python3 "$ROOT/utilities/lib/rivet_copy.py" get "$APP_ID" package 2>/dev/null) || DESC=
-    DEPS=$WINDOW_DEPS OPTDEPS= CONFLICTS= REPLACES= MAKEDEPS=
+    DEPS=$WINDOW_DEPS OPTDEPS= CONFLICTS= REPLACES= MAKEDEPS= PROVIDES=
     case "$APP_ID" in
         files)
             OPTDEPS="'ffmpeg: video previews and converting video and audio' 'udisks2: mount drives from the sidebar'"
@@ -147,6 +147,12 @@ app_meta() {
             # greetd runs it as its greeter account, which greetd's package makes.
             DEPS="$DEPS 'greetd'"
             OPTDEPS="'cage: a compositor to show the login screen in' 'softcore: a compositor to show the login screen in' 'sway: a compositor to show the login screen in'" ;;
+        lockbox)
+            # A daemon with no window, and its PAM module. It answers as the Secret Service, as
+            # GNOME Keyring does, but takes the name only when nothing else has it, so no conflicts.
+            DEPS="'gcc-libs' 'glibc' 'pam' 'dbus'"
+            PROVIDES="'org.freedesktop.secrets'"
+            OPTDEPS="'xdg-desktop-portal: secrets for Flatpak apps'" ;;
         manager)
             DEPS="$DEPS 'curl' 'tar' 'coreutils'"
             # It was the rivet-welcome package, which an upgrade swaps for this one.
@@ -227,6 +233,8 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
         desktop="  install -Dm644 $APP/data/$DESKTOP -t \"\$pkgdir/usr/share/applications\""
     elif [ "$APP_ID" = softcore ] || [ "$APP_ID" = greeter ]; then
         desktop="  # Started by the login screen, so no launcher entry."
+    elif [ "$APP_ID" = lockbox ]; then
+        desktop="  # Started with the session, so no launcher entry."
     else
         desktop="  # A program for the terminal, so no launcher entry."
     fi
@@ -260,6 +268,19 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
   install -Dm644 $APP/data/softcore.portal -t \"\$pkgdir/usr/share/xdg-desktop-portal/portals\"
   install -Dm644 $APP/data/softcore-portals.conf -t \"\$pkgdir/usr/share/xdg-desktop-portal\"
   install -Dm644 $APP/docs/manual.md -t \"\$pkgdir/usr/share/doc/\$pkgname\"" ;;
+        lockbox)
+            # The PAM module where pam_unix.so is, the user unit with Softcore's session wanting
+            # it (the link a package ships, since none enables user units), D-Bus activation and
+            # the Secret portal's file. The PAM lines are the person's to add (rivet-lockbox.install).
+            install=$DIST_NAME.install
+            system="
+  install -Dm755 \"\${CARGO_TARGET_DIR:-target}/release/libpam_rivet_lockbox.so\" \"\$pkgdir/usr/lib/security/pam_rivet_lockbox.so\"
+  install -Dm644 $APP/data/rivet-lockbox.service -t \"\$pkgdir/usr/lib/systemd/user\"
+  install -dm755 \"\$pkgdir/usr/lib/systemd/user/softcore-session.target.wants\"
+  ln -s ../rivet-lockbox.service \"\$pkgdir/usr/lib/systemd/user/softcore-session.target.wants/rivet-lockbox.service\"
+  install -Dm644 $APP/data/org.rivetsoft.Lockbox1.service -t \"\$pkgdir/usr/share/dbus-1/services\"
+  install -Dm644 $APP/data/rivet-lockbox.portal -t \"\$pkgdir/usr/share/xdg-desktop-portal/portals\"
+  install -Dm644 docs/keyring.md -t \"\$pkgdir/usr/share/doc/\$pkgname\"" ;;
         greeter)
             install=$DIST_NAME.install
             system="
@@ -293,11 +314,13 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
         [ -z "$OPTDEPS" ] || echo "optdepends=($OPTDEPS)"
         [ -z "$CONFLICTS" ] || echo "conflicts=($CONFLICTS)"
         [ -z "$REPLACES" ] || echo "replaces=($REPLACES)"
+        [ -z "$PROVIDES" ] || echo "provides=($PROVIDES)"
         echo "options=('!lto')"
         [ -z "$install" ] || echo "install=$install"
         echo "_tag=$tag"
         echo "_dir=$top"
         src_name='$pkgname' also_build= package_fn=package
+        [ "$APP_ID" != lockbox ] || also_build=' -p pam-rivet-lockbox'
         if [ "$has_cursors" -gt 0 ]; then
             src_name='$pkgbase' also_build=' -p rivet-cursor' package_fn=package_$DIST_NAME
         elif [ "$has_icons" -gt 0 ]; then
@@ -338,6 +361,7 @@ EOF
         [ "$has_icons" -eq 0 ] || write_icons_package
     } > "$dir/PKGBUILD"
     [ "$APP_ID" != greeter ] || write_greeter_install > "$dir/$install"
+    [ "$APP_ID" != lockbox ] || write_lockbox_install > "$dir/$install"
     # The package under the name it had before goes, now this one replaces it.
     [ -z "$OLD_NAME" ] || rm -rf "packaging/arch/$OLD_NAME"
     echo "$dir/PKGBUILD: $DIST_NAME $ver"
@@ -374,6 +398,31 @@ package_rivet-icons() {
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-icons" "$pkgdir/usr/bin/rivet-icons"
   install -Dm644 docs/dynamic-icons.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
+}
+EOF
+}
+
+# Said by pacman when Rivet Lockbox is installed: the PAM files are the system's own, so the
+# package only says which lines unlock the keyring at login.
+write_lockbox_install() {
+    cat <<'EOF'
+# Written by utilities/rivet-dev arch-pkgbuild lockbox from utilities/lib/arch.sh: change it there.
+post_install() {
+  cat <<'NOTE'
+Rivet Lockbox starts with a Softcore session; on another desktop, run
+  systemctl --user enable --now rivet-lockbox
+To unlock it with your login password, add these lines to the end of /etc/pam.d/greetd (or the
+file for your login screen), and the last one to /etc/pam.d/passwd too:
+  -auth      optional  pam_rivet_lockbox.so
+  -session   optional  pam_rivet_lockbox.so
+  -password  optional  pam_rivet_lockbox.so
+NOTE
+}
+
+pre_remove() {
+  if grep -qs pam_rivet_lockbox /etc/pam.d/*; then
+    echo "Some files in /etc/pam.d still name pam_rivet_lockbox.so. The lines start with -, so logins work without it, but take them out too."
+  fi
 }
 EOF
 }

@@ -404,13 +404,27 @@ Two programs can't both answer `org.freedesktop.secrets`, and whichever starts f
   `ProtectSystem` or `PrivateTmp`, which a user unit gets only where unprivileged user
   namespaces are allowed (it would fail to start elsewhere), and not `MemoryDenyWriteExecute`,
   which the prompter inherits and a window's graphics driver may need to break.
-- Softcore's session target wants it; Softcore and Rivet Shell need nothing else.
-- Installed for everyone, as Rivet Greeter is, because the PAM module has to be: a pacman
-  package `rivet-lockbox` (`provides=('org.freedesktop.secrets')`, no `conflicts`), and an
-  archive with `install.sh` (`SYSTEM=1`) for other systems. Rivet Manager and rivetctl don't
-  install it. `rivet-desktop` depends on it, and Mixtape's list and PAM files get it.
+- Softcore's session target wants it; Softcore and Rivet Shell need nothing else. No package
+  can enable a user unit, so both installs ship the link
+  `softcore-session.target.wants/rivet-lockbox.service` themselves; another desktop runs
+  `systemctl --user enable --now rivet-lockbox`.
+- Installed for everyone, as Rivet Greeter is, because the PAM module has to be
+  (`system = true`, `SYSTEM=1`):
+  - The pacman package `rivet-lockbox` (`utilities/lib/arch.sh`): the program,
+    `/usr/lib/security/pam_rivet_lockbox.so`, the unit and its link, the D-Bus activation file
+    and `rivet-lockbox.portal`, with `provides=('org.freedesktop.secrets')` and no `conflicts`.
+    Its install note prints the PAM lines.
+  - The release archive's `install.sh` (`apps/rivet-lockbox/install.sh`): the same files in
+    `/usr/local` (the PAM module beside `pam_unix.so`), with the program's path written into the
+    unit and the activation file; it prints the PAM lines too. `release-app.sh` builds the PAM
+    module beside the program, for the same glibc.
+  - `rivet-greeter --setup` offers to add the PAM lines to `/etc/pam.d/greetd` when the module
+    is installed and the file doesn't name it: asked at a terminal, else only printed.
+  - Rivet Manager and rivetctl don't install it (the catalog lists it, held and `system`).
 - Held back from release (`HOLD=1`) until it's been through review and the PAM path has run on
-  a real login.
+  a real login. When the hold lifts: `rivet arch-pkgbuild lockbox`, `arch` in rivet.toml's
+  target list, `rivet-lockbox` in `rivet-desktop`'s depends, and Mixtape's package list and
+  PAM lines (rivetsoft/rivet-mixtape), which can only name a package the [rivet] repository has.
 
 ## Where the code goes
 
