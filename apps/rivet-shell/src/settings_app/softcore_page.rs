@@ -252,6 +252,26 @@ pub(super) fn trace(ctx: &egui::Context, key: &str) {
     search::reveal(ctx, &trace_id(key));
 }
 
+/// Everything as it stands, for a page with its own controls, and why the last change to any of
+/// it wasn't taken. None where Softcore isn't the compositor, or before it has answered.
+pub(super) fn current(ctx: &egui::Context) -> Option<(State, Option<String>)> {
+    if !available() {
+        return None;
+    }
+    let mut page = PAGE.lock().unwrap_or_else(|e| e.into_inner());
+    page.poll(ctx);
+    let why = page.refused.values().next().map(|why| t!("set-softcore-page-didnt-take-that", why = why.to_string()));
+    match &page.state {
+        Some(Ok(state)) => Some((state.clone(), why)),
+        _ => None,
+    }
+}
+
+/// Set a key, or take its line out with `None`.
+pub(super) fn put(ctx: &egui::Context, key: &str, value: Option<String>) {
+    PAGE.lock().unwrap_or_else(|e| e.into_inner()).ask(ctx, Some((key.to_string(), value)));
+}
+
 /// Softcore's own settings among the Shell's on a topical card, one row each: its name with
 /// Softcore's mark, which goes to it on the Softcore page, and its control. They read and
 /// change the same settings file the Softcore page does, so the two never disagree. Nothing
@@ -343,7 +363,6 @@ fn mark(ui: &mut egui::Ui, label: &str) -> egui::Response {
 pub(super) const MOTION: [&str; 9] = ["animations", "animation_speed", "spring", "spring_strength", "open_effect", "close_effect", "minimize_effect", "wobbly", "border_sweep"];
 pub(super) const TITLE_BARS: [&str; 2] = ["title_bars", "title_bar_height"];
 pub(super) const WINDOWS: [&str; 6] = ["layout", "scroll", "snap", "center_short_columns", "overview_zoom", "freeze_after"];
-pub(super) const INPUT: [&str; 6] = ["xkb_layout", "xkb_variant", "repeat_delay", "repeat_rate", "tap_to_click", "natural_scroll"];
 
 /// Open the card titled `title`, picked in the sidebar.
 pub(super) fn open_card(title: &str) {

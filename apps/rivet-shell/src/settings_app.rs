@@ -45,6 +45,7 @@ mod sound;
 mod user_page;
 mod vpn_page;
 mod icon_pick;
+mod inputs;
 mod dynamic_icons;
 mod browser_colors;
 mod themed_apps;
@@ -100,6 +101,14 @@ enum Page {
     /// The app for each role: web browser, terminal, music and the rest.
     DefaultApps,
     Displays,
+    /// Layouts, key repeat, the on-screen keyboard and input methods.
+    Keyboard,
+    /// Only there where the shell can set the pointer (Softcore).
+    Mouse,
+    /// Only there with a touchpad, where the shell can set it.
+    Touchpad,
+    /// A pen tablet's or a touchscreen's: only there with one.
+    PenTouch,
     /// High contrast, the text size for every app and less motion.
     Accessibility,
     /// The clock and time zone.
@@ -114,7 +123,7 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 28] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Printers, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Accessibility, Page::DateTime, Page::Region, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
+    const ALL: [Page; 32] = [Page::User, Page::Accounts, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Printers, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Displays, Page::Keyboard, Page::Mouse, Page::Touchpad, Page::PenTouch, Page::Accessibility, Page::DateTime, Page::Region, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
     /// The pages in the sidebar's order, as shown there.
     fn in_order() -> Vec<Page> {
         nav::GROUPS.iter().flat_map(|(_, pages)| pages.iter().copied()).filter(|p| p.shown()).collect()
@@ -133,7 +142,9 @@ impl Page {
             })[i]
         };
         match self {
-            Page::Softcore => softcore_page::available(),
+            Page::Softcore | Page::Mouse => softcore_page::available(),
+            Page::Touchpad => softcore_page::available() && inputs::plugged().touchpad,
+            Page::PenTouch => softcore_page::available() && (inputs::plugged().tablet || inputs::plugged().touchscreen),
             Page::Network => has(0),
             Page::Bluetooth => has(1),
             Page::Sound => has(2),
@@ -168,6 +179,10 @@ impl Page {
             Page::DefaultApps => Ok("settings-default-apps"),
             Page::Displays => Ok("settings-displays"),
             Page::Accessibility => Ok("settings-accessibility"),
+            Page::Keyboard => Ok("settings-keyboard"),
+            Page::Mouse => Ok("settings-mouse"),
+            Page::Touchpad => Ok("settings-touchpad"),
+            Page::PenTouch => Ok("settings-pen-touch"),
             Page::DateTime => Ok("settings-date-time"),
             Page::Region => Ok("settings-region-language"),
             Page::Idle => Ok("settings-idle-lock"),
@@ -228,6 +243,7 @@ pub struct SettingsApp {
     printers: printers_page::State,
     datetime: datetime_page::State,
     region: region_page::State,
+    inputs: inputs::Inputs,
     apps: Vec<DesktopApp>,
     /// The wallpaper folder's pictures and thumbnails.
     picker: crate::wall_pick::Picker,
@@ -480,6 +496,7 @@ impl SettingsApp {
             printers: printers_page::State::new(shot_mode),
             datetime: datetime_page::State::new(shot_mode),
             region: region_page::State::new(shot_mode),
+            inputs: inputs::Inputs::new(),
             // Checks: RIVET_SHELL_ACCOUNTS=add opens Add Account on the Online Accounts page.
             // Checks: RIVET_SHELL_CLOUD=none shows a computer not paired yet, =off paired with sync off.
             burrow: burrow_page::State::new(shot_mode),
@@ -768,6 +785,10 @@ impl eframe::App for SettingsApp {
                         Page::Clipboard => self.clipboard_page(ui),
                         Page::DefaultApps => self.default_apps_page(ui),
                         Page::Displays => self.displays_page(ui, accent),
+                        Page::Keyboard => self.keyboard_page(ui),
+                        Page::Mouse => self.mouse_page(ui),
+                        Page::Touchpad => self.touchpad_page(ui),
+                        Page::PenTouch => self.pen_page(ui),
                         Page::Printers => self.printers_page(ui),
                         Page::Accessibility => self.access_page(ui, accent),
                         Page::DateTime => self.datetime_page(ui),
