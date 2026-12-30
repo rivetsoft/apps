@@ -2,6 +2,7 @@
 //! answers as the freedesktop Secret Service; `status` and `lock` talk to a running one. The
 //! design is docs/keyring.md.
 
+mod handoff;
 mod keyring;
 mod prompt;
 mod service;
@@ -28,6 +29,9 @@ fn main() -> ExitCode {
         None | Some("serve") => zbus::block_on(serve()),
         Some("status") => zbus::block_on(status()),
         Some("lock") => zbus::block_on(lock()),
+        // Run by pam_rivet_lockbox.so as the person, with passwords on standard input.
+        Some("login") => data_dir().and_then(handoff::login),
+        Some("rewrap") => data_dir().and_then(handoff::rewrap),
         Some("--version" | "version") => {
             println!("rivet-lockbox {}", env!("CARGO_PKG_VERSION"));
             Ok(())

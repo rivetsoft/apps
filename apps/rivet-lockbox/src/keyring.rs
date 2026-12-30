@@ -151,6 +151,20 @@ impl Keyring {
         Ok((k, problems))
     }
 
+    /// Takes in a collection whose file appeared after the daemon started (the login hand-off
+    /// makes the login collection at the first login): true when it's new here.
+    pub fn adopt(&mut self, id: &str) -> bool {
+        if self.cols.contains_key(id) {
+            return false;
+        }
+        let Ok(Some(bytes)) = self.store.read(id) else { return false };
+        let Ok(sealed) = Sealed::parse(&bytes) else { return false };
+        self.cols.insert(id.to_string(), Coll { label: sealed.label().to_string(), created: sealed.created(), sealed: Some(sealed), open: None });
+        self.default_aliases();
+        let _ = self.save_aliases();
+        true
+    }
+
     /// `login` names the login collection, `default` it too until someone chooses another,
     /// and `session` the session collection.
     fn default_aliases(&mut self) {

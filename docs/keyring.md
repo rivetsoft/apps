@@ -257,22 +257,29 @@ sequenceDiagram
     participant H as rivet-lockbox login (as the person)
     participant D as rivet-lockbox daemon
     G->>M: pam_sm_authenticate
-    M->>M: keep PAM_AUTHTOK with pam_set_data (wiped on cleanup)
+    M->>M: keep PAM_AUTHTOK with pam_set_data
     G->>M: pam_sm_open_session (after pam_systemd)
     M->>H: fork, drop to the person (initgroups, setgid, setuid), exec; password on a pipe
-    H->>H: create the login collection with it on first login, or check it unwraps the key
-    H->>H: hold the password for up to 60 s on a socket in XDG_RUNTIME_DIR/rivet-lockbox (0700)
-    D->>H: started by the session; connects, peer checked with SO_PEERCRED
-    H->>D: the password, once; then wipes it and exits
-    D->>D: unlocks the login collection
+    M->>M: drop the kept password (wiped), wait for H's first process, return PAM_IGNORE
+    H->>H: fork and return; the child makes the login collection on first login, or checks the password opens it
+    H->>D: UnlockWithPassword over the session bus, the password through a pipe (D-Bus starts D if needed)
+    D->>D: takes in a login collection made since it started, unlocks it
 ```
 
-- **Why a hand-off.** The session bus and the daemon may not be up yet when PAM opens the
-  session, so the password waits for the daemon, briefly, in a process of the person's own. It
-  never touches disk or the bus, and is wiped after one read or 60 seconds, whichever is first.
+- **Why a hand-off.** The daemon may not be up yet when PAM opens the session, so the password
+  waits for it, briefly, in a process of the person's own: `rivet-lockbox login` tries the
+  session bus once a second for up to 60 seconds, then gives up and wipes it. The password goes
+  to the daemon through a pipe passed over the bus, never in a bus message, and never to disk.
+  pam_systemd has started the person's systemd and session bus by then, so asking for
+  `org.rivetsoft.Lockbox1` starts the daemon if the session hasn't yet. Only `HOME`, `USER`,
+  `LOGNAME`, `PATH`, `XDG_RUNTIME_DIR` and, when PAM's environment has them,
+  `DBUS_SESSION_BUS_ADDRESS`, `XDG_DATA_HOME` and `XDG_CONFIG_HOME` reach the helper.
+- **Not as root, not for root.** The module drops to the person before running anything and
+  checks it can't get root back; run by a non-root program (a test) it only runs the helper for
+  that same person. It does nothing for root's own logins.
 - **Password changes** (`pam_sm_chauthtok`, on `PAM_UPDATE_AUTHTOK`): with the old and new
   passwords, the module forks, drops to the person and runs `rivet-lockbox rewrap` with both on
-  a pipe, which re-wraps the login collection's key if the old password opens it. If it doesn't
+  a pipe (separated by a zero byte), which re-wraps the login collection's key if the old password opens it. If it doesn't
   (the keyring password was already different), or there's no old password (root ran `passwd
   bob`), it changes nothing; the next unlock prompt then says the keyring still uses the old
   password and offers to change it. A running daemon keeps working: the data key is the same,
@@ -384,7 +391,7 @@ Two programs can't both answer `org.freedesktop.secrets`, and whichever starts f
 | --- | --- |
 | The file format and crypto, no D-Bus | `crates/rivet-lockbox-store` |
 | The daemon, its commands, the hand-off, the fallback prompt window | `apps/rivet-lockbox` |
-| The PAM module (`cdylib`, libc only) | `apps/rivet-lockbox/pam` (crate `pam-rivet-lockbox`) |
+| The PAM module (`cdylib`, libc only; empty outside Linux) | `crates/pam-rivet-lockbox`, built as `libpam_rivet_lockbox.so` and installed as `pam_rivet_lockbox.so` |
 | The prompt and Passwords page | `apps/rivet-shell` |
 | `rivet-xdg::keyring` | unchanged: it already uses `secret-tool` |
 
@@ -403,9 +410,13 @@ Two programs can't both answer `org.freedesktop.secrets`, and whichever starts f
   scripted prompter), and `busctl` for the odd corners.
 - Import: GNOME Keyring started on its own private bus and temporary home, filled with
   `secret-tool`, then imported.
-- PAM: a test harness program that calls `pam_start_confdir` (Linux-PAM 1.4 and later) with a
-  temporary configuration folder naming the module by path, so the authenticate, open session
-  and change password steps run without root. A real login through greetd on a disposable
+- PAM (`apps/rivet-lockbox/tests/pam.rs`): `pam_start_confdir` (Linux-PAM 1.4 and later) with a
+  stack from a temporary folder naming the module by path, and a small module compiled by the
+  test standing in for pam_unix, so authenticate, open session and change password run for
+  real without root: the first login makes and unlocks the login collection, later ones unlock
+  it, a wrong password leaves it locked and the login still succeeds, a password change
+  carries the keyring along (and one from a wrong old password doesn't), and a missing helper
+  never stops a login. A real login through greetd on a disposable
   machine before it's released.
 
 ## Out of scope

@@ -17,6 +17,7 @@ rivet-lockbox-store = { path = "../../crates/rivet-lockbox-store" }
 zbus = { version = "5", default-features = false, features = ["async-io"] }
 blocking = "1"
 futures-lite = "2"
+async-io = "2"
 serde_json = "1"
 zeroize = "1.8"
 getrandom = "0.4"

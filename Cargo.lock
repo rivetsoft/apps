@@ -3541,6 +3541,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "pam-rivet-lockbox"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "parking"
 version = "2.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4684,6 +4691,7 @@ name = "rivet-lockbox"
 version = "0.1.0"
 dependencies = [
  "aes",
+ "async-io",
  "blocking",
  "cbc",
  "crypto-bigint",
