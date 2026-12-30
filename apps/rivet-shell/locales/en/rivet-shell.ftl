@@ -3478,6 +3478,38 @@ portal-print-two-sided = Two-sided
 portal-print-one-sided = Off
 portal-print-long-edge = Long Edge
 portal-print-short-edge = Short Edge
+settings-privacy = Privacy
+set-nav-what-apps-may-do-and-the-apps-they-added = What apps may do, and the apps they added
+section-app-permissions = App permissions
+section-added-apps = Added apps
+find-app-permissions = App permissions
+find-app-permissions-words = privacy portal flatpak sandbox allow deny screenshot wallpaper camera microphone location background ask again reset
+find-added-apps = Added apps
+find-added-apps-words = web app launcher shortcut portal browser install remove
+find-notifications-from-each-app = Notifications from each app
+find-notifications-from-each-app-words = portal flatpak app mute block allow turn off
+set-privacy-screenshots = Take screenshots without asking
+set-privacy-wallpaper = Set the wallpaper
+set-privacy-notifications = Show notifications
+set-privacy-background = Run in the background
+set-privacy-location = See your location
+set-privacy-camera = Use the camera
+set-privacy-microphone = Use the microphone
+set-privacy-speakers = Play sound
+set-privacy-unsandboxed = Apps outside a sandbox
+set-privacy-none-asked = No app has asked yet.
+set-privacy-ask-again = Ask Again
+set-privacy-ask-again-hint = Forget this answer, so the app asks next time.
+set-privacy-allowed = Allowed
+set-privacy-not-allowed = Not allowed
+set-privacy-couldnt = Couldn't read or change app permissions: { $e }
+set-privacy-no-launchers = No app has added one yet.
+set-privacy-remove-launcher = Remove { $name }
+set-privacy-launchers-hint = Web apps and shortcuts your browser and other apps added to the launcher.
+set-privacy-no-notifying-apps = Apps that send notifications through the desktop show here.
+portal-always-files = Always open this kind of file with it
+portal-always-links = Always open links like this with it
+
 
 
 ## Settings: system services

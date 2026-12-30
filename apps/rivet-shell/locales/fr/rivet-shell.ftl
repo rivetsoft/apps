@@ -3264,6 +3264,38 @@ portal-print-two-sided = Recto verso
 portal-print-one-sided = Non
 portal-print-long-edge = Bord Long
 portal-print-short-edge = Bord Court
+settings-privacy = Confidentialité
+set-nav-what-apps-may-do-and-the-apps-they-added = Ce que les apps peuvent faire, et les apps qu’elles ont ajoutées
+section-app-permissions = Autorisations des apps
+section-added-apps = Apps ajoutées
+find-app-permissions = Autorisations des apps
+find-app-permissions-words = confidentialité portail flatpak bac à sable autoriser refuser capture fond d’écran caméra micro position arrière-plan redemander réinitialiser
+find-added-apps = Apps ajoutées
+find-added-apps-words = app web lanceur raccourci portail navigateur installer retirer
+find-notifications-from-each-app = Notifications de chaque app
+find-notifications-from-each-app-words = portail flatpak app muet bloquer autoriser désactiver
+set-privacy-screenshots = Faire des captures sans demander
+set-privacy-wallpaper = Changer le fond d’écran
+set-privacy-notifications = Afficher des notifications
+set-privacy-background = Tourner en arrière-plan
+set-privacy-location = Voir votre position
+set-privacy-camera = Utiliser la caméra
+set-privacy-microphone = Utiliser le micro
+set-privacy-speakers = Jouer du son
+set-privacy-unsandboxed = Apps hors bac à sable
+set-privacy-none-asked = Aucune app n’a encore demandé.
+set-privacy-ask-again = Redemander
+set-privacy-ask-again-hint = Oublier cette réponse, pour que l’app demande la prochaine fois.
+set-privacy-allowed = Autorisé
+set-privacy-not-allowed = Non autorisé
+set-privacy-couldnt = Impossible de lire ou de changer les autorisations des apps : { $e }
+set-privacy-no-launchers = Aucune app n’en a encore ajouté.
+set-privacy-remove-launcher = Retirer { $name }
+set-privacy-launchers-hint = Les apps web et raccourcis que votre navigateur et d’autres apps ont ajoutés au lanceur.
+set-privacy-no-notifying-apps = Les apps qui envoient des notifications par le bureau apparaissent ici.
+portal-always-files = Toujours ouvrir ce type de fichier avec elle
+portal-always-links = Toujours ouvrir les liens de ce genre avec elle
+
 
 
 ## Settings: system services

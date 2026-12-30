@@ -3188,6 +3188,38 @@ portal-print-two-sided = 両面
 portal-print-one-sided = オフ
 portal-print-long-edge = 長辺とじ
 portal-print-short-edge = 短辺とじ
+settings-privacy = プライバシー
+set-nav-what-apps-may-do-and-the-apps-they-added = アプリができること、アプリが追加したアプリ
+section-app-permissions = アプリの許可
+section-added-apps = 追加されたアプリ
+find-app-permissions = アプリの許可
+find-app-permissions-words = プライバシー ポータル flatpak サンドボックス 許可 拒否 スクリーンショット 壁紙 カメラ マイク 位置情報 バックグラウンド 再確認 リセット
+find-added-apps = 追加されたアプリ
+find-added-apps-words = ウェブアプリ ランチャー ショートカット ポータル ブラウザー インストール 削除
+find-notifications-from-each-app = アプリごとの通知
+find-notifications-from-each-app-words = ポータル flatpak アプリ ミュート ブロック 許可 オフ
+set-privacy-screenshots = 確認なしでスクリーンショットを撮る
+set-privacy-wallpaper = 壁紙を設定する
+set-privacy-notifications = 通知を表示する
+set-privacy-background = バックグラウンドで動作する
+set-privacy-location = 位置情報を見る
+set-privacy-camera = カメラを使う
+set-privacy-microphone = マイクを使う
+set-privacy-speakers = 音を再生する
+set-privacy-unsandboxed = サンドボックス外のアプリ
+set-privacy-none-asked = まだどのアプリも尋ねていません。
+set-privacy-ask-again = もう一度尋ねる
+set-privacy-ask-again-hint = この答えを忘れて、次回アプリが尋ねるようにします。
+set-privacy-allowed = 許可
+set-privacy-not-allowed = 許可しない
+set-privacy-couldnt = アプリの許可を読み取りまたは変更できませんでした: { $e }
+set-privacy-no-launchers = まだどのアプリも追加していません。
+set-privacy-remove-launcher = { $name } を削除
+set-privacy-launchers-hint = ブラウザーやほかのアプリがランチャーに追加したウェブアプリとショートカット。
+set-privacy-no-notifying-apps = デスクトップ経由で通知を送るアプリがここに表示されます。
+portal-always-files = この種類のファイルを常にこのアプリで開く
+portal-always-links = このようなリンクを常にこのアプリで開く
+
 
 
 ## Settings: system services

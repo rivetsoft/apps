@@ -3265,6 +3265,38 @@ portal-print-two-sided = A doble cara
 portal-print-one-sided = No
 portal-print-long-edge = Borde Largo
 portal-print-short-edge = Borde Corto
+settings-privacy = Privacidad
+set-nav-what-apps-may-do-and-the-apps-they-added = Qué pueden hacer las apps y las apps que añadieron
+section-app-permissions = Permisos de apps
+section-added-apps = Apps añadidas
+find-app-permissions = Permisos de apps
+find-app-permissions-words = privacidad portal flatpak sandbox permitir denegar captura fondo cámara micrófono ubicación segundo plano preguntar restablecer
+find-added-apps = Apps añadidas
+find-added-apps-words = app web lanzador acceso directo portal navegador instalar quitar
+find-notifications-from-each-app = Notificaciones de cada app
+find-notifications-from-each-app-words = portal flatpak app silenciar bloquear permitir desactivar
+set-privacy-screenshots = Hacer capturas sin preguntar
+set-privacy-wallpaper = Poner el fondo de pantalla
+set-privacy-notifications = Mostrar notificaciones
+set-privacy-background = Funcionar en segundo plano
+set-privacy-location = Ver tu ubicación
+set-privacy-camera = Usar la cámara
+set-privacy-microphone = Usar el micrófono
+set-privacy-speakers = Reproducir sonido
+set-privacy-unsandboxed = Apps fuera de un sandbox
+set-privacy-none-asked = Ninguna app ha preguntado aún.
+set-privacy-ask-again = Preguntar de Nuevo
+set-privacy-ask-again-hint = Olvidar esta respuesta, para que la app pregunte la próxima vez.
+set-privacy-allowed = Permitido
+set-privacy-not-allowed = No permitido
+set-privacy-couldnt = No se pudieron leer ni cambiar los permisos de apps: { $e }
+set-privacy-no-launchers = Ninguna app ha añadido una aún.
+set-privacy-remove-launcher = Quitar { $name }
+set-privacy-launchers-hint = Apps web y accesos directos que tu navegador y otras apps añadieron al lanzador.
+set-privacy-no-notifying-apps = Aquí aparecen las apps que envían notificaciones a través del escritorio.
+portal-always-files = Abrir siempre este tipo de archivo con ella
+portal-always-links = Abrir siempre enlaces como este con ella
+
 
 
 ## Settings: system services

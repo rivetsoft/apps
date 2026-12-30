@@ -3184,6 +3184,38 @@ portal-print-two-sided = 双面
 portal-print-one-sided = 关
 portal-print-long-edge = 长边翻转
 portal-print-short-edge = 短边翻转
+settings-privacy = 隐私
+set-nav-what-apps-may-do-and-the-apps-they-added = 应用可以做什么，以及它们添加的应用
+section-app-permissions = 应用权限
+section-added-apps = 添加的应用
+find-app-permissions = 应用权限
+find-app-permissions-words = 隐私 门户 flatpak 沙盒 允许 拒绝 截图 壁纸 摄像头 麦克风 位置 后台 再次询问 重置
+find-added-apps = 添加的应用
+find-added-apps-words = 网页应用 启动器 快捷方式 门户 浏览器 安装 移除
+find-notifications-from-each-app = 每个应用的通知
+find-notifications-from-each-app-words = 门户 flatpak 应用 静音 屏蔽 允许 关闭
+set-privacy-screenshots = 无需询问即可截图
+set-privacy-wallpaper = 设置壁纸
+set-privacy-notifications = 显示通知
+set-privacy-background = 在后台运行
+set-privacy-location = 查看你的位置
+set-privacy-camera = 使用摄像头
+set-privacy-microphone = 使用麦克风
+set-privacy-speakers = 播放声音
+set-privacy-unsandboxed = 沙盒外的应用
+set-privacy-none-asked = 还没有应用询问过。
+set-privacy-ask-again = 再次询问
+set-privacy-ask-again-hint = 忘记这个答复，让应用下次再询问。
+set-privacy-allowed = 已允许
+set-privacy-not-allowed = 不允许
+set-privacy-couldnt = 无法读取或更改应用权限：{ $e }
+set-privacy-no-launchers = 还没有应用添加过。
+set-privacy-remove-launcher = 移除 { $name }
+set-privacy-launchers-hint = 你的浏览器和其他应用添加到启动器的网页应用和快捷方式。
+set-privacy-no-notifying-apps = 通过桌面发送通知的应用会显示在这里。
+portal-always-files = 始终用它打开这类文件
+portal-always-links = 始终用它打开这类链接
+
 
 
 ## Settings: system services
