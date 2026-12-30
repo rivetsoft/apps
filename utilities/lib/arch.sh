@@ -30,11 +30,15 @@ is_extra() {
 
 # rivet-desktop has to bring every released app that isn't held, Rivet Manager included (it
 # updates the system there, docs/system-updates.md), and nothing that isn't one; and the defaults its mimeapps.list sets have
-# to be types each app's desktop file says it opens.
+# to be types each app's desktop file says it opens. It may name an app no longer held that
+# hasn't had its first release yet: DESKTOP_WAITS then names it, and the repository keeps the
+# rivet-desktop it has until that release, whose run builds both, so it never depends on a
+# package the repository doesn't have.
 check_desktop() {
     desk=packaging/arch/rivet-desktop
     have=$(bash -c '. "$1"; printf "%s\n" "${depends[@]}"' sh "$desk/PKGBUILD")
     bad=
+    DESKTOP_WAITS=
     want=
     for a in $(released_apps); do
         pk=$(app_select "$a" && echo "$DIST_NAME")
@@ -43,13 +47,27 @@ check_desktop() {
     done
     for pk in $have; do
         case " $want " in *" $pk "*) continue ;; esac
-        if is_app "$pk"; then echo "$desk/PKGBUILD depends on $pk, which isn't a released app it should bring." >&2; bad=1; fi
+        if first_release_pending "$pk"; then
+            DESKTOP_WAITS="$DESKTOP_WAITS $pk"
+        elif is_app "$pk"; then
+            echo "$desk/PKGBUILD depends on $pk, which isn't a released app it should bring." >&2
+            bad=1
+        fi
     done
+    DESKTOP_WAITS=${DESKTOP_WAITS# }
     sed -n 's/^\([^#[][^=]*\)=\(.*\)\.desktop;$/\1 \2/p' "$desk/mimeapps.list" | while read -r type app; do
         f=$(app_select "$app" && echo "$APP/data/$DESKTOP")
         grep -q "^MimeType=\(.*;\)\?$type;" "$f" || { echo "$desk/mimeapps.list opens $type with $app, but $f doesn't list it in MimeType." >&2; echo bad; }
     done | grep -q bad && bad=1
     [ -z "$bad" ]
+}
+
+# Whether the package is an app that isn't held and has no release yet.
+first_release_pending() {
+    for a in $ALL_APPS; do
+        if (app_select "$a" && [ "$DIST_NAME" = "$1" ] && [ -z "$HOLD" ] && [ -z "$(package_home)" ] && ! has_release); then return 0; fi
+    done
+    return 1
 }
 
 # Every app arch-pkgbuild and arch-repo take for "all": released (a release tag, under its name
@@ -489,7 +507,14 @@ build_repo() {
     for a in "$@"; do
         if is_extra "$a"; then
             name=$a
-            [ "$name" != rivet-desktop ] || check_desktop
+            if [ "$name" = rivet-desktop ]; then
+                check_desktop
+                if [ -n "$DESKTOP_WAITS" ]; then
+                    echo "rivet-desktop waits for the first release of $DESKTOP_WAITS; the repository keeps the one it has."
+                    keep="$keep rivet-desktop"
+                    continue
+                fi
+            fi
         else
             app_select "$a"
             refuse_held
@@ -578,7 +603,10 @@ case "$cmd" in
             if is_extra "$a"; then echo "packaging/arch/$a/PKGBUILD is written by hand: raise its pkgver to publish a change."; continue; fi
             (write_pkgbuild "$a")
         done ;;
-    check) check_desktop && echo "packaging/arch/rivet-desktop matches the released apps." ;;
+    check)
+        check_desktop
+        echo "packaging/arch/rivet-desktop matches the released apps."
+        [ -z "$DESKTOP_WAITS" ] || echo "It waits for the first release of $DESKTOP_WAITS before it's built." ;;
     repo) build_repo "$@" ;;
     *) echo "usage: utilities/lib/arch.sh pkgbuild|repo|check [APP… | all]" >&2; exit 2 ;;
 esac

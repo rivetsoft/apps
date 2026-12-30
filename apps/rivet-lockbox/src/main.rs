@@ -61,6 +61,18 @@ fn data_dir() -> Result<std::path::PathBuf, String> {
     Ok(data.join("rivet-lockbox"))
 }
 
+/// The keyring whose passwords Rivet Lockbox would hide by answering for them: another one with
+/// files in the data folder (only that they're there; never what's in them) while Rivet Lockbox
+/// has no collection of its own. `ours` is Rivet Lockbox's own folder.
+fn waits_for(ours: &std::path::Path) -> Option<&'static str> {
+    let has = |dir: &std::path::Path, ext: &str| std::fs::read_dir(dir).is_ok_and(|d| d.flatten().any(|e| e.file_name().to_string_lossy().ends_with(ext)));
+    if has(ours, ".lockbox") {
+        return None;
+    }
+    let data = ours.parent()?;
+    [("keyrings", ".keyring", "GNOME Keyring"), ("kwalletd", ".kwl", "KWallet")].into_iter().find(|(dir, ext, _)| has(&data.join(dir), ext)).map(|(.., name)| name)
+}
+
 async fn serve() -> Result<(), String> {
     let store = Store::open(data_dir()?).map_err(|e| format!("can't open the keyring folder: {e}"))?;
     let (keyring, problems) = keyring::Keyring::load(store).map_err(|e| format!("can't read the keyring folder: {e}"))?;
@@ -94,14 +106,31 @@ async fn serve() -> Result<(), String> {
 }
 
 /// Asks for org.freedesktop.secrets without queueing behind anyone. When another program has
-/// it, this one says which and serves only its own name until that program leaves.
+/// it, this one says which and serves only its own name until that program leaves. It leaves
+/// the name alone while another keyring keeps passwords here, Rivet Lockbox has none of its own
+/// yet (`waits_for`) and that keyring is running or can be started, so taking it never hides
+/// them; an import ends that.
 async fn take_secrets(conn: &zbus::Connection, shared: &Arc<Shared>) {
+    if let Some(keyring) = data_dir().ok().and_then(|d| waits_for(&d))
+        && let owner = owner_of(conn, SECRETS).await
+        && (!owner.is_empty() || activatable(conn, SECRETS).await)
+    {
+        eprintln!("rivet-lockbox: {keyring} keeps passwords here and Rivet Lockbox has none yet, so it serves only {OWN_NAME} until they're imported");
+        *shared.serving.lock().unwrap_or_else(|e| e.into_inner()) = (false, if owner.is_empty() { keyring.to_string() } else { owner });
+        return;
+    }
     let got = matches!(conn.request_name_with_flags(SECRETS, RequestNameFlags::DoNotQueue.into()).await, Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner));
     let other = if got { String::new() } else { owner_of(conn, SECRETS).await };
     if !got {
         eprintln!("rivet-lockbox: {} already answers as the Secret Service, so Rivet Lockbox serves only {OWN_NAME} until it stops", if other.is_empty() { "another program" } else { &other });
     }
     *shared.serving.lock().unwrap_or_else(|e| e.into_inner()) = (got, other);
+}
+
+/// Whether the bus can start a program for a name (its activation file is installed).
+async fn activatable(conn: &zbus::Connection, name: &str) -> bool {
+    let Ok(proxy) = zbus::fdo::DBusProxy::new(conn).await else { return false };
+    proxy.list_activatable_names().await.is_ok_and(|names| names.iter().any(|n| n.as_str() == name))
 }
 
 /// The process name of whoever owns a bus name.

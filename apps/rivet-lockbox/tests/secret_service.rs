@@ -133,6 +133,28 @@ fn it_stops_when_the_session_bus_goes_away() {
 }
 
 #[test]
+fn another_keyrings_passwords_are_never_hidden() {
+    // GNOME Keyring's files are here and it can be started; Rivet Lockbox has nothing yet.
+    let Some(mut bus) = Bus::new("waits") else { return };
+    std::fs::create_dir_all(bus.dir.join("data/keyrings")).unwrap();
+    std::fs::write(bus.dir.join("data/keyrings/login.keyring"), b"").unwrap();
+    bus.activates("org.freedesktop.secrets", "/bin/false");
+    bus.start();
+    let status = String::from_utf8_lossy(&bus.lockbox(&["status"]).stdout).into_owned();
+    assert!(status.contains("GNOME Keyring answers as the Secret Service, not Rivet Lockbox."), "{status}");
+    assert!(!bus.has_owner("org.freedesktop.secrets"));
+    drop(bus);
+
+    // Files left behind by a keyring that's gone: nothing would answer, so Rivet Lockbox does.
+    let Some(mut bus) = Bus::new("leftover") else { return };
+    std::fs::create_dir_all(bus.dir.join("data/keyrings")).unwrap();
+    std::fs::write(bus.dir.join("data/keyrings/login.keyring"), b"").unwrap();
+    bus.start();
+    let status = String::from_utf8_lossy(&bus.lockbox(&["status"]).stdout).into_owned();
+    assert!(status.contains("Rivet Lockbox answers as the Secret Service."), "{status}");
+}
+
+#[test]
 fn one_keyring_owns_the_name() {
     let Some(mut bus) = Bus::new("owner") else { return };
     if !have_python_secret() {

@@ -15,6 +15,8 @@ license=('MIT OR Apache-2.0')
 depends=(
   # The desktop.
   'softcore' 'rivet-shell' 'rivet-greeter' 'greetd' 'rivet-wallpapers' 'rivet-keyring'
+  # Saved passwords: the Secret Service, unlocked at login (docs/keyring.md).
+  'rivet-lockbox'
   # The apps.
   'rivet-files' 'rivet-notes' 'rivet-edit' 'rivet-terminal' 'rivet-ftp' 'rivet-snip'
   'rivet-vice' 'rivet-calendar' 'rivet-color' 'rivet-fetch' 'rivet-longshot' 'rivet-reader'

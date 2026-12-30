@@ -108,7 +108,7 @@ app_select() {
         # Installed for everyone (its PAM module, its user unit), and held back until the login
         # hand-off has run on real logins (docs/keyring.md).
         lockbox | rivet-lockbox)
-            APP_ID=lockbox TITLE="Rivet Lockbox" SYSTEM=1 HOLD=1 NO_FREEBSD=1 ;;
+            APP_ID=lockbox TITLE="Rivet Lockbox" SYSTEM=1 NO_FREEBSD=1 ;;
         rivetctl | ctl)
             APP_ID=rivetctl TITLE=rivetctl STABLE=1 ;;
         cli | rivet-cli)

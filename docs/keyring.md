@@ -406,6 +406,15 @@ files or code.
 - The daemon always holds its own name. When it starts and another program owns
   `org.freedesktop.secrets` (GNOME Keyring, KWallet with its Secret Service on, KeePassXC,
   oo7), it doesn't take the name; `Status` names the owner and Settings offers Import.
+- It doesn't take a free name either while another keyring keeps passwords here and Rivet
+  Lockbox has none of its own: GNOME Keyring's `keyrings` or KWallet's `kwalletd` folder in the
+  data folder has its files (only that they're there is looked at), Rivet Lockbox's folder has
+  no `.lockbox` file, and that keyring is running or the bus can start it. Otherwise a desktop
+  that gains Rivet Lockbox (rivet-desktop's depends, say) would start it first at the next
+  login, and the passwords apps saved before would seem gone. `Status` names that keyring,
+  Settings offers Import, and Import asks the bus to start it if nothing has yet. The import
+  makes the login collection, so from the next login on Rivet Lockbox takes the name when it's
+  free. Files left by a keyring that's no longer installed don't count: nothing would answer.
 - Import reads every collection the other keyring has (it will ask for its own password through
   its own prompt), and adds each item to Rivet Lockbox's login collection with its label,
   attributes, content type and secret. An item already here with the same attributes is skipped,
@@ -457,10 +466,14 @@ Two programs can't both answer `org.freedesktop.secrets`, and whichever starts f
   - `rivet-greeter --setup` offers to add the PAM lines to `/etc/pam.d/greetd` when the module
     is installed and the file doesn't name it: asked at a terminal, else only printed.
   - Rivet Manager and rivetctl don't install it (the catalog lists it, held and `system`).
-- Held back from release (`HOLD=1`) until it's been through review and the PAM path has run on
-  a real login. When the hold lifts: `rivet arch-pkgbuild lockbox`, `arch` in rivet.toml's
-  target list, `rivet-lockbox` in `rivet-desktop`'s depends, and Mixtape's package list and
-  PAM lines (rivetsoft/rivet-mixtape), which can only name a package the [rivet] repository has.
+- Released as pre-releases on the alpha channel, `rivet-lockbox-vX.Y.Z`. `arch` in rivet.toml's
+  target list, so the Arch workflow writes its PKGBUILD and builds it into [rivet] when it's
+  released (`rivet arch-pkgbuild lockbox` then records the PKGBUILD in a pull request, as for
+  every app), and `rivet-desktop` (1.3.0) depends on it. Until its first release, the
+  repository keeps the rivet-desktop it has (arch.sh's `DESKTOP_WAITS`), so other apps' releases
+  never publish one that depends on a package [rivet] doesn't have; that release's run builds
+  both. Mixtape's package list and PAM lines (rivetsoft/rivet-mixtape) can only name a package
+  [rivet] has, so they land after that first release.
 
 ## Where the code goes
 

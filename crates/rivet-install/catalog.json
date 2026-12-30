@@ -348,7 +348,7 @@
       "bin": "rivet-lockbox",
       "dist": "rivet-lockbox",
       "tag_prefix": "rivet-lockbox-v",
-      "held": true,
+      "held": false,
       "edge_while_held": false,
       "system": true,
       "os": [

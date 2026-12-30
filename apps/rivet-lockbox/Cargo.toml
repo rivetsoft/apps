@@ -52,6 +52,5 @@ pending = true
 channel = "alpha"
 tag = "rivet-lockbox-v"
 dist = "rivet-lockbox"
-held = true
 system = true
 freebsd = false
