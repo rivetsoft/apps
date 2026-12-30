@@ -207,24 +207,36 @@ says. Items are never handed over in plain transport to a caller that asked for 
 
 ### Prompts
 
-A `Prompt` call starts the prompter, a program the daemon runs with a short JSON-lines exchange
-on its standard input and output: what is asked (unlock this collection, choose a password for
+A `Prompt` call asks the prompter: what is asked (unlock this collection, choose a password for
 a new collection, change a password), the asking app's name where it can be told (from its
-process), and the answer. The password comes back over that pipe, never over the bus.
+process), and the answer. The password comes back over a pipe, never over the bus.
 
-The prompter is `RIVET_LOCKBOX_PROMPTER` when it's set (a command line; the tests set it to a
-script), else Rivet Shell (`rivet-shell keyring-prompt`): a centered layer-shell dialog with
-keyboard focus, drawn as the lock screen and Settings are. Where Rivet Shell isn't installed, a
-small window of the package's own (`rivet-lockbox prompt`, rivet-look, a normal toplevel) does
-the same job, so the keyring works under any desktop. A wrong password waits a moment before
-the next try, longer after each failure (1 second, doubling to 30), in the daemon, not the
-prompter. Dismissing returns `Completed(true, ...)`. With no prompter, every prompt is
-dismissed.
+The prompter is, first, an agent on the session bus: Rivet Shell calls
+`org.rivetsoft.Lockbox1.RegisterPrompter(o)` when it starts and keeps the job until it leaves
+the bus (a second program is refused while the first is there). The daemon calls the agent's
+`org.rivetsoft.Lockbox1.Prompter.Ask(s id, s kind, s collection, s app, b wrong, h reply)`,
+and the agent draws its password dialog (a centered layer-shell dialog with keyboard focus, as
+its polkit dialog is) and writes the one-line answer into `reply`, then closes it.
+`Prompter.Cancel(s id)` takes a question away when the app dismisses it; `id` is the prompt's
+object path. Without an agent, `RIVET_LOCKBOX_PROMPTER` is run when it's set (a command line;
+the tests set it to a script), spoken to in the same lines on its standard input and output.
+With neither, the daemon waits 3 seconds for an agent (it can be asked
+before Rivet Shell has registered at login) and then dismisses the prompt, so apps fall back to asking themselves or saving
+nothing; a small window of the package's own for other desktops comes later.
 
-The exchange, one JSON object a line: the daemon asks
+Registering is as open as GNOME Keyring's system prompter: any program of the person's on the
+session bus could register first. A program running as the person can already read their
+files and talk to the daemon, so this gives it nothing new beyond a convincing dialog; the
+threat model above doesn't defend against the person's own unsandboxed programs.
+
+A wrong password waits a moment before the next try, longer after each failure (1 second,
+doubling to 30), in the daemon, not the prompter. Dismissing returns `Completed(true, ...)`.
+
+The answer, one JSON object a line: the daemon asks
 `{"ask":"unlock","collection":"Login","app":"secret-tool","wrong":false}` (`ask` is `unlock`,
 `create` or `change`; `wrong` says the last password was wrong) and the prompter answers
 `{"password":"…"}`, `{"password":"…","new_password":"…"}` for `change`, or `{"dismiss":true}`.
+An agent gets the same fields as `Ask`'s arguments and writes only the answer.
 
 ### Its own interface
 
@@ -239,6 +251,8 @@ The exchange, one JSON object a line: the daemon asks
   descriptor. For the lock screen: after PAM accepts the password, Rivet Shell passes it here if
   the login collection is locked. Through a descriptor, so the password is never in a bus
   message. Same waiting on failure as prompts.
+- `ScreenLocked`: the screen locked; locks every collection when the person asked for that.
+- `RegisterPrompter(o)`: the caller draws password questions from now on (see Prompts).
 - `Lock` (every collection), `ChangePassword` (through a prompt), `Import(source)` (below),
   `Reload` (settings changed).
 
