@@ -1442,18 +1442,18 @@ ask for its own windows' places, isn't offered yet (see below).
 
 ## What starts when you sign in
 
-Softcore runs the desktop's autostart entries: the `.desktop` files in `~/.config/autostart` over
-those in `/etc/xdg/autostart`, leaving out the ones marked `Hidden=true`, the ones whose
+Softcore runs the desktop's autostart entries: the `.desktop` files in `~/.config/autostart`, which
+take the place of same-named ones in `/etc/xdg/autostart`, leaving out the ones marked `Hidden=true`, the ones whose
 `OnlyShowIn` or `NotShowIn` rules out `softcore` (the name in `XDG_CURRENT_DESKTOP`), and the
-ones whose `TryExec` program isn't installed. Rivet Shell's Settings lists them on Startup Apps.
+ones whose `TryExec` program isn't installed. Rivet Shell lists them on Settings' Startup Apps page.
 
 With systemd, `softcore-session.target` wants `xdg-desktop-autostart.target`, so each entry is a
 user service of its own, with its output in the journal (`journalctl --user -u 'app-*@autostart*'`),
 and it stops when you log out. systemd doesn't read `X-GNOME-Autostart-enabled=false`, so Softcore
-holds those entries' services back itself. Without systemd, Softcore starts the entries itself. A Softcore
-in a window of another desktop, and the login screen, start none.
+holds those entries' services back itself. Without systemd, Softcore starts the entries itself. Softcore
+running in a window on another desktop starts none, and neither does the login screen.
 
-A program both a `spawn=` line and an autostart entry start is started twice, unless it keeps to
+A program started by both a `spawn=` line and an autostart entry runs twice, unless it allows only
 one copy of itself.
 
 ## Sandboxed apps
