@@ -48,9 +48,9 @@ pub fn area(m: &Model, full: Rect, board: Board) -> Rect {
 }
 
 /// The clock's two lines at a size, and the room they take.
-pub(crate) fn clock_lines(p: &egui::Painter, scale: f32, fg: Color32) -> (std::sync::Arc<egui::Galley>, std::sync::Arc<egui::Galley>, Vec2) {
+pub(crate) fn clock_lines(p: &egui::Painter, scale: f32, fg: Color32, format: &str) -> (std::sync::Arc<egui::Galley>, std::sync::Arc<egui::Galley>, Vec2) {
     let now = Local::now();
-    let t = p.layout_no_wrap(now.format("%H:%M").to_string(), ui_font(64.0 * scale), fg); // check-app: allow (the desktop clock is 24-hour in every language)
+    let t = p.layout_no_wrap(now.format(rivet_lockscreen::face::time_part(format)).to_string(), ui_font(64.0 * scale), fg);
     let d = p.layout_no_wrap(crate::ui::weekday_month_day(&now), ui_font(17.0 * scale), fg.gamma_multiply(0.88));
     let size = Vec2::new(t.size().x.max(d.size().x + 3.0 * scale), t.size().y + d.size().y - 4.0 * scale);
     (t, d, size)
@@ -64,7 +64,7 @@ pub(crate) fn system_height(m: &Model) -> f32 {
 /// A widget's own size, which it has until it's resized.
 fn natural(kind: WidgetKind, p: &egui::Painter, m: &Model) -> Vec2 {
     match kind {
-        WidgetKind::Clock => clock_lines(p, 1.0, Color32::WHITE).2,
+        WidgetKind::Clock => clock_lines(p, 1.0, Color32::WHITE, &m.s.clock_format).2,
         WidgetKind::System => Vec2::new(280.0, system_height(m)),
         WidgetKind::Weather => Vec2::new(280.0, crate::weather_ui::card_height(&m.extra.weather)),
         WidgetKind::Media => Vec2::new(crate::media_pop::WIDTH, crate::media_pop::height(m).max(140.0)),
@@ -136,12 +136,12 @@ fn snapped(r: Rect, area: Rect, size: bool, small: Vec2) -> Rect {
 
 // ------------------------------------------------------------------ what each widget draws
 
-fn clock(p: &egui::Painter, r: Rect) {
+fn clock(p: &egui::Painter, r: Rect, format: &str) {
     let fg = Color32::WHITE;
-    let own = clock_lines(p, 1.0, fg).2;
+    let own = clock_lines(p, 1.0, fg, format).2;
     // As large as its room lets it be, in its own proportions.
     let scale = (r.width() / own.x).min(r.height() / own.y).clamp(0.2, 6.0);
-    let (t, d, _) = clock_lines(p, scale, fg);
+    let (t, d, _) = clock_lines(p, scale, fg, format);
     // A soft shadow behind the text, so it reads on any picture.
     for (g, at) in [(t.clone(), r.min), (d, r.min + Vec2::new(3.0 * scale, t.size().y - 4.0 * scale))] {
         p.galley(at + Vec2::new(0.0, 1.0), g.clone(), Color32::from_black_alpha(70));
@@ -465,7 +465,7 @@ fn hud_height(kind: WidgetKind, idx: usize, w: f32, p: &egui::Painter, m: &Model
     }
     match kind {
         WidgetKind::Clock => {
-            let own = clock_lines(p, 1.0, Color32::WHITE).2;
+            let own = clock_lines(p, 1.0, Color32::WHITE, &m.s.clock_format).2;
             let h = own.y * (w / own.x).min(1.0);
             (h, h, false)
         }
@@ -528,7 +528,7 @@ fn draw(ui: &mut egui::Ui, kind: WidgetKind, r: Rect, m: &mut Model, kit: &mut K
         return;
     }
     match kind {
-        WidgetKind::Clock => clock(&p, r),
+        WidgetKind::Clock => clock(&p, r, &m.s.clock_format),
         WidgetKind::System => {
             bg(&p);
             system(&p, r, m, kit, &v, hud);

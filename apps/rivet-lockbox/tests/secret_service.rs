@@ -115,6 +115,24 @@ fn secret_tool_stores_finds_locks_unlocks_and_clears() {
 }
 
 #[test]
+fn it_stops_when_the_session_bus_goes_away() {
+    let Some(mut bus) = Bus::new("gone") else { return };
+    bus.start();
+    bus.bus.kill().unwrap();
+    let _ = bus.bus.wait();
+    let daemon = bus.daemon.as_mut().unwrap();
+    let start = Instant::now();
+    loop {
+        if let Some(status) = daemon.try_wait().unwrap() {
+            assert!(status.success(), "{status}");
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "still running after its bus went away");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[test]
 fn one_keyring_owns_the_name() {
     let Some(mut bus) = Bus::new("owner") else { return };
     if !have_python_secret() {
