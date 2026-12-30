@@ -1,0 +1,1 @@
+- An app that sets the wallpaper with a preview now asks you first, every time, instead of putting the picture up at once.

@@ -50,7 +50,32 @@ impl RivetApp {
         let fill = ctx.global_style().visuals.panel_fill;
         let mut accept = false;
         let mut cancel = false;
-        egui::Panel::bottom("picker").show_separator_line(false).frame(egui::Frame::NONE.fill(fill).inner_margin(egui::Margin::symmetric(14, 10))).show(ui, |ui| {
+        let resort = egui::Panel::bottom("picker").show_separator_line(false).frame(egui::Frame::NONE.fill(fill).inner_margin(egui::Margin::symmetric(14, 10))).show(ui, |ui| {
+            let types = !req.filters.is_empty() && !req.folders_only();
+            // The file-type list the app offered: beside the buttons, or on a row of its own
+            // above them where the window is too narrow for the name field, the list and the
+            // buttons side by side (a half-width column), so nothing overlaps.
+            let narrow = types && req.mode == Mode::Save && ui.available_width() < 700.0;
+            let type_list = |ui: &mut egui::Ui| {
+                let current = picker::chosen_filter();
+                let shown = current.and_then(|i| req.filters.get(i)).map(|f| f.name.clone()).unwrap_or_else(|| t!("picker-all-files").into());
+                let mut pick = current;
+                egui::ComboBox::from_id_salt("picker-type").selected_text(shown).width(170.0).show_ui(ui, |ui| {
+                    for (i, f) in req.filters.iter().enumerate() {
+                        ui.selectable_value(&mut pick, Some(i), f.name.as_str());
+                    }
+                });
+                if pick == current {
+                    return false;
+                }
+                picker::set_chosen_filter(pick);
+                true
+            };
+            let mut resort = false;
+            if narrow {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| resort |= type_list(ui));
+                ui.add_space(6.0);
+            }
             ui.horizontal(|ui| {
                 ui.set_min_height(32.0);
                 ui.spacing_mut().item_spacing.x = 8.0;
@@ -75,8 +100,8 @@ impl RivetApp {
                         stroke = egui::Stroke::new(1.5, accent);
                     }
                     // As wide as the strip allows, leaving room for the types list and buttons.
-                    let reserve = if !req.filters.is_empty() { 420.0 } else { 220.0 };
-                    let width = (ui.available_width() - reserve).clamp(220.0, 700.0);
+                    let reserve = if types && !narrow { 420.0 } else { 220.0 };
+                    let width = (ui.available_width() - reserve).clamp(120.0, 700.0);
                     let out = egui::Frame::NONE
                         .fill(field_bg)
                         .shadow(shadow)
@@ -122,25 +147,17 @@ impl RivetApp {
                     if ui.add(egui::Button::new(rivet_look::dialog::cancel()).min_size(Vec2::new(80.0, 32.0))).on_hover_text("Esc").clicked() { // check-app: allow (a key name)
                         cancel = true;
                     }
-                    // The file-type list the app offered.
-                    if !req.filters.is_empty() && !req.folders_only() {
+                    if types && !narrow {
                         ui.add_space(6.0);
-                        let current = picker::chosen_filter();
-                        let shown = current.and_then(|i| req.filters.get(i)).map(|f| f.name.clone()).unwrap_or_else(|| t!("picker-all-files").into());
-                        let mut pick = current;
-                        egui::ComboBox::from_id_salt("picker-type").selected_text(shown).width(170.0).show_ui(ui, |ui| {
-                            for (i, f) in req.filters.iter().enumerate() {
-                                ui.selectable_value(&mut pick, Some(i), f.name.as_str());
-                            }
-                        });
-                        if pick != current {
-                            picker::set_chosen_filter(pick);
-                            self.resort_all();
-                        }
+                        resort |= type_list(ui);
                     }
                 });
             });
+            resort
         });
+        if resort.inner {
+            self.resort_all();
+        }
         // Esc closes the picker when there's nothing else for it to do.
         let idle = matches!(self.dialog, super::Dialog::None)
             && !self.search_open

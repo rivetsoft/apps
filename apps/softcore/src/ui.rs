@@ -556,7 +556,7 @@ fn chord_size(screen: (i32, i32), view: &crate::chord::View) -> (i32, i32) {
 }
 
 fn shot_size(screen: (i32, i32), view: &crate::shot::View) -> (i32, i32) {
-    let wide = 340 + if view.edit { 86 } else { 0 } + if view.size.is_some() { 110 } else { 0 };
+    let wide = 340 + if view.edit { 86 } else { 0 } + if view.for_app { 90 } else { 0 } + if view.size.is_some() { 110 } else { 0 };
     (wide.min(screen.0 - 40).max(160), 66)
 }
 
@@ -641,8 +641,13 @@ fn shot(ui: &mut egui::Ui, view: &crate::shot::View) {
             ui.label(what);
             ui.add_space(10.0);
         }
+        // The size goes at the far end only where it fits beside the keys, never over them.
         if let Some((w, h)) = view.size {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.weak(format!("{w} × {h}")));
+            let text = format!("{w} × {h}");
+            let wide = ui.painter().layout_no_wrap(text.clone(), egui::TextStyle::Body.resolve(ui.style()), Color32::WHITE).size().x;
+            if ui.available_width() >= wide + 8.0 {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.weak(text));
+            }
         }
     });
 }

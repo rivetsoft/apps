@@ -42,15 +42,15 @@ fn pretty(app_id: &str) -> String {
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
-/// The asking app's name and icon: its desktop entry's, else made from its id, else "An app"
-/// (an app outside a sandbox may not say who it is).
+/// The asking app's name and icon: its desktop entry's, else made from its id, else none (an
+/// app outside a sandbox may not say who it is), and the question words it without a name.
 pub fn asker_of(app_id: &str) -> (String, String) {
     asker(app_id)
 }
 
 fn asker(app_id: &str) -> (String, String) {
     if app_id.is_empty() {
-        return (t!("portal-an-app").to_string(), String::new());
+        return (String::new(), String::new());
     }
     let c = choice(app_id);
     (c.name, c.icon)
@@ -141,6 +141,7 @@ impl Dialog {
                 None if q["uri"].as_str().is_some_and(|u| !u.starts_with("file:")) => t!("portal-open-link").to_string(),
                 None => t!("portal-open-with").to_string(),
             },
+            "account" if self.app_name.is_empty() => t!("portal-share-details-unnamed").to_string(),
             "account" => t!("portal-share-details", app = self.app_name.as_str()).to_string(),
             "launcher" => t!("portal-add-launcher", name = self.name.trim()).to_string(),
             "print" => match q["title"].as_str().filter(|t| !t.trim().is_empty()) {
@@ -159,6 +160,7 @@ impl Dialog {
             "account" => q["reason"].as_str().map(str::to_string).unwrap_or_else(|| t!("portal-share-details-line").to_string()),
             "launcher" => match q["target"].as_str().filter(|_| q["web"].as_bool() == Some(true)) {
                 Some(target) => t!("portal-launcher-web", target = target).to_string(),
+                None if self.app_name.is_empty() => t!("portal-launcher-unnamed").to_string(),
                 None => t!("portal-launcher-app", app = self.app_name.as_str()).to_string(),
             },
             _ => String::new(),
