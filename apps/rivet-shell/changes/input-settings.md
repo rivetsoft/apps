@@ -1,4 +1,4 @@
 - **Input has its own pages in Settings:** Keyboard, Mouse, Touchpad, and Pen & Touch. Each one shows when your desktop and your devices can use it.
 - Pick keyboard layouts from a searchable list, put them in order and choose how to switch between them, instead of typing their short names.
-- Caps Lock and the Compose key are plain choices, and there's a box to try your key repeat in.
+- Caps Lock and the Compose key are plain choices, and there's a box to try out key repeat.
 - The keyboard, touchpad and input method settings moved here from the Desktop page.
