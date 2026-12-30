@@ -1,0 +1,1 @@
+- **Notifications and mail from sandboxed apps.** Notifications that apps send through the desktop show as Rivet Shell's cards, with their buttons working, and an app's "send by email" opens a new message in your mail app.
