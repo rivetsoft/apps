@@ -126,6 +126,29 @@ pub enum Job {
     Remove(u64),
     /// Everything that isn't pinned.
     Clear,
+    /// A saved password put on the clipboard, marked secret so no history keeps it, and taken
+    /// off again after [SECRET_FOR] if it's still there.
+    Secret(Secret),
+}
+
+/// How long a password copied from Settings stays on the clipboard.
+pub const SECRET_FOR: Duration = Duration::from_secs(30);
+
+/// A password on its way to the clipboard: never printed, overwritten when let go.
+#[derive(Clone, PartialEq)]
+pub struct Secret(pub String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secret(…)")
+    }
+}
+
+impl Drop for Secret {
+    fn drop(&mut self) {
+        // SAFETY: zero bytes are valid UTF-8.
+        unsafe { self.0.as_bytes_mut() }.iter_mut().for_each(|b| *b = 0);
+    }
 }
 
 #[derive(Default)]
@@ -266,6 +289,12 @@ impl Device {
             Device::Wlr(d) => d.destroy(),
         }
     }
+    fn clear(&self) {
+        match self {
+            Device::Ext(d) => d.set_selection(None),
+            Device::Wlr(d) => d.set_selection(None),
+        }
+    }
 }
 
 impl Offer {
@@ -291,6 +320,12 @@ impl Offer {
 }
 
 impl Source {
+    fn destroy(&self) {
+        match self {
+            Source::Ext(s) => s.destroy(),
+            Source::Wlr(s) => s.destroy(),
+        }
+    }
     fn offer(&self, mime: &str) {
         match self {
             Source::Ext(s) => s.offer(mime.to_string()),
@@ -346,6 +381,8 @@ macro_rules! dispatch {
         impl Dispatch<$p::$src_m::$Src, Payload> for Worker {
             fn event(w: &mut Self, src: &$p::$src_m::$Src, ev: $p::$src_m::Event, payload: &Payload, _: &Connection, _: &QueueHandle<Self>) {
                 match ev {
+                    // A secret copy's mark says so; everything else gets the copy.
+                    $p::$src_m::Event::Send { mime_type, fd } if mime_type == SECRET_HINT => hand_over(fd, Arc::new(Body::Text(Arc::from("secret")))),
                     $p::$src_m::Event::Send { fd, .. } => hand_over(fd, payload.clone()),
                     $p::$src_m::Event::Cancelled => {
                         src.destroy();
@@ -524,6 +561,28 @@ impl Worker {
                 }
                 device.set_selection(&src);
                 self.sources.push(src);
+            }
+            Job::Secret(secret) => {
+                let Some(device) = &self.device else { return };
+                let src = self.manager.source(&self.qh, Arc::new(Body::Text(Arc::from(secret.0.as_str()))));
+                for t in TEXT_TYPES {
+                    src.offer(t);
+                }
+                src.offer(SECRET_HINT);
+                device.set_selection(&src);
+                let id = src.id();
+                self.sources.push(src);
+                // Still ours once the time is up (nothing was copied over it): taken off.
+                let _ = self.handle.insert_source(Timer::from_duration(SECRET_FOR), move |_, _, w: &mut Worker| {
+                    if let Some(k) = w.sources.iter().position(|s| s.id() == id) {
+                        let src = w.sources.remove(k);
+                        if let Some(d) = &w.device {
+                            d.clear();
+                        }
+                        src.destroy();
+                    }
+                    TimeoutAction::Drop
+                });
             }
             Job::Pin(id, pinned) => self.with(|l| {
                 if let Some(c) = l.iter_mut().find(|c| c.id == id) {

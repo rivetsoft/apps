@@ -47,10 +47,39 @@ impl RivetApp {
     /// Cancel and Open / Save. Call before the other panels so it sits outermost.
     pub(super) fn picker_bar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let Some(req) = picker::request() else { return };
+        self.picker_bar_for(ui, ctx, req);
+    }
+
+    fn picker_bar_for(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, req: &picker::Request) {
         let fill = ctx.global_style().visuals.panel_fill;
         let mut accept = false;
         let mut cancel = false;
-        egui::Panel::bottom("picker").show_separator_line(false).frame(egui::Frame::NONE.fill(fill).inner_margin(egui::Margin::symmetric(14, 10))).show(ui, |ui| {
+        let resort = egui::Panel::bottom("picker").show_separator_line(false).frame(egui::Frame::NONE.fill(fill).inner_margin(egui::Margin::symmetric(14, 10))).show(ui, |ui| {
+            let types = !req.filters.is_empty() && !req.folders_only();
+            // The file-type list the app offered: beside the buttons, or on a row of its own
+            // above them where the window is too narrow for the name field, the list and the
+            // buttons side by side (a half-width column), so nothing overlaps.
+            let narrow = types && req.mode == Mode::Save && ui.available_width() < 700.0;
+            let type_list = |ui: &mut egui::Ui| {
+                let current = picker::chosen_filter();
+                let shown = current.and_then(|i| req.filters.get(i)).map(|f| f.name.clone()).unwrap_or_else(|| t!("picker-all-files").into());
+                let mut pick = current;
+                egui::ComboBox::from_id_salt("picker-type").selected_text(shown).width(170.0).show_ui(ui, |ui| {
+                    for (i, f) in req.filters.iter().enumerate() {
+                        ui.selectable_value(&mut pick, Some(i), f.name.as_str());
+                    }
+                });
+                if pick == current {
+                    return false;
+                }
+                picker::set_chosen_filter(pick);
+                true
+            };
+            let mut resort = false;
+            if narrow {
+                ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 32.0), egui::Layout::right_to_left(egui::Align::Center), |ui| resort |= type_list(ui));
+                ui.add_space(6.0);
+            }
             ui.horizontal(|ui| {
                 ui.set_min_height(32.0);
                 ui.spacing_mut().item_spacing.x = 8.0;
@@ -75,8 +104,8 @@ impl RivetApp {
                         stroke = egui::Stroke::new(1.5, accent);
                     }
                     // As wide as the strip allows, leaving room for the types list and buttons.
-                    let reserve = if !req.filters.is_empty() { 420.0 } else { 220.0 };
-                    let width = (ui.available_width() - reserve).clamp(220.0, 700.0);
+                    let reserve = if types && !narrow { 420.0 } else { 220.0 };
+                    let width = (ui.available_width() - reserve).clamp(120.0, 700.0);
                     let out = egui::Frame::NONE
                         .fill(field_bg)
                         .shadow(shadow)
@@ -122,25 +151,17 @@ impl RivetApp {
                     if ui.add(egui::Button::new(rivet_look::dialog::cancel()).min_size(Vec2::new(80.0, 32.0))).on_hover_text("Esc").clicked() { // check-app: allow (a key name)
                         cancel = true;
                     }
-                    // The file-type list the app offered.
-                    if !req.filters.is_empty() && !req.folders_only() {
+                    if types && !narrow {
                         ui.add_space(6.0);
-                        let current = picker::chosen_filter();
-                        let shown = current.and_then(|i| req.filters.get(i)).map(|f| f.name.clone()).unwrap_or_else(|| t!("picker-all-files").into());
-                        let mut pick = current;
-                        egui::ComboBox::from_id_salt("picker-type").selected_text(shown).width(170.0).show_ui(ui, |ui| {
-                            for (i, f) in req.filters.iter().enumerate() {
-                                ui.selectable_value(&mut pick, Some(i), f.name.as_str());
-                            }
-                        });
-                        if pick != current {
-                            picker::set_chosen_filter(pick);
-                            self.resort_all();
-                        }
+                        resort |= type_list(ui);
                     }
                 });
             });
+            resort
         });
+        if resort.inner {
+            self.resort_all();
+        }
         // Esc closes the picker when there's nothing else for it to do.
         let idle = matches!(self.dialog, super::Dialog::None)
             && !self.search_open
@@ -375,5 +396,43 @@ impl RivetApp {
         self.picked = true;
         picker::finish(Answer { paths, filter: picker::chosen_filter() });
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::Settings;
+
+    /// The Save strip at a window's width: where the name field ends up, and the screen's height.
+    fn name_field_at(width: f32) -> (egui::Rect, f32) {
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let dir = std::env::temp_dir().join(format!("rivet-files-pickbar-{}-{width}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut app = RivetApp::new(&cc, Settings::default(), Some(dir.clone()), Some(dir.join("unused.png")), None);
+        let filter = |name: &str, glob: &str| picker::TypeFilter { name: name.into(), globs: vec![glob.into()], mimes: Vec::new() };
+        let req = picker::Request { mode: Mode::Save, name: "page.html".into(), filters: vec![filter("Web page, complete", "*.html"), filter("Text files", "*.txt")], current_filter: Some(0), ..Default::default() };
+        let height = 720.0;
+        let screen = egui::Rect::from_min_size(Pos2::ZERO, Vec2::new(width, height));
+        for _ in 0..3 {
+            let raw = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+            let mut out = ctx.run_ui(raw, |ui| {
+                let ctx = ui.ctx().clone();
+                app.picker_bar_for(ui, &ctx, &req);
+            });
+            out.textures_delta.clear();
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        (ctx.read_response(Id::unique("picker-name")).expect("the name field is drawn").rect, height)
+    }
+
+    #[test]
+    fn the_save_strip_keeps_its_name_field_and_buttons_at_any_width() {
+        for width in [1100.0, 700.0, 640.0, 560.0, 480.0] {
+            let (field, height) = name_field_at(width);
+            assert!(field.top() > height - 140.0 && field.bottom() <= height, "at {width}: the name field is at {field:?}, not along the bottom");
+            assert!(field.right() <= width - 160.0, "at {width}: no room is left for Cancel and Save beside the name field ({field:?})");
+        }
     }
 }

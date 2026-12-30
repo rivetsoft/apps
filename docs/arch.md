@@ -95,6 +95,7 @@ you choose another, and Rivet Greeter shows it for anyone who hasn't left a wall
 | `rivet-shell` | `rivet-shell` | Rivet Shell (alpha) |
 | `softcore` | `softcore` | Softcore (alpha) |
 | `rivet-greeter` | `rivet-greeter` | Rivet Greeter (alpha) |
+| `rivet-lockbox` | `rivet-lockbox` | Rivet Lockbox (alpha), with its PAM module; the lines that unlock it at login are yours to add ([keyring.md](keyring.md)) |
 | `rivet-vice` | `rivet-vice` | Rivet Vice (alpha) |
 | `rivet-calendar` | `rivet-calendar` | Rivet Calendar (alpha) |
 | `rivet-color` | `rivet-color` | Rivet Color (alpha) |
@@ -225,7 +226,9 @@ the repository isn't built again. When an app is released for the first time or 
 `rivet-desktop`'s depends, and a Rivet's computer's list (`crates/rivet-computer/image/contents`), which
 a test holds to them: the computer builds the same releases, on Debian; `sh utilities/lib/arch.sh check` (run by every build of it) fails
 when they don't match the released apps, or when its `mimeapps.list` gives an app a type its
-desktop file doesn't list. Change a package's
+desktop file doesn't list. An app whose hold has just been lifted can go into `rivet-desktop`'s
+depends before its first release: until then the repository keeps the `rivet-desktop` it has,
+and that release's run builds the app and the new `rivet-desktop` together. Change a package's
 description or dependencies in `arch.sh`, not in its PKGBUILD, and after a release run
 `utilities/rivet-dev arch-pkgbuild notes` (or `all`) so the PKGBUILDs here match what the
 workflow builds. Packages are built with

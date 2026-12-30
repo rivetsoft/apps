@@ -177,6 +177,28 @@ auth-pop-allow = Allow
 auth-pop-cancel = Cancel
 auth-couldnt-check-the-password-try-again = Couldn't check the password. Try again.
 
+## The keyring's password window (Rivet Lockbox)
+
+# Title. { $collection } is the keyring's name, such as Login.
+keyring-unlock-collection = Unlock { $collection }
+# Title, for a new keyring.
+keyring-choose-a-password-for-collection = Choose a password for { $collection }
+keyring-change-the-password-for-collection = Change the password for { $collection }
+# { $app } is the name of the app asking.
+keyring-app-wants-to-use-your-saved-passwords = { $app } wants to use your saved passwords.
+keyring-an-app-wants-to-use-your-saved-passwords = An app wants to use your saved passwords.
+keyring-use-your-login-password-to-unlock-it-when-you-log-in = Use your login password and it unlocks when you log in.
+keyring-apps-keep-their-saved-passwords = Your saved passwords stay as they are.
+keyring-password = Password
+keyring-new-password = New password
+keyring-new-password-again = New password again
+keyring-wrong-password-try-again = That password wasn't right. Try again.
+keyring-the-passwords-didnt-match = The passwords didn't match. Try again.
+keyring-unlock = Unlock
+keyring-next = Next
+keyring-create = Create
+keyring-change = Change
+
 ## The panel
 
 bar-more-items = More items
@@ -1125,6 +1147,7 @@ wl-screen-corner = Screen corner
 
 settings-system-user = Profile
 settings-online-accounts = Online Accounts
+settings-passwords = Passwords
 settings-import-export = Import / Export
 settings-wallpaper = Wallpaper
 settings-appearance = Appearance
@@ -1955,6 +1978,7 @@ set-look-opts-radius-pt = { $n } pt
 
 set-nav-your-picture-and-the-place-the-weather-is-for = Your account and your weather location
 set-nav-accounts-every-rivet-app-can-use = Accounts every Rivet app can use
+set-nav-saved-passwords-and-when-they-lock = Saved passwords, and when they lock
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Your own server, and what the apps sync with it
 set-nav-your-setup-as-a-profile-export-it-import-one-or = Your setup, saved to a file: export it, import one, or keep it on Burrow Bubble
 set-nav-the-desktop-picture-and-how-a-new-one-appears = The desktop picture and how a new one appears
@@ -3140,6 +3164,49 @@ cli-greeter-config = To use the login screen, set greetd's default session in { 
 # After the lines.
 cli-greeter-after = Then change your wallpaper (or restart Rivet Shell) so it leaves yours, and restart greetd.
 
+## Passwords page (Rivet Lockbox)
+
+# Card title.
+section-saved-passwords = Saved passwords
+# Card title.
+section-keyring = Keyring
+# Search result.
+find-saved-passwords = Saved passwords
+# Other words search matches.
+find-saved-passwords-words = keyring secrets lockbox copy delete search unlock wallet
+# Search result.
+find-keyring-password = Keyring password
+# Other words search matches.
+find-keyring-password-words = change password lock now screen locks sleep suspend lockbox
+set-passwords-reading = Reading your saved passwords…
+set-passwords-the-keyring-isnt-running = Couldn't reach Rivet Lockbox.
+# { $other } is the other keyring program's name, such as gnome-keyring-daemon.
+set-passwords-other-keyring-answers = { $other } answers for saved passwords now, so apps don't save new ones here.
+set-passwords-import-passwords = Import Passwords
+# { $other } is the other keyring program's name.
+set-passwords-importing = Importing… { $other } may ask for its password in its own window.
+set-passwords-imported-counts = Imported: { $added }. Already here: { $here }.
+set-passwords-search = Search passwords
+set-passwords-none-yet = No saved passwords yet. They show up here when an app saves one.
+set-passwords-locked = Locked
+set-passwords-unlock = Unlock
+# A saved password with no name.
+set-passwords-untitled = Untitled
+set-passwords-copy = Copy
+set-passwords-delete = Delete
+set-passwords-copy-password = Copy Password
+set-passwords-keep = Keep
+set-passwords-it-leaves-the-clipboard-after-30-seconds = It leaves the clipboard after 30 seconds.
+set-passwords-apps-will-ask-for-it-again = The app that saved it will ask for it again.
+set-passwords-copied-cleared-in-30-seconds = Copied. It leaves the clipboard in 30 seconds.
+# { $date } is a date.
+set-passwords-changed-date = Changed { $date }
+set-passwords-that-didnt-work = That didn't work. Try again.
+set-passwords-change-password = Change Password
+set-passwords-lock-now = Lock Now
+set-passwords-lock-when-the-screen-locks = Lock when the screen locks
+set-passwords-lock-before-the-computer-sleeps = Lock before the computer sleeps
+
 ## Printers
 
 # Error. $program is a command's name, like lpadmin.
@@ -3371,6 +3438,79 @@ set-input-not-running = { $name } is installed but not running
 set-input-start = Start { $name } with the session
 set-input-start-hint = It starts when you log in, and X11 apps can use it too.
 set-input-configure = Configure…
+
+## The desktop portal's questions (src/portal)
+portal-allow = Allow
+portal-deny = Deny
+portal-open = Open
+portal-open-file = Open “{ $file }”
+portal-open-link = Open link
+portal-open-with = Open with
+portal-choose-app = Choose an app to open it with.
+portal-no-apps = No installed app can open this. Install one that can, then try again.
+portal-share = Share
+portal-share-details = Share your name and picture with { $app }?
+portal-share-details-unnamed = Share your name and picture with this app?
+portal-share-details-line = It can show who you are, and won't see your password.
+portal-add = Add
+portal-add-launcher = Add “{ $name }” to your apps?
+portal-launcher-web = A web app for { $target }.
+portal-launcher-app = { $app } is adding it to the launcher.
+portal-launcher-unnamed = An app is adding it to the launcher.
+portal-launcher-name = Name
+portal-print = Print
+portal-print-title = Print
+portal-print-named = Print “{ $title }”
+portal-print-no-printers = No printers yet. Add one on Settings' Printers page.
+portal-print-printer = Printer
+portal-print-copies = Copies
+portal-print-pages = Pages
+portal-print-all = All
+portal-print-some = Some
+portal-print-paper = Paper
+portal-print-orientation = Orientation
+portal-print-portrait = Portrait
+portal-print-landscape = Landscape
+portal-print-color = Color
+portal-print-in-color = Color
+portal-print-black-and-white = Black and White
+portal-print-two-sided = Two-sided
+portal-print-one-sided = Off
+portal-print-long-edge = Long Edge
+portal-print-short-edge = Short Edge
+settings-privacy = Privacy
+set-nav-what-apps-may-do-and-the-apps-they-added = What apps may do, and the apps they added
+section-app-permissions = App permissions
+section-added-apps = Added apps
+find-app-permissions = App permissions
+find-app-permissions-words = privacy portal flatpak sandbox allow deny screenshot wallpaper camera microphone location background ask again reset
+find-added-apps = Added apps
+find-added-apps-words = web app launcher shortcut portal browser install remove
+find-notifications-from-each-app = Notifications from each app
+find-notifications-from-each-app-words = portal flatpak app mute block allow turn off
+set-privacy-screenshots = Take screenshots without asking
+set-privacy-wallpaper = Set the wallpaper
+set-privacy-notifications = Show notifications
+set-privacy-background = Run in the background
+set-privacy-location = See your location
+set-privacy-camera = Use the camera
+set-privacy-microphone = Use the microphone
+set-privacy-speakers = Play sound
+set-privacy-unsandboxed = Apps outside a sandbox
+set-privacy-none-asked = No app has asked yet.
+set-privacy-ask-again = Ask Again
+set-privacy-ask-again-hint = Forget this answer, so the app asks next time.
+set-privacy-allowed = Allowed
+set-privacy-not-allowed = Not allowed
+set-privacy-couldnt = Couldn't read or change app permissions: { $e }
+set-privacy-no-launchers = No app has added one yet.
+set-privacy-remove-launcher = Remove { $name }
+set-privacy-launchers-hint = Web apps and shortcuts your browser and other apps added to the launcher.
+set-privacy-no-notifying-apps = Apps that send notifications through the desktop show here.
+portal-always-files = Always open this kind of file with it
+portal-always-links = Always open links like this with it
+
+
 
 ## Settings: system services
 

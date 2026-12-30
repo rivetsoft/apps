@@ -1,7 +1,7 @@
 //! The password dialog, shown in the middle of the screen when an app needs an administrator's
-//! say-so (polkit.rs is the side that talks to polkit): what's being asked for, the field,
-//! what PAM said, and Cancel and Allow. Esc cancels; a click outside does nothing, so a stray
-//! click can't turn a request away.
+//! say-so (polkit.rs is the side that talks to polkit) or the keyring's password (keyring.rs):
+//! what's being asked for, the field, what PAM or the keyring said, and Cancel and Allow. Esc
+//! cancels; a click outside does nothing, so a stray click can't turn a request away.
 
 use rivet_i18n::t;
 use std::time::Duration;
@@ -52,9 +52,10 @@ pub fn popup(ui: &mut egui::Ui, typed: &mut String, round: &mut u64, m: &mut Mod
     let c = Pos2::new(area.left() + 16.0, area.top() + 16.0);
     p.circle_filled(c, 16.0, mix(v.panel_fill, accent, 0.22));
     glyph::lock(&p, c, accent);
-    let title = match &a.other_user {
-        Some(u) => t!("auth-pop-enter-users-password", user = u.as_str()),
-        None => t!("auth-pop-enter-your-password").to_string(),
+    let title = match (&a.title, &a.other_user) {
+        (Some(t), _) => t.clone(),
+        (None, Some(u)) => t!("auth-pop-enter-users-password", user = u.as_str()),
+        (None, None) => t!("auth-pop-enter-your-password").to_string(),
     };
     p.text(Pos2::new(c.x + 28.0, c.y), Align2::LEFT_CENTER, title, ui_font(16.0), v.strong_text_color());
 
@@ -108,7 +109,7 @@ pub fn popup(ui: &mut egui::Ui, typed: &mut String, round: &mut u64, m: &mut Mod
         (live && resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked(), r.left())
     };
     let ready = !waiting && (!typed.is_empty() || a.echo);
-    let (allow, left) = button(ui, area.right(), t!("auth-pop-allow"), true, ready);
+    let (allow, left) = button(ui, area.right(), a.button.as_deref().unwrap_or(t!("auth-pop-allow")), true, ready);
     let (cancel, _) = button(ui, left - 8.0, t!("auth-pop-cancel"), false, true);
     if cancel {
         m.acts.push(Act::Close);

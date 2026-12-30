@@ -69,6 +69,8 @@ pub enum Said {
 /// What the dialog shows.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct View {
+    /// The dialog's title, when it isn't asking for a login password (the keyring's dialog).
+    pub title: Option<String>,
     /// What polkit says is being asked for.
     pub message: String,
     /// Whose password, when it isn't the person's own.
@@ -83,6 +85,8 @@ pub struct View {
     pub busy: bool,
     /// Goes up when the field should empty (a new request, or another try).
     pub round: u64,
+    /// The main button's words, when they aren't Allow.
+    pub button: Option<String>,
 }
 
 /// The helper for one try: where answers go, and how to stop it.

@@ -10,3 +10,7 @@ session-ask-windows = { $count ->
     }
 session-restore = Wiederherstellen
 session-not-now = Nicht jetzt
+portal-wallpaper-ask = „{ $name }“ als Hintergrundbild festlegen?
+portal-wallpaper-asker = { $app } möchte dein Hintergrundbild ändern.
+portal-wallpaper-asker-unnamed = Eine App möchte dein Hintergrundbild ändern.
+portal-wallpaper-set = Als Hintergrund Festlegen
