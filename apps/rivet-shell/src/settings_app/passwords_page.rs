@@ -20,6 +20,9 @@ struct Shared {
     /// Read at least once.
     read: bool,
     error: Option<String>,
+    /// The last import's counts: (added, already here).
+    imported: Option<(u32, u32)>,
+    importing: bool,
 }
 
 /// What's being asked about one password.
@@ -45,7 +48,7 @@ pub(super) struct State {
 
 impl State {
     pub(super) fn new(demo: bool) -> State {
-        let shared = Shared { status: if demo { keyring::demo() } else { Status::default() }, read: demo, error: None };
+        let shared = Shared { status: if demo { keyring::demo() } else { Status::default() }, read: demo, ..Default::default() };
         State { demo, shared: Arc::new(Mutex::new(shared)), read_at: -10.0, find: String::new(), asking: None, copied: None, switches: None }
     }
 
@@ -105,8 +108,8 @@ impl SettingsApp {
     pub(super) fn passwords_page(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.passwords.tend(&ctx);
-        let (status, read, error) = match self.passwords.shared.lock() {
-            Ok(s) => (s.status.clone(), s.read, s.error.clone()),
+        let (status, read, error, imported, importing) = match self.passwords.shared.lock() {
+            Ok(s) => (s.status.clone(), s.read, s.error.clone(), s.imported, s.importing),
             Err(_) => return,
         };
         if !read {
@@ -122,10 +125,20 @@ impl SettingsApp {
         if st.copied.as_ref().is_some_and(|(_, at)| now - at > keyring_clears()) {
             st.copied = None;
         }
-        let (mut unlock, mut copy, mut delete) = (None::<String>, None::<String>, None::<String>);
+        let (mut unlock, mut copy, mut delete, mut import) = (None::<String>, None::<String>, None::<String>, false);
         section(ui, "Saved passwords", &mut |ui| {
             if !status.serving && !status.other.is_empty() {
                 hint(ui, &t!("set-passwords-other-keyring-answers", other = status.other.as_str()));
+                if controls::button_if(ui, !importing, controls::Icon::Download, t!("set-passwords-import-its-passwords")).clicked() {
+                    import = true;
+                }
+                if importing {
+                    quiet(ui, t!("set-passwords-importing"));
+                }
+                if let Some((added, here)) = imported {
+                    quiet(ui, &t!("set-passwords-imported-counts", added = added as i64, here = here as i64));
+                }
+                ui.add_space(6.0);
             }
             let any = status.collections.iter().any(|c| !c.items.is_empty());
             if any {
@@ -211,6 +224,26 @@ impl SettingsApp {
         });
         let switches = *switches;
 
+        if import && !self.passwords.demo {
+            if let Ok(mut s) = self.passwords.shared.lock() {
+                s.importing = true;
+                s.error = None;
+            }
+            let (shared, ctx) = (self.passwords.shared.clone(), ctx.clone());
+            std::thread::spawn(move || {
+                let result = keyring::import();
+                let status = keyring::read();
+                if let Ok(mut s) = shared.lock() {
+                    s.importing = false;
+                    match result {
+                        Ok(counts) => s.imported = Some(counts),
+                        Err(e) => s.error = Some(e),
+                    }
+                    s.status = status;
+                }
+                ctx.request_repaint();
+            });
+        }
         if let Some(id) = unlock {
             self.passwords.run(&ctx, move || keyring::unlock(&id));
         }

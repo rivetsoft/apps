@@ -3182,6 +3182,9 @@ set-passwords-reading = Reading your saved passwords…
 set-passwords-the-keyring-isnt-running = Couldn't reach Rivet Lockbox.
 # { $other } is the other keyring program's name, such as gnome-keyring-daemon.
 set-passwords-other-keyring-answers = { $other } answers for saved passwords now, so apps don't save new ones here.
+set-passwords-import-its-passwords = Import Its Passwords
+set-passwords-importing = Importing… its own window may ask for its password.
+set-passwords-imported-counts = Imported: { $added }. Already here: { $here }.
 set-passwords-search = Search passwords
 set-passwords-none-yet = No saved passwords yet. They show up here when an app saves one.
 set-passwords-locked = Locked
