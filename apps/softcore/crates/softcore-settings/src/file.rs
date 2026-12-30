@@ -59,7 +59,8 @@ impl SettingsFile {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let tmp = PathBuf::from(format!("{}.tmp", self.path.display()));
+        // A name of its own, so two programs saving at once never write into one another's.
+        let tmp = PathBuf::from(format!("{}.{}.tmp", self.path.display(), std::process::id()));
         std::fs::write(&tmp, self.text())?;
         std::fs::rename(&tmp, &self.path)
     }
