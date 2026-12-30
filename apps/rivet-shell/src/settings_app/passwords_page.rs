@@ -200,7 +200,7 @@ impl SettingsApp {
             }
             if let Some(e) = &error {
                 ui.add_space(4.0);
-                ui.add(egui::Label::new(egui::RichText::new(format!("{}. {e}", t!("set-passwords-that-didnt-work"))).size(12.0 * rivet_look::fonts::scale()).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(format!("{} {e}", t!("set-passwords-that-didnt-work"))).size(12.0 * rivet_look::fonts::scale()).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
             }
         });
 
