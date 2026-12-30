@@ -372,7 +372,7 @@ usage	ai	Usage	s:gauge
 transcribe	ai	Transcribe		dense,fine
 summarize	ai	Summarize		dense,fine
 lock-open	security	Unlocked	changes-allow
-key	security	Key	dialog-password
+key	security	Key	s:key,dialog-password
 password	security	Password		dense,fine
 shield	security	Protected	security-high
 shield-check	security	Verified		fine

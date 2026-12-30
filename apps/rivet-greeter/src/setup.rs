@@ -116,7 +116,81 @@ pub fn run() -> ExitCode {
              it to {me} as above."
         );
     }
+    offer_lockbox();
     ExitCode::SUCCESS
+}
+
+/// The lines that hand the login password to Rivet Lockbox (docs/keyring.md), naming where its
+/// program is. The leading `-` makes a missing module harmless.
+fn lockbox_lines(helper: &str) -> String {
+    ["auth    ", "session ", "password"].iter().map(|t| format!("-{t}  optional  pam_rivet_lockbox.so helper={helper}\n")).collect()
+}
+
+/// Where Rivet Lockbox's program is: a package's place, or install.sh's.
+fn lockbox_helper() -> &'static str {
+    ["/usr/bin/rivet-lockbox", "/usr/local/bin/rivet-lockbox"].into_iter().find(|p| std::path::Path::new(p).is_file()).unwrap_or("/usr/bin/rivet-lockbox")
+}
+const GREETD_PAM: &str = "/etc/pam.d/greetd";
+
+/// Whether Rivet Lockbox's PAM module is installed, beside the system's own modules.
+fn lockbox_installed() -> bool {
+    ["/usr/lib/security", "/usr/lib64/security", "/lib/security", "/lib64/security", "/usr/lib/x86_64-linux-gnu/security", "/lib/x86_64-linux-gnu/security", "/usr/lib/aarch64-linux-gnu/security", "/lib/aarch64-linux-gnu/security"]
+        .iter()
+        .any(|d| std::path::Path::new(d).join("pam_rivet_lockbox.so").is_file())
+}
+
+/// Whether a PAM file already names Rivet Lockbox's module, outside comments.
+fn has_lockbox(pam: &str) -> bool {
+    pam.lines().any(|l| !l.trim_start().starts_with('#') && l.contains("pam_rivet_lockbox.so"))
+}
+
+/// The PAM file with Rivet Lockbox's lines at its end.
+fn with_lockbox(pam: &str, helper: &str) -> String {
+    let mut out = pam.to_string();
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out.push_str("# Rivet Lockbox: unlock the keyring with the login password.\n");
+    out.push_str(&lockbox_lines(helper));
+    out
+}
+
+/// With Rivet Lockbox installed and greetd's PAM file not handing it the password yet: asked at
+/// a terminal, adds the lines (greetd's file is never changed without a yes); otherwise says
+/// what to add.
+fn offer_lockbox() {
+    if !lockbox_installed() {
+        return;
+    }
+    let Ok(pam) = std::fs::read_to_string(GREETD_PAM) else { return };
+    if has_lockbox(&pam) {
+        return;
+    }
+    use std::io::{BufRead, IsTerminal, Write};
+    let helper = lockbox_helper();
+    let lines = lockbox_lines(helper).lines().map(|l| format!("  {l}")).collect::<Vec<_>>().join("\n");
+    if !std::io::stdin().is_terminal() {
+        println!("\nTo unlock Rivet Lockbox with the login password, add these lines to the end of {GREETD_PAM}:\n\n{lines}");
+        return;
+    }
+    print!("\nUnlock Rivet Lockbox with the login password? This adds three lines to the end of {GREETD_PAM}:\n\n{lines}\n\nAdd them? [y/N] ");
+    let _ = std::io::stdout().flush();
+    let mut answer = String::new();
+    let _ = std::io::stdin().lock().read_line(&mut answer);
+    if !matches!(answer.trim(), "y" | "Y" | "yes" | "Yes") {
+        println!("Left {GREETD_PAM} as it was.");
+        return;
+    }
+    let tmp = format!("{GREETD_PAM}.rivet-greeter");
+    let mode = std::fs::metadata(GREETD_PAM).map(|m| m.permissions().mode() & 0o7777).unwrap_or(0o644);
+    let written = std::fs::write(&tmp, with_lockbox(&pam, helper)).and_then(|_| std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(mode))).and_then(|_| std::fs::rename(&tmp, GREETD_PAM));
+    match written {
+        Ok(()) => println!("Added them. The next login unlocks Rivet Lockbox."),
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp);
+            eprintln!("Couldn't change {GREETD_PAM} ({e}). Add the lines yourself.");
+        }
+    }
 }
 
 #[cfg(test)]
@@ -152,6 +226,19 @@ mod tests {
         assert!(root.join("sam").is_dir() && root.join("notes").is_dir());
         assert!(!root.join("kim").exists() && std::fs::symlink_metadata(root.join("lee")).is_err());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn lockbox_lines_go_at_the_end_once() {
+        let pam = "#%PAM-1.0\nauth       include      login\nsession    include      login";
+        assert!(!has_lockbox(pam));
+        let out = with_lockbox(pam, "/usr/local/bin/rivet-lockbox");
+        assert!(out.starts_with("#%PAM-1.0\nauth       include      login\nsession    include      login\n# Rivet Lockbox"), "{out}");
+        assert!(out.ends_with("-password  optional  pam_rivet_lockbox.so helper=/usr/local/bin/rivet-lockbox\n"), "{out}");
+        assert_eq!(out.matches("helper=/usr/local/bin/rivet-lockbox").count(), 3);
+        assert!(out.contains("-auth      optional  pam_rivet_lockbox.so helper="), "{out}");
+        assert!(has_lockbox(&out));
+        assert!(!has_lockbox("# -auth optional pam_rivet_lockbox.so\n"), "a comment isn't the line");
     }
 
     #[test]

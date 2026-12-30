@@ -14,7 +14,7 @@ use super::Page;
 
 /// The pages under a small heading each; About sits apart at the end.
 pub(super) const GROUPS: &[(&str, &[Page])] = &[
-    ("Account", &[Page::User, Page::Accounts]),
+    ("Account", &[Page::User, Page::Accounts, Page::Passwords]),
     ("Look", &[Page::Wallpaper, Page::Appearance, Page::Applications]),
     ("Desktop", &[Page::Panel, Page::Dock, Page::Desktop, Page::Widgets, Page::Launcher, Page::Notifications, Page::Clipboard]),
     ("Input", &[Page::Keyboard, Page::Mouse, Page::Touchpad, Page::PenTouch]),
@@ -29,6 +29,7 @@ pub(super) fn about(page: Page) -> &'static str {
     match page {
         Page::User => t!("set-nav-your-picture-and-the-place-the-weather-is-for"),
         Page::Accounts => t!("set-nav-accounts-every-rivet-app-can-use"),
+        Page::Passwords => t!("set-nav-saved-passwords-and-when-they-lock"),
         Page::BurrowBubble => t!("set-nav-your-own-server-and-what-the-apps-sync-with-it"),
         Page::Profiles => t!("set-nav-your-setup-as-a-profile-export-it-import-one-or"),
         Page::Wallpaper => t!("set-nav-the-desktop-picture-and-how-a-new-one-appears"),
@@ -156,6 +157,7 @@ pub(super) fn icon_name(page: Page) -> &'static str {
     match page {
         Page::User => "avatar-default-symbolic",
         Page::Accounts => "rivet-accounts-symbolic",
+        Page::Passwords => "dialog-password-symbolic",
         Page::BurrowBubble => "rivet-burrow-bubble-symbolic",
         Page::Profiles => "rivet-archive-symbolic",
         Page::Wallpaper => "preferences-desktop-wallpaper-symbolic",

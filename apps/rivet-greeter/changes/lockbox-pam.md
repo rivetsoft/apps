@@ -1,0 +1,1 @@
+- **Rivet Lockbox at login.** With Rivet Lockbox installed, `rivet-greeter --setup` offers to set up greetd so your login password unlocks the keyring.

@@ -1236,8 +1236,8 @@ softcore msg inhibit-idle                      # keeps the screen awake until Ct
 ### Which backend answers what
 
 Every interface xdg-desktop-portal has is named in `softcore-portals.conf`, and each goes to
-Softcore, Rivet Shell or Rivet Files, never to another desktop's backend, except the keyring
-(Secret), which is still GNOME Keyring's. [The desktop portal](../../../docs/portal.md) is the
+Softcore, Rivet Shell, Rivet Files or Rivet Lockbox. Only the keyring (Secret) falls back to
+GNOME Keyring or oo7, where Lockbox isn't installed. [The desktop portal](../../../docs/portal.md) is the
 one reference: who answers what, the ones left out on purpose and why, what each kind of app
 gets, and how to check it.
 

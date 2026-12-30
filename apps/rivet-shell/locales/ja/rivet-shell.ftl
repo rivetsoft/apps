@@ -3098,6 +3098,57 @@ set-input-start = セッション開始時に { $name } を起動
 set-input-start-hint = ログイン時に起動し、X11 アプリでも使えます。
 set-input-configure = 設定…
 
+## Rivet Lockbox: the keyring's password window and the Passwords page
+
+keyring-unlock-collection = { $collection } のロックを解除
+keyring-choose-a-password-for-collection = { $collection } のパスワードを決める
+keyring-change-the-password-for-collection = { $collection } のパスワードを変更
+keyring-app-wants-to-use-your-saved-passwords = { $app } が保存済みのパスワードを使おうとしています。
+keyring-an-app-wants-to-use-your-saved-passwords = アプリが保存済みのパスワードを使おうとしています。
+keyring-use-your-login-password-to-unlock-it-when-you-log-in = ログインパスワードにすると、ログイン時にロックが解除されます。
+keyring-apps-keep-their-saved-passwords = 保存済みのパスワードはそのまま残ります。
+keyring-password = パスワード
+keyring-new-password = 新しいパスワード
+keyring-new-password-again = 新しいパスワード(確認)
+keyring-wrong-password-try-again = パスワードが違います。もう一度お試しください。
+keyring-the-passwords-didnt-match = パスワードが一致しません。もう一度お試しください。
+keyring-unlock = ロック解除
+keyring-next = 次へ
+keyring-create = 作成
+keyring-change = 変更
+settings-passwords = パスワード
+set-nav-saved-passwords-and-when-they-lock = 保存したパスワードと、ロックされるタイミング
+section-saved-passwords = 保存済みのパスワード
+section-keyring = キーリング
+find-saved-passwords = 保存済みのパスワード
+find-saved-passwords-words = キーリング 秘密 lockbox コピー 削除 検索 ロック解除
+find-keyring-password = キーリングのパスワード
+find-keyring-password-words = パスワード変更 今すぐロック 画面 スリープ lockbox
+set-passwords-reading = 保存済みのパスワードを読み込み中…
+set-passwords-the-keyring-isnt-running = Rivet Lockbox に接続できませんでした。
+set-passwords-other-keyring-answers = 保存済みのパスワードは今 { $other } が管理しているため、アプリは新しいパスワードをここに保存しません。
+set-passwords-import-passwords = パスワードを取り込む
+set-passwords-importing = 取り込み中… { $other } が自分のウィンドウでパスワードをたずねることがあります。
+set-passwords-imported-counts = 取り込み: { $added }。すでにあった: { $here }。
+set-passwords-search = パスワードを検索
+set-passwords-none-yet = 保存済みのパスワードはまだありません。アプリが保存するとここに表示されます。
+set-passwords-locked = ロック中
+set-passwords-unlock = ロック解除
+set-passwords-untitled = 名前なし
+set-passwords-copy = コピー
+set-passwords-delete = 削除
+set-passwords-copy-password = パスワードをコピー
+set-passwords-keep = 残す
+set-passwords-it-leaves-the-clipboard-after-30-seconds = 30 秒後にクリップボードから消えます。
+set-passwords-apps-will-ask-for-it-again = 保存したアプリがもう一度たずねます。
+set-passwords-copied-cleared-in-30-seconds = コピーしました。30 秒後にクリップボードから消えます。
+set-passwords-changed-date = { $date } に変更
+set-passwords-that-didnt-work = うまくいきませんでした。もう一度お試しください。
+set-passwords-change-password = パスワードを変更
+set-passwords-lock-now = 今すぐロック
+set-passwords-lock-when-the-screen-locks = 画面がロックされたらロックする
+set-passwords-lock-before-the-computer-sleeps = コンピューターがスリープする前にロックする
+
 ## The desktop portal's questions (src/portal)
 portal-allow = 許可
 portal-deny = 拒否

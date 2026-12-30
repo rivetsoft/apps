@@ -3,8 +3,8 @@
 Apps that aren't Rivetsoft's, and every app in a sandbox (Flatpak, Snap), ask the desktop for
 things through [xdg-desktop-portal](https://flatpak.github.io/xdg-desktop-portal/): open a file,
 share the screen, print, show a notification, may I take a screenshot. The portal hands each
-question to a *backend*. In a Softcore session every backend but the keyring is Rivetsoft's own,
-so no other desktop's portal is needed. This page is the one reference for what answers what,
+question to a *backend*. In a Softcore session every backend is Rivetsoft's own (the keyring is
+Rivet Lockbox's once it's installed), so no other desktop's portal is needed. This page is the one reference for what answers what,
 why, and how to check it.
 
 - [Who answers what](#who-answers-what)
@@ -40,7 +40,7 @@ Three programs are backends, each with its own `.portal` file:
 | Print | Rivet Shell | A print window: printer, copies, pages, paper, orientation, color, two-sided. The job goes to CUPS with `lp`. |
 | Notification | Rivet Shell | The notification as Rivet Shell's card, its buttons working. |
 | Email | Rivet Shell | A new message in your default mail app (a `mailto:` link). |
-| Secret | GNOME Keyring, else oo7 | Nothing: the app's key is kept in the keyring. The one interface still borrowed. Rivetsoft's own keyring is in progress. |
+| Secret | Rivet Lockbox, else GNOME Keyring, else oo7 | Nothing: the app's key is kept in the keyring. GNOME Keyring or oo7 answers only where Lockbox isn't installed ([the keyring](keyring.md)). |
 
 Rivet Shell's questions are each a window of their own (`rivet-shell portal-dialog`), a fixed
 size so Softcore floats it, drawn in the desktop's style and colors. Closing it is No.
