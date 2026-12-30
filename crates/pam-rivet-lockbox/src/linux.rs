@@ -8,7 +8,9 @@ const PAM_USER: c_int = 2;
 const PAM_PRELIM_CHECK: c_int = 0x4000;
 const PAM_UPDATE_AUTHTOK: c_int = 0x2000;
 const DATA: &CStr = c"rivet_lockbox_password";
-const HELPER: &str = "/usr/bin/rivet-lockbox";
+/// Where the program is looked for when the PAM line names none: a package's place, then
+/// install.sh's.
+const HELPERS: &[&str] = &["/usr/bin/rivet-lockbox", "/usr/local/bin/rivet-lockbox"];
 
 #[link(name = "pam")]
 unsafe extern "C" {
@@ -107,7 +109,14 @@ fn helper(argc: c_int, argv: *const *const c_char) -> CString {
             return c;
         }
     }
-    CString::new(HELPER).expect("no NUL in the default")
+    let found = installed(HELPERS).unwrap_or(HELPERS[0]);
+    CString::new(found).expect("no NUL in the defaults")
+}
+
+/// The first of `paths` that's a program, an executable file.
+fn installed<'a>(paths: &[&'a str]) -> Option<&'a str> {
+    use std::os::unix::fs::PermissionsExt;
+    paths.iter().copied().find(|p| std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
 }
 
 fn env(pamh: *mut c_void, name: &CStr) -> Option<Vec<u8>> {
@@ -282,4 +291,30 @@ pub extern "C" fn pam_sm_chauthtok(pamh: *mut c_void, flags: c_int, argc: c_int,
         run(pamh, &person, &helper(argc, argv), c"rewrap", &input);
         wipe(input.as_mut_ptr(), input.len());
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn the_helper_is_found_where_it_was_installed() {
+        let dir = std::env::temp_dir().join(format!("pam-rivet-lockbox-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("usr/bin")).unwrap();
+        std::fs::create_dir_all(dir.join("usr/local/bin")).unwrap();
+        let (usr, local) = (dir.join("usr/bin/rivet-lockbox"), dir.join("usr/local/bin/rivet-lockbox"));
+        let (usr, local) = (usr.to_str().unwrap(), local.to_str().unwrap());
+        assert_eq!(installed(&[usr, local]), None);
+        std::fs::write(local, b"").unwrap();
+        assert_eq!(installed(&[usr, local]), None, "not executable");
+        std::fs::set_permissions(local, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(installed(&[usr, local]), Some(local));
+        std::fs::write(usr, b"").unwrap();
+        std::fs::set_permissions(usr, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(installed(&[usr, local]), Some(usr));
+        assert_eq!(HELPERS, ["/usr/bin/rivet-lockbox", "/usr/local/bin/rivet-lockbox"]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

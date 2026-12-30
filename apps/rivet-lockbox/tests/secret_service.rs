@@ -31,6 +31,9 @@ fn secret_tool_stores_finds_locks_unlocks_and_clears() {
     let Some(mut bus) = Bus::new("tool") else { return };
     bus.start();
     assert!(bus.has_owner("org.freedesktop.secrets"));
+    // Once its own name is there (what bus activation waits for), it already says it answers.
+    let first = String::from_utf8_lossy(&bus.lockbox(&["status"]).stdout).into_owned();
+    assert!(first.contains("Rivet Lockbox answers as the Secret Service."), "{first}");
 
     // No login collection yet: libsecret makes the default one, and the prompt asks for its password.
     bus.answers(&["correct horse battery"]);
@@ -96,9 +99,14 @@ fn secret_tool_stores_finds_locks_unlocks_and_clears() {
         let out = bus.python(CHANGE);
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "[(False, True)]", "{}", String::from_utf8_lossy(&out.stderr));
         assert!(bus.asks().contains("\"ask\": \"change\""), "{}", bus.asks());
+        // It stays unlocked, with the new data key: saving needs no password.
+        bus.answers(&[]);
+        let out = bus.secret_tool(&["store", "--label", "after", "service", "rivet-test", "account", "after"], Some("after-change"));
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         bus.lockbox(&["lock"]);
         bus.answers(&["new horse"]);
         assert_eq!(bus.lookup(&["service", "rivet-test", "account", "home"]).as_deref(), Some("changed-password"));
+        assert_eq!(bus.lookup(&["service", "rivet-test", "account", "after"]).as_deref(), Some("after-change"));
     }
 
     let out = bus.secret_tool(&["clear", "service", "rivet-test", "account", "home"], None);

@@ -87,7 +87,7 @@ pub fn rewrap(data: std::path::PathBuf) -> Result<(), String> {
     let Some(bytes) = store.read(LOGIN).map_err(|e| e.to_string())? else { return Ok(()) };
     let sealed = Sealed::parse(&bytes).map_err(|e| e.to_string())?;
     match sealed.rewrap(old, new) {
-        Ok(bytes) => store.write(&guard, LOGIN, &bytes).map_err(|e| e.to_string()),
+        Ok(bytes) => store.replace(&guard, LOGIN, &bytes).map_err(|e| e.to_string()),
         Err(Error::WrongPassword) => Err("the keyring's password isn't the old login password, so it stays as it was".into()),
         Err(e) => Err(e.to_string()),
     }

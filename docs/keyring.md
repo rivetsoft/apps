@@ -20,7 +20,7 @@ against. So:
 | Package and program | `rivet-lockbox` (one program: the daemon, its commands and its helpers) |
 | PAM module | `pam_rivet_lockbox.so` |
 | Own D-Bus name and interface | `org.rivetsoft.Lockbox1` at `/org/rivetsoft/Lockbox1` |
-| Portal backend | `rivet-lockbox.portal`, bus name `org.freedesktop.impl.portal.desktop.rivet-lockbox` |
+| Portal backend | `rivet-lockbox.portal`, served on the daemon's own bus name, `org.rivetsoft.Lockbox1` |
 | Files | `~/.local/share/rivet-lockbox/`, `~/.config/rivet-lockbox/settings` |
 
 "Lockbox" avoids "vault", which is Notes' word, and "wallet", which is KDE's. The words people
@@ -84,9 +84,13 @@ Key hierarchy, per collection:
    header: the format version, the Argon2id settings and salt, and the lookup key. Lowering the
    settings or swapping the lookup key therefore makes the right password fail; it can never
    make the file open with less work.
-3. Changing the password keeps the data key and the lookup key: a new salt (and today's default
-   settings) wraps the same data key, and the body is sealed again under it with a fresh nonce.
-   A daemon that unlocked the file before the change keeps working with the key it holds.
+3. Changing the password makes a new data key: a new salt (and today's default settings) wraps
+   a fresh data key, and the body is sealed again under it. The lookup key stays, so the
+   fingerprints do too. The old password with a copy of the old file (a backup, a disk image)
+   opens only what the collection held then, and never what's written after the change; the
+   folder keeps no copy the old password opens (below). The daemon that made the change holds
+   the new key; another daemon finds its key no longer opens the file, and locks the collection
+   (below).
 
 Argon2id's default: 64 MiB, 3 passes, 1 lane (RFC 9106's second recommended choice, at one lane
 because the crate computes one). That's about 0.12 seconds on a Ryzen 9 6900HX, and a few times
@@ -159,7 +163,12 @@ Writing: under an advisory lock (`flock` on `.lock` in the folder), read the cur
 from disk (the PAM module may have re-wrapped the key since), write the new file to a temporary
 file 0600 in the same folder, `fsync`, `rename` over the old one, `fsync` the folder. The
 previous file is kept as `<id>.lockbox.bak` so a crash or bug can't cost more than the last
-change. The parser is fuzzed (below).
+change. A password change is the exception: the backup is replaced by the new file too (a hard
+link renamed over it, then the new file renamed into place), so after it nothing in the folder
+opens with the old password. A crash between the two renames leaves the old file in place and
+the new one as the backup, and the next write puts things right. Deleting a file doesn't scrub
+the disk: copies on the disk's free space, in snapshots or in backups stay what they were. The
+parser is fuzzed (below).
 
 ## The daemon
 
@@ -292,16 +301,22 @@ sequenceDiagram
   `org.rivetsoft.Lockbox1` starts the daemon if the session hasn't yet. Only `HOME`, `USER`,
   `LOGNAME`, `PATH`, `XDG_RUNTIME_DIR` and, when PAM's environment has them,
   `DBUS_SESSION_BUS_ADDRESS`, `XDG_DATA_HOME` and `XDG_CONFIG_HOME` reach the helper.
+- **Where the program is.** `helper=PATH` on the module's lines names it; without it the module
+  runs `/usr/bin/rivet-lockbox` (a package's place), or else `/usr/local/bin/rivet-lockbox`
+  (install.sh's), whichever is installed.
 - **Not as root, not for root.** The module drops to the person before running anything and
   checks it can't get root back; run by a non-root program (a test) it only runs the helper for
   that same person. It does nothing for root's own logins.
 - **Password changes** (`pam_sm_chauthtok`, on `PAM_UPDATE_AUTHTOK`): with the old and new
   passwords, the module forks, drops to the person and runs `rivet-lockbox rewrap` with both on
-  a pipe (separated by a zero byte), which re-wraps the login collection's key if the old password opens it. If it doesn't
+  a pipe (separated by a zero byte), which seals the login collection again under a new data key
+  and the new password if the old password opens it, keeping no backup the old one opens. If it doesn't
   (the keyring password was already different), or there's no old password (root ran `passwd
   bob`), it changes nothing; the next unlock prompt then says the keyring still uses the old
-  password and offers to change it. A running daemon keeps working: the data key is the same,
-  and it reads the header fresh before each write.
+  password and offers to change it. The change makes a new data key, so a running daemon's key
+  no longer opens the file: it reads the file fresh before each write, and when its key doesn't
+  open it, it locks the collection, refuses that change, and the next use asks for the new
+  password.
 - **The lock screen.** Rivet Shell's lock screen checks the password with PAM as now; on
   success, if the login collection is locked, it passes the same password to
   `UnlockWithPassword`. No change to the lock screen's PAM stack.
@@ -345,6 +360,22 @@ org.freedesktop.impl.portal.Secret=rivet-lockbox;gnome-keyring;oo7-portal;
 
 GNOME Keyring and oo7 stay after it for a Softcore session without Rivet Lockbox. That line is
 the only change to the file; APPS-530 owns the rest of it.
+
+The `.portal` file has no `UseIn`, so in any other session xdg-desktop-portal uses Rivet Lockbox
+only where its configuration names it. Its configuration is one file per session, found by the
+desktop's name (`$XDG_CURRENT_DESKTOP`): `~/.config/xdg-desktop-portal/NAME-portals.conf` first,
+then `/etc/xdg-desktop-portal/`, then `/usr/share/xdg-desktop-portal/`, and the first one found
+is the whole configuration. A file of Rivet Lockbox's own with only the Secret line would
+therefore take every other portal away from that session, so none is installed. Instead, copy
+the session's file (for niri, `/usr/share/xdg-desktop-portal/niri-portals.conf`) to
+`~/.config/xdg-desktop-portal/`, add this line under `[preferred]`, and log in again:
+
+```
+org.freedesktop.impl.portal.Secret=rivet-lockbox;gnome-keyring;
+```
+
+A session with no such file gets a new one with `[preferred]`, `default=gtk;` (or what the
+session's portals use) and the line. install.sh prints these steps.
 
 ## Settings
 
