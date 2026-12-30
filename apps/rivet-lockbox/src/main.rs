@@ -82,7 +82,11 @@ async fn serve() -> Result<(), String> {
     conn.executor().spawn(watch, "rivet-lockbox names").detach();
     let suspend = watch_suspend(conn.clone(), shared.clone());
     conn.executor().spawn(suspend, "rivet-lockbox suspend").detach();
-    std::future::pending::<()>().await;
+    // The session bus going away ends the session (dbus-run-session, a logout without systemd):
+    // the stream ends when the connection closes, and the daemon goes with it.
+    let mut messages = zbus::MessageStream::from(&conn);
+    while messages.next().await.is_some() {}
+    eprintln!("rivet-lockbox: the session bus went away, so Rivet Lockbox stops");
     Ok(())
 }
 
