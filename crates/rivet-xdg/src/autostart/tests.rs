@@ -78,7 +78,9 @@ fn adding_and_removing_the_persons_own() {
     let mut s = Startup::from(&own, &[sys], "softcore");
     assert_eq!(s.add("Music", "music --hidden", "", "").unwrap(), "music-2.desktop");
     let app = DesktopApp { id: "m.desktop".into(), name: "Mail".into(), exec: "mail %U".into(), icon: "mail".into(), mimes: vec![], categories: vec![], terminal: false };
+    let before = s.stamp();
     s.add_app(&app).unwrap();
+    assert_ne!(s.stamp(), before, "a new entry is noticed");
     assert!(std::fs::read_to_string(own.join("mail.desktop")).unwrap().contains("\nExec=mail\n"));
     assert!(s.add(" ", "x", "", "").is_err() && s.add("x", "\n", "", "").is_err());
     // A line break in a name can't add a key of its own.

@@ -19,7 +19,7 @@ pub(super) const GROUPS: &[(&str, &[Page])] = &[
     ("Desktop", &[Page::Panel, Page::Dock, Page::Desktop, Page::Widgets, Page::Launcher, Page::Notifications, Page::Clipboard]),
     ("Input", &[Page::Keyboard, Page::Mouse, Page::Touchpad, Page::PenTouch]),
     ("Connections", &[Page::Network, Page::Bluetooth, Page::Vpn]),
-    ("System", &[Page::Displays, Page::Sound, Page::Printers, Page::Accessibility, Page::DateTime, Page::Region, Page::DefaultApps, Page::Privacy, Page::Idle]),
+    ("System", &[Page::Displays, Page::Sound, Page::Printers, Page::Accessibility, Page::DateTime, Page::Region, Page::DefaultApps, Page::Privacy, Page::Startup, Page::Idle]),
     ("Rivet", &[Page::BurrowBubble, Page::Profiles, Page::Plugins, Page::Softcore]),
     ("", &[Page::About]),
 ];
@@ -58,6 +58,7 @@ pub(super) fn about(page: Page) -> &'static str {
         Page::Clipboard => t!("set-nav-what-you-copied-lately-to-copy-again"),
         Page::DefaultApps => t!("set-nav-the-apps-that-open-links-folders-and-each-kind-o"),
         Page::Privacy => t!("set-nav-what-apps-may-do-and-the-apps-they-added"),
+        Page::Startup => t!("set-nav-apps-that-open-when-you-sign-in"),
         Page::Plugins => t!("set-nav-plugins-that-add-to-the-shell-and-commands-that"),
         Page::Softcore => t!("set-nav-the-compositors-windows-columns-keyboard-pointer"),
         Page::About => "",
@@ -188,6 +189,7 @@ pub(super) fn icon_name(page: Page) -> &'static str {
         Page::DefaultApps => "preferences-desktop-default-applications-symbolic",
         Page::Privacy => "rivet-privacy-symbolic",
         Page::Plugins => "application-x-addon-symbolic",
+        Page::Startup => "rivet-live-symbolic",
         Page::Softcore => "rivet-softcore-symbolic",
         Page::About => "help-about-symbolic",
     }

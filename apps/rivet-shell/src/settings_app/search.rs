@@ -234,6 +234,8 @@ pub const INDEX: &[Entry] = &[
     e(Page::DefaultApps, "Default apps", "Default picture viewer", "image photo pictures viewer"),
     e(Page::DefaultApps, "Default apps", "Default PDF and document reader", "pdf documents reader comics epub"),
     e(Page::DefaultApps, "Default apps", "Default archive manager", "zip tar archives compress extract"),
+    e(Page::Startup, "Startup apps", "Startup apps", "autostart sign in login boot launch automatically open"),
+    e(Page::Startup, "Add", "Add a startup app", "autostart command script run at login"),
     e(Page::DefaultApps, "Default apps", "Default calendar", "ics calendar events webcal"),
     e(Page::Clipboard, "Clipboard history", "Clipboard history", "copy paste copies clipboard manager history pin remember keep restart save passwords"),
     adv(Page::Notifications, "Keys", "Keyboard shortcuts", "keys bind hotkeys commands msg launcher"),
@@ -453,7 +455,7 @@ mod tests {
     #[test]
     fn sections_exist() {
         // Every card an entry points to is one a page draws (checked against the source).
-        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs"), include_str!("net_more.rs"), include_str!("printers_page.rs"), include_str!("passwords_page.rs"), include_str!("privacy_page.rs"), include_str!("default_apps.rs"), include_str!("window_look.rs"), include_str!("cursor_pick.rs"), include_str!("dynamic_icons.rs"), include_str!("night.rs"), include_str!("desktop_page.rs"), include_str!("title_bars.rs"), include_str!("access_page.rs"), include_str!("datetime_page.rs"), include_str!("region_page.rs"), include_str!("inputs.rs")].concat();
+        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs"), include_str!("net_more.rs"), include_str!("printers_page.rs"), include_str!("passwords_page.rs"), include_str!("privacy_page.rs"), include_str!("default_apps.rs"), include_str!("window_look.rs"), include_str!("cursor_pick.rs"), include_str!("dynamic_icons.rs"), include_str!("night.rs"), include_str!("desktop_page.rs"), include_str!("title_bars.rs"), include_str!("access_page.rs"), include_str!("datetime_page.rs"), include_str!("region_page.rs"), include_str!("inputs.rs"), include_str!("startup_page.rs")].concat();
         for en in INDEX.iter().filter(|e| !e.section.is_empty()) {
             assert!(src.contains(&format!("section(ui, \"{}\"", en.section)), "no card titled {}", en.section);
         }
