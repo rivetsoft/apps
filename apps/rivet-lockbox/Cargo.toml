@@ -1,0 +1,50 @@
+[package]
+name = "rivet-lockbox"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "A keyring for passwords and keys, encrypted on disk"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/rivetsoft/apps"
+publish = false
+
+[[bin]]
+name = "rivet-lockbox"
+path = "src/main.rs"
+
+[dependencies]
+rivet-lockbox-store = { path = "../../crates/rivet-lockbox-store" }
+zbus = { version = "5", default-features = false, features = ["async-io"] }
+blocking = "1"
+futures-lite = "2"
+serde_json = "1"
+zeroize = "1.8"
+getrandom = "0.4"
+libc = "0.2"
+crypto-bigint = { version = "0.7", default-features = false, features = ["zeroize"] }
+aes = "0.9"
+cbc = { version = "0.2", features = ["block-padding"] }
+hkdf = "0.13"
+sha2 = { version = "0.11", default-features = false }
+
+[package.metadata.rivet]
+id = "lockbox"
+name = "Rivet Lockbox"
+program = "rivet-lockbox"
+kind = "server"
+launcher = false
+aliases = ["rivet-lockbox"]
+runs-on = ["linux"]
+
+# Its public words. Every summary, lead and listing is made from these: edit here, then run
+# rivet copy sync (docs/copy.md).
+[package.metadata.rivet.copy]
+headline = "Keeps your secrets. Unlike your coworkers."
+line = "The Secret Service your apps already speak, with every collection encrypted on disk and locked before the computer sleeps."
+short = "A keyring for passwords and keys, encrypted on disk"
+pending = true
+
+[package.metadata.rivet.release]
+channel = "unreleased"
+tag = "rivet-lockbox-v"
+dist = "rivet-lockbox"

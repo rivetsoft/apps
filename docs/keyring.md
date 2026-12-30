@@ -200,8 +200,8 @@ says. Items are never handed over in plain transport to a caller that asked for 
 - At login, through PAM (below), the login collection unlocks with the login password.
 - Settings, through `~/.config/rivet-lockbox/settings`: lock when the screen locks (on by
   default: Rivet Shell's lock screen tells the daemon), lock before the computer suspends (on by
-  default: logind's `PrepareForSleep` on the system bus), and lock after a time unused (off by
-  default).
+  default: logind's `PrepareForSleep` on the system bus). Lock after a time unused is planned,
+  off by default.
 - Locking wipes the data key and every decrypted secret; open sessions stay open.
 - `Lock` never prompts. `Unlock` prompts.
 
@@ -212,12 +212,19 @@ on its standard input and output: what is asked (unlock this collection, choose 
 a new collection, change a password), the asking app's name where it can be told (from its
 process), and the answer. The password comes back over that pipe, never over the bus.
 
-The prompter is Rivet Shell (`rivet-shell keyring-prompt`): a centered layer-shell dialog with
+The prompter is `RIVET_LOCKBOX_PROMPTER` when it's set (a command line; the tests set it to a
+script), else Rivet Shell (`rivet-shell keyring-prompt`): a centered layer-shell dialog with
 keyboard focus, drawn as the lock screen and Settings are. Where Rivet Shell isn't installed, a
 small window of the package's own (`rivet-lockbox prompt`, rivet-look, a normal toplevel) does
 the same job, so the keyring works under any desktop. A wrong password waits a moment before
 the next try, longer after each failure (1 second, doubling to 30), in the daemon, not the
-prompter. Dismissing returns `Completed(true, ...)`.
+prompter. Dismissing returns `Completed(true, ...)`. With no prompter, every prompt is
+dismissed.
+
+The exchange, one JSON object a line: the daemon asks
+`{"ask":"unlock","collection":"Login","app":"secret-tool","wrong":false}` (`ask` is `unlock`,
+`create` or `change`; `wrong` says the last password was wrong) and the prompter answers
+`{"password":"…"}`, `{"password":"…","new_password":"…"}` for `change`, or `{"dismiss":true}`.
 
 ### Its own interface
 
@@ -358,10 +365,11 @@ Two programs can't both answer `org.freedesktop.secrets`, and whichever starts f
 
 ## Session wiring
 
-- systemd user unit, with the sandboxing a user unit supports (`NoNewPrivileges`,
-  `ProtectSystem=strict` with write access to its two folders and the runtime folder,
-  `PrivateTmp`, `RestrictAddressFamilies=AF_UNIX`, `MemoryDenyWriteExecute`,
-  `LockPersonality`, `LimitCORE=0`).
+- systemd user unit (`apps/rivet-lockbox/data/rivet-lockbox.service`) with `LimitCORE=0`,
+  `NoNewPrivileges`, `LockPersonality` and `RestrictAddressFamilies=AF_UNIX`. Not
+  `ProtectSystem` or `PrivateTmp`, which a user unit gets only where unprivileged user
+  namespaces are allowed (it would fail to start elsewhere), and not `MemoryDenyWriteExecute`,
+  which the prompter inherits and a window's graphics driver may need to break.
 - Softcore's session target wants it; Softcore and Rivet Shell need nothing else.
 - Installed for everyone, as Rivet Greeter is, because the PAM module has to be: a pacman
   package `rivet-lockbox` (`provides=('org.freedesktop.secrets')`, no `conflicts`), and an
