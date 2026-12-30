@@ -13,16 +13,35 @@ pub(super) struct State {
     time: Remote<Time>,
     /// Whether the zone can follow where the computer is; asked once.
     locate: Option<bool>,
+    /// The date and time being set by hand: year, month, day, hour and minute.
+    manual: Option<[i32; 5]>,
 }
 
 impl State {
     pub(super) fn new(shot: bool) -> State {
         if !shot {
-            return State { time: Remote::default(), locate: None };
+            return State { time: Remote::default(), locate: None, manual: None };
         }
         let zones = ["America/Chicago", "America/Denver", "America/Los_Angeles", "America/New_York", "Europe/Berlin", "Europe/London", "Asia/Tokyo", "UTC"];
-        State { time: Remote::sample(Time { ntp: true, can_ntp: true, zone: "America/New_York".into(), zones: zones.map(String::from).to_vec() }), locate: Some(true) }
+        // Checks: RIVET_SHELL_CLOCK=manual shows the clock set by hand.
+        let ntp = std::env::var("RIVET_SHELL_CLOCK").is_ok_and(|v| v != "manual") || std::env::var_os("RIVET_SHELL_CLOCK").is_none();
+        State { time: Remote::sample(Time { ntp, can_ntp: true, zone: "America/New_York".into(), zones: zones.map(String::from).to_vec() }), locate: Some(true), manual: None }
     }
+}
+
+/// The date and time now, as the fields for setting it show it.
+fn fields_now() -> [i32; 5] {
+    use chrono::{Datelike, Timelike};
+    let now = chrono::Local::now();
+    [now.year(), now.month() as i32, now.day() as i32, now.hour() as i32, now.minute() as i32]
+}
+
+/// A local date and time in microseconds since 1970, or None when there's no such time (the
+/// 31st of a short month, or an hour skipped when the clocks go forward).
+fn micros_of(f: [i32; 5]) -> Option<i64> {
+    use chrono::TimeZone;
+    let [y, mo, d, h, mi] = f;
+    chrono::Local.with_ymd_and_hms(y, u32::try_from(mo).ok()?, u32::try_from(d).ok()?, u32::try_from(h).ok()?, u32::try_from(mi).ok()?, 0).earliest().map(|t| t.timestamp_micros())
 }
 
 /// The date part of the clock as the person would see it now.
@@ -81,6 +100,7 @@ impl SettingsApp {
         };
         let locate = *self.datetime.locate.get_or_insert_with(timedate::can_locate);
         let remote = &mut self.datetime.time;
+        let manual = &mut self.datetime.manual;
         section(ui, "Time", &mut |ui| {
             let mut ntp = time.ntp;
             let usable = time.can_ntp && !remote.busy();
@@ -89,6 +109,34 @@ impl SettingsApp {
             }
             if !time.can_ntp {
                 hint(ui, t!("set-datetime-no-time-service"));
+            }
+            if ntp && time.can_ntp {
+                manual.take();
+                return;
+            }
+            let fields = manual.get_or_insert_with(fields_now);
+            ui.add_space(8.0);
+            rivet_look::prefs::grid(ui, "shell-set-time", |ui| {
+                ui.label(t!("set-datetime-manual"));
+                ui.horizontal(|ui| {
+                    let names = [t!("set-datetime-year"), t!("set-datetime-month"), t!("set-datetime-day"), t!("set-datetime-hour"), t!("set-datetime-minute")];
+                    let ranges = [1970..=2099, 1..=12, 1..=31, 0..=23, 0..=59];
+                    for (i, (name, range)) in names.into_iter().zip(ranges).enumerate() {
+                        if i == 3 {
+                            ui.add_space(12.0);
+                        }
+                        let width = if i == 0 { 4 } else { 2 };
+                        ui.add(egui::DragValue::new(&mut fields[i]).range(range).custom_formatter(move |v, _| format!("{:0width$}", v as i64))).accessible_name(name);
+                    }
+                });
+                ui.end_row();
+            });
+            ui.add_space(6.0);
+            let when = micros_of(*fields);
+            if controls::button_if(ui, when.is_some() && !remote.busy(), controls::Icon::Check, t!("set-datetime-set-time")).clicked()
+                && let Some(when) = when
+            {
+                remote.change(&ctx, timedate::read, move || timedate::set_time(when));
             }
         });
         let auto = &mut self.s.timezone_auto;
@@ -121,4 +169,18 @@ pub(super) fn failed(ui: &mut egui::Ui, why: &str) {
     ui.add_space(6.0);
     let danger = rivet_look::theme::status(ui.ctx()).danger;
     ui.add(egui::Label::new(egui::RichText::new(why).size(12.0 * rivet_look::fonts::scale()).color(danger)).wrap());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_time_set_by_hand_is_one_that_exists() {
+        assert!(micros_of([2026, 2, 31, 9, 0]).is_none());
+        assert!(micros_of([2026, 13, 1, 9, 0]).is_none());
+        let when = micros_of([2026, 7, 4, 9, 30]).unwrap();
+        let back = chrono::DateTime::from_timestamp_micros(when).unwrap().with_timezone(&chrono::Local);
+        assert_eq!(back.format("%Y-%m-%d %H:%M").to_string(), "2026-07-04 09:30");
+    }
 }
