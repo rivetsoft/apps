@@ -114,7 +114,17 @@ pub const INDEX: &[Entry] = &[
     e(Page::Accessibility, "Seeing", "High contrast", "accessibility a11y contrast vision low sight readable outline black white strong"),
     e(Page::Accessibility, "Seeing", "Larger text", "accessibility a11y text size font scale bigger large print zoom vision every app"),
     e(Page::Accessibility, "On-screen keyboard", "On-screen keyboard", "accessibility a11y osk virtual keyboard touch type click keys pointer mouse dwell hover sticky"),
-    e(Page::Desktop, "Input methods", "Input methods", "ime fcitx5 ibus chinese japanese korean pinyin mozc hangul cjk language keyboard typing xmodifiers"),
+    e(Page::Keyboard, "Input methods", "Input methods", "ime fcitx5 ibus chinese japanese korean pinyin mozc hangul cjk language keyboard typing xmodifiers"),
+    e(Page::Keyboard, "Layouts", "Keyboard layouts", "language variant switch qwerty azerty dvorak colemak"),
+    e(Page::Keyboard, "Typing", "Key repeat", "delay rate speed hold num lock"),
+    e(Page::Keyboard, "Special keys", "Caps Lock and Compose key", "escape control accents special characters"),
+    e(Page::Mouse, "Pointer", "Mouse speed", "pointer sensitivity acceleration left handed primary button middle click paste"),
+    e(Page::Mouse, "Scrolling", "Mouse scrolling", "natural scroll wheel speed direction reverse"),
+    e(Page::Touchpad, "Clicking", "Tap to click", "touchpad trackpad tap drag right click"),
+    e(Page::Touchpad, "Scrolling", "Touchpad scrolling", "natural two finger edge trackpad"),
+    e(Page::Touchpad, "Gestures", "Touchpad gestures", "swipe three fingers workspaces overview trackpad"),
+    e(Page::PenTouch, "Pen tablet", "Pen tablet", "drawing tablet stylus buttons screen display map"),
+    e(Page::PenTouch, "Touchscreen", "Touchscreen", "touch screen display map"),
     e(Page::Accessibility, "Motion", "Reduce motion", "accessibility a11y animations animation motion sickness still stop slide fade bounce spring"),
     e(Page::Appearance, "Panels and dock", "Panel and dock look", "corners radius rounded opacity transparency outline border"),
     e(Page::Appearance, "Panels and dock", "Panel popups float or attach", "popup widget float floating attached adhere joined drawer calendar quick settings menu"),
@@ -156,6 +166,11 @@ pub const INDEX: &[Entry] = &[
     item("power", "Power menu layout", "style shut down shutdown restart reboot log out lock suspend menu dialog row confirm ask countdown"),
     item("dock", "Dock in the panel", "pinned apps taskbar launcher favorites favourites open running panel item"),
     item("tray", "System tray", "status icons notifier appindicator tray recolor recolour monochrome passive idle"),
+    e(Page::DateTime, "Clock", "Time and date format", "24 hour 12 hour am pm clock panel"),
+    e(Page::DateTime, "Time", "Set the time automatically", "clock network ntp sync"),
+    e(Page::DateTime, "Time zone", "Time zone", "timezone city region location daylight saving"),
+    e(Page::Region, "Language", "Language", "locale translation region english german french spanish japanese chinese"),
+    e(Page::Region, "Language", "Formats", "locale numbers dates currency money paper units region"),
     // Dock
     e(Page::Dock, "Dock", "Show the dock", "dock enable disable taskbar"),
     e(Page::Dock, "Dock", "Dock icon size", "bigger smaller scale"),
@@ -192,6 +207,8 @@ pub const INDEX: &[Entry] = &[
     e(Page::Idle, "Passwords", "Ask for the password for administrator rights", "polkit authentication agent prompt pkexec sudo root admin authorize"),
     e(Page::Widgets, "On the desktop", "Widgets side", "left right"),
     e(Page::User, "You", "Your picture", "avatar face photo profile system user account name lock login"),
+    e(Page::User, "Password", "Change your password", "login passwd sign in account"),
+    e(Page::User, "Other users", "Other users", "add remove account administrator admin people"),
     e(Page::User, "Weather", "Weather place and units", "city town location celsius fahrenheit forecast"),
     e(Page::Accounts, "", "Online Accounts", "accounts google gmail microsoft outlook icloud yahoo fastmail aol sign in app password mail calendar contacts"),
     e(Page::Accounts, "", "Your own Google or Microsoft app", "client id secret oauth own app sign in"),
@@ -431,7 +448,7 @@ mod tests {
     #[test]
     fn sections_exist() {
         // Every card an entry points to is one a page draws (checked against the source).
-        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs"), include_str!("net_more.rs"), include_str!("printers_page.rs"), include_str!("default_apps.rs"), include_str!("window_look.rs"), include_str!("cursor_pick.rs"), include_str!("dynamic_icons.rs"), include_str!("night.rs"), include_str!("desktop_page.rs"), include_str!("title_bars.rs"), include_str!("access_page.rs")].concat();
+        let src = [include_str!("../settings_app.rs"), include_str!("wallpaper.rs"), include_str!("look_opts.rs"), include_str!("launcher.rs"), include_str!("plugins.rs"), include_str!("colors.rs"), include_str!("icon_pick.rs"), include_str!("idle_lock.rs"), include_str!("browser_colors.rs"), include_str!("themed_apps.rs"), include_str!("user_page.rs"), include_str!("connect.rs"), include_str!("sound.rs"), include_str!("vpn_page.rs"), include_str!("net_more.rs"), include_str!("printers_page.rs"), include_str!("default_apps.rs"), include_str!("window_look.rs"), include_str!("cursor_pick.rs"), include_str!("dynamic_icons.rs"), include_str!("night.rs"), include_str!("desktop_page.rs"), include_str!("title_bars.rs"), include_str!("access_page.rs"), include_str!("datetime_page.rs"), include_str!("region_page.rs"), include_str!("inputs.rs")].concat();
         for en in INDEX.iter().filter(|e| !e.section.is_empty()) {
             assert!(src.contains(&format!("section(ui, \"{}\"", en.section)), "no card titled {}", en.section);
         }

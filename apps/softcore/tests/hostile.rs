@@ -1805,6 +1805,119 @@ fn input_made_up_by_a_client() {
 
 #[test]
 #[ignore = "starts a headless Softcore; run with --ignored"]
+fn input_settings_changed_under_clients() {
+    let mut sc = Softcore::start("input-settings");
+    let settings = sc.runtime.join("settings");
+    let write = |extra: &str| std::fs::write(&settings, format!("# kept as written\nxwayland = false\ndefault_binds = false\nsomething_newer = 3\n{extra}")).unwrap();
+    let mut c = Client::connect(&sc);
+    c.window(640, 480);
+    let seat = c.bind("wl_seat");
+    c.req(seat, "get_pointer", &[V::New]);
+    c.req(seat, "get_keyboard", &[V::New]);
+    let pointers = c.bind("zwlr_virtual_pointer_manager_v1");
+    let pointer = c.req(pointers, "create_virtual_pointer", &[V::O(seat), V::New]);
+    c.req(pointer, "motion_absolute", &[V::U(0), V::U(320), V::U(240), V::U(640), V::U(480)]);
+    c.req(pointer, "frame", &[]);
+    let _ = c.roundtrip();
+    // One click of a wheel over the window: how far it is told to scroll, and in 120ths of a click.
+    let click = |c: &mut Client| {
+        c.req(pointer, "motion_absolute", &[V::U(0), V::U(320), V::U(240), V::U(640), V::U(480)]);
+        c.req(pointer, "frame", &[]);
+        c.req(pointer, "axis_source", &[V::U(0)]);
+        c.req(pointer, "axis_discrete", &[V::U(0), V::U(0), V::I(15 * 256), V::I(1)]);
+        c.req(pointer, "frame", &[]);
+        let events = c.roundtrip().unwrap();
+        let value = events.iter().rfind(|e| e.iface == "wl_pointer" && e.name == "axis" && e.uint(1) == 0).map(|e| e.uint(2) as i32);
+        let v120 = events.iter().rfind(|e| e.iface == "wl_pointer" && e.name == "axis_value120" && e.uint(0) == 0).map(|e| e.uint(1) as i32);
+        value.zip(v120)
+    };
+    let until = |what: &str, done: &mut dyn FnMut() -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while !done() {
+            assert!(Instant::now() < deadline, "never happened: {what}");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    };
+    let mut usual = None;
+    until("a wheel's click reaching the window", &mut || {
+        usual = click(&mut c);
+        usual.is_some()
+    });
+    let usual = usual.unwrap();
+    assert_eq!(usual.1, 120, "one click at the usual speed");
+    write("scroll_speed=2\n");
+    until("the wheel going twice as far", &mut || click(&mut c) == Some((usual.0 * 2, 240)));
+    write("scroll_speed=0.25\n");
+    until("the wheel going a quarter as far", &mut || click(&mut c).is_some_and(|c| c.1 == 30));
+    // Values out of range are refused and said; once they're put right the wheel is back to
+    // the usual speed.
+    write("scroll_speed=9\nmouse_speed=NaN\nclick_method=corners\n");
+    std::thread::sleep(Duration::from_millis(1500));
+    sc.check("input settings out of range");
+    write("");
+    until("the usual speed after the file was put right", &mut || click(&mut c) == Some(usual));
+    let text = std::fs::read_to_string(&settings).unwrap();
+    assert!(text.starts_with("# kept as written\n") && text.contains("something_newer = 3"), "the file was rewritten: {text}");
+
+    // Middle-click paste off: a selection an app makes for it is taken back.
+    let manager = c.bind("zwp_primary_selection_device_manager_v1");
+    let device = c.req(manager, "get_device", &[V::New, V::O(seat)]);
+    let offer = |c: &mut Client| {
+        let source = c.req(manager, "create_source", &[V::New]);
+        c.req(source, "offer", &[s("text/plain;charset=utf-8")]);
+        c.req(device, "set_selection", &[V::O(source), V::U(0)]);
+        source
+    };
+    let cancelled = |c: &mut Client, source: u32| {
+        let mut events = c.roundtrip().unwrap();
+        events.extend(c.pump(300));
+        events.extend(c.roundtrip().unwrap());
+        events.iter().any(|e| e.is(source, "cancelled"))
+    };
+    write("middle_click_paste=false\n");
+    until("a new selection taken back", &mut || {
+        let source = offer(&mut c);
+        cancelled(&mut c, source)
+    });
+    write("middle_click_paste=true\n");
+    std::thread::sleep(Duration::from_millis(1500));
+    let kept = offer(&mut c);
+    assert!(!cancelled(&mut c, kept), "a selection was taken back with middle-click paste on");
+    // Turned off while one is there: it goes at once.
+    write("middle_click_paste=false\n");
+    until("the selection there taken back", &mut || cancelled(&mut c, kept));
+    sc.check("middle-click paste turned on and off");
+
+    // Num Lock: on when asked for, and off again when it no longer is.
+    let num_lock = |c: &mut Client| c.roundtrip().unwrap().iter().rfind(|e| e.iface == "wl_keyboard" && e.name == "modifiers").map(|e| e.uint(3) & 16 != 0);
+    write("numlock=true\n");
+    until("Num Lock on", &mut || num_lock(&mut c) == Some(true));
+    write("");
+    until("Num Lock off", &mut || num_lock(&mut c) == Some(false));
+    sc.check("Num Lock turned on and off");
+
+    // A layout for each window: one switched in this window stays with it, and a new window
+    // starts on the first.
+    let socket = std::fs::read_dir(&sc.runtime).unwrap().filter_map(Result::ok).map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "sock")).expect("softcore's socket");
+    let next_layout = || assert!(Command::new(env!("CARGO_BIN_EXE_softcore")).args(["msg", "keyboard-layout", "next"]).env("SOFTCORE_SOCKET", &socket).stdout(Stdio::null()).status().unwrap().success());
+    let group = |c: &mut Client| c.roundtrip().unwrap().iter().rfind(|e| e.iface == "wl_keyboard" && e.name == "modifiers").map(|e| e.uint(4));
+    write("xkb_layout=us,de\nlayout_per_window=true\n");
+    std::thread::sleep(Duration::from_millis(1500));
+    let _ = c.roundtrip();
+    next_layout();
+    until("the second layout in the first window", &mut || group(&mut c) == Some(1));
+    let mut other = Client::connect(&sc);
+    other.window(320, 240);
+    let other_seat = other.bind("wl_seat");
+    other.req(other_seat, "get_keyboard", &[V::New]);
+    until("a new window on the first layout", &mut || group(&mut other) == Some(0));
+    drop(other);
+    until("the first window back on its own layout", &mut || group(&mut c) == Some(1));
+    sc.check("a layout for each window");
+}
+
+#[test]
+#[ignore = "starts a headless Softcore; run with --ignored"]
 fn surfaces_scaled_stretched_and_nested_beyond_reason() {
     let mut sc = Softcore::start("surface");
     let cases: &[Case<fn(&mut Client)>] = &[

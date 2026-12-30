@@ -25,6 +25,8 @@ pub(super) enum Icon {
     Off,
     Back,
     Forward,
+    Up,
+    Down,
     Check,
     /// A panel under a panel.
     Layers,
@@ -83,6 +85,14 @@ fn draw_icon(p: &egui::Painter, icon: Icon, c: Pos2, col: Color32) {
         Icon::Forward => {
             p.line_segment([at(-5.0, 0.0), at(5.0, 0.0)], s);
             p.add(Shape::line(vec![at(1.2, -3.8), at(5.0, 0.0), at(1.2, 3.8)], s));
+        }
+        Icon::Up => {
+            p.line_segment([at(0.0, -5.0), at(0.0, 5.0)], s);
+            p.add(Shape::line(vec![at(-3.8, -1.2), at(0.0, -5.0), at(3.8, -1.2)], s));
+        }
+        Icon::Down => {
+            p.line_segment([at(0.0, -5.0), at(0.0, 5.0)], s);
+            p.add(Shape::line(vec![at(-3.8, 1.2), at(0.0, 5.0), at(3.8, 1.2)], s));
         }
         Icon::Check => {
             p.add(Shape::line(vec![at(-4.5, 0.2), at(-1.5, 3.2), at(4.8, -3.6)], Stroke::new(1.7, col)));
