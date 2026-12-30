@@ -19,7 +19,7 @@ pub(super) const GROUPS: &[(&str, &[Page])] = &[
     ("Desktop", &[Page::Panel, Page::Dock, Page::Desktop, Page::Widgets, Page::Launcher, Page::Notifications, Page::Clipboard]),
     ("Input", &[Page::Keyboard, Page::Mouse, Page::Touchpad, Page::PenTouch]),
     ("Connections", &[Page::Network, Page::Bluetooth, Page::Vpn]),
-    ("System", &[Page::Displays, Page::Sound, Page::Printers, Page::Accessibility, Page::DateTime, Page::Region, Page::DefaultApps, Page::Startup, Page::Idle, Page::LoginScreen]),
+    ("System", &[Page::Displays, Page::Sound, Page::Printers, Page::Accessibility, Page::DateTime, Page::Region, Page::DefaultApps, Page::Startup, Page::Idle, Page::LoginScreen, Page::Updates]),
     ("Rivet", &[Page::BurrowBubble, Page::Profiles, Page::Plugins, Page::Softcore]),
     ("", &[Page::About]),
 ];
@@ -56,6 +56,7 @@ pub(super) fn about(page: Page) -> &'static str {
         Page::Idle => t!("set-nav-what-happens-when-the-computer-is-idle-and-the-l"),
         Page::Clipboard => t!("set-nav-what-you-copied-lately-to-copy-again"),
         Page::DefaultApps => t!("set-nav-the-apps-that-open-links-folders-and-each-kind-o"),
+        Page::Updates => t!("set-nav-how-updates-arrive-and-which-versions-you-get"),
         Page::LoginScreen => t!("set-nav-what-you-see-before-you-sign-in"),
         Page::Startup => t!("set-nav-apps-that-open-when-you-sign-in"),
         Page::Plugins => t!("set-nav-plugins-that-add-to-the-shell-and-commands-that"),
@@ -188,6 +189,7 @@ pub(super) fn icon_name(page: Page) -> &'static str {
         Page::Plugins => "application-x-addon-symbolic",
         Page::Startup => "rivet-live-symbolic",
         Page::LoginScreen => "rivet-sign-in-symbolic",
+        Page::Updates => "rivet-update-symbolic",
         Page::Softcore => "rivet-softcore-symbolic",
         Page::About => "help-about-symbolic",
     }

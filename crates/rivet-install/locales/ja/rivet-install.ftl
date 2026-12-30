@@ -346,3 +346,4 @@ system-no-repos = pacmanにリポジトリがありません
 system-download-failed = { $repo }のパッケージ一覧をダウンロードできませんでした
 system-run = { $program }を実行できませんでした：{ $error }
 system-run-failed = { $program }は理由を示しませんでした
+error-no-program = このプログラムが見つかりませんでした

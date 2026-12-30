@@ -1,0 +1,1 @@
+- Settings has an Updates page when Rivet Manager is installed: system and Flatpak updates, the tray and how often it looks, and which versions of the apps you get.

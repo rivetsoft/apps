@@ -3,6 +3,7 @@ Rivet Shell: a panel, dock, launcher, widgets and wallpaper for Wayland desktops
 Usage:
   rivet-shell                       Start the shell in this Wayland session
   rivet-shell settings              The settings window
+  rivet-shell settings updates      Open Settings at Updates
   rivet-shell colors PICTURE        Make the desktop's colors from a picture with matugen
   rivet-shell palette [NAME|none]   Use a built-in palette for the colors instead (no name:
                                     list them)

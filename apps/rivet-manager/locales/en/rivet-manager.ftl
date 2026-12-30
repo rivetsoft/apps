@@ -631,3 +631,5 @@ notify-system = System updates are ready
 notify-system-update = Update
 # rivet-manager --help.
 help-system = Open the window on its System view
+settings-in-shell = Updates are set in Rivet Shell’s Settings.
+settings-in-shell-open = Open Settings

@@ -346,3 +346,4 @@ system-no-repos = pacman 没有列出任何软件仓库
 system-download-failed = 无法下载 { $repo } 的软件包列表
 system-run = 无法运行 { $program }：{ $error }
 system-run-failed = { $program } 没有说明原因
+error-no-program = 找不到此程序

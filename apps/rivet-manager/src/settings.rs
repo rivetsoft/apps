@@ -4,7 +4,6 @@
 
 use std::path::PathBuf;
 
-use rivet_i18n::t;
 use rivet_look::live::Appearance;
 
 /// Which versions to install: the channel every app follows (rivet-install keeps it, and each
@@ -103,29 +102,7 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
         return Ok(());
     }
     rivet_xdg::install::refuse_dev("a sign-in entry")?;
-    let p = rivet_install::paths::tray_autostart();
-    // Rivet Welcome's entry, from before the rename, is replaced either way.
-    let old = rivet_install::paths::old_tray_autostart();
-    if let Err(e) = std::fs::remove_file(&old)
-        && e.kind() != std::io::ErrorKind::NotFound
-    {
-        return Err(t!("error-remove", path = old.display().to_string(), error = e.to_string()));
-    }
-    if !on {
-        return match std::fs::remove_file(&p) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                Err(t!("error-remove", path = p.display().to_string(), error = e.to_string()))
-            }
-            _ => Ok(()),
-        };
-    }
-    let exe = crate::local::this_exe().ok_or(t!("error-no-program"))?;
-    let text = include_str!("../data/rivet-manager-tray.desktop")
-        .replace("Exec=rivet-manager", &format!("Exec=\"{}\"", exe.display()));
-    if let Some(d) = p.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-    }
-    std::fs::write(&p, text).map_err(|e| t!("error-write", path = p.display().to_string(), error = e.to_string()))
+    rivet_install::tray::set_autostart(on, crate::local::this_exe().as_deref())
 }
 
 #[cfg(test)]

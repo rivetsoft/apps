@@ -488,3 +488,5 @@ tray-system-update = Atualizar o sistema…
 notify-system = Há atualizações do sistema prontas
 notify-system-update = Atualizar
 help-system = Abre a janela na visualização Sistema
+settings-in-shell = As atualizações são ajustadas nas Configurações do Rivet Shell.
+settings-in-shell-open = Abrir Configurações

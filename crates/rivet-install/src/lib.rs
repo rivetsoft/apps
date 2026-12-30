@@ -41,6 +41,7 @@ pub mod signed;
 pub mod state;
 pub mod system;
 pub mod tools;
+pub mod tray;
 
 use std::sync::OnceLock;
 

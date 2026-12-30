@@ -82,6 +82,7 @@ mod toplevel;
 mod freebsd;
 mod tray;
 mod tray_ui;
+mod updates;
 mod ui;
 mod viz;
 mod wall;
@@ -110,9 +111,10 @@ const HELP_COLUMN: usize = 36;
 /// `--help`. The commands are typed as they are in every language; what each does comes from the
 /// catalog, in a column beside them (under a command too long to sit beside it).
 fn help() -> String {
-    let commands: [(&str, &str); 13] = [
+    let commands: [(&str, &str); 14] = [
         ("rivet-shell", t!("cli-help-start")),
         ("rivet-shell settings", t!("cli-help-settings")),
+        ("rivet-shell settings updates", t!("cli-help-settings-updates")),
         ("rivet-shell colors PICTURE", t!("cli-help-colors")),
         ("rivet-shell palette [NAME|none]", t!("cli-help-palette")),
         ("rivet-shell plugin list|available|install NAME|remove NAME", t!("cli-help-plugin")),
@@ -361,7 +363,13 @@ fn main() -> ExitCode {
         },
         // The file indexer, started by the shell as a helper (src/find.rs).
         Some(find::WORD) => rivet_search::serve(&args[1..]),
-        Some("settings") => settings_window(screenshot),
+        Some("settings") => {
+            // `rivet-shell settings updates`: Rivet Manager's Preferences comes here.
+            if args.get(1).is_some_and(|p| p == "updates") {
+                let _ = settings_app::OPEN_PAGE.set("Updates".into());
+            }
+            settings_window(screenshot)
+        }
         Some("greeter") => greeter::run(&args[1..]),
         Some("lock") => match screenshot {
             Some(p) => lock::screenshot(p),

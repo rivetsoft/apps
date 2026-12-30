@@ -540,3 +540,4 @@ system-download-failed = couldn't download the package list of { $repo }
 # $program is a program's name; $error is the system's own error text.
 system-run = couldn't run { $program }: { $error }
 system-run-failed = { $program } didn't say why
+error-no-program = couldn't find this program
