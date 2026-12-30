@@ -2,7 +2,8 @@
 //! the Rivet desktop around it, can do.
 //!
 //! - `org.freedesktop.impl.portal.Inhibit`: keep the screen awake (Softcore holds idle off,
-//!   as for a window that asks) and keep the computer from suspending (a logind lock).
+//!   as for a window that asks) and keep the computer from suspending (a logind lock), and a
+//!   monitor of the session's state, which is always running with no screen saver.
 //! - `org.freedesktop.impl.portal.GlobalShortcuts`: an app's shortcuts that work whichever
 //!   window has the keyboard, as Softcore bindings (`app_shortcuts.rs`).
 //! - `org.freedesktop.impl.portal.Wallpaper`: a picture as the wallpaper, through Rivet Shell.
@@ -73,6 +74,57 @@ impl Inhibit {
         let path = handle.to_string();
         self.holds.lock().unwrap().insert(path.clone(), held);
         let _ = server.at(&handle, Request { path, holds: self.holds.clone() }).await;
+    }
+
+    /// A session that hears whether the screen saver is on and whether the session is ending.
+    /// Softcore has no screen saver (Rivet Shell's lock screen is a program of its own) and
+    /// only leaves when a person tells it to, so the state is said once: running, screen on.
+    async fn create_monitor(&self, _handle: ObjectPath<'_>, session_handle: ObjectPath<'_>, _app_id: String, _window: String, #[zbus(object_server)] server: &zbus::ObjectServer, #[zbus(connection)] bus: &zbus::Connection) -> u32 {
+        if let Err(e) = server.at(&session_handle, MonitorSession { path: session_handle.to_string() }).await {
+            eprintln!("softcore portal: couldn't make a monitor: {e}");
+            return 2;
+        }
+        // Said after this answer, once xdg-desktop-portal knows the session.
+        let (bus, session) = (bus.clone(), session_handle.to_string());
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let Ok(emitter) = SignalEmitter::new(&bus, crate::portal::PATH) else { return };
+            let Ok(path) = ObjectPath::try_from(session.as_str()) else { return };
+            let _ = zbus::block_on(Inhibit::state_changed(&emitter, path, running()));
+        });
+        0
+    }
+
+    /// The app is fine with the session ending. Softcore never asks, so nothing waits on it.
+    async fn query_end_response(&self, _session_handle: ObjectPath<'_>) {}
+
+    #[zbus(signal)]
+    async fn state_changed(emitter: &SignalEmitter<'_>, session_handle: ObjectPath<'_>, state: HashMap<&str, Value<'_>>) -> zbus::Result<()>;
+}
+
+/// The monitor's state: no screen saver, and the session running (1; 2 and 3 are ending).
+fn running() -> HashMap<&'static str, Value<'static>> {
+    HashMap::from([("screensaver-active", Value::from(false)), ("session-state", Value::from(1u32))])
+}
+
+/// A monitor, until the app closes it.
+struct MonitorSession {
+    path: String,
+}
+
+#[zbus::interface(name = "org.freedesktop.impl.portal.Session")]
+impl MonitorSession {
+    async fn close(&self, #[zbus(object_server)] server: &zbus::ObjectServer, #[zbus(signal_emitter)] emitter: SignalEmitter<'_>) {
+        let _ = Self::closed(&emitter).await;
+        let _ = server.remove::<MonitorSession, _>(self.path.as_str()).await;
+    }
+
+    #[zbus(signal)]
+    async fn closed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
+
+    #[zbus(property, name = "version")]
+    fn version(&self) -> u32 {
+        1
     }
 }
 
@@ -254,16 +306,28 @@ pub struct Wallpaper;
 #[zbus::interface(name = "org.freedesktop.impl.portal.Wallpaper")]
 impl Wallpaper {
     #[zbus(name = "SetWallpaperURI")]
-    async fn set_wallpaper_uri(&self, _handle: ObjectPath<'_>, _app_id: String, _parent_window: String, uri: String, options: Dict) -> u32 {
+    async fn set_wallpaper_uri(&self, handle: ObjectPath<'_>, app_id: String, _parent_window: String, uri: String, options: Dict, #[zbus(connection)] bus: &zbus::Connection) -> u32 {
         let set_on = options.get("set-on").and_then(|v| String::try_from(v.clone()).ok()).unwrap_or_else(|| "both".into());
         // Rivet's lock screen is a program of its own choosing, with no picture to set.
         if set_on == "lockscreen" {
             return 2;
         }
         let Some(path) = uri_path(&uri) else { return 2 };
-        // Whether the app may is xdg-desktop-portal's to ask, before this is called. A preview
-        // (`show-preview`) there is none of: the desktop shows the picture at once.
         let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        // Without a preview, xdg-desktop-portal asks whether the app may before this is called.
+        // With one (`show-preview`) it leaves the asking here, so the person is asked every time:
+        // the picture is never put up without a yes.
+        let preview = options.get("show-preview").and_then(|v| bool::try_from(v.clone()).ok()).unwrap_or(false);
+        if preview {
+            match ask_wallpaper(bus, &handle, &app_id, &name).await {
+                Ok(true) => {}
+                Ok(false) => return 1,
+                Err(e) => {
+                    eprintln!("softcore portal: couldn't ask about the wallpaper: {e}");
+                    return 2;
+                }
+            }
+        }
         let set = blocking::unblock(move || {
             // A picture handed over in a passing file is kept, so the wallpaper outlives it.
             let keep = path.starts_with("/tmp/") || path.starts_with("/run/") || std::env::var("XDG_RUNTIME_DIR").is_ok_and(|r| path.starts_with(&r));
@@ -284,6 +348,22 @@ impl Wallpaper {
             2
         }
     }
+}
+
+/// Asks through Rivet Shell's portal (its Access question) whether the picture may become the
+/// wallpaper. Rivet Shell sets the wallpaper anyway, so without it there is nothing to ask with.
+async fn ask_wallpaper(bus: &zbus::Connection, handle: &ObjectPath<'_>, app_id: &str, name: &str) -> zbus::Result<bool> {
+    let app = if app_id.is_empty() { None } else { Some(rivet_xdg::launch::window_app(app_id).map(|a| a.name).unwrap_or_else(|| app_id.rsplit('.').next().unwrap_or(app_id).to_string())) };
+    let title = crate::t!("portal-wallpaper-ask", name = name).to_string();
+    let subtitle = match &app {
+        Some(app) => crate::t!("portal-wallpaper-asker", app = app.as_str()).to_string(),
+        None => crate::t!("portal-wallpaper-asker-unnamed").to_string(),
+    };
+    let mut options: HashMap<&str, Value<'_>> = HashMap::new();
+    options.insert("grant_label", Value::from(crate::t!("portal-wallpaper-set")));
+    let reply = bus.call_method(Some("org.freedesktop.impl.portal.desktop.rivetshell"), "/org/freedesktop/portal/desktop", Some("org.freedesktop.impl.portal.Access"), "AccessDialog", &(handle, app_id, "", title.as_str(), subtitle.as_str(), "", options)).await?;
+    let (response, _) = reply.body().deserialize::<(u32, HashMap<String, OwnedValue>)>()?;
+    Ok(response == 0)
 }
 
 #[cfg(test)]

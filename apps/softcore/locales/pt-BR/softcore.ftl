@@ -10,3 +10,7 @@ session-ask-windows = { $count ->
     }
 session-restore = Restaurar
 session-not-now = Agora não
+portal-wallpaper-ask = Definir “{ $name }” como papel de parede?
+portal-wallpaper-asker = { $app } quer mudar seu papel de parede.
+portal-wallpaper-asker-unnamed = Um app quer mudar seu papel de parede.
+portal-wallpaper-set = Definir Papel de Parede

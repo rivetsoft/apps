@@ -28,9 +28,9 @@ Three programs are backends, each with its own `.portal` file:
 | --- | --- | --- |
 | ScreenCast | Softcore | Softcore's own picker, a card for each display and window with a live picture. The stream ends when the app, the window or the asker goes. |
 | Screenshot, PickColor | Softcore | Softcore's own chooser (an area, a window or the display), or the focused display after Access asks once. A color is picked with a click. |
-| Inhibit | Softcore | Nothing: the screen stays awake while the app asks. |
+| Inhibit | Softcore | Nothing: the screen stays awake while the app asks. An app watching the session is told it's running and that no screen saver is on. |
 | GlobalShortcuts | Softcore | Nothing: each shortcut gets the keys its app suggests unless something has them already, or keys from a `bind.` line in Softcore's settings. |
-| Wallpaper | Softcore, through Rivet Shell | After Access asks, the picture becomes the wallpaper and the desktop's colors. Without Rivet Shell the app is told it couldn't be done. |
+| Wallpaper | Softcore, through Rivet Shell | "Set “picture” as your wallpaper?" every time an app offers a preview, else Access asks once; then the picture becomes the wallpaper and the desktop's colors. Without Rivet Shell the app is told it couldn't be done. |
 | Settings | Softcore | Nothing: apps go dark or light, take the accent, the font, the cursor and the clock (see [What apps get](#what-apps-get)). |
 | FileChooser | Rivet Files | Rivet Files' Open and Save window. |
 | AppChooser | Rivet Shell | "Open “file”": the apps that can open it, with the last one chosen selected. |
@@ -138,3 +138,9 @@ When an app gets no answer: `busctl --user list | grep portal` shows which backe
 running; `journalctl --user -u xdg-desktop-portal` says which backend it chose and why one
 failed; `rivet-shell portal` and `softcore portal` print what went wrong on their standard
 error, which the journal keeps.
+
+When GTK's dialogs still show up after an update: xdg-desktop-portal reads the first
+`softcore-portals.conf` it finds, and yours in `~/.config/xdg-desktop-portal` comes before the
+system's. One left by an older `softcore install` for one person still names `gtk`, and wins
+over the package's new one. Run `softcore install` again, which writes the current one, or
+delete yours to use the system's; then `systemctl --user restart xdg-desktop-portal`.
