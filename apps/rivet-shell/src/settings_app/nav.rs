@@ -28,7 +28,7 @@ pub(super) fn about(page: Page) -> &'static str {
     match page {
         Page::User => t!("set-nav-your-picture-and-the-place-the-weather-is-for"),
         Page::Accounts => t!("set-nav-accounts-every-rivet-app-can-use"),
-        Page::Passwords => t!("set-nav-the-passwords-apps-saved-and-when-they-lock"),
+        Page::Passwords => t!("set-nav-saved-passwords-and-when-they-lock"),
         Page::BurrowBubble => t!("set-nav-your-own-server-and-what-the-apps-sync-with-it"),
         Page::Profiles => t!("set-nav-your-setup-as-a-profile-export-it-import-one-or"),
         Page::Wallpaper => t!("set-nav-the-desktop-picture-and-how-a-new-one-appears"),
