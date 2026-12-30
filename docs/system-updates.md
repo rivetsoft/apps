@@ -97,6 +97,13 @@ rivetctl system-update --yes      # don't ask first
 rivetctl system-update on         # turn it on where it's off by default (off: turn it off)
 ```
 
+## Shell Settings
+
+With Rivet Manager installed, Rivet Shell's Settings has an Updates page for the system updates
+switch, the tray, how often it looks and the channel. It writes Manager's settings file one key at
+a time, leaving the other lines. Manager's Preferences link there when the installed Shell has
+`rivet-shell settings updates`, and keep their own controls otherwise.
+
 ## Checks
 
 `crates/rivet-install/src/system/tests.rs` runs the engine against stand-in programs (shell scripts

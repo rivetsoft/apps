@@ -24,6 +24,39 @@ pub fn path(program: &str) -> PathBuf {
     crate::places::config_home().join(program).join("settings")
 }
 
+/// Set one key in a settings file and leave every other line as it is, comments included: for a
+/// program changing another's file. Writes nothing after [hold].
+pub fn write_key(file: &Path, key: &str, value: impl std::fmt::Display) -> std::io::Result<()> {
+    if held() {
+        return Ok(());
+    }
+    let before = match std::fs::read_to_string(file) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e),
+    };
+    // Through a link, so a dotfiles folder keeps its file.
+    let file = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    if let Some(d) = file.parent() {
+        std::fs::create_dir_all(d)?;
+    }
+    let tmp = file.with_extension("rivet-new");
+    std::fs::write(&tmp, with_key(&before, key, &value.to_string()))?;
+    std::fs::rename(&tmp, &file)
+}
+
+fn with_key(text: &str, key: &str, value: &str) -> String {
+    let new = format!("{key}={}", value.replace(['\n', '\r'], " "));
+    let is = |l: &str| !l.trim_start().starts_with('#') && l.split_once('=').is_some_and(|(k, _)| k.trim() == key);
+    let mut lines: Vec<&str> = text.lines().collect();
+    // The last line of a key is the one that counts.
+    match lines.iter().rposition(|l| is(l)) {
+        Some(i) => lines[i] = &new,
+        None => lines.push(&new),
+    }
+    lines.iter().map(|l| format!("{l}\n")).collect()
+}
+
 /// The lines of one settings file, in the order they were read or set.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Settings {
@@ -159,6 +192,13 @@ impl Settings {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn one_key_changes_and_the_rest_stays() {
+        let text = "# mine\ntray=true\nfuture=1\n# tray=no\n";
+        assert_eq!(super::with_key(text, "tray", "false"), "# mine\ntray=false\nfuture=1\n# tray=no\n");
+        assert_eq!(super::with_key(text, "notify", "false"), format!("{text}notify=false\n"));
+    }
+
     use super::*;
 
     #[test]

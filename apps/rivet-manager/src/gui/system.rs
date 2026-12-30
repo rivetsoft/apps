@@ -86,6 +86,18 @@ impl SystemPage {
         page
     }
 
+    /// The settings changed elsewhere: whether system updates are Manager's job is read again.
+    pub fn reload(&mut self) {
+        if let Some(p) = self.platform.as_ref().filter(|_| !self.sample) {
+            let on = system::enabled(p);
+            let turned_on = on && !self.on;
+            self.on = on;
+            if turned_on {
+                self.check();
+            }
+        }
+    }
+
     /// The System view is among the views.
     pub fn shown(&self) -> bool {
         self.on && self.platform.is_some()

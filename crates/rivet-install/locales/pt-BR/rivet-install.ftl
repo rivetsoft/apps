@@ -385,3 +385,4 @@ system-no-repos = o pacman não lista nenhum repositório
 system-download-failed = não foi possível baixar a lista de pacotes de { $repo }
 system-run = não foi possível executar { $program }: { $error }
 system-run-failed = { $program } não disse o motivo
+error-no-program = não foi possível encontrar este programa

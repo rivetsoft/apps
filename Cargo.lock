@@ -4979,6 +4979,7 @@ dependencies = [
  "rivet-ext",
  "rivet-i18n",
  "rivet-icons",
+ "rivet-install",
  "rivet-kit",
  "rivet-lockscreen",
  "rivet-look",

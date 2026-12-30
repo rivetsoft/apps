@@ -63,8 +63,12 @@ mod shortcuts;
 mod softcore_page;
 mod startup_page;
 mod login_page;
+mod updates_page;
 mod weather_opts;
 mod window_look;
+
+/// The page asked for on the command line.
+pub static OPEN_PAGE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-shell", retro: include_str!("../data/rivet-shell.svg"), modern: include_str!("../data/rivet-shell-modern.svg") };
 
@@ -117,6 +121,8 @@ enum Page {
     PenTouch,
     /// High contrast, the text size for every app and less motion.
     Accessibility,
+    /// Updates: only there with Rivet Manager.
+    Updates,
     /// The login screen: only there with Rivet Greeter.
     LoginScreen,
     /// What opens at sign-in: only there where the session runs it.
@@ -135,7 +141,7 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 36] = [Page::User, Page::Accounts, Page::Passwords, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Printers, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Privacy, Page::Startup, Page::LoginScreen, Page::Displays, Page::Keyboard, Page::Mouse, Page::Touchpad, Page::PenTouch, Page::Accessibility, Page::DateTime, Page::Region, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
+    const ALL: [Page; 37] = [Page::User, Page::Accounts, Page::Passwords, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Printers, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Privacy, Page::Startup, Page::LoginScreen, Page::Updates, Page::Displays, Page::Keyboard, Page::Mouse, Page::Touchpad, Page::PenTouch, Page::Accessibility, Page::DateTime, Page::Region, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
     /// The pages in the sidebar's order, as shown there.
     fn in_order() -> Vec<Page> {
         nav::GROUPS.iter().flat_map(|(_, pages)| pages.iter().copied()).filter(|p| p.shown()).collect()
@@ -145,12 +151,12 @@ impl Page {
     /// that isn't running or for programs that aren't installed. Screenshots show every one.
     fn shown(self) -> bool {
         use std::sync::OnceLock;
-        static HAS: OnceLock<[bool; 8]> = OnceLock::new();
+        static HAS: OnceLock<[bool; 9]> = OnceLock::new();
         let has = |i: usize| {
             HAS.get_or_init(|| {
                 let shot = std::env::args().any(|a| a == "--screenshot");
                 let there = |cmd: &str| shot || crate::browser::on_path(cmd).is_some();
-                [there("nmcli"), there("bluetoothctl") && (shot || std::fs::read_dir("/sys/class/bluetooth").is_ok_and(|mut d| d.next().is_some())), there("pactl"), shot || crate::vpn::any_installed(), shot || crate::region::available(), shot || crate::keyring::installed(), shot || startup_page::available(), shot || crate::login_screen::program().is_some()]
+                [there("nmcli"), there("bluetoothctl") && (shot || std::fs::read_dir("/sys/class/bluetooth").is_ok_and(|mut d| d.next().is_some())), there("pactl"), shot || crate::vpn::any_installed(), shot || crate::region::available(), shot || crate::keyring::installed(), shot || startup_page::available(), shot || crate::login_screen::program().is_some(), shot || crate::updates::manager().is_some()]
             })[i]
         };
         match self {
@@ -166,6 +172,7 @@ impl Page {
             Page::Passwords => has(5),
             Page::Startup => has(6),
             Page::LoginScreen => has(7),
+            Page::Updates => has(8),
             _ => true,
         }
     }
@@ -197,6 +204,7 @@ impl Page {
             Page::Privacy => Ok("settings-privacy"),
             Page::Startup => Ok("settings-startup-apps"),
             Page::LoginScreen => Ok("settings-login-screen"),
+            Page::Updates => Ok("settings-updates"),
             Page::Displays => Ok("settings-displays"),
             Page::Accessibility => Ok("settings-accessibility"),
             Page::Keyboard => Ok("settings-keyboard"),
@@ -267,6 +275,7 @@ pub struct SettingsApp {
     region: region_page::State,
     startup: startup_page::State,
     login: login_page::State,
+    updates: updates_page::State,
     inputs: inputs::Inputs,
     apps: Vec<DesktopApp>,
     /// The wallpaper folder's pictures and thumbnails.
@@ -482,8 +491,9 @@ impl SettingsApp {
         let shot_mode = shot.is_some();
         // Checks: RIVET_SHELL_PAGE=Dock opens on that page; without it the window opens on the
         // overview of every page, as it does for a person. Appearance/Icons opens one of its parts.
-        let home = std::env::var("RIVET_SHELL_PAGE").is_err();
-        let link = std::env::var("RIVET_SHELL_PAGE").unwrap_or_default();
+        let asked = std::env::var("RIVET_SHELL_PAGE").ok().or_else(|| OPEN_PAGE.get().cloned());
+        let home = asked.is_none();
+        let link = asked.unwrap_or_default();
         let whole = Page::ALL.into_iter().any(|x| x.english().eq_ignore_ascii_case(link.trim()));
         let (named, part) = if whole { (link.as_str(), "") } else { link.split_once('/').unwrap_or((&link, "")) };
         let page = Page::ALL.into_iter().find(|x| x.english().eq_ignore_ascii_case(named.trim()) && x.shown()).unwrap_or_default();
@@ -524,6 +534,7 @@ impl SettingsApp {
             region: region_page::State::new(shot_mode),
             startup: startup_page::State::new(shot_mode),
             login: login_page::State::new(shot_mode),
+            updates: updates_page::State::new(shot_mode),
             inputs: inputs::Inputs::new(),
             // Checks: RIVET_SHELL_ACCOUNTS=add opens Add Account on the Online Accounts page.
             // Checks: RIVET_SHELL_CLOUD=none shows a computer not paired yet, =off paired with sync off.
@@ -825,6 +836,7 @@ impl eframe::App for SettingsApp {
                         Page::Region => self.region_page(ui),
                         Page::Startup => self.startup_page(ui),
                         Page::LoginScreen => self.login_page(ui),
+                        Page::Updates => self.updates_page(ui),
                         Page::Idle => self.idle_page(ui),
                         Page::Plugins => self.plugins_page(ui),
                         Page::Softcore => self.softcore_page(ui, accent),

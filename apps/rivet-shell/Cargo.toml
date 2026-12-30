@@ -17,6 +17,8 @@ rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look", features = ["app-icons"] }
 softcore-settings = { path = "../softcore/crates/softcore-settings" }
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
+# The Updates page reads and writes Rivet Manager's settings.
+rivet-install = { path = "../../crates/rivet-install" }
 rivet-i18n = { path = "../../crates/rivet-i18n" }
 # The processor, memory and battery, read as Rivet Gauge reads them.
 rivet-meter = { path = "../../crates/rivet-meter" }

@@ -355,9 +355,45 @@ pub struct ManagerApp {
     building: building::Building,
     /// The question before closing over an install or a system update.
     closing: closing::Closing,
+    /// Rivet Shell, when its Settings has the Updates page: those choices are made there.
+    shell_updates: Option<PathBuf>,
+    /// The settings file's time when last read, and when it was last looked at: Shell
+    /// Settings, rivetctl or a person may change it under an open window.
+    s_mtime: Option<std::time::SystemTime>,
+    s_checked: f64,
+}
+
+/// Rivet Shell, when it's one that has `rivet-shell settings updates`.
+fn shell_with_updates() -> Option<PathBuf> {
+    let shell = rivet_xdg::launch::rivet_program("rivet-shell")?;
+    let help = std::process::Command::new(&shell).arg("--help").stdin(std::process::Stdio::null()).output().ok()?;
+    String::from_utf8_lossy(&help.stdout).contains("rivet-shell settings updates").then_some(shell)
+}
+
+fn settings_mtime() -> Option<std::time::SystemTime> {
+    std::fs::metadata(settings::path()).and_then(|m| m.modified()).ok()
 }
 
 impl ManagerApp {
+    /// Take in what was changed elsewhere, so it isn't written over.
+    fn reload_settings(&mut self, ctx: &egui::Context) {
+        let now = ctx.input(|i| i.time);
+        if self.shot.is_some() || now - self.s_checked < 1.0 || ctx.input(|i| i.pointer.any_down()) {
+            return;
+        }
+        self.s_checked = now;
+        let m = settings_mtime();
+        if m != self.s_mtime {
+            self.s_mtime = m;
+            let channel = self.s.channel;
+            self.s = Settings::load();
+            self.system.reload();
+            if self.s.channel != channel {
+                self.refresh_rows();
+            }
+        }
+    }
+
     pub fn new(cc: &eframe::CreationContext, screenshot: Option<PathBuf>, raise: Arc<AtomicBool>, goto: Arc<std::sync::atomic::AtomicU8>) -> ManagerApp {
         let mut s = Settings::load();
         let demo = screenshot.is_some();
@@ -378,6 +414,10 @@ impl ManagerApp {
         };
         let mut app = ManagerApp {
             s,
+            // Checks: RIVET_MANAGER_SHELL=1 shows Settings as it is beside Rivet Shell.
+            shell_updates: if demo { std::env::var_os("RIVET_MANAGER_SHELL").map(|_| PathBuf::from("rivet-shell")) } else { shell_with_updates() },
+            s_mtime: settings_mtime(),
+            s_checked: 0.0,
             look: LiveLook::new(),
             icons: IconTheme::new(&icons::detect_system_theme()),
             shot: screenshot.map(rivet_kit::Shot::new),
@@ -1485,6 +1525,26 @@ impl ManagerApp {
                 ui.add(egui::Label::new(RichText::new(text).small().color(weak)).wrap());
             };
             match page {
+                SettingsPage::Updates if self.shell_updates.is_some() => {
+                    prefs::card(ui, t!("page-updates"), |ui| {
+                        hint(ui, t!("settings-in-shell"));
+                        ui.add_space(6.0);
+                        if ui.add(egui::Button::new(t!("settings-in-shell-open")).corner_radius(r_button())).clicked()
+                            && self.shot.is_none()
+                            && let Some(shell) = &self.shell_updates
+                            && let Err(e) = rivet_xdg::launch::spawn(shell, &["settings".into(), "updates".into()])
+                        {
+                            self.error = Some(e);
+                        }
+                    });
+                    if crate::catalog::builds_here() {
+                        prefs::card(ui, t!("settings-source"), |ui| {
+                            ui.checkbox(&mut self.s.build_from_source, t!("settings-build-source"));
+                            hint(ui, t!("settings-build-hint"));
+                            self.build_files(ui);
+                        });
+                    }
+                }
                 SettingsPage::Updates => {
                     prefs::card(ui, t!("settings-tray"), |ui| {
                         ui.checkbox(&mut self.s.tray, t!("settings-keep-in-tray"));
@@ -2001,6 +2061,10 @@ impl eframe::App for ManagerApp {
         if self.raise.swap(false, Ordering::Relaxed) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
+        self.reload_settings(&ctx);
+        if self.shot.is_none() {
+            ctx.request_repaint_after(std::time::Duration::from_secs(2));
         }
         self.poll();
         self.system.poll();

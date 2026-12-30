@@ -389,7 +389,7 @@ busy	status	Working	process-working
 offline	status	Offline	network-offline	fine
 blocked	status	Blocked	action-unavailable	fine
 new-badge	status	New
-update-available	status	Update Available	software-update-available	fine
+update-available	status	Update Available	software-update-available,s:update	fine
 installing	status	Installing		dense,fine
 installed	status	Installed		fine
 pending	status	Pending
