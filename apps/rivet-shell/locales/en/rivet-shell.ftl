@@ -1978,7 +1978,7 @@ set-look-opts-radius-pt = { $n } pt
 
 set-nav-your-picture-and-the-place-the-weather-is-for = Your picture, and the place the weather is for
 set-nav-accounts-every-rivet-app-can-use = Accounts every Rivet app can use
-set-nav-the-passwords-apps-saved-and-when-they-lock = The passwords apps saved, and when they lock
+set-nav-saved-passwords-and-when-they-lock = Saved passwords, and when they lock
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Your own server, and what the apps sync with it
 set-nav-your-setup-as-a-profile-export-it-import-one-or = Your setup, saved to a file: export it, import one, or keep it on Burrow Bubble
 set-nav-the-desktop-picture-and-how-a-new-one-appears = The desktop picture and how a new one appears
@@ -3182,8 +3182,9 @@ set-passwords-reading = Reading your saved passwords…
 set-passwords-the-keyring-isnt-running = Couldn't reach Rivet Lockbox.
 # { $other } is the other keyring program's name, such as gnome-keyring-daemon.
 set-passwords-other-keyring-answers = { $other } answers for saved passwords now, so apps don't save new ones here.
-set-passwords-import-its-passwords = Import Its Passwords
-set-passwords-importing = Importing… its own window may ask for its password.
+set-passwords-import-passwords = Import Passwords
+# { $other } is the other keyring program's name.
+set-passwords-importing = Importing… { $other } may ask for its password in its own window.
 set-passwords-imported-counts = Imported: { $added }. Already here: { $here }.
 set-passwords-search = Search passwords
 set-passwords-none-yet = No saved passwords yet. They show up here when an app saves one.
@@ -3200,7 +3201,7 @@ set-passwords-apps-will-ask-for-it-again = The app that saved it will ask for it
 set-passwords-copied-cleared-in-30-seconds = Copied. It leaves the clipboard in 30 seconds.
 # { $date } is a date.
 set-passwords-changed-date = Changed { $date }
-set-passwords-that-didnt-work = That didn't work
+set-passwords-that-didnt-work = That didn't work. Try again.
 set-passwords-change-password = Change Password
 set-passwords-lock-now = Lock Now
 set-passwords-lock-when-the-screen-locks = Lock when the screen locks

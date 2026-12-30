@@ -129,11 +129,11 @@ impl SettingsApp {
         section(ui, "Saved passwords", &mut |ui| {
             if !status.serving && !status.other.is_empty() {
                 hint(ui, &t!("set-passwords-other-keyring-answers", other = status.other.as_str()));
-                if controls::button_if(ui, !importing, controls::Icon::Download, t!("set-passwords-import-its-passwords")).clicked() {
+                if controls::button_if(ui, !importing, controls::Icon::Download, t!("set-passwords-import-passwords")).clicked() {
                     import = true;
                 }
                 if importing {
-                    quiet(ui, t!("set-passwords-importing"));
+                    quiet(ui, &t!("set-passwords-importing", other = status.other.as_str()));
                 }
                 if let Some((added, here)) = imported {
                     quiet(ui, &t!("set-passwords-imported-counts", added = added as i64, here = here as i64));
@@ -200,7 +200,7 @@ impl SettingsApp {
             }
             if let Some(e) = &error {
                 ui.add_space(4.0);
-                ui.add(egui::Label::new(egui::RichText::new(format!("{}. {e}", t!("set-passwords-that-didnt-work"))).size(12.0 * rivet_look::fonts::scale()).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(format!("{} {e}", t!("set-passwords-that-didnt-work"))).size(12.0 * rivet_look::fonts::scale()).color(rivet_look::theme::status(ui.ctx()).danger)).wrap());
             }
         });
 

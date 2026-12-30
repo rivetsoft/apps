@@ -1,7 +1,7 @@
 # Rivet Lockbox
 
 <!-- copy:lead -->
-**Keeps your secrets. Unlike your coworkers.** The Secret Service your apps already speak, with every collection encrypted on disk and locked before the computer sleeps.
+**Keeps your secrets. Unlike your coworkers.** Keeps the passwords your apps save, encrypted on disk, unlocked when you log in and locked before the computer sleeps.
 <!-- /copy:lead -->
 
 Rivetsoft's own keyring. Apps keep passwords, tokens and keys in it through the freedesktop
