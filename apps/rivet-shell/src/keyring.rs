@@ -452,6 +452,17 @@ pub fn unlock(id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Copies every password from the keyring that answers now into Rivet Lockbox, asking for
+/// that keyring's password through its own window: (added, already here).
+pub fn import() -> Result<(u32, u32), String> {
+    let c = Connection::session().map_err(|e| e.to_string())?;
+    let m = c.call_method(Some(NAME), PATH, Some(NAME), "Import", &()).map_err(|e| match e {
+        zbus::Error::MethodError(_, Some(why), _) => why,
+        e => e.to_string(),
+    })?;
+    m.body().deserialize().map_err(|e| e.to_string())
+}
+
 /// Locks every collection.
 pub fn lock_all() -> Result<(), String> {
     let c = Connection::session().map_err(|e| e.to_string())?;

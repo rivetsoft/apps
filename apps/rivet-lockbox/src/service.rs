@@ -115,7 +115,7 @@ struct PendingPrompt {
 }
 
 #[derive(Clone)]
-pub(crate) enum Job {
+enum Job {
     /// Collections to unlock, and the objects the caller asked for, which the result lists.
     Unlock {
         collections: Vec<String>,
@@ -724,6 +724,30 @@ async fn complete(conn: &Connection, p: &str, dismissed: bool, result: OwnedValu
     let _ = conn.object_server().remove::<PromptObj, _>(p).await;
 }
 
+/// Makes sure the login collection is there and unlocked, asking the person when it isn't:
+/// Some(whether it was unlocked or made now), or None when they said no. `id` names the
+/// question for the prompter; `app` is who it's for.
+pub(crate) fn open_login(shared: &Shared, conn: &Connection, agent: Option<prompt::Agent>, id: &str, app: &str) -> Option<bool> {
+    let job = match shared.keyring().get(crate::keyring::LOGIN) {
+        None => Job::Create { label: "Login".into(), alias: "default".into() },
+        Some(c) if c.locked() => Job::Unlock { collections: vec![crate::keyring::LOGIN.to_string()], objects: Vec::new() },
+        Some(_) => return Some(false),
+    };
+    let agent = agent.or_else(|| wait_for_agent(shared, conn));
+    let mut pr = Prompter::start(agent, id)?;
+    match work(shared, &mut pr, &job, app)? {
+        Done::Unlocked(_) | Done::Created(_) => Some(true),
+        Done::Changed => None,
+    }
+}
+
+/// The unique name that owns a bus name, or empty.
+pub(crate) async fn owner(conn: &Connection, name: &str) -> String {
+    let Ok(proxy) = zbus::fdo::DBusProxy::new(conn).await else { return String::new() };
+    let Ok(n) = zbus::names::BusName::try_from(name) else { return String::new() };
+    proxy.get_name_owner(n).await.map(|o| o.to_string()).unwrap_or_default()
+}
+
 /// Started by an app's call at login, the daemon can be asked before Rivet Shell has registered:
 /// it gets 3 seconds, unless a prompter program is set.
 pub(crate) fn wait_for_agent(shared: &Shared, conn: &Connection) -> Option<prompt::Agent> {
@@ -773,13 +797,13 @@ fn run(shared: Arc<Shared>, conn: Connection, p: String, job: Job, app: String, 
     });
 }
 
-pub(crate) enum Done {
+enum Done {
     Unlocked(Vec<String>),
     Created(String),
     Changed,
 }
 
-pub(crate) fn work(shared: &Shared, pr: &mut Prompter, job: &Job, app: &str) -> Option<Done> {
+fn work(shared: &Shared, pr: &mut Prompter, job: &Job, app: &str) -> Option<Done> {
     match job {
         Job::Unlock { collections, .. } => {
             let mut unlocked = Vec::new();
@@ -917,6 +941,29 @@ impl OwnObj {
             return Err(fdo(zbus::fdo::Error::InvalidArgs("no such collection".into())));
         }
         new_prompt(&self.shared, conn, sender(&hdr), Job::Change { collection: collection.to_string() }).await
+    }
+
+    /// Moves every password over from the keyring that answers as the Secret Service now, as its
+    /// client: (added, already here). Its own prompt unlocks it; Rivet Lockbox's unlocks (or
+    /// makes) the login collection first.
+    async fn import(&self, #[zbus(header)] hdr: Header<'_>, #[zbus(connection)] conn: &Connection) -> Result<(u32, u32)> {
+        let other = owner(conn, crate::import::SECRETS_NAME).await;
+        if other.is_empty() || other == conn.unique_name().map(|n| n.to_string()).unwrap_or_default() {
+            return Err(fdo(zbus::fdo::Error::Failed("no other keyring answers as the Secret Service".into())));
+        }
+        let (shared, c, who) = (self.shared.clone(), conn.clone(), sender(&hdr));
+        let app = app_name(conn, &who).await;
+        let agent = shared.agent(conn);
+        let opened = blocking::unblock(move || open_login(&shared, &c, agent, &format!("{OWN_PATH}/import"), &app)).await;
+        let Some(opened) = opened else { return Err(fdo(zbus::fdo::Error::Failed("the keyring stayed locked".into()))) };
+        let found = crate::import::read_all(conn, &other).await.map_err(|e| fdo(zbus::fdo::Error::Failed(e)))?;
+        let shared = self.shared.clone();
+        let counts = blocking::unblock(move || crate::import::add(&shared, found)).await.map_err(|e| fdo(zbus::fdo::Error::Failed(e)))?;
+        sync(conn, &self.shared).await;
+        if opened {
+            announce(conn, &self.shared, &[crate::keyring::LOGIN.to_string()]).await;
+        }
+        Ok(counts)
     }
 
     /// Makes the caller the prompter that draws password questions

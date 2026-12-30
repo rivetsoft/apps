@@ -265,7 +265,9 @@ An agent gets the same fields as `Ask`'s arguments and writes only the answer.
 - `RegisterPrompter(o)`: the caller draws password questions from now on (see Prompts).
 - `ChangePassword(s collection)`: a prompt object; prompted, it asks for the collection's
   password and a new one and re-wraps its key. `Completed`'s result is true once changed.
-- `Lock` (every collection), `Import(source)` (below),
+- `Import`: moves every password over from the keyring that answers now (below): (added,
+  already here).
+- `Lock` (every collection),
   `Reload` (settings changed).
 
 ## Login, the lock screen and password changes
@@ -406,9 +408,11 @@ files or code.
   its own prompt), and adds each item to Rivet Lockbox's login collection with its label,
   attributes, content type and secret. An item already here with the same attributes is skipped,
   so importing twice doesn't double anything. The count imported and skipped is reported.
-- Afterwards Settings explains the switch in one line and offers to turn the other one off for
-  this person (`systemctl --user mask` of its units, which is undone the same way), after
-  which Rivet Lockbox takes the name at its next start.
+- `rivet-lockbox import` and Settings' Import Passwords run it. Turning the other keyring
+  off is left to the person for now (its units differ by distribution); the moment it leaves
+  the bus, Rivet Lockbox takes the name. Offering `systemctl --user mask` of its units from
+  Settings comes later.
+- Tested against a real GNOME Keyring on a private bus, as a client only.
 - KWallet only answers through the Secret Service when its Secret Service option is on; when it
   isn't, Import says so. Its own API is out of scope.
 

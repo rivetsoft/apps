@@ -6,7 +6,7 @@
 
 mod common;
 
-use common::{Bus, files_in, have_python_secret};
+use common::{Bus, files_in, have, have_python_secret};
 use std::time::{Duration, Instant};
 
 /// Asks for a new password for the login collection and prints the prompt's Completed.
@@ -348,4 +348,45 @@ fn the_secret_portal_gives_each_app_its_own_secret() {
     // Anyone but the portal gets nothing.
     let other = run("other", &["org.example.Notes"]);
     assert_eq!(other[0], ("2".to_string(), String::new()));
+}
+
+#[test]
+fn import_copies_from_the_keyring_that_answers() {
+    let Some(mut bus) = Bus::new("import") else { return };
+    if !have("gnome-keyring-daemon", "--version") {
+        eprintln!("skipped: needs gnome-keyring-daemon to import from");
+        return;
+    }
+    // GNOME Keyring answers first, its login keyring unlocked with a password on standard input.
+    let mut gk = bus.command("gnome-keyring-daemon").args(["--unlock", "--foreground", "--components=secrets"]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
+    {
+        use std::io::Write;
+        let mut stdin = gk.stdin.take().unwrap();
+        stdin.write_all(b"gnome password").unwrap();
+    }
+    bus.wait_for("org.freedesktop.secrets");
+    for (account, secret) in [("one", "first secret"), ("two", "second secret")] {
+        let out = bus.secret_tool(&["store", "--label", &format!("Test {account}"), "service", "rivet-import", "account", account], Some(secret));
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    }
+    bus.start();
+    let status = String::from_utf8_lossy(&bus.lockbox(&["status"]).stdout).into_owned();
+    assert!(!status.contains("Rivet Lockbox answers as the Secret Service."), "{status}");
+
+    // Rivet Lockbox makes its login collection, then copies both.
+    bus.answers(&["lockbox password"]);
+    let out = bus.lockbox(&["import"]);
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "Imported 2, skipped 0 already here", "{}", String::from_utf8_lossy(&out.stderr));
+    let out = bus.lockbox(&["import"]);
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "Imported 0, skipped 2 already here", "{}", String::from_utf8_lossy(&out.stderr));
+
+    // GNOME Keyring goes; Rivet Lockbox takes the name and has them.
+    gk.kill().unwrap();
+    gk.wait().unwrap();
+    let start = Instant::now();
+    while !String::from_utf8_lossy(&bus.lockbox(&["status"]).stdout).contains("Rivet Lockbox answers as the Secret Service.") {
+        assert!(start.elapsed() < Duration::from_secs(10), "Rivet Lockbox didn't take the name");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(bus.lookup(&["service", "rivet-import", "account", "two"]).as_deref(), Some("second secret"));
 }

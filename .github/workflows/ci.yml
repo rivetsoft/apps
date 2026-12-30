@@ -59,7 +59,7 @@ jobs:
       - name: Install file-type database, keyboard and password libraries
         if: runner.environment == 'github-hosted'
         timeout-minutes: 10
-        run: sh utilities/lib/ci-apt.sh shared-mime-info libxkbcommon-dev libpam0g-dev mold dbus-daemon libsecret-tools python3-gi gir1.2-secret-1
+        run: sh utilities/lib/ci-apt.sh shared-mime-info libxkbcommon-dev libpam0g-dev mold dbus-daemon libsecret-tools python3-gi gir1.2-secret-1 gnome-keyring
 
       - name: Link with mold
         run: if command -v mold >/dev/null; then echo "RUSTFLAGS=-C link-arg=-fuse-ld=mold" >> "$GITHUB_ENV"; fi

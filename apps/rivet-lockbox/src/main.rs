@@ -3,6 +3,7 @@
 //! design is docs/keyring.md.
 
 mod handoff;
+mod import;
 mod keyring;
 mod portal;
 mod prompt;
@@ -17,11 +18,12 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use zbus::fdo::{RequestNameFlags, RequestNameReply};
 
-const USAGE: &str = "Usage: rivet-lockbox [serve | status | lock]
+const USAGE: &str = "Usage: rivet-lockbox [serve | status | lock | import]
 
   serve    Run the keyring (what the session starts)
   status   Show whether it answers as the Secret Service, and each collection
-  lock     Lock every collection";
+  lock     Lock every collection
+  import   Copy every password from the keyring that answers now into Rivet Lockbox";
 
 fn main() -> ExitCode {
     rivet_lockbox_store::harden_process();
@@ -30,6 +32,7 @@ fn main() -> ExitCode {
         None | Some("serve") => zbus::block_on(serve()),
         Some("status") => zbus::block_on(status()),
         Some("lock") => zbus::block_on(lock()),
+        Some("import") => zbus::block_on(import()),
         // Run by pam_rivet_lockbox.so as the person, with passwords on standard input.
         Some("login") => data_dir().and_then(handoff::login),
         Some("rewrap") => data_dir().and_then(handoff::rewrap),
@@ -166,6 +169,16 @@ async fn status() -> Result<(), String> {
     for (id, label, locked) in cols {
         println!("{id}\t{label}\t{}", if locked { "locked" } else { "unlocked" });
     }
+    Ok(())
+}
+
+async fn import() -> Result<(), String> {
+    let conn = zbus::Connection::session().await.map_err(|e| format!("can't reach the session bus: {e}"))?;
+    let (added, skipped): (u32, u32) = own_proxy(&conn).await?.call("Import", &()).await.map_err(|e| match e {
+        zbus::Error::MethodError(_, Some(why), _) => why,
+        e => e.to_string(),
+    })?;
+    println!("Imported {added}, skipped {skipped} already here");
     Ok(())
 }
 
