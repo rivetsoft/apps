@@ -207,7 +207,8 @@ flowchart TB
   Shell -->|"softcore msg, softcore settings"| compositor
   anyapp -->|"FileChooser"| portal
   portal -->|"backend"| files
-  portal -->|"ScreenCast, Screenshot backend"| compositor
+  portal -->|"ScreenCast, Screenshot, Settings backend"| compositor
+  portal -->|"AppChooser, Access, Print, Notification…<br/>(rivet-shell portal)"| Shell
 ```
 
 - **Shell plugins.** An app joins the shell through a plugin whose program is the app itself,
@@ -223,8 +224,8 @@ flowchart TB
     `com.canonical.dbusmenu` to the shell's App Menu item.
   - **Media:** players reach Now Playing through MPRIS.
 - **The portal.** Every app opens and saves through xdg-desktop-portal (`rivet_look::chooser`).
-  Rivet Files can be the portal's file chooser for the whole desktop, and Softcore is its backend
-  for screen sharing and screenshots.
+  In a Softcore session its backends are Rivetsoft's (Softcore's, Rivet Files' and Rivet
+  Shell's), all but the keyring's. [The desktop portal](portal.md) says which answers what.
 - **Softcore.** The shell asks `softcore msg` about workspaces and windows, as it asks `niri msg`
   on niri. The shell's Settings draws Softcore's page from `softcore settings describe`, so
   Softcore owns its own settings file.

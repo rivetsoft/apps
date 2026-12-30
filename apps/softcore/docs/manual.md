@@ -1194,8 +1194,9 @@ Qt, Firefox, Chromium and Electron apps fit in without settings of their own:
   the desktop's colors when they are followed (`~/.config/rivet/colors.css`, then the GTK
   color files), else the `accent` setting. The contrast is high when the GTK theme is a
   high-contrast one. Softcore looks again every two seconds and tells apps what changed, so
-  a new wallpaper or light for dark recolors running apps at once. GTK's own backend comes
-  after Softcore's for what only GTK knows, such as fonts.
+  a new wallpaper or light for dark recolors running apps at once. GNOME's own keys (the
+  font, the cursor, the clock, the icon theme and the title bar buttons) come from your
+  settings too.
 - **Screenshots** (the Screenshot portal). An app that lets you choose gets Softcore's own
   chooser: drag out an area, click a window, or press Enter for the whole display; S and W
   take the display or the window under the pointer; Esc says no. An app that asks for the
@@ -1234,29 +1235,11 @@ softcore msg inhibit-idle                      # keeps the screen awake until Ct
 
 ### Which backend answers what
 
-Every interface xdg-desktop-portal has is named in `softcore-portals.conf`, so none falls to
-whatever backend happens to be installed:
-
-| Interface | Answered by | Why |
-| --- | --- | --- |
-| ScreenCast | Softcore | Only the compositor sees the screen; its own picker. |
-| Screenshot (and PickColor) | Softcore | Its own chooser, drawn over everything. |
-| Settings | Softcore, then GTK | Dark or light, the accent and the contrast are Rivet's; GTK's come after for fonts and GNOME's own keys. |
-| Inhibit | Softcore | Idle is Softcore's to hold off; suspending is logind's. |
-| GlobalShortcuts | Softcore | Keys are Softcore's before any window's. |
-| Wallpaper | Softcore, through Rivet Shell | The wallpaper is Rivet Shell's. |
-| FileChooser | Rivet Files, then GTK | Files is the Open and Save window when installed. |
-| AppChooser | GTK | Rivet has no "Open with" window of its own yet. |
-| Notification | GTK | It passes notifications on to the desktop's notification service, which is Rivet Shell's. |
-| Access, Account, Email, Print, DynamicLauncher | GTK | Dialogs Rivet has no window of its own for. Access is the "Allow this app to…?" question the other portals ask. |
-| Secret | Rivet Lockbox, else GNOME Keyring, else oo7 | The keyring the system has; Rivet's apps keep their secrets in the same one. |
-| Background | none | Running apps in the background without a window isn't tracked yet; sandboxed apps asking are told no. |
-| Lockdown | none | No locked-down settings; everything is allowed. |
-| RemoteDesktop, Clipboard, InputCapture | none | Remote control and sharing input aren't built. |
-| Usb | none | Not built. |
-
-To change one, copy `softcore-portals.conf` to `~/.config/xdg-desktop-portal/` and edit the
-line; xdg-desktop-portal reads yours first.
+Every interface xdg-desktop-portal has is named in `softcore-portals.conf`, and each goes to
+Softcore, Rivet Shell, Rivet Files or Rivet Lockbox. Only the keyring (Secret) falls back to
+GNOME Keyring or oo7, where Lockbox isn't installed. [The desktop portal](../../../docs/portal.md) is the
+one reference: who answers what, the ones left out on purpose and why, what each kind of app
+gets, and how to check it.
 
 A stream gets a frame when what it shows changes, at most 30 a second, and one a second
 when nothing does. Frames are copied from the GPU into the stream's memory once, which is

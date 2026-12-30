@@ -189,7 +189,10 @@ pub fn run(args: &[String], remove: bool) -> i32 {
         return 1;
     }
     if !remove {
-        println!("{}", if system { "\nSoftcore is in the login manager's list of sessions from the next time you log out." } else { "\nThis takes effect the next time Softcore starts on displays of its own.\nTo install Softcore for everyone and list it in the login manager: sudo softcore install --system" });
+        println!(
+            "{}",
+            if system { "\nSoftcore is in the login manager's list of sessions from the next time you log out." } else { "\nThis takes effect the next time Softcore starts on displays of its own.\nTo install Softcore for everyone and list it in the login manager: sudo softcore install --system" }
+        );
     }
     0
 }
@@ -303,5 +306,32 @@ mod tests {
         std::fs::write(&entry, "[Desktop Entry]\nExec=/usr/bin/softcore-session\n").unwrap();
         assert_eq!(session(&root, &mine), Some((entry, mine.join("softcore"))));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Every interface xdg-desktop-portal has is named, and each goes to a backend of
+    /// Rivetsoft's own or to none; the keyring goes to Rivet Lockbox first, and to another
+    /// keyring only where it isn't installed (docs/portal.md).
+    #[test]
+    fn every_portal_goes_to_rivetsofts_own_backends() {
+        const EVERY: &[&str] =
+            &["Access", "Account", "AppChooser", "Background", "Clipboard", "DynamicLauncher", "Email", "FileChooser", "GlobalShortcuts", "Inhibit", "InputCapture", "Lockdown", "Notification", "Print", "RemoteDesktop", "ScreenCast", "Screenshot", "Secret", "Settings", "Usb", "Wallpaper"];
+        let ours = ["softcore", "rivet", "rivet-shell", "none"];
+        let lines: Vec<(&str, &str)> = PORTALS_CONF.lines().filter(|l| !l.starts_with('#') && !l.starts_with('[')).filter_map(|l| l.split_once('=')).collect();
+        for (key, backends) in &lines {
+            let backends: Vec<&str> = backends.split(';').filter(|b| !b.is_empty()).collect();
+            assert!(!backends.is_empty(), "{key} names no backend");
+            if *key == "org.freedesktop.impl.portal.Secret" {
+                assert_eq!(backends.first(), Some(&"rivet-lockbox"), "the keyring goes to Rivet Lockbox first");
+                continue;
+            }
+            for b in backends {
+                assert!(ours.contains(&b), "{key} goes to {b}");
+            }
+        }
+        for name in EVERY {
+            let key = format!("org.freedesktop.impl.portal.{name}");
+            assert!(lines.iter().any(|(k, _)| *k == key), "{key} isn't named");
+        }
+        assert!(lines.iter().any(|(k, _)| *k == "default"));
     }
 }

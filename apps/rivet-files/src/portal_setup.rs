@@ -144,13 +144,38 @@ fn previous_backends(user_text: &str) -> Vec<String> {
     }
     for t in texts {
         if let Some(v) = preferred(&t, INTERFACE).or_else(|| preferred(&t, "default")) {
-            let list: Vec<String> = v.split(';').map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && s != PORTAL_NAME).collect();
+            // No wildcard: `*` would hand the picker to whichever backend happens to be
+            // installed, another desktop's included.
+            let list: Vec<String> = v.split(';').map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && s != PORTAL_NAME && s != "*").collect();
             if !list.is_empty() {
                 return list;
             }
         }
     }
-    vec!["*".into()]
+    Vec::new()
+}
+
+/// The portals.conf texts xdg-desktop-portal looks through, in its order: the person's own,
+/// then the system's (/etc, then the packages' in /usr/share), each desktop's before the
+/// plain one. It reads the first that exists.
+fn confs() -> Vec<String> {
+    let mut dirs = vec![places::config_home().join("xdg-desktop-portal")];
+    dirs.extend(["/etc/xdg-desktop-portal", "/usr/share/xdg-desktop-portal"].map(PathBuf::from));
+    let mut names: Vec<String> = desktops().iter().map(|d| format!("{d}-portals.conf")).collect();
+    names.push("portals.conf".into());
+    dirs.iter().flat_map(|d| names.iter().map(move |n| d.join(n))).filter_map(|p| std::fs::read_to_string(p).ok()).collect()
+}
+
+/// Whether the conf the portal reads first sends the file picker to Rivet first.
+fn chooses_rivet(confs: &[String]) -> bool {
+    let Some(first) = confs.first() else { return false };
+    let line = preferred(first, INTERFACE).or_else(|| preferred(first, "default"));
+    line.and_then(|v| v.split(';').map(str::trim).find(|s| !s.is_empty()).map(str::to_string)).as_deref() == Some(PORTAL_NAME)
+}
+
+/// Whether a `rivet.portal` is installed: this person's, or the system's (Rivet Files' package).
+fn portal_installed() -> bool {
+    portal_file().is_file() || places::host_data_dirs().iter().any(|d| d.join("xdg-desktop-portal/portals/rivet.portal").is_file())
 }
 
 /// The command the bus runs to start the picker service.
@@ -186,7 +211,10 @@ pub fn status() -> Status {
     }
     let text = std::fs::read_to_string(target_config()).unwrap_or_default();
     let first = preferred(&text, INTERFACE).and_then(|v| v.split(';').map(|s| s.trim().to_string()).find(|s| !s.is_empty()));
-    if first.as_deref() == Some(PORTAL_NAME) && portal_file().is_file() && service_file().is_file() {
+    // Rivet's own setup, or the system's: a Softcore session's conf names Rivet, and the
+    // package installs rivet.portal and its service for everyone.
+    let own = first.as_deref() == Some(PORTAL_NAME) && portal_file().is_file() && service_file().is_file();
+    if own || (chooses_rivet(&confs()) && portal_installed()) {
         Status::On
     } else {
         Status::Off(first.or_else(|| previous_backends(&text).into_iter().find(|b| b != "*")))
@@ -359,5 +387,18 @@ mod tests {
     fn previous_pickers_skip_rivet() {
         let t = "[preferred]\norg.freedesktop.impl.portal.FileChooser=rivet;dfiles;gnome;\n";
         assert_eq!(previous_backends(t), vec!["dfiles".to_string(), "gnome".to_string()]);
+        let t = "[preferred]\norg.freedesktop.impl.portal.FileChooser=rivet;dfiles;*;\n";
+        assert_eq!(previous_backends(t), vec!["dfiles".to_string()]);
+    }
+
+    #[test]
+    fn the_first_conf_found_decides() {
+        let system = "[preferred]\ndefault=rivet-shell;softcore;rivet;\norg.freedesktop.impl.portal.FileChooser=rivet\n".to_string();
+        assert!(chooses_rivet(std::slice::from_ref(&system)));
+        // The person's own conf comes first and wins, whatever the system's says.
+        let mine = "[preferred]\norg.freedesktop.impl.portal.FileChooser=gnome;\n".to_string();
+        assert!(!chooses_rivet(&[mine, system.clone()]));
+        assert!(chooses_rivet(&["[preferred]\ndefault=rivet;gtk;\n".to_string()]));
+        assert!(!chooses_rivet(&[]));
     }
 }

@@ -10,3 +10,7 @@ session-ask-windows = { $count ->
     }
 session-restore = Restaurar
 session-not-now = Ahora no
+portal-wallpaper-ask = ¿Poner «{ $name }» como fondo de pantalla?
+portal-wallpaper-asker = { $app } quiere cambiar tu fondo de pantalla.
+portal-wallpaper-asker-unnamed = Una app quiere cambiar tu fondo de pantalla.
+portal-wallpaper-set = Poner como Fondo

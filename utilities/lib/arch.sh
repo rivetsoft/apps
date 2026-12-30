@@ -142,7 +142,7 @@ app_meta() {
             # bindings are made with bindgen, which needs clang.
             DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'wayland' 'fontconfig' 'seatd' 'libinput' 'systemd-libs' 'mesa' 'libdisplay-info' 'libpipewire'"
             MAKEDEPS="'clang'"
-            OPTDEPS="'rivet-shell: the panel, dock, launcher and lock screen it starts' 'pipewire: screen sharing' 'xwayland-satellite: X11 programs' 'xdg-desktop-portal: screen sharing, screenshots and the file picker in apps' 'xdg-desktop-portal-gtk: the portal dialogs Rivet has none of its own for'" ;;
+            OPTDEPS="'rivet-shell: the panel, dock, launcher and lock screen it starts' 'pipewire: screen sharing' 'xwayland-satellite: X11 programs' 'xdg-desktop-portal: screen sharing, screenshots and the file picker in apps' 'rivet-files: the file picker apps open and save with'" ;;
         greeter)
             # greetd runs it as its greeter account, which greetd's package makes.
             DEPS="$DEPS 'greetd'"
@@ -268,6 +268,15 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
   install -Dm644 $APP/data/softcore.portal -t \"\$pkgdir/usr/share/xdg-desktop-portal/portals\"
   install -Dm644 $APP/data/softcore-portals.conf -t \"\$pkgdir/usr/share/xdg-desktop-portal\"
   install -Dm644 $APP/docs/manual.md -t \"\$pkgdir/usr/share/doc/\$pkgname\"" ;;
+        # Rivet Files: its file picker as the desktop portal's (rivet-files --portal), for
+        # everyone, so the first Open window is Rivet's before Files has run. A release from
+        # before these files has none to install.
+        files)
+            system="
+  if [ -f $APP/data/rivet.portal ]; then
+    install -Dm644 $APP/data/rivet.portal -t \"\$pkgdir/usr/share/xdg-desktop-portal/portals\"
+    install -Dm644 $APP/data/org.freedesktop.impl.portal.desktop.rivet.service -t \"\$pkgdir/usr/share/dbus-1/services\"
+  fi" ;;
         lockbox)
             # The PAM module where pam_unix.so is, the user unit with Softcore's session wanting
             # it (the link a package ships, since none enables user units), D-Bus activation and
