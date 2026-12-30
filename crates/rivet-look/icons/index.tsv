@@ -90,7 +90,10 @@ pane-rows	controls	Panes in Rows		dense
 width-full	controls	Full Width	s:width-full	dense,fine
 width-center	controls	Centered	s:width-center	fine
 board	controls	Board	s:board	dense
-keyboard	controls	Keyboard	input-keyboard	dense,fine
+keyboard	controls	Keyboard	s:keyboard,input-keyboard	dense,fine
+mouse	controls	Mouse	s:mouse,input-mouse	fine
+touchpad	controls	Touchpad	s:touchpad,input-touchpad
+stylus	controls	Pen	s:stylus,input-tablet
 command	controls	Command		dense,fine
 launcher	controls	Launcher	s:launcher	fine
 cut	editing	Cut	edit-cut

@@ -280,6 +280,28 @@ const SAMPLE_LISTING: &str = "# /home/rivet/.config/softcore/settings
  spring=true                              # Spring
 *spring_strength=bouncy                   # Spring strength
 
+ numlock=false                         # Num Lock on
+ layout_per_window=false                         # A layout for each window
+ mouse_natural_scroll=same                          # Natural scrolling with a mouse
+ tap_and_drag=true                          # Tap and drag
+ disable_while_typing=true                          # Ignore the touchpad while typing
+ click_method=default                       # Clicking a touchpad
+ scroll_method=two-finger                    # Scrolling on a touchpad
+ mouse_speed=0                             # Mouse speed
+ mouse_accel=default                       # Mouse acceleration
+ touchpad_speed=0                             # Touchpad speed
+ touchpad_accel=default                       # Touchpad acceleration
+ left_handed=false                         # Left-handed buttons
+ middle_click_paste=true                          # Middle-click paste
+ scroll_speed=1                             # Mouse wheel speed
+ gestures=true                          # Touchpad gestures
+ gesture_up_down=workspaces                    # Three fingers up and down
+ gesture_speed=1                             # Gesture speed
+ touch_gestures=true                          # Touchscreen gestures
+ touch_output=                              # Touchscreen's display
+ pen_output=                              # Tablet's display
+ pen_button_1=right                         # Lower pen button
+ pen_button_2=middle                        # Upper pen button
 # Keyboard
  mod=auto                                 # The Mod key
  default_binds=true                       # Softcore's own key bindings
@@ -326,7 +348,7 @@ mod tests {
     #[test]
     fn reads_softcores_table_and_listing() {
         let s = sample();
-        assert_eq!(s.groups(), ["Windows", "Columns", "Motion", "Keyboard", "Pointer"]);
+        assert_eq!(s.groups(), ["Windows", "Columns", "Motion", "Keyboard", "Pointer", "Gestures", "Pen"]);
         let get = |k: &str| s.settings.iter().find(|x| x.key == k).unwrap();
         assert_eq!(get("gaps").kind, Kind::Int { min: 0, max: 200 });
         assert!(get("gaps_out").optional && !get("gaps").optional);
