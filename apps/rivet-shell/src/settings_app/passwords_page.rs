@@ -129,11 +129,11 @@ impl SettingsApp {
         section(ui, "Saved passwords", &mut |ui| {
             if !status.serving && !status.other.is_empty() {
                 hint(ui, &t!("set-passwords-other-keyring-answers", other = status.other.as_str()));
-                if controls::button_if(ui, !importing, controls::Icon::Download, t!("set-passwords-import-its-passwords")).clicked() {
+                if controls::button_if(ui, !importing, controls::Icon::Download, t!("set-passwords-import-passwords")).clicked() {
                     import = true;
                 }
                 if importing {
-                    quiet(ui, t!("set-passwords-importing"));
+                    quiet(ui, &t!("set-passwords-importing", other = status.other.as_str()));
                 }
                 if let Some((added, here)) = imported {
                     quiet(ui, &t!("set-passwords-imported-counts", added = added as i64, here = here as i64));
