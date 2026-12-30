@@ -4,6 +4,7 @@
 
 mod handoff;
 mod keyring;
+mod portal;
 mod prompt;
 mod service;
 mod settings;
@@ -68,6 +69,7 @@ async fn serve() -> Result<(), String> {
     let server = conn.object_server();
     server.at(BASE, ServiceObj { shared: shared.clone() }).await.map_err(|e| e.to_string())?;
     server.at(OWN_PATH, OwnObj { shared: shared.clone() }).await.map_err(|e| e.to_string())?;
+    server.at(portal::PATH, portal::PortalObj { shared: shared.clone() }).await.map_err(|e| e.to_string())?;
     service::sync(&conn, &shared).await;
     // The Secret Service's name first, so the first Status after starting for OWN_NAME (bus
     // activation) already says who answers. A second copy gives it back when it exits.

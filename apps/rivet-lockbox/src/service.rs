@@ -115,7 +115,7 @@ struct PendingPrompt {
 }
 
 #[derive(Clone)]
-enum Job {
+pub(crate) enum Job {
     /// Collections to unlock, and the objects the caller asked for, which the result lists.
     Unlock {
         collections: Vec<String>,
@@ -158,7 +158,7 @@ impl Shared {
         self.keyring.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn agent(&self, conn: &Connection) -> Option<prompt::Agent> {
+    pub(crate) fn agent(&self, conn: &Connection) -> Option<prompt::Agent> {
         let p = self.prompter.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
         Some(prompt::Agent { conn: conn.clone(), name: p.0, path: p.1 })
     }
@@ -724,20 +724,22 @@ async fn complete(conn: &Connection, p: &str, dismissed: bool, result: OwnedValu
     let _ = conn.object_server().remove::<PromptObj, _>(p).await;
 }
 
+/// Started by an app's call at login, the daemon can be asked before Rivet Shell has registered:
+/// it gets 3 seconds, unless a prompter program is set.
+pub(crate) fn wait_for_agent(shared: &Shared, conn: &Connection) -> Option<prompt::Agent> {
+    if prompt::program_set() {
+        return None;
+    }
+    (0..30).find_map(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        shared.agent(conn)
+    })
+}
+
 /// A prompt's work, on its own thread: ask, check, ask again after a wrong password, and finish
 /// on the bus.
 fn run(shared: Arc<Shared>, conn: Connection, p: String, job: Job, app: String, agent: Option<prompt::Agent>) {
-    // Started by an app's call at login, the daemon can be asked before Rivet Shell has
-    // registered: give it 3 seconds.
-    let agent = agent.or_else(|| {
-        if prompt::program_set() {
-            return None;
-        }
-        (0..30).find_map(|_| {
-            std::thread::sleep(std::time::Duration::from_millis(100));
-            shared.agent(&conn)
-        })
-    });
+    let agent = agent.or_else(|| wait_for_agent(&shared, &conn));
     let mut prompter = Prompter::start(agent, &p);
     if let Some(pr) = &prompter {
         let mut prompts = shared.prompts.lock().unwrap_or_else(|e| e.into_inner());
@@ -771,13 +773,13 @@ fn run(shared: Arc<Shared>, conn: Connection, p: String, job: Job, app: String, 
     });
 }
 
-enum Done {
+pub(crate) enum Done {
     Unlocked(Vec<String>),
     Created(String),
     Changed,
 }
 
-fn work(shared: &Shared, pr: &mut Prompter, job: &Job, app: &str) -> Option<Done> {
+pub(crate) fn work(shared: &Shared, pr: &mut Prompter, job: &Job, app: &str) -> Option<Done> {
     match job {
         Job::Unlock { collections, .. } => {
             let mut unlocked = Vec::new();

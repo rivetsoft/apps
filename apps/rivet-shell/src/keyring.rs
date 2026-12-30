@@ -426,7 +426,7 @@ fn items(c: &Connection, id: &str) -> Vec<Item> {
 /// Who a password is for, from its attributes: the app or service, and the account.
 fn describe(attrs: &HashMap<String, String>) -> (String, String) {
     let first = |keys: &[&str]| keys.iter().find_map(|k| attrs.get(*k).filter(|v| !v.is_empty()).cloned()).unwrap_or_default();
-    let mut app = first(&["application", "service", "server", "host", "domain", "origin_url", "url"]);
+    let mut app = first(&["app_id", "application", "service", "server", "host", "domain", "origin_url", "url"]);
     if app.is_empty() {
         // The schema's last part: org.gnome.keyring.NetworkPassword says NetworkPassword.
         app = attrs.get("xdg:schema").and_then(|s| s.rsplit('.').next()).unwrap_or_default().to_string();

@@ -20,7 +20,7 @@ against. So:
 | Package and program | `rivet-lockbox` (one program: the daemon, its commands and its helpers) |
 | PAM module | `pam_rivet_lockbox.so` |
 | Own D-Bus name and interface | `org.rivetsoft.Lockbox1` at `/org/rivetsoft/Lockbox1` |
-| Portal backend | `rivet-lockbox.portal`, bus name `org.freedesktop.impl.portal.desktop.rivet-lockbox` |
+| Portal backend | `rivet-lockbox.portal`, served on the daemon's own bus name, `org.rivetsoft.Lockbox1` |
 | Files | `~/.local/share/rivet-lockbox/`, `~/.config/rivet-lockbox/settings` |
 
 "Lockbox" avoids "vault", which is Notes' word, and "wallet", which is KDE's. The words people
@@ -344,7 +344,10 @@ goes there.
 daemon writes the app's own secret, 64 random bytes made on first use, to the descriptor. It's
 kept as an item in the login collection with the attributes
 `xdg:schema=org.rivetsoft.Lockbox.PortalSecret` and `app_id=<id>`, and shown in Settings as
-the app's name. A locked login collection brings up the unlock prompt first. libsecret inside the
+the app's id. A locked login collection brings up the unlock prompt first, and a missing one is
+made through the new-password prompt. Only the owner of `org.freedesktop.portal.Desktop` may
+call it: the app id is what the portal vouches for, so anyone else naming one would get that
+app's secret. libsecret inside the
 sandbox then keeps the app's secrets in a file of its own, encrypted with that secret.
 
 The backend's file, `rivet-lockbox.portal`, names the interface; softcore-portals.conf's line
@@ -356,6 +359,22 @@ org.freedesktop.impl.portal.Secret=rivet-lockbox;gnome-keyring;oo7-portal;
 
 GNOME Keyring and oo7 stay after it for a Softcore session without Rivet Lockbox. That line is
 the only change to the file; APPS-530 owns the rest of it.
+
+The `.portal` file has no `UseIn`, so in any other session xdg-desktop-portal uses Rivet Lockbox
+only where its configuration names it. Its configuration is one file per session, found by the
+desktop's name (`$XDG_CURRENT_DESKTOP`): `~/.config/xdg-desktop-portal/NAME-portals.conf` first,
+then `/etc/xdg-desktop-portal/`, then `/usr/share/xdg-desktop-portal/`, and the first one found
+is the whole configuration. A file of Rivet Lockbox's own with only the Secret line would
+therefore take every other portal away from that session, so none is installed. Instead, copy
+the session's file (for niri, `/usr/share/xdg-desktop-portal/niri-portals.conf`) to
+`~/.config/xdg-desktop-portal/`, add this line under `[preferred]`, and log in again:
+
+```
+org.freedesktop.impl.portal.Secret=rivet-lockbox;gnome-keyring;
+```
+
+A session with no such file gets a new one with `[preferred]`, `default=gtk;` (or what the
+session's portals use) and the line. install.sh prints these steps.
 
 ## Settings
 

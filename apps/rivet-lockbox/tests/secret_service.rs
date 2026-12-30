@@ -291,3 +291,61 @@ GLib.MainLoop().run()
     assert_eq!(bus.lookup(&["k", "v"]).as_deref(), Some("s"));
     assert!(bus.asks().contains("unlock"), "{}", bus.asks());
 }
+
+/// Asks for app ids' secrets as the portal would, holding its name when `as_portal`, and prints
+/// each answer's response and secret in hex.
+const PORTAL: &str = r#"
+import os, sys
+from gi.repository import Gio, GLib
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+if sys.argv[1] == "portal":
+    bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName", GLib.Variant("(su)", ("org.freedesktop.portal.Desktop", 4)), None, Gio.DBusCallFlags.NONE, 5000, None)
+for app in sys.argv[2:]:
+    r, w = os.pipe()
+    fds = Gio.UnixFDList.new()
+    h = fds.append(w)
+    os.close(w)
+    args = GLib.Variant("(osha{sv})", ("/org/freedesktop/portal/desktop/request/1_1/t", app, h, {}))
+    out, _ = bus.call_with_unix_fd_list_sync("org.rivetsoft.Lockbox1", "/org/freedesktop/portal/desktop", "org.freedesktop.impl.portal.Secret", "RetrieveSecret", args, None, Gio.DBusCallFlags.NONE, 30000, fds, None)
+    fds = None
+    data = b""
+    while True:
+        chunk = os.read(r, 4096)
+        if not chunk:
+            break
+        data += chunk
+    os.close(r)
+    print(out.unpack()[0], data.hex())
+"#;
+
+#[test]
+fn the_secret_portal_gives_each_app_its_own_secret() {
+    let Some(mut bus) = Bus::new("portal") else { return };
+    if !have_python_secret() {
+        eprintln!("skipped: needs Python's GObject bindings");
+        return;
+    }
+    bus.start();
+    let run = |who: &str, apps: &[&str]| {
+        let mut c = bus.command("python3");
+        c.arg("-c").arg(PORTAL).arg(who).args(apps);
+        let out = c.output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).lines().map(|l| l.split_once(' ').map(|(r, s)| (r.to_string(), s.to_string())).unwrap_or((l.to_string(), String::new()))).collect::<Vec<_>>()
+    };
+    // No login collection yet: the prompt makes one, then the app gets 64 bytes.
+    bus.answers(&["portal password"]);
+    let first = run("portal", &["org.example.Notes", "org.example.Notes", "org.example.Mail"]);
+    assert_eq!(first[0].0, "0");
+    assert_eq!(first[0].1.len(), 128, "{first:?}");
+    assert_eq!(first[0], first[1], "the same app gets the same secret");
+    assert_ne!(first[0].1, first[2].1, "another app gets another");
+    // Locked, it asks to unlock first, and the secret stays.
+    bus.lockbox(&["lock"]);
+    bus.answers(&["portal password"]);
+    assert_eq!(run("portal", &["org.example.Notes"])[0], first[0]);
+    assert!(bus.asks().contains("\"ask\": \"unlock\""), "{}", bus.asks());
+    // Anyone but the portal gets nothing.
+    let other = run("other", &["org.example.Notes"]);
+    assert_eq!(other[0], ("2".to_string(), String::new()));
+}
