@@ -75,13 +75,10 @@ impl Me {
         Me { id: std::env::var("USER").unwrap_or_default(), name: crate::sys::user_name(), picture: crate::user::face() }
     }
 
-    /// The portal's results: `id`, `name` and `image` (a file:// URI, left out without one).
+    /// The portal's results: `id`, `name` and `image`, a file:// URI or "" without a picture.
+    /// xdg-desktop-portal needs all three, and fails the request without `image`.
     pub fn results(&self) -> Vec<(&'static str, String)> {
-        let mut out = vec![("id", self.id.clone()), ("name", self.name.clone())];
-        if let Some(p) = &self.picture {
-            out.push(("image", file_uri(p)));
-        }
-        out
+        vec![("id", self.id.clone()), ("name", self.name.clone()), ("image", self.picture.as_deref().map(file_uri).unwrap_or_default())]
     }
 }
 
@@ -190,7 +187,7 @@ mod tests {
     fn the_account_gives_a_picture_only_when_there_is_one() {
         let me = Me { id: "sam".into(), name: "Sam Example".into(), picture: Some("/home/sam/.face".into()) };
         assert_eq!(me.results(), vec![("id", "sam".into()), ("name", "Sam Example".into()), ("image", "file:///home/sam/.face".into())]);
-        assert_eq!(Me { picture: None, ..me }.results().len(), 2);
+        assert_eq!(Me { picture: None, ..me }.results()[2], ("image", String::new()));
         assert_eq!(file_uri(std::path::Path::new("/a b/ü")), "file:///a%20b/%C3%BC");
     }
 }
