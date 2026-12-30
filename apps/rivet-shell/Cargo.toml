@@ -54,6 +54,8 @@ base64 = "0.22"
 libc = "0.2.191"
 # Notifications (the shell answers as org.freedesktop.Notifications).
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
+# The desktop portal's backend waits for its question windows without holding up the bus.
+async-io = "2"
 # Keep awake (the idle-inhibit protocol); idle and the lock screen (idle-notify, session-lock).
 wayland-protocols = { version = "0.32", features = ["client", "unstable", "staging"] }
 # Clipboard history, where the compositor has ext-data-control only in its wlr form.

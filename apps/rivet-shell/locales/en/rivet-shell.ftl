@@ -3371,3 +3371,22 @@ set-input-not-running = { $name } is installed but not running
 set-input-start = Start { $name } with the session
 set-input-start-hint = It starts when you log in, and X11 apps can use it too.
 set-input-configure = Configure…
+
+## The desktop portal's questions (src/portal)
+portal-an-app = An app
+portal-allow = Allow
+portal-deny = Deny
+portal-open = Open
+portal-open-file = Open “{ $file }”
+portal-open-link = Open link
+portal-open-with = Open with
+portal-choose-app = Choose an app to open it with.
+portal-no-apps = No app here can open this. Install one that can, then try again.
+portal-share = Share
+portal-share-details = Share your name and picture with { $app }?
+portal-share-details-line = It can show who you are, and won't see your password.
+portal-add = Add
+portal-add-launcher = Add “{ $name }” to your apps?
+portal-launcher-web = A web app for { $target }.
+portal-launcher-app = { $app } is adding it to the launcher.
+portal-launcher-name = Name
