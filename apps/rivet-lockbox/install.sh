@@ -34,6 +34,11 @@ if [ "$1" = "--uninstall" ]; then
     [ -z "$dir" ] || as_root rm -f "$dir/pam_rivet_lockbox.so"
     as_root rm -f "$BIN" "$UNITS/rivet-lockbox.service" "$UNITS/softcore-session.target.wants/rivet-lockbox.service" \
         "$SHARE/dbus-1/services/org.rivetsoft.Lockbox1.service" "$SHARE/xdg-desktop-portal/portals/rivet-lockbox.portal"
+    # The folders it made, when nothing else is in them now.
+    for d in "$UNITS/softcore-session.target.wants" "$UNITS" /usr/local/lib/systemd "$SHARE/dbus-1/services" "$SHARE/dbus-1" \
+        "$SHARE/xdg-desktop-portal/portals" "$SHARE/xdg-desktop-portal"; do
+        [ ! -d "$d" ] || [ -n "$(ls -A "$d")" ] || as_root rmdir "$d"
+    done
     echo "Took Rivet Lockbox away. Your keyring is still in ~/.local/share/rivet-lockbox."
     exit
 fi
@@ -73,7 +78,13 @@ To unlock it with your login password, add these lines to the end of /etc/pam.d/
 file for your login screen), and the last one to /etc/pam.d/passwd too, so a new login password
 changes the keyring's:
 
-  -auth      optional  pam_rivet_lockbox.so
-  -session   optional  pam_rivet_lockbox.so
-  -password  optional  pam_rivet_lockbox.so
+  -auth      optional  pam_rivet_lockbox.so helper=$BIN
+  -session   optional  pam_rivet_lockbox.so helper=$BIN
+  -password  optional  pam_rivet_lockbox.so helper=$BIN
+
+Flatpak apps reach it through the Secret portal in a Softcore session. On another desktop, copy
+its file from /usr/share/xdg-desktop-portal/ (such as niri-portals.conf) to
+~/.config/xdg-desktop-portal/, add this line under [preferred], and log in again:
+
+  org.freedesktop.impl.portal.Secret=rivet-lockbox;gnome-keyring;
 EOF

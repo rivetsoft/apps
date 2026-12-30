@@ -333,7 +333,9 @@ such as `login` for the console):
 -password  optional  pam_rivet_lockbox.so
 ```
 
-The leading `-` makes a missing module harmless. `/etc/pam.d/greetd` is greetd's file, so a
+The module finds its program in `/usr/bin` or `/usr/local/bin`; `helper=PATH` after
+`pam_rivet_lockbox.so` names it outright, and install.sh and `rivet-greeter --setup` write it
+with the path they find. The leading `-` makes a missing module harmless. `/etc/pam.d/greetd` is greetd's file, so a
 package doesn't rewrite it: Rivet Mixtape writes these lines when it builds the image, and
 `rivet-greeter --setup` (already run with sudo) offers to add them. The guide says how to add
 them by hand. Password changes go through `passwd` (`/etc/pam.d/passwd`), and the same line
@@ -447,8 +449,10 @@ Two programs can't both answer `org.freedesktop.secrets`, and whichever starts f
     Its install note prints the PAM lines.
   - The release archive's `install.sh` (`apps/rivet-lockbox/install.sh`): the same files in
     `/usr/local` (the PAM module beside `pam_unix.so`), with the program's path written into the
-    unit and the activation file; it prints the PAM lines too. `release-app.sh` builds the PAM
-    module beside the program, for the same glibc.
+    unit and the activation file; it prints the PAM lines (with `helper=`) and how to route the
+    Secret portal to it outside Softcore. `--uninstall` takes the files away, and the folders
+    it made once they're empty. `release-app.sh` builds the PAM module beside the program, for
+    the same glibc.
   - `rivet-greeter --setup` offers to add the PAM lines to `/etc/pam.d/greetd` when the module
     is installed and the file doesn't name it: asked at a terminal, else only printed.
   - Rivet Manager and rivetctl don't install it (the catalog lists it, held and `system`).
