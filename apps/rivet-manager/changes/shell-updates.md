@@ -1,2 +1,2 @@
-- With Rivet Shell installed, the choices for system updates, the tray and versions are on Shell Settings' Updates page, and Preferences links there.
+- With Rivet Shell installed, the choices for system updates, the tray and versions are on the Updates page of Rivet Shell's Settings, and Preferences links there.
 - Settings changed elsewhere are picked up while the window is open.
