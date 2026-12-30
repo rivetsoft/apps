@@ -309,8 +309,8 @@ mod tests {
     }
 
     /// Every interface xdg-desktop-portal has is named, and each goes to a backend of
-    /// Rivetsoft's own or to none, except the keyring, which its own work routes
-    /// (docs/portal.md). No line falls through to another desktop's backend.
+    /// Rivetsoft's own or to none; the keyring goes to Rivet Lockbox first, and to another
+    /// keyring only where it isn't installed (docs/portal.md).
     #[test]
     fn every_portal_goes_to_rivetsofts_own_backends() {
         const EVERY: &[&str] =
@@ -321,6 +321,7 @@ mod tests {
             let backends: Vec<&str> = backends.split(';').filter(|b| !b.is_empty()).collect();
             assert!(!backends.is_empty(), "{key} names no backend");
             if *key == "org.freedesktop.impl.portal.Secret" {
+                assert_eq!(backends.first(), Some(&"rivet-lockbox"), "the keyring goes to Rivet Lockbox first");
                 continue;
             }
             for b in backends {

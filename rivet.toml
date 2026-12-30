@@ -26,8 +26,9 @@ name = "manager"
 after = "publish"
 what = "Rivet Manager and rivetctl offer it on its channel at their next check"
 by = "the catalog ([catalog] below; docs/catalog.md), published from main by catalog.yml"
-# Rivet Greeter installs for everyone with its own install.sh, which they don't run.
-except = ["greeter"]
+# Rivet Greeter and Rivet Lockbox install for everyone with their own install.sh, which they
+# don't run.
+except = ["greeter", "lockbox"]
 
 [[target]]
 name = "arch"
@@ -60,7 +61,7 @@ after = "nightly"
 what = "builds main into the app's rolling edge pre-release, for the Edge channel"
 by = "the Edge builds workflow (rivet edge APP on a computer)"
 workflow = "edge.yml"
-except = ["softcore", "greeter"]
+except = ["softcore", "greeter", "lockbox"]
 
 # The catalog of apps Rivet Manager and rivetctl fetch, so a new app, a new blurb or icon, or a
 # hold lifted reaches people without a release of either (docs/catalog.md). `rivet catalog`
@@ -72,7 +73,7 @@ builtin = "crates/rivet-install/catalog.json"
 # The order they're listed in.
 order = [
   "files", "notes", "edit", "terminal", "ftp", "snip", "color", "vice", "cinema", "calendar",
-  "longshot", "reader", "greeter", "mail", "contacts", "bookmarks", "riveting", "recap", "calc",
+  "longshot", "reader", "greeter", "lockbox", "mail", "contacts", "bookmarks", "riveting", "recap", "calc",
   "gauge", "gaugectl", "diskjockey", "fetch", "icons", "cursors", "rivetctl", "cli", "shell", "softcore", "manager",
 ]
 # The oldest Rivet Manager and rivetctl that can read it at all. Raise it for a change older

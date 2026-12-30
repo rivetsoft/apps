@@ -3174,6 +3174,57 @@ set-input-start = Iniciar { $name } com a sessão
 set-input-start-hint = Ele inicia quando você entra, e apps X11 também podem usá-lo.
 set-input-configure = Configurar…
 
+## Rivet Lockbox: the keyring's password window and the Passwords page
+
+keyring-unlock-collection = Desbloquear { $collection }
+keyring-choose-a-password-for-collection = Escolha uma senha para { $collection }
+keyring-change-the-password-for-collection = Alterar a senha de { $collection }
+keyring-app-wants-to-use-your-saved-passwords = { $app } quer usar suas senhas salvas.
+keyring-an-app-wants-to-use-your-saved-passwords = Um app quer usar suas senhas salvas.
+keyring-use-your-login-password-to-unlock-it-when-you-log-in = Use sua senha de login e ele será desbloqueado quando você entrar.
+keyring-apps-keep-their-saved-passwords = Suas senhas salvas continuam como estão.
+keyring-password = Senha
+keyring-new-password = Nova senha
+keyring-new-password-again = Repita a nova senha
+keyring-wrong-password-try-again = Essa senha não estava certa. Tente de novo.
+keyring-the-passwords-didnt-match = As senhas não coincidem. Tente de novo.
+keyring-unlock = Desbloquear
+keyring-next = Próximo
+keyring-create = Criar
+keyring-change = Alterar
+settings-passwords = Senhas
+set-nav-saved-passwords-and-when-they-lock = Senhas salvas e quando elas são bloqueadas
+section-saved-passwords = Senhas salvas
+section-keyring = Chaveiro
+find-saved-passwords = Senhas salvas
+find-saved-passwords-words = chaveiro segredos lockbox copiar excluir buscar desbloquear
+find-keyring-password = Senha do chaveiro
+find-keyring-password-words = alterar senha bloquear agora tela suspender lockbox
+set-passwords-reading = Lendo suas senhas salvas…
+set-passwords-the-keyring-isnt-running = Não foi possível acessar o Rivet Lockbox.
+set-passwords-other-keyring-answers = { $other } cuida das senhas salvas agora, então os apps não salvam novas aqui.
+set-passwords-import-passwords = Importar senhas
+set-passwords-importing = Importando… { $other } pode pedir a senha dele na própria janela.
+set-passwords-imported-counts = Importadas: { $added }. Já estavam aqui: { $here }.
+set-passwords-search = Buscar senhas
+set-passwords-none-yet = Nenhuma senha salva ainda. Elas aparecem aqui quando um app salva uma.
+set-passwords-locked = Bloqueado
+set-passwords-unlock = Desbloquear
+set-passwords-untitled = Sem nome
+set-passwords-copy = Copiar
+set-passwords-delete = Excluir
+set-passwords-copy-password = Copiar senha
+set-passwords-keep = Manter
+set-passwords-it-leaves-the-clipboard-after-30-seconds = Ela sai da área de transferência depois de 30 segundos.
+set-passwords-apps-will-ask-for-it-again = O app que a salvou vai pedi-la de novo.
+set-passwords-copied-cleared-in-30-seconds = Copiada. Ela sai da área de transferência em 30 segundos.
+set-passwords-changed-date = Alterada em { $date }
+set-passwords-that-didnt-work = Isso não funcionou. Tente de novo.
+set-passwords-change-password = Alterar senha
+set-passwords-lock-now = Bloquear agora
+set-passwords-lock-when-the-screen-locks = Bloquear quando a tela for bloqueada
+set-passwords-lock-before-the-computer-sleeps = Bloquear antes de o computador suspender
+
 ## The desktop portal's questions (src/portal)
 portal-allow = Permitir
 portal-deny = Negar

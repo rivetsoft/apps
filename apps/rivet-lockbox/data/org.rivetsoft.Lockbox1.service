@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.rivetsoft.Lockbox1
+Exec=/usr/bin/rivet-lockbox serve
+SystemdService=rivet-lockbox.service

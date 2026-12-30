@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- Rivet Lockbox: a strongbox, a dial and a handle in its door and a rivet at each corner -->
+  <!-- the hard shadow, offset down and right like the website's cards -->
+  <g transform="translate(5 5)" fill="#24121b" stroke="#24121b" stroke-width="4" stroke-linejoin="round">
+    <rect x="14" y="22" width="96" height="86" rx="10"/>
+    <path d="M30 108v8M94 108v8" stroke-width="10"/>
+  </g>
+  <g stroke="#24121b" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M30 106v8M94 106v8" stroke-width="10"/>
+    <rect x="14" y="22" width="96" height="86" rx="10" fill="#0084b8"/>
+    <rect x="24" y="32" width="76" height="66" rx="6" fill="#2ea3d4"/>
+    <path d="M31 39h62" stroke="#8fd6f2"/>
+    <circle cx="56" cy="66" r="17" fill="#fff270"/>
+    <path d="M56 52.5v5M56 74.5v5M42.5 66h5M64.5 66h5" stroke-width="3"/>
+    <circle cx="56" cy="66" r="6" fill="#d53f8c"/>
+    <path d="M86 54v24" stroke-width="10"/>
+    <path d="M86 54v24" stroke="#d53f8c" stroke-width="4"/>
+  </g>
+  <g fill="#24121b">
+    <circle cx="31" cy="91" r="2.6"/><circle cx="93" cy="91" r="2.6"/>
+  </g>
+</svg>
