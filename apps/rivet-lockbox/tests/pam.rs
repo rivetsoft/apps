@@ -221,6 +221,13 @@ fn the_login_password_unlocks_the_keyring_and_follows_a_password_change() {
 
     // The login password changes: the keyring follows, and its secrets are still there.
     assert_eq!(pam.change("first-password", "second-password"), PAM_SUCCESS);
+    // The old password opens nothing left in the folder, the backup included.
+    for name in ["login.lockbox", "login.lockbox.bak"] {
+        let bytes = std::fs::read(bus.dir.join("data/rivet-lockbox").join(name)).unwrap();
+        let sealed = rivet_lockbox_store::Sealed::parse(&bytes).unwrap();
+        assert!(sealed.unlock(b"first-password").is_err(), "{name}");
+        assert!(sealed.unlock(b"second-password").is_ok(), "{name}");
+    }
     assert_eq!(pam.login("first-password"), PAM_SUCCESS);
     stays(&bus, "locked");
     assert_eq!(pam.login("second-password"), PAM_SUCCESS);

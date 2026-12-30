@@ -823,7 +823,8 @@ fn work(shared: &Shared, pr: &mut Prompter, job: &Job, app: &str) -> Option<Done
                 let new = answer.new_password.as_ref()?;
                 std::thread::sleep(prompt::backoff(*shared.failures.lock().unwrap_or_else(|e| e.into_inner())));
                 match crate::keyring::change_password(&store, collection, &answer.password, new) {
-                    Ok(()) => {
+                    Ok(key) => {
+                        shared.keyring().rekey(collection, key);
                         *shared.failures.lock().unwrap_or_else(|e| e.into_inner()) = 0;
                         return Some(Done::Changed);
                     }
