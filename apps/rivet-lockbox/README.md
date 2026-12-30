@@ -16,11 +16,12 @@ with a key made from its password.
   it, and `rivet-lockbox status` says which one does.
 - **Locked means locked.** A locked collection's key isn't in memory. Apps can still find what
   they saved, and asking for it brings up the unlock prompt.
-- **Locks itself** before the computer suspends and when the screen locks.
+- **Locks itself** before the computer suspends and when the screen locks, unless you turn
+  either off.
 - **Unlocks when you log in.** Its PAM module hands your login password over, and a password
   change through `passwd` changes the keyring's too.
-- **Asks in Rivet Shell.** The unlock prompt is the shell's own dialog, and the Passwords page in
-  Settings shows what apps saved.
+- **Asks in Rivet Shell.** The unlock prompt is the shell's own dialog, and Settings' Passwords
+  page shows what apps saved.
 - **Flatpak apps too.** It answers the Secret portal, so sandboxed apps keep their passwords here.
 - **Brings your passwords along.** `rivet-lockbox import` copies them from the keyring that
   answers now.
