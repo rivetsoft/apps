@@ -1,0 +1,2 @@
+- **Your account** on the Profile page: change your name and your password.
+- Administrators can add and remove users, and make them administrators, from the Profile page.

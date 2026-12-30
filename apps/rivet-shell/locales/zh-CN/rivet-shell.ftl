@@ -1791,7 +1791,7 @@ set-look-opts-radius-pt = { $n } pt
 
 ## Settings: pages
 
-set-nav-your-picture-and-the-place-the-weather-is-for = 你的头像，以及天气所对应的地点
+set-nav-your-picture-and-the-place-the-weather-is-for = 你的账户和天气地点
 set-nav-accounts-every-rivet-app-can-use = 所有 Rivet 应用都能使用的账户
 set-nav-your-own-server-and-what-the-apps-sync-with-it = 你自己的服务器，以及应用与它同步的内容
 set-nav-your-setup-as-a-profile-export-it-import-one-or = 保存为文件的设置：导出、导入，或保存在 Burrow Bubble 上
@@ -3147,3 +3147,35 @@ find-language = 语言
 find-language-words = 区域 翻译 地区 英语 日语 中文
 find-formats = 格式
 find-formats-words = 数字 日期 货币 纸张 单位 地区
+
+## Settings: your account and other users
+
+accounts-wrong-password = 当前密码不正确。
+accounts-password-not-changed = 密码未更改。
+set-user-page-name = 姓名
+set-user-page-save = 保存
+section-password = 密码
+set-user-page-current-password = 当前密码
+set-user-page-new-password = 密码
+set-user-page-change-to = 新密码
+set-user-page-new-password-again = 再次输入密码
+set-user-page-passwords-differ = 两次密码不一致。
+set-user-page-change-password = 更改密码
+set-user-page-password-changed = 密码已更改。
+section-other-users = 其他用户
+set-user-page-no-other-users = 还没有其他用户。
+set-user-page-administrator = 管理员
+set-user-page-remove-user = 删除 { $name }
+set-user-page-remove-question = 删除 { $name }？删除的文件无法恢复。
+set-user-page-keep-files = 保留文件
+set-user-page-delete-files = 删除文件
+set-user-page-cancel = 取消
+set-user-page-add-user = 添加用户
+set-user-page-username = 用户名
+set-user-page-username-taken = 该用户名已被占用。
+set-user-page-username-rule = 使用小写字母、数字、- 和 _，并以字母开头。
+set-user-page-add = 添加
+find-change-your-password = 更改密码
+find-change-your-password-words = 登录 账户
+find-other-users = 其他用户
+find-other-users-words = 添加 删除 账户 管理员

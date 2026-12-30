@@ -1853,7 +1853,7 @@ set-look-opts-radius-pt = { $n } pt
 
 ## Settings: pages
 
-set-nav-your-picture-and-the-place-the-weather-is-for = Sua imagem e o local do clima
+set-nav-your-picture-and-the-place-the-weather-is-for = Sua conta e o lugar da previsão do tempo
 set-nav-accounts-every-rivet-app-can-use = Contas que todos os apps do Rivet podem usar
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Seu próprio servidor e o que os apps sincronizam com ele
 set-nav-your-setup-as-a-profile-export-it-import-one-or = Sua configuração, salva em um arquivo: exporte, importe uma ou guarde no Burrow Bubble
@@ -3227,3 +3227,35 @@ find-language = Idioma
 find-language-words = região tradução inglês alemão francês espanhol japonês chinês
 find-formats = Formatos
 find-formats-words = números datas moeda dinheiro papel unidades região
+
+## Settings: your account and other users
+
+accounts-wrong-password = A senha atual não está certa.
+accounts-password-not-changed = A senha não foi alterada.
+set-user-page-name = Nome
+set-user-page-save = Salvar
+section-password = Senha
+set-user-page-current-password = Senha atual
+set-user-page-new-password = Senha
+set-user-page-change-to = Nova senha
+set-user-page-new-password-again = Repita a senha
+set-user-page-passwords-differ = As senhas não coincidem.
+set-user-page-change-password = Alterar senha
+set-user-page-password-changed = Senha alterada.
+section-other-users = Outros usuários
+set-user-page-no-other-users = Ainda não há outros usuários.
+set-user-page-administrator = Administrador
+set-user-page-remove-user = Remover { $name }
+set-user-page-remove-question = Remover { $name }? Arquivos apagados não podem ser recuperados.
+set-user-page-keep-files = Manter arquivos
+set-user-page-delete-files = Apagar arquivos
+set-user-page-cancel = Cancelar
+set-user-page-add-user = Adicionar usuário
+set-user-page-username = Nome de usuário
+set-user-page-username-taken = Esse nome de usuário já existe.
+set-user-page-username-rule = Use minúsculas, números, - e _, começando com letra.
+set-user-page-add = Adicionar
+find-change-your-password = Alterar sua senha
+find-change-your-password-words = login conta
+find-other-users = Outros usuários
+find-other-users-words = adicionar remover conta administrador pessoas

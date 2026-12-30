@@ -1953,7 +1953,7 @@ set-look-opts-radius-pt = { $n } pt
 
 ## Settings: pages
 
-set-nav-your-picture-and-the-place-the-weather-is-for = Your picture, and the place the weather is for
+set-nav-your-picture-and-the-place-the-weather-is-for = Your account and the place the weather is for
 set-nav-accounts-every-rivet-app-can-use = Accounts every Rivet app can use
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Your own server, and what the apps sync with it
 set-nav-your-setup-as-a-profile-export-it-import-one-or = Your setup, saved to a file: export it, import one, or keep it on Burrow Bubble
@@ -3425,3 +3425,35 @@ find-language = Language
 find-language-words = locale translation region english german french spanish japanese chinese
 find-formats = Formats
 find-formats-words = locale numbers dates currency money paper units region
+
+## Settings: your account and other users
+
+accounts-wrong-password = The current password isn't right.
+accounts-password-not-changed = The password wasn't changed.
+set-user-page-name = Name
+set-user-page-save = Save
+section-password = Password
+set-user-page-current-password = Current password
+set-user-page-new-password = Password
+set-user-page-change-to = New password
+set-user-page-new-password-again = Password again
+set-user-page-passwords-differ = The passwords don't match.
+set-user-page-change-password = Change Password
+set-user-page-password-changed = Password changed.
+section-other-users = Other users
+set-user-page-no-other-users = No other users yet.
+set-user-page-administrator = Administrator
+set-user-page-remove-user = Remove { $name }
+set-user-page-remove-question = Remove { $name }? Deleted files can't be recovered.
+set-user-page-keep-files = Keep Files
+set-user-page-delete-files = Delete Files
+set-user-page-cancel = Cancel
+set-user-page-add-user = Add User
+set-user-page-username = Username
+set-user-page-username-taken = That username is taken.
+set-user-page-username-rule = Use lowercase letters, digits, - and _, starting with a letter.
+set-user-page-add = Add
+find-change-your-password = Change your password
+find-change-your-password-words = login passwd sign in account
+find-other-users = Other users
+find-other-users-words = add remove account administrator admin people

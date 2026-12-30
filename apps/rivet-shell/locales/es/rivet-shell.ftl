@@ -1853,7 +1853,7 @@ set-look-opts-radius-pt = { $n } pt
 
 ## Settings: pages
 
-set-nav-your-picture-and-the-place-the-weather-is-for = Tu imagen y el lugar del pronóstico del tiempo
+set-nav-your-picture-and-the-place-the-weather-is-for = Tu cuenta y el lugar del que se muestra el tiempo
 set-nav-accounts-every-rivet-app-can-use = Cuentas que pueden usar todas las apps de Rivet
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Tu propio servidor y lo que las apps sincronizan con él
 set-nav-your-setup-as-a-profile-export-it-import-one-or = Tu configuración, guardada en un archivo: expórtala, importa una o guárdala en Burrow Bubble
@@ -3228,3 +3228,35 @@ find-language = Idioma
 find-language-words = región traducción inglés alemán francés español japonés chino
 find-formats = Formatos
 find-formats-words = números fechas moneda dinero papel unidades región
+
+## Settings: your account and other users
+
+accounts-wrong-password = La contraseña actual no es correcta.
+accounts-password-not-changed = No se cambió la contraseña.
+set-user-page-name = Nombre
+set-user-page-save = Guardar
+section-password = Contraseña
+set-user-page-current-password = Contraseña actual
+set-user-page-new-password = Contraseña
+set-user-page-change-to = Contraseña nueva
+set-user-page-new-password-again = Repite la contraseña
+set-user-page-passwords-differ = Las contraseñas no coinciden.
+set-user-page-change-password = Cambiar contraseña
+set-user-page-password-changed = Contraseña cambiada.
+section-other-users = Otros usuarios
+set-user-page-no-other-users = Todavía no hay otros usuarios.
+set-user-page-administrator = Administrador
+set-user-page-remove-user = Quitar a { $name }
+set-user-page-remove-question = ¿Quitar a { $name }? Los archivos eliminados no se pueden recuperar.
+set-user-page-keep-files = Conservar archivos
+set-user-page-delete-files = Eliminar archivos
+set-user-page-cancel = Cancelar
+set-user-page-add-user = Añadir usuario
+set-user-page-username = Nombre de usuario
+set-user-page-username-taken = Ese nombre de usuario ya existe.
+set-user-page-username-rule = Usa minúsculas, cifras, - y _, empezando por una letra.
+set-user-page-add = Añadir
+find-change-your-password = Cambiar tu contraseña
+find-change-your-password-words = inicio de sesión cuenta
+find-other-users = Otros usuarios
+find-other-users-words = añadir quitar cuenta administrador personas

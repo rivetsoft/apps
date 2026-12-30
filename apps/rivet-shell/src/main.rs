@@ -2,6 +2,7 @@
 //! settings, in the Rivet apps' look.
 
 mod access;
+mod accounts;
 use rivet_i18n::t;
 use rivet_usage as ai;
 mod ai_pop;

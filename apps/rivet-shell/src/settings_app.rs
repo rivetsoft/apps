@@ -474,7 +474,7 @@ impl SettingsApp {
             sound: sound::State::new(shot_mode),
             defaults: Default::default(),
             editor: (None, None),
-            user: Default::default(),
+            user: user_page::State::new(shot_mode),
             vpn: vpn_page::State::new(shot_mode),
             net: net_more::State::new(shot_mode),
             printers: printers_page::State::new(shot_mode),
@@ -1623,7 +1623,12 @@ impl SettingsApp {
         match want {
             Want::Wallpaper => self.set_wall(p.to_string_lossy().into_owned()),
             Want::WallpaperFolder => self.set_wall_dir(&p),
-            Want::Face => self.user.said = crate::user::set_face(&p).err().map(|e| t!("settings-that-picture-couldnt-be-used", e = e.to_string())),
+            Want::Face => {
+                self.user.said = crate::user::set_face(&p).err().map(|e| t!("settings-that-picture-couldnt-be-used", e = e.to_string()));
+                if self.user.said.is_none() {
+                    self.share_picture(ctx);
+                }
+            }
             Want::Profile(screen) => self.chose_profile(&screen, &p),
             Want::LauncherIcon => self.s.launcher_custom = p.to_string_lossy().into_owned(),
             Want::RivetIcon => self.s.appmenu_custom = p.to_string_lossy().into_owned(),
