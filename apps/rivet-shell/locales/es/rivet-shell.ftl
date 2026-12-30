@@ -3175,6 +3175,54 @@ set-input-start = Iniciar { $name } con la sesión
 set-input-start-hint = Se inicia al iniciar sesión, y las apps X11 también pueden usarlo.
 set-input-configure = Configurar…
 
+## Rivet Lockbox: the keyring's password window and the Passwords page
+
+keyring-unlock-collection = Desbloquear { $collection }
+keyring-choose-a-password-for-collection = Elige una contraseña para { $collection }
+keyring-change-the-password-for-collection = Cambiar la contraseña de { $collection }
+keyring-app-wants-to-use-your-saved-passwords = { $app } quiere usar tus contraseñas guardadas.
+keyring-an-app-wants-to-use-your-saved-passwords = Una app quiere usar tus contraseñas guardadas.
+keyring-use-your-login-password-to-unlock-it-when-you-log-in = Usa tu contraseña de inicio de sesión y se desbloqueará al iniciar sesión.
+keyring-apps-keep-their-saved-passwords = Tus contraseñas guardadas se quedan como están.
+keyring-password = Contraseña
+keyring-new-password = Contraseña nueva
+keyring-new-password-again = Repite la contraseña nueva
+keyring-wrong-password-try-again = Esa contraseña no era correcta. Inténtalo de nuevo.
+keyring-the-passwords-didnt-match = Las contraseñas no coinciden. Inténtalo de nuevo.
+keyring-unlock = Desbloquear
+keyring-next = Siguiente
+keyring-create = Crear
+keyring-change = Cambiar
+settings-passwords = Contraseñas
+set-nav-saved-passwords-and-when-they-lock = Contraseñas guardadas y cuándo se bloquean
+section-saved-passwords = Contraseñas guardadas
+section-keyring = Llavero
+find-saved-passwords = Contraseñas guardadas
+find-saved-passwords-words = llavero secretos lockbox copiar borrar buscar desbloquear
+find-keyring-password = Contraseña del llavero
+find-keyring-password-words = cambiar contraseña bloquear ahora pantalla suspender lockbox
+set-passwords-reading = Leyendo tus contraseñas guardadas…
+set-passwords-the-keyring-isnt-running = No se pudo conectar con Rivet Lockbox.
+set-passwords-other-keyring-answers = { $other } gestiona ahora las contraseñas guardadas, así que las apps no guardan nuevas aquí.
+set-passwords-search = Buscar contraseñas
+set-passwords-none-yet = Aún no hay contraseñas guardadas. Aparecen aquí cuando una app guarda una.
+set-passwords-locked = Bloqueado
+set-passwords-unlock = Desbloquear
+set-passwords-untitled = Sin nombre
+set-passwords-copy = Copiar
+set-passwords-delete = Borrar
+set-passwords-copy-password = Copiar contraseña
+set-passwords-keep = Conservar
+set-passwords-it-leaves-the-clipboard-after-30-seconds = Sale del portapapeles a los 30 segundos.
+set-passwords-apps-will-ask-for-it-again = La app que la guardó la volverá a pedir.
+set-passwords-copied-cleared-in-30-seconds = Copiada. Sale del portapapeles en 30 segundos.
+set-passwords-changed-date = Cambiada el { $date }
+set-passwords-that-didnt-work = Eso no funcionó. Inténtalo de nuevo.
+set-passwords-change-password = Cambiar contraseña
+set-passwords-lock-now = Bloquear ahora
+set-passwords-lock-when-the-screen-locks = Bloquear cuando se bloquea la pantalla
+set-passwords-lock-before-the-computer-sleeps = Bloquear antes de que el equipo se suspenda
+
 ## The desktop portal's questions (src/portal)
 portal-allow = Permitir
 portal-deny = Denegar

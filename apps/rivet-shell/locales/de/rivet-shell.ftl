@@ -3176,6 +3176,54 @@ set-input-start = { $name } mit der Sitzung starten
 set-input-start-hint = Sie startet beim Anmelden, und auch X11-Apps können sie nutzen.
 set-input-configure = Einrichten…
 
+## Rivet Lockbox: the keyring's password window and the Passwords page
+
+keyring-unlock-collection = { $collection } entsperren
+keyring-choose-a-password-for-collection = Passwort für { $collection } wählen
+keyring-change-the-password-for-collection = Passwort für { $collection } ändern
+keyring-app-wants-to-use-your-saved-passwords = { $app } möchte deine gespeicherten Passwörter verwenden.
+keyring-an-app-wants-to-use-your-saved-passwords = Eine App möchte deine gespeicherten Passwörter verwenden.
+keyring-use-your-login-password-to-unlock-it-when-you-log-in = Nimm dein Anmeldepasswort, dann wird er beim Anmelden entsperrt.
+keyring-apps-keep-their-saved-passwords = Deine gespeicherten Passwörter bleiben, wie sie sind.
+keyring-password = Passwort
+keyring-new-password = Neues Passwort
+keyring-new-password-again = Neues Passwort wiederholen
+keyring-wrong-password-try-again = Das Passwort war falsch. Versuch es noch einmal.
+keyring-the-passwords-didnt-match = Die Passwörter stimmen nicht überein. Versuch es noch einmal.
+keyring-unlock = Entsperren
+keyring-next = Weiter
+keyring-create = Erstellen
+keyring-change = Ändern
+settings-passwords = Passwörter
+set-nav-saved-passwords-and-when-they-lock = Gespeicherte Passwörter und wann sie sperren
+section-saved-passwords = Gespeicherte Passwörter
+section-keyring = Schlüsselbund
+find-saved-passwords = Gespeicherte Passwörter
+find-saved-passwords-words = schlüsselbund geheimnisse lockbox kopieren löschen suchen entsperren
+find-keyring-password = Schlüsselbund-Passwort
+find-keyring-password-words = passwort ändern jetzt sperren bildschirm ruhezustand lockbox
+set-passwords-reading = Gespeicherte Passwörter werden gelesen…
+set-passwords-the-keyring-isnt-running = Rivet Lockbox ist nicht erreichbar.
+set-passwords-other-keyring-answers = { $other } verwaltet jetzt gespeicherte Passwörter, daher speichern Apps hier keine neuen.
+set-passwords-search = Passwörter suchen
+set-passwords-none-yet = Noch keine gespeicherten Passwörter. Sie erscheinen hier, sobald eine App eines speichert.
+set-passwords-locked = Gesperrt
+set-passwords-unlock = Entsperren
+set-passwords-untitled = Ohne Namen
+set-passwords-copy = Kopieren
+set-passwords-delete = Löschen
+set-passwords-copy-password = Passwort kopieren
+set-passwords-keep = Behalten
+set-passwords-it-leaves-the-clipboard-after-30-seconds = Nach 30 Sekunden verschwindet es aus der Zwischenablage.
+set-passwords-apps-will-ask-for-it-again = Die App, die es gespeichert hat, fragt erneut danach.
+set-passwords-copied-cleared-in-30-seconds = Kopiert. In 30 Sekunden verschwindet es aus der Zwischenablage.
+set-passwords-changed-date = Geändert am { $date }
+set-passwords-that-didnt-work = Das hat nicht geklappt. Versuch es noch einmal.
+set-passwords-change-password = Passwort ändern
+set-passwords-lock-now = Jetzt sperren
+set-passwords-lock-when-the-screen-locks = Sperren, wenn der Bildschirm gesperrt wird
+set-passwords-lock-before-the-computer-sleeps = Sperren, bevor der Computer in den Ruhezustand geht
+
 ## The desktop portal's questions (src/portal)
 portal-allow = Erlauben
 portal-deny = Ablehnen

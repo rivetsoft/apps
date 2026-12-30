@@ -9,6 +9,23 @@ mod common;
 use common::{Bus, files_in, have_python_secret};
 use std::time::{Duration, Instant};
 
+/// Asks for a new password for the login collection and prints the prompt's Completed.
+const CHANGE: &str = r#"
+from gi.repository import Gio, GLib
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+name = "org.rivetsoft.Lockbox1"
+p = bus.call_sync(name, "/org/rivetsoft/Lockbox1", name, "ChangePassword", GLib.Variant("(s)", ("login",)), None, Gio.DBusCallFlags.NONE, 5000, None).unpack()[0]
+loop, out = GLib.MainLoop(), []
+def done(conn, sender, path, iface, signal, params):
+    out.append(tuple(params))
+    loop.quit()
+bus.signal_subscribe(name, "org.freedesktop.Secret.Prompt", "Completed", p, None, Gio.DBusSignalFlags.NONE, done)
+bus.call_sync(name, p, "org.freedesktop.Secret.Prompt", "Prompt", GLib.Variant("(s)", ("",)), None, Gio.DBusCallFlags.NONE, 5000, None)
+GLib.timeout_add(30000, loop.quit)
+loop.run()
+print(out)
+"#;
+
 #[test]
 fn secret_tool_stores_finds_locks_unlocks_and_clears() {
     let Some(mut bus) = Bus::new("tool") else { return };
@@ -76,9 +93,43 @@ fn secret_tool_stores_finds_locks_unlocks_and_clears() {
     bus.answers(&["correct horse battery"]);
     assert_eq!(bus.lookup(&["service", "rivet-test", "account", "home"]).as_deref(), Some("changed-password"));
 
+    // A new password through ChangePassword's prompt (Settings' button), after a wrong one.
+    if have_python_secret() {
+        bus.answers(&["wrong guess>new horse", "correct horse battery>new horse"]);
+        let out = bus.python(CHANGE);
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "[(False, True)]", "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(bus.asks().contains("\"ask\": \"change\""), "{}", bus.asks());
+        // It stays unlocked, with the new data key: saving needs no password.
+        bus.answers(&[]);
+        let out = bus.secret_tool(&["store", "--label", "after", "service", "rivet-test", "account", "after"], Some("after-change"));
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        bus.lockbox(&["lock"]);
+        bus.answers(&["new horse"]);
+        assert_eq!(bus.lookup(&["service", "rivet-test", "account", "home"]).as_deref(), Some("changed-password"));
+        assert_eq!(bus.lookup(&["service", "rivet-test", "account", "after"]).as_deref(), Some("after-change"));
+    }
+
     let out = bus.secret_tool(&["clear", "service", "rivet-test", "account", "home"], None);
     assert!(out.status.success());
     assert_eq!(bus.lookup(&["service", "rivet-test", "account", "home"]), None);
+}
+
+#[test]
+fn it_stops_when_the_session_bus_goes_away() {
+    let Some(mut bus) = Bus::new("gone") else { return };
+    bus.start();
+    bus.bus.kill().unwrap();
+    let _ = bus.bus.wait();
+    let daemon = bus.daemon.as_mut().unwrap();
+    let start = Instant::now();
+    loop {
+        if let Some(status) = daemon.try_wait().unwrap() {
+            assert!(status.success(), "{status}");
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(10), "still running after its bus went away");
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 #[test]
@@ -180,4 +231,63 @@ print("ok")
     let out = bus.python(script);
     let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success() && text.contains("ok"), "{text}");
+}
+
+/// A prompter agent on the bus (as Rivet Shell is) answers instead of the program, through the
+/// pipe it's handed; when it leaves, the program answers again.
+#[test]
+fn a_registered_agent_draws_the_prompts() {
+    let Some(mut bus) = Bus::new("agent") else { return };
+    if !have_python_secret() {
+        eprintln!("skipped: needs Python's GObject bindings");
+        return;
+    }
+    bus.start();
+    let log = bus.dir.join("agent.log");
+    let agent = format!(
+        r#"
+import os, json
+from gi.repository import Gio, GLib
+xml = '''<node><interface name="org.rivetsoft.Lockbox1.Prompter">
+<method name="Ask"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="b" direction="in"/><arg type="h" direction="in"/></method>
+<method name="Cancel"><arg type="s" direction="in"/></method></interface></node>'''
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+def call(conn, sender, path, iface, method, params, inv):
+    if method == "Ask":
+        _id, kind, collection, app, wrong, h = params.unpack()
+        fd = inv.get_message().get_unix_fd_list().get(h)
+        with open("{log}", "a") as f:
+            f.write(json.dumps([kind, collection, wrong]) + "\n")
+        os.write(fd, (json.dumps({{"password": "agent-password"}}) + "\n").encode())
+        os.close(fd)
+    inv.return_value(None)
+bus.register_object("/test/Prompter", Gio.DBusNodeInfo.new_for_xml(xml).interfaces[0], call, None, None)
+bus.call_sync("org.rivetsoft.Lockbox1", "/org/rivetsoft/Lockbox1", "org.rivetsoft.Lockbox1", "RegisterPrompter", GLib.Variant("(o)", ("/test/Prompter",)), None, Gio.DBusCallFlags.NONE, 5000, None)
+print("ready", flush=True)
+GLib.MainLoop().run()
+"#,
+        log = log.display()
+    );
+    let mut child = bus.command("python3").arg("-c").arg(&agent).stdout(std::process::Stdio::piped()).spawn().unwrap();
+    let mut line = String::new();
+    std::io::BufRead::read_line(&mut std::io::BufReader::new(child.stdout.take().unwrap()), &mut line).unwrap();
+    assert_eq!(line.trim(), "ready");
+    // The program would give another password: the agent's is the one used.
+    bus.answers(&["program-password"]);
+    let out = bus.secret_tool(&["store", "--label", "x", "k", "v"], Some("s"));
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let asked = std::fs::read_to_string(&log).unwrap();
+    assert!(asked.contains("[\"create\", \"Login\", false]"), "{asked}");
+    assert!(bus.asks().is_empty(), "the program was asked too: {}", bus.asks());
+    bus.lockbox(&["lock"]);
+    assert_eq!(bus.lookup(&["k", "v"]).as_deref(), Some("s"));
+    assert!(std::fs::read_to_string(&log).unwrap().contains("[\"unlock\", \"Login\", false]"));
+    // The agent leaves; the program takes over.
+    child.kill().unwrap();
+    child.wait().unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    bus.lockbox(&["lock"]);
+    bus.answers(&["agent-password"]);
+    assert_eq!(bus.lookup(&["k", "v"]).as_deref(), Some("s"));
+    assert!(bus.asks().contains("unlock"), "{}", bus.asks());
 }

@@ -464,29 +464,45 @@ impl Keyring {
         Ok(())
     }
 
-    /// A new password for a collection, given the one it has now.
-    #[cfg(test)]
-    pub fn change_password(&mut self, id: &str, old: &[u8], new: &[u8]) -> Result<(), Fail> {
-        if new.is_empty() {
-            return Err(Fail::Invalid("a collection needs a password"));
-        }
-        if id == SESSION {
-            return Err(Fail::Invalid("the session collection has no password"));
-        }
-        let guard = self.store.lock()?;
-        let sealed = self.fresh(id)?;
-        let (_, old_key) = sealed.unlock(old)?;
-        let (bytes, key) = sealed.change_password(&old_key, new)?;
-        self.store.replace(&guard, id, &bytes)?;
-        let fresh = Sealed::parse(&bytes)?;
+    /// After this collection's password changed (`change_password`): its file as it is now, and
+    /// the new data key kept if it's unlocked.
+    pub fn rekey(&mut self, id: &str, key: DataKey) {
+        let fresh = self.fresh(id).ok();
         if let Some(c) = self.cols.get_mut(id) {
-            c.sealed = Some(fresh);
+            if let Some(s) = fresh {
+                c.sealed = Some(s);
+            }
             if let Some(open) = c.open.as_mut() {
                 open.key = Some(key);
             }
         }
+    }
+
+    /// A new password for a collection, given the one it has now.
+    #[cfg(test)]
+    pub fn change_password(&mut self, id: &str, old: &[u8], new: &[u8]) -> Result<(), Fail> {
+        let key = change_password(&self.store, id, old, new)?;
+        self.rekey(id, key);
         Ok(())
     }
+}
+
+/// A new password for a collection, given the one it has now, as the file is on disk now,
+/// under the folder's lock: sealed again under a new data key, which it returns for
+/// `Keyring::rekey`, with no backup kept that the old password opens.
+pub fn change_password(store: &Store, id: &str, old: &[u8], new: &[u8]) -> Result<DataKey, Fail> {
+    if new.is_empty() {
+        return Err(Fail::Invalid("a collection needs a password"));
+    }
+    if id == SESSION {
+        return Err(Fail::Invalid("the session collection has no password"));
+    }
+    let guard = store.lock()?;
+    let sealed = Sealed::parse(&store.read(id)?.ok_or(Fail::NoSuchObject)?)?;
+    let (_, old_key) = sealed.unlock(old)?;
+    let (bytes, key) = sealed.change_password(&old_key, new)?;
+    store.replace(&guard, id, &bytes)?;
+    Ok(key)
 }
 
 /// Opens a collection's file with its password, as it is on disk now. A file with weaker key

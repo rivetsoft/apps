@@ -107,8 +107,10 @@ struct Session {
 struct PendingPrompt {
     owner: String,
     job: Job,
-    /// The prompter's process while it runs, so Dismiss can end it.
-    running: Option<u32>,
+    /// Whether Prompt was called.
+    started: bool,
+    /// The prompter while it runs, so Dismiss can stop it.
+    running: Option<prompt::Stop>,
     dismissed: bool,
 }
 
@@ -122,6 +124,10 @@ enum Job {
     Create {
         label: String,
         alias: String,
+    },
+    /// A new password for a collection.
+    Change {
+        collection: String,
     },
 }
 
@@ -139,15 +145,22 @@ pub struct Shared {
     /// Whether this daemon owns org.freedesktop.secrets, and who does when it doesn't.
     pub serving: Mutex<(bool, String)>,
     pub settings: Mutex<crate::settings::Settings>,
+    /// The registered prompter agent: its bus name and object path.
+    prompter: Mutex<Option<(String, String)>>,
 }
 
 impl Shared {
     pub fn new(keyring: Keyring, settings: crate::settings::Settings) -> Arc<Self> {
-        Arc::new(Self { keyring: Mutex::new(keyring), sessions: Mutex::default(), prompts: Mutex::default(), objects: Mutex::default(), next: AtomicU64::new(1), failures: Mutex::new(0), serving: Mutex::new((false, String::new())), settings: Mutex::new(settings) })
+        Arc::new(Self { keyring: Mutex::new(keyring), sessions: Mutex::default(), prompts: Mutex::default(), objects: Mutex::default(), next: AtomicU64::new(1), failures: Mutex::new(0), serving: Mutex::new((false, String::new())), settings: Mutex::new(settings), prompter: Mutex::default() })
     }
 
     pub fn keyring(&self) -> MutexGuard<'_, Keyring> {
         self.keyring.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn agent(&self, conn: &Connection) -> Option<prompt::Agent> {
+        let p = self.prompter.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
+        Some(prompt::Agent { conn: conn.clone(), name: p.0, path: p.1 })
     }
 
     fn next(&self) -> u64 {
@@ -171,6 +184,12 @@ impl Shared {
     /// Ends what a client that left the bus had open.
     pub async fn forget(&self, conn: &Connection, name: &str) {
         let server = conn.object_server();
+        {
+            let mut prompter = self.prompter.lock().unwrap_or_else(|e| e.into_inner());
+            if prompter.as_ref().is_some_and(|p| p.0 == name) {
+                *prompter = None;
+            }
+        }
         let gone: Vec<String> = {
             let mut sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
             let gone: Vec<String> = sessions.iter().filter(|(_, s)| s.owner == name).map(|(p, _)| p.clone()).collect();
@@ -182,23 +201,28 @@ impl Shared {
         for p in gone {
             let _ = server.remove::<SessionObj, _>(p.as_str()).await;
         }
-        let prompts: Vec<(String, Option<u32>)> = {
+        let prompts: Vec<(String, Option<prompt::Stop>)> = {
             let mut prompts = self.prompts.lock().unwrap_or_else(|e| e.into_inner());
             let gone: Vec<String> = prompts.iter().filter(|(_, p)| p.owner == name).map(|(k, _)| k.clone()).collect();
             gone.into_iter().filter_map(|k| prompts.remove(&k).map(|p| (k, p.running))).collect()
         };
         for (p, running) in prompts {
-            if let Some(pid) = running {
-                kill(pid);
-            }
+            stop(running).await;
             let _ = server.remove::<PromptObj, _>(p.as_str()).await;
         }
     }
 }
 
-fn kill(pid: u32) {
-    // SAFETY: a signal to the prompter this daemon started and hasn't reaped yet.
-    unsafe { libc::kill(pid as i32, libc::SIGTERM) };
+/// Stops a running prompter: the program is ended, the agent told to take the question away.
+async fn stop(running: Option<prompt::Stop>) {
+    match running {
+        // SAFETY: a signal to the prompter this daemon started and hasn't reaped yet.
+        Some(prompt::Stop::Pid(pid)) => unsafe {
+            libc::kill(pid as i32, libc::SIGTERM);
+        },
+        Some(prompt::Stop::Agent(a, id)) => a.cancel(&id).await,
+        None => {}
+    }
 }
 
 /// Puts the collection, alias and item objects on the bus as the keyring has them, and takes
@@ -306,11 +330,16 @@ pub struct ServiceObj {
 
 impl ServiceObj {
     async fn new_prompt(&self, conn: &Connection, owner: String, job: Job) -> Result<OwnedObjectPath> {
-        let p = path(format!("{BASE}/prompt/p{}", self.shared.next()));
-        self.shared.prompts.lock().unwrap_or_else(|e| e.into_inner()).insert(p.to_string(), PendingPrompt { owner, job, running: None, dismissed: false });
-        conn.object_server().at(p.as_str(), PromptObj { shared: self.shared.clone() }).await?;
-        Ok(p)
+        new_prompt(&self.shared, conn, owner, job).await
     }
+}
+
+/// A prompt object for `owner` to call Prompt on.
+async fn new_prompt(shared: &Arc<Shared>, conn: &Connection, owner: String, job: Job) -> Result<OwnedObjectPath> {
+    let p = path(format!("{BASE}/prompt/p{}", shared.next()));
+    shared.prompts.lock().unwrap_or_else(|e| e.into_inner()).insert(p.to_string(), PendingPrompt { owner, job, started: false, running: None, dismissed: false });
+    conn.object_server().at(p.as_str(), PromptObj { shared: shared.clone() }).await?;
+    Ok(p)
 }
 
 #[interface(name = "org.freedesktop.Secret.Service")]
@@ -635,37 +664,36 @@ impl PromptObj {
         let p = hdr.path().map(|p| p.to_string()).unwrap_or_default();
         let who = sender(&hdr);
         let job = {
-            let prompts = self.shared.prompts.lock().unwrap_or_else(|e| e.into_inner());
-            match prompts.get(&p) {
-                Some(pp) if pp.owner == who && pp.running.is_none() => pp.job.clone(),
+            let mut prompts = self.shared.prompts.lock().unwrap_or_else(|e| e.into_inner());
+            match prompts.get_mut(&p) {
+                Some(pp) if pp.owner == who && !pp.started => {
+                    pp.started = true;
+                    pp.job.clone()
+                }
                 _ => return Err(fdo(zbus::fdo::Error::AccessDenied("not your prompt, or it's already showing".into()))),
             }
         };
         let app = app_name(conn, &who).await;
+        let agent = self.shared.agent(conn);
         let shared = self.shared.clone();
         let conn = conn.clone();
-        std::thread::spawn(move || run(shared, conn, p, job, app));
+        std::thread::spawn(move || run(shared, conn, p, job, app, agent));
         Ok(())
     }
 
     async fn dismiss(&self, #[zbus(header)] hdr: Header<'_>, #[zbus(connection)] conn: &Connection) -> Result<()> {
         let p = hdr.path().map(|p| p.to_string()).unwrap_or_default();
-        let waiting = {
+        let (waiting, running) = {
             let mut prompts = self.shared.prompts.lock().unwrap_or_else(|e| e.into_inner());
             match prompts.get_mut(&p) {
                 Some(pp) if pp.owner == sender(&hdr) => {
                     pp.dismissed = true;
-                    match pp.running {
-                        Some(pid) => {
-                            kill(pid);
-                            false
-                        }
-                        None => true,
-                    }
+                    (!pp.started, pp.running.clone())
                 }
                 _ => return Ok(()),
             }
         };
+        stop(running).await;
         // A prompt that never showed completes now; a running one completes when its thread
         // sees the prompter go.
         if waiting {
@@ -685,6 +713,7 @@ fn empty_result(job: &Job) -> OwnedValue {
     match job {
         Job::Unlock { .. } => OwnedValue::try_from(Value::from(Vec::<OwnedObjectPath>::new())).expect("an array of paths"),
         Job::Create { .. } => OwnedValue::try_from(Value::from(root().into_inner())).expect("a path"),
+        Job::Change { .. } => OwnedValue::from(false),
     }
 }
 
@@ -697,12 +726,23 @@ async fn complete(conn: &Connection, p: &str, dismissed: bool, result: OwnedValu
 
 /// A prompt's work, on its own thread: ask, check, ask again after a wrong password, and finish
 /// on the bus.
-fn run(shared: Arc<Shared>, conn: Connection, p: String, job: Job, app: String) {
-    let mut prompter = Prompter::start();
+fn run(shared: Arc<Shared>, conn: Connection, p: String, job: Job, app: String, agent: Option<prompt::Agent>) {
+    // Started by an app's call at login, the daemon can be asked before Rivet Shell has
+    // registered: give it 3 seconds.
+    let agent = agent.or_else(|| {
+        if prompt::program_set() {
+            return None;
+        }
+        (0..30).find_map(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            shared.agent(&conn)
+        })
+    });
+    let mut prompter = Prompter::start(agent, &p);
     if let Some(pr) = &prompter {
         let mut prompts = shared.prompts.lock().unwrap_or_else(|e| e.into_inner());
         match prompts.get_mut(&p) {
-            Some(pp) if !pp.dismissed => pp.running = Some(pr.id()),
+            Some(pp) if !pp.dismissed => pp.running = Some(pr.stop()),
             _ => prompter = None,
         }
     }
@@ -725,6 +765,7 @@ fn run(shared: Arc<Shared>, conn: Connection, p: String, job: Job, app: String) 
                 }
                 (false, OwnedValue::try_from(Value::from(collection_path(&id).into_inner())).expect("a path"))
             }
+            Some(Done::Changed) => (false, OwnedValue::from(true)),
         };
         complete(&conn, &p, dismissed, result).await;
     });
@@ -733,6 +774,7 @@ fn run(shared: Arc<Shared>, conn: Connection, p: String, job: Job, app: String) 
 enum Done {
     Unlocked(Vec<String>),
     Created(String),
+    Changed,
 }
 
 fn work(shared: &Shared, pr: &mut Prompter, job: &Job, app: &str) -> Option<Done> {
@@ -761,12 +803,39 @@ fn work(shared: &Shared, pr: &mut Prompter, job: &Job, app: &str) -> Option<Done
             Some(Done::Unlocked(unlocked))
         }
         Job::Create { label, alias } => {
-            let answer = pr.ask(Kind::Create, label, app, false)?;
+            // The collection libsecret asks for first becomes the login one, called Login.
+            let makes_login = (alias == "default" || alias == crate::keyring::LOGIN) && shared.keyring().get(crate::keyring::LOGIN).is_none();
+            let answer = pr.ask(Kind::Create, if makes_login { "Login" } else { label }, app, false)?;
             match shared.keyring().create_collection(label, alias, &answer.password) {
                 Ok(id) => Some(Done::Created(id)),
                 Err(e) => {
                     eprintln!("rivet-lockbox: can't make a collection: {e}");
                     None
+                }
+            }
+        }
+        Job::Change { collection } => {
+            let label = shared.keyring().get(collection).map(|c| c.label().to_string())?;
+            let store = shared.keyring().store().clone();
+            let mut wrong = false;
+            loop {
+                let answer = pr.ask(Kind::Change, &label, app, wrong)?;
+                let new = answer.new_password.as_ref()?;
+                std::thread::sleep(prompt::backoff(*shared.failures.lock().unwrap_or_else(|e| e.into_inner())));
+                match crate::keyring::change_password(&store, collection, &answer.password, new) {
+                    Ok(key) => {
+                        shared.keyring().rekey(collection, key);
+                        *shared.failures.lock().unwrap_or_else(|e| e.into_inner()) = 0;
+                        return Some(Done::Changed);
+                    }
+                    Err(Fail::WrongPassword) => {
+                        *shared.failures.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+                        wrong = true;
+                    }
+                    Err(e) => {
+                        eprintln!("rivet-lockbox: can't change the password of {collection}: {e}");
+                        return None;
+                    }
                 }
             }
         }
@@ -837,6 +906,30 @@ impl OwnObj {
             announce(conn, &self.shared, &[crate::keyring::LOGIN.to_string()]).await;
         }
         ok
+    }
+
+    /// A prompt that asks for a collection's password and a new one, and changes it. Its
+    /// `Completed` result is true once changed.
+    async fn change_password(&self, collection: &str, #[zbus(header)] hdr: Header<'_>, #[zbus(connection)] conn: &Connection) -> Result<OwnedObjectPath> {
+        if collection == crate::keyring::SESSION || self.shared.keyring().get(collection).is_none() {
+            return Err(fdo(zbus::fdo::Error::InvalidArgs("no such collection".into())));
+        }
+        new_prompt(&self.shared, conn, sender(&hdr), Job::Change { collection: collection.to_string() }).await
+    }
+
+    /// Makes the caller the prompter that draws password questions
+    /// (`org.rivetsoft.Lockbox1.Prompter` at `path`), until it leaves the bus. The first one
+    /// keeps the job while it's there.
+    async fn register_prompter(&self, path: zbus::zvariant::ObjectPath<'_>, #[zbus(header)] hdr: Header<'_>) -> Result<()> {
+        let who = sender(&hdr);
+        let mut prompter = self.shared.prompter.lock().unwrap_or_else(|e| e.into_inner());
+        match &*prompter {
+            Some((name, _)) if *name != who => Err(fdo(zbus::fdo::Error::AccessDenied("another prompter is registered".into()))),
+            _ => {
+                *prompter = Some((who, path.to_string()));
+                Ok(())
+            }
+        }
     }
 
     /// Reads the settings file again.

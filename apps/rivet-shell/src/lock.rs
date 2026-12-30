@@ -1,7 +1,8 @@
 //! `rivet-shell lock`: the lock screen, its own program (as swaylock and hyprlock are), so the
 //! session stays locked even if the shell stops. The screen itself (session lock, the face,
 //! its look) is rivet-lockscreen's, shared with Rivet Greeter; this side gives it the person's
-//! settings, checks the password with PAM (auth.rs), and tells the shell and logind it's locked.
+//! settings, checks the password with PAM (auth.rs), and tells the shell and logind it's locked,
+//! and Rivet Lockbox, which gets the accepted password to unlock the keyring with (keyring.rs).
 //!
 //! If it dies while locked, the compositor keeps the screens locked; the shell starts it again
 //! (it sees $XDG_RUNTIME_DIR/rivet-shell.locked still there). SIGUSR1 unlocks (what
@@ -62,7 +63,22 @@ pub fn run(preview: bool) -> std::process::ExitCode {
     let s = Settings::load();
     let login = crate::auth::login_name();
     let me = rivet_lockscreen::Person { name: crate::sys::user_name(), look: s.lock_look(), wallpaper: (!s.wallpaper.is_empty()).then(|| PathBuf::from(&s.wallpaper)), faces: faces(&login), session: Vec::new(), login };
-    let screen = Screen { mode: if preview { Mode::Preview } else { Mode::Lock }, people: vec![me], sessions: Vec::new(), check: |user, pw, _| crate::auth::check(user, pw), on_locked, app_id: "rivet-shell-lock", title: "Rivet Shell" };
+    let screen = Screen {
+        mode: if preview { Mode::Preview } else { Mode::Lock },
+        people: vec![me],
+        sessions: Vec::new(),
+        check: |user, pw, _| {
+            let ok = crate::auth::check(user, pw);
+            // The same password unlocks the keyring's login collection, when it's that one's too.
+            if ok.is_ok() {
+                crate::keyring::unlock_with(pw);
+            }
+            ok
+        },
+        on_locked,
+        app_id: "rivet-shell-lock",
+        title: "Rivet Shell",
+    };
     match screen::run(screen) {
         Ok(code) => std::process::ExitCode::from(code),
         Err(e) => {
@@ -84,6 +100,7 @@ fn tell(summary: &str, body: &str) {
 /// programs that ask it.
 fn on_locked(on: bool) {
     if on {
+        crate::keyring::screen_locked();
         // Never through a link: with no runtime folder the mark is in /tmp, where anyone could
         // leave one pointing at a file of this person's.
         use std::{io::Write, os::unix::fs::OpenOptionsExt};
