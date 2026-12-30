@@ -1,1 +1,1 @@
-- **Asks in its own windows.** When an app asks the desktop which app should open a file, whether it may do something, for your name and picture, or to add a launcher to your apps, Rivet Shell now asks you itself, in the same look as the rest of the desktop.
+- **Asks in its own windows.** When an app needs you to pick an app to open a file, allow something, share your name and picture, or add it to your apps, Rivet Shell now asks you in its own dialog, in your style.
