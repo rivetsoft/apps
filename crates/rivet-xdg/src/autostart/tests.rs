@@ -45,14 +45,29 @@ fn a_bare_hidden_copy_keeps_the_systems_words_and_turns_back_on() {
 fn other_desktops_session_parts_and_missing_programs_do_not_run() {
     let (dir, own, sys) = dirs("which");
     put(&sys, "gnome.desktop", "Name=G\nExec=g\nOnlyShowIn=GNOME;Unity;\n");
-    put(&sys, "not.desktop", "Name=N\nExec=n\nNotShowIn=Softcore;\n");
-    put(&sys, "phase.desktop", "Name=P\nExec=p\nX-GNOME-Autostart-Phase=Initialization\n");
+    put(&sys, "not.desktop", "Name=N\nExec=n\nNotShowIn=softcore;\n");
+    put(&sys, "skip.desktop", "Name=S\nExec=s\nX-systemd-skip=true\n");
     put(&sys, "gone.desktop", "Name=Gone\nExec=gone\nTryExec=/no/such/program\n");
     put(&sys, "mine.desktop", "Name=Mine\nName[de]=Meins\nExec=mine\nOnlyShowIn=softcore;\nTryExec=sh\nNoDisplay=true\n");
     let s = Startup::from(&own, &[sys], "softcore");
     assert_eq!(s.entries.iter().map(|e| e.file.as_str()).collect::<Vec<_>>(), ["gone.desktop", "mine.desktop"]);
     assert_eq!(s.to_run().map(|e| e.file.as_str()).collect::<Vec<_>>(), ["mine.desktop"]);
     assert!(s.entries[1].background);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// What systemd's generator and its condition decide (systemd 262): GNOME's session parts run
+/// on other desktops, and desktop names are matched exactly.
+#[test]
+fn desktops_as_systemd_reads_them() {
+    let (dir, own, sys) = dirs("systemd");
+    put(&sys, "phase.desktop", "Name=P\nExec=p\nX-GNOME-Autostart-Phase=Initialization\n");
+    put(&sys, "cased.desktop", "Name=C\nExec=c\nOnlyShowIn=Softcore;\n");
+    put(&sys, "kde.desktop", "Name=K\nExec=k\nNotShowIn=GNOME;\n");
+    let names = |desktops: &str| Startup::from(&own, std::slice::from_ref(&sys), desktops).entries.iter().map(|e| e.file.clone()).collect::<Vec<_>>();
+    assert_eq!(names("softcore"), ["kde.desktop", "phase.desktop"]);
+    assert_eq!(names("Softcore"), ["cased.desktop", "kde.desktop", "phase.desktop"]);
+    assert!(names("ubuntu:GNOME").is_empty());
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
