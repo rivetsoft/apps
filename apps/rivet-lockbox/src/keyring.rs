@@ -457,18 +457,25 @@ impl Keyring {
     /// A new password for a collection, given the one it has now.
     #[cfg(test)]
     pub fn change_password(&mut self, id: &str, old: &[u8], new: &[u8]) -> Result<(), Fail> {
-        if new.is_empty() {
-            return Err(Fail::Invalid("a collection needs a password"));
-        }
-        if id == SESSION {
-            return Err(Fail::Invalid("the session collection has no password"));
-        }
-        let guard = self.store.lock()?;
-        let sealed = self.fresh(id)?;
-        let bytes = sealed.rewrap(old, new)?;
-        self.store.write(&guard, id, &bytes)?;
-        Ok(())
+        change_password(&self.store, id, old, new)
     }
+}
+
+/// A new password for a collection, given the one it has now: its key wrapped again, as the
+/// file is on disk now, under the folder's lock. The data key stays, so an unlocked collection
+/// stays unlocked.
+pub fn change_password(store: &Store, id: &str, old: &[u8], new: &[u8]) -> Result<(), Fail> {
+    if new.is_empty() {
+        return Err(Fail::Invalid("a collection needs a password"));
+    }
+    if id == SESSION {
+        return Err(Fail::Invalid("the session collection has no password"));
+    }
+    let guard = store.lock()?;
+    let sealed = Sealed::parse(&store.read(id)?.ok_or(Fail::NoSuchObject)?)?;
+    let bytes = sealed.rewrap(old, new)?;
+    store.write(&guard, id, &bytes)?;
+    Ok(())
 }
 
 /// Opens a collection's file with its password, as it is on disk now. A file with weaker key

@@ -22,6 +22,9 @@ for line in sys.stdin:
         answers = f.read().splitlines()
     if not answers or answers[0] == "dismiss":
         reply = {"dismiss": True}
+    elif ">" in answers[0]:
+        old, new = answers[0].split(">", 1)
+        reply = {"password": old, "new_password": new}
     else:
         reply = {"password": answers[0]}
     with open(os.path.join(here, "answers.txt"), "w") as f:

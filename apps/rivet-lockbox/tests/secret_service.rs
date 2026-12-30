@@ -9,6 +9,23 @@ mod common;
 use common::{Bus, files_in, have_python_secret};
 use std::time::{Duration, Instant};
 
+/// Asks for a new password for the login collection and prints the prompt's Completed.
+const CHANGE: &str = r#"
+from gi.repository import Gio, GLib
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+name = "org.rivetsoft.Lockbox1"
+p = bus.call_sync(name, "/org/rivetsoft/Lockbox1", name, "ChangePassword", GLib.Variant("(s)", ("login",)), None, Gio.DBusCallFlags.NONE, 5000, None).unpack()[0]
+loop, out = GLib.MainLoop(), []
+def done(conn, sender, path, iface, signal, params):
+    out.append(tuple(params))
+    loop.quit()
+bus.signal_subscribe(name, "org.freedesktop.Secret.Prompt", "Completed", p, None, Gio.DBusSignalFlags.NONE, done)
+bus.call_sync(name, p, "org.freedesktop.Secret.Prompt", "Prompt", GLib.Variant("(s)", ("",)), None, Gio.DBusCallFlags.NONE, 5000, None)
+GLib.timeout_add(30000, loop.quit)
+loop.run()
+print(out)
+"#;
+
 #[test]
 fn secret_tool_stores_finds_locks_unlocks_and_clears() {
     let Some(mut bus) = Bus::new("tool") else { return };
@@ -72,6 +89,17 @@ fn secret_tool_stores_finds_locks_unlocks_and_clears() {
     bus.start();
     bus.answers(&["correct horse battery"]);
     assert_eq!(bus.lookup(&["service", "rivet-test", "account", "home"]).as_deref(), Some("changed-password"));
+
+    // A new password through ChangePassword's prompt (Settings' button), after a wrong one.
+    if have_python_secret() {
+        bus.answers(&["wrong guess>new horse", "correct horse battery>new horse"]);
+        let out = bus.python(CHANGE);
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "[(False, True)]", "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(bus.asks().contains("\"ask\": \"change\""), "{}", bus.asks());
+        bus.lockbox(&["lock"]);
+        bus.answers(&["new horse"]);
+        assert_eq!(bus.lookup(&["service", "rivet-test", "account", "home"]).as_deref(), Some("changed-password"));
+    }
 
     let out = bus.secret_tool(&["clear", "service", "rivet-test", "account", "home"], None);
     assert!(out.status.success());

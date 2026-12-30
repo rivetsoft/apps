@@ -125,6 +125,10 @@ enum Job {
         label: String,
         alias: String,
     },
+    /// A new password for a collection.
+    Change {
+        collection: String,
+    },
 }
 
 /// Everything the objects share.
@@ -326,11 +330,16 @@ pub struct ServiceObj {
 
 impl ServiceObj {
     async fn new_prompt(&self, conn: &Connection, owner: String, job: Job) -> Result<OwnedObjectPath> {
-        let p = path(format!("{BASE}/prompt/p{}", self.shared.next()));
-        self.shared.prompts.lock().unwrap_or_else(|e| e.into_inner()).insert(p.to_string(), PendingPrompt { owner, job, started: false, running: None, dismissed: false });
-        conn.object_server().at(p.as_str(), PromptObj { shared: self.shared.clone() }).await?;
-        Ok(p)
+        new_prompt(&self.shared, conn, owner, job).await
     }
+}
+
+/// A prompt object for `owner` to call Prompt on.
+async fn new_prompt(shared: &Arc<Shared>, conn: &Connection, owner: String, job: Job) -> Result<OwnedObjectPath> {
+    let p = path(format!("{BASE}/prompt/p{}", shared.next()));
+    shared.prompts.lock().unwrap_or_else(|e| e.into_inner()).insert(p.to_string(), PendingPrompt { owner, job, started: false, running: None, dismissed: false });
+    conn.object_server().at(p.as_str(), PromptObj { shared: shared.clone() }).await?;
+    Ok(p)
 }
 
 #[interface(name = "org.freedesktop.Secret.Service")]
@@ -704,6 +713,7 @@ fn empty_result(job: &Job) -> OwnedValue {
     match job {
         Job::Unlock { .. } => OwnedValue::try_from(Value::from(Vec::<OwnedObjectPath>::new())).expect("an array of paths"),
         Job::Create { .. } => OwnedValue::try_from(Value::from(root().into_inner())).expect("a path"),
+        Job::Change { .. } => OwnedValue::from(false),
     }
 }
 
@@ -755,6 +765,7 @@ fn run(shared: Arc<Shared>, conn: Connection, p: String, job: Job, app: String, 
                 }
                 (false, OwnedValue::try_from(Value::from(collection_path(&id).into_inner())).expect("a path"))
             }
+            Some(Done::Changed) => (false, OwnedValue::from(true)),
         };
         complete(&conn, &p, dismissed, result).await;
     });
@@ -763,6 +774,7 @@ fn run(shared: Arc<Shared>, conn: Connection, p: String, job: Job, app: String, 
 enum Done {
     Unlocked(Vec<String>),
     Created(String),
+    Changed,
 }
 
 fn work(shared: &Shared, pr: &mut Prompter, job: &Job, app: &str) -> Option<Done> {
@@ -799,6 +811,30 @@ fn work(shared: &Shared, pr: &mut Prompter, job: &Job, app: &str) -> Option<Done
                 Err(e) => {
                     eprintln!("rivet-lockbox: can't make a collection: {e}");
                     None
+                }
+            }
+        }
+        Job::Change { collection } => {
+            let label = shared.keyring().get(collection).map(|c| c.label().to_string())?;
+            let store = shared.keyring().store().clone();
+            let mut wrong = false;
+            loop {
+                let answer = pr.ask(Kind::Change, &label, app, wrong)?;
+                let new = answer.new_password.as_ref()?;
+                std::thread::sleep(prompt::backoff(*shared.failures.lock().unwrap_or_else(|e| e.into_inner())));
+                match crate::keyring::change_password(&store, collection, &answer.password, new) {
+                    Ok(()) => {
+                        *shared.failures.lock().unwrap_or_else(|e| e.into_inner()) = 0;
+                        return Some(Done::Changed);
+                    }
+                    Err(Fail::WrongPassword) => {
+                        *shared.failures.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+                        wrong = true;
+                    }
+                    Err(e) => {
+                        eprintln!("rivet-lockbox: can't change the password of {collection}: {e}");
+                        return None;
+                    }
                 }
             }
         }
@@ -869,6 +905,15 @@ impl OwnObj {
             announce(conn, &self.shared, &[crate::keyring::LOGIN.to_string()]).await;
         }
         ok
+    }
+
+    /// A prompt that asks for a collection's password and a new one, and changes it. Its
+    /// `Completed` result is true once changed.
+    async fn change_password(&self, collection: &str, #[zbus(header)] hdr: Header<'_>, #[zbus(connection)] conn: &Connection) -> Result<OwnedObjectPath> {
+        if collection == crate::keyring::SESSION || self.shared.keyring().get(collection).is_none() {
+            return Err(fdo(zbus::fdo::Error::InvalidArgs("no such collection".into())));
+        }
+        new_prompt(&self.shared, conn, sender(&hdr), Job::Change { collection: collection.to_string() }).await
     }
 
     /// Makes the caller the prompter that draws password questions

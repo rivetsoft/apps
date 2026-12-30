@@ -253,7 +253,9 @@ An agent gets the same fields as `Ask`'s arguments and writes only the answer.
   message. Same waiting on failure as prompts.
 - `ScreenLocked`: the screen locked; locks every collection when the person asked for that.
 - `RegisterPrompter(o)`: the caller draws password questions from now on (see Prompts).
-- `Lock` (every collection), `ChangePassword` (through a prompt), `Import(source)` (below),
+- `ChangePassword(s collection)`: a prompt object; prompted, it asks for the collection's
+  password and a new one and re-wraps its key. `Completed`'s result is true once changed.
+- `Lock` (every collection), `Import(source)` (below),
   `Reload` (settings changed).
 
 ## Login, the lock screen and password changes
