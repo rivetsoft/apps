@@ -1,7 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 pkgname=rivet-files-bin
 _pkgname=rivet-files
-pkgver=0.16.0
+pkgver=0.17.0
 pkgrel=1
 pkgdesc='The file manager your friends will want, from Rivetsoft'
 arch=('x86_64')
@@ -11,7 +11,7 @@ depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libx
 provides=('rivet-files')
 conflicts=('rivet-files')
 source=("${url}/releases/download/v${pkgver}/${_pkgname}-${pkgver}-x86_64-linux.tar.gz")
-sha256sums=('15937d72feae5e7a9865ab11c5d92a1f2914c86a565f5ed37df3ca30201fd7a1')
+sha256sums=('d6488ec2a08c8f5e5eabab186be05282bd34e5e46d14091933ce5810eac4592b')
 
 package() {
   cd "${_pkgname}-${pkgver}-x86_64-linux"
