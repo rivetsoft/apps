@@ -15,6 +15,7 @@ and names the crate behind each part of an app's window.
 - [The catalog of apps](catalog.md): what Rivet Manager and rivetctl fetch, how it's published and signed
 - [Signed downloads](signed-downloads.md): how each download's sum is signed and checked, and how to turn it on
 - [Rivetsoft on Arch Linux](arch.md): the apps as pacman packages, and the repository they make
+- [Rivetsoft on Fedora](fedora.md): the apps and the whole desktop as RPMs built on COPR, and how the specs are kept up to date
 - [System updates](system-updates.md): where Rivet Manager and rivetctl update the system itself (Rivet Mixtape), and how they stay out of the way elsewhere
 - [From alpha to stable](stability.md): the bar an app meets to be stable, and how to promote it
 - [Shared crates](shared-crates.md): which code the apps share, and the order of the move
