@@ -272,7 +272,7 @@ pub fn find(query: &str) -> Vec<&'static Entry> {
     if words.is_empty() {
         return Vec::new();
     }
-    let mut hits: Vec<(i32, usize, &Entry)> = INDEX.iter().enumerate().filter(|(_, en)| en.page.shown()).filter_map(|(i, en)| score(en, &words).map(|s| (s, i, en))).collect();
+    let mut hits: Vec<(i32, usize, &Entry)> = INDEX.iter().enumerate().filter(|(_, en)| en.page.shown() && super::inputs::card_shown(en.page, en.section, super::inputs::plugged())).filter_map(|(i, en)| score(en, &words).map(|s| (s, i, en))).collect();
     hits.sort_by_key(|h| (-h.0, h.1));
     hits.into_iter().map(|h| h.2).collect()
 }

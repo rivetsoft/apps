@@ -63,6 +63,41 @@ struct Page {
 
 static PAGE: LazyLock<Mutex<Page>> = LazyLock::new(Mutex::default);
 
+/// The keys of the settings the running Softcore last listed, for [`lacks`], which is asked
+/// while `PAGE` may be held. None before it has answered.
+static KNOWN: Mutex<Option<Vec<String>>> = Mutex::new(None);
+
+#[cfg(test)]
+thread_local! {
+    static PRETEND: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// Tests: have Softcore be the compositor with `state`, or not be it with None.
+#[cfg(test)]
+pub(super) fn pretend(state: Option<State>) {
+    PRETEND.set(Some(state.is_some()));
+    let mut page = PAGE.lock().unwrap_or_else(|e| e.into_inner());
+    learn(state.as_ref());
+    page.state = state.map(Ok);
+    page.open.clear();
+}
+
+fn learn(state: Option<&State>) {
+    *KNOWN.lock().unwrap_or_else(|e| e.into_inner()) = Some(state.map(|s| s.settings.iter().map(|s| s.key.clone()).collect()).unwrap_or_default());
+}
+
+/// Whether Softcore has answered and has none of `keys`.
+pub(super) fn lacks(keys: &[&str]) -> bool {
+    KNOWN.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|known| !keys.iter().any(|k| known.iter().any(|x| x == k)))
+}
+
+/// Look for Softcore's answer, so [`lacks`] can tell before any card of its settings is drawn.
+pub(super) fn listen(ctx: &egui::Context) {
+    if available() {
+        PAGE.lock().unwrap_or_else(|e| e.into_inner()).poll(ctx);
+    }
+}
+
 fn checking() -> bool {
     crate::config::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -70,6 +105,10 @@ fn checking() -> bool {
 /// Whether the page is shown: Softcore is the compositor. Nothing of Softcore's is looked for
 /// or run anywhere else.
 pub(super) fn available() -> bool {
+    #[cfg(test)]
+    if let Some(yes) = PRETEND.get() {
+        return yes;
+    }
     // Checks: RIVET_SHELL_SOFTCORE=1 shows the page with sample settings, on any compositor
     // (a card's name instead of 1 also opens that card).
     if checking() {
@@ -144,11 +183,14 @@ impl Page {
             if let Ok(s) = &a.state {
                 self.times = times(s);
             }
+            learn(a.state.as_ref().ok());
             self.state = Some(a.state);
         }
         if self.state.is_none() && !self.waiting {
             if checking() {
-                self.state = Some(Ok(softcore::sample()));
+                let sample = softcore::sample();
+                learn(Some(&sample));
+                self.state = Some(Ok(sample));
                 // Checks: RIVET_SHELL_SOFTCORE=Keyboard (or other cards' names, with commas between) shows them open.
                 self.open.extend(std::env::var("RIVET_SHELL_SOFTCORE").ok().filter(|v| v != "1").iter().flat_map(|v| v.split(',').map(str::to_string)));
             } else {

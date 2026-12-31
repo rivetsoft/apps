@@ -10,13 +10,83 @@ use eframe::egui;
 use rivet_i18n::t;
 
 use super::search_menu::search_menu;
-use super::{SettingsApp, controls, desktop_page, hint, section, softcore_page};
+use super::{Page, SettingsApp, controls, desktop_page, hint, section, softcore_page};
 use crate::devices::{self, Plugged};
 use crate::softcore::State;
 use crate::xkb::{self, Layout};
 
+/// Softcore's settings on each card. A card draws only when the running Softcore has one of
+/// its settings, and a page is listed only when one of its cards draws.
+#[cfg(test)]
+pub(super) const ALL_KEYS: [&str; 22] = [
+    "mouse_speed",
+    "mouse_accel",
+    "left_handed",
+    "middle_click_paste",
+    "mouse_natural_scroll",
+    "scroll_speed",
+    "touchpad_speed",
+    "touchpad_accel",
+    "disable_while_typing",
+    "tap_to_click",
+    "tap_and_drag",
+    "click_method",
+    "natural_scroll",
+    "scroll_method",
+    "gestures",
+    "gesture_up_down",
+    "gesture_speed",
+    "pen_output",
+    "pen_button_1",
+    "pen_button_2",
+    "touch_output",
+    "touch_gestures",
+];
+pub(super) const MOUSE_POINTER: [&str; 4] = ["mouse_speed", "mouse_accel", "left_handed", "middle_click_paste"];
+pub(super) const MOUSE_SCROLLING: [&str; 2] = ["mouse_natural_scroll", "scroll_speed"];
+pub(super) const TOUCHPAD_POINTER: [&str; 3] = ["touchpad_speed", "touchpad_accel", "disable_while_typing"];
+pub(super) const TOUCHPAD_CLICKING: [&str; 3] = ["tap_to_click", "tap_and_drag", "click_method"];
+pub(super) const TOUCHPAD_SCROLLING: [&str; 2] = ["natural_scroll", "scroll_method"];
+pub(super) const TOUCHPAD_GESTURES: [&str; 3] = ["gestures", "gesture_up_down", "gesture_speed"];
+pub(super) const PEN_TABLET: [&str; 3] = ["pen_output", "pen_button_1", "pen_button_2"];
+pub(super) const TOUCHSCREEN: [&str; 2] = ["touch_output", "touch_gestures"];
+
+/// The Input pages' cards, by page and title.
+const CARDS: [(Page, &str); 8] = [(Page::Mouse, "Pointer"), (Page::Mouse, "Scrolling"), (Page::Touchpad, "Pointer"), (Page::Touchpad, "Clicking"), (Page::Touchpad, "Scrolling"), (Page::Touchpad, "Gestures"), (Page::PenTouch, "Pen tablet"), (Page::PenTouch, "Touchscreen")];
+
+/// Whether the card titled `section` on `page` draws for `found`: its device is plugged in and
+/// Softcore has one of its settings. Every other page's cards do, so search can ask of any.
+pub(super) fn card_shown(page: Page, section: &str, found: Plugged) -> bool {
+    let (plugged, keys): (bool, &[&str]) = match (page, section) {
+        (Page::Mouse, "Pointer") => (true, &MOUSE_POINTER),
+        (Page::Mouse, "Scrolling") => (true, &MOUSE_SCROLLING),
+        (Page::Touchpad, "Pointer") => (found.touchpad, &TOUCHPAD_POINTER),
+        (Page::Touchpad, "Clicking") => (found.touchpad, &TOUCHPAD_CLICKING),
+        (Page::Touchpad, "Scrolling") => (found.touchpad, &TOUCHPAD_SCROLLING),
+        (Page::Touchpad, "Gestures") => (found.touchpad, &TOUCHPAD_GESTURES),
+        (Page::PenTouch, "Pen tablet") => (found.tablet, &PEN_TABLET),
+        (Page::PenTouch, "Touchscreen") => (found.touchscreen, &TOUCHSCREEN),
+        _ => return true,
+    };
+    plugged && !softcore_page::lacks(keys)
+}
+
+/// Whether the Mouse, Touchpad or Pen & Touch page has a card to show for `found`.
+pub(super) fn has_cards(page: Page, found: Plugged) -> bool {
+    CARDS.iter().filter(|c| c.0 == page).any(|c| card_shown(page, c.1, found))
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static PRETEND_PLUGGED: std::cell::Cell<Option<Plugged>> = const { std::cell::Cell::new(None) };
+}
+
 /// The kinds of device plugged in, looked for every couple of seconds. Screenshots have all.
 pub(super) fn plugged() -> Plugged {
+    #[cfg(test)]
+    if let Some(p) = PRETEND_PLUGGED.get() {
+        return p;
+    }
     static SEEN: Mutex<Option<(Instant, Plugged)>> = Mutex::new(None);
     if crate::config::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed) {
         return Plugged { touchpad: true, touchscreen: true, tablet: true };
@@ -71,6 +141,18 @@ impl Keys {
 
     fn has(&self, key: &str) -> bool {
         self.state.settings.iter().any(|s| s.key == key)
+    }
+
+    fn any(&self, keys: &[&str]) -> bool {
+        keys.iter().any(|k| self.has(k))
+    }
+
+    /// A grid of the rows for `keys`, left out whole when there are none, so no space is left
+    /// for it.
+    fn grid(&mut self, ui: &mut egui::Ui, id: &str, keys: &[&str], body: impl FnOnce(&mut Keys, &mut egui::Ui)) {
+        if self.any(keys) {
+            rivet_look::prefs::grid(ui, id, |ui| body(self, ui));
+        }
     }
 
     /// Write `value`; the default is written as no line at all.
@@ -272,64 +354,78 @@ impl SettingsApp {
     }
 
     pub(super) fn mouse_page(&mut self, ui: &mut egui::Ui) {
+        let found = plugged();
         self.with_keys(ui, |_, ui, keys| {
-            section(ui, "Pointer", &mut |ui| {
-                rivet_look::prefs::grid(ui, "shell-mouse", |ui| {
-                    keys.slide(ui, "mouse_speed", t!("set-inputs-speed"), -1.0..=1.0, 0.05);
-                    keys.choose(ui, "mouse_accel", t!("set-inputs-acceleration"), &[("default", t!("set-inputs-default")), ("adaptive", t!("set-inputs-adaptive")), ("flat", t!("set-inputs-flat"))]);
-                    keys.choose(ui, "left_handed", t!("set-inputs-primary-button"), &[("false", t!("set-inputs-left")), ("true", t!("set-inputs-right"))]);
+            if card_shown(Page::Mouse, "Pointer", found) {
+                section(ui, "Pointer", &mut |ui| {
+                    keys.grid(ui, "shell-mouse", &["mouse_speed", "mouse_accel", "left_handed"], |keys, ui| {
+                        keys.slide(ui, "mouse_speed", t!("set-inputs-speed"), -1.0..=1.0, 0.05);
+                        keys.choose(ui, "mouse_accel", t!("set-inputs-acceleration"), &[("default", t!("set-inputs-default")), ("adaptive", t!("set-inputs-adaptive")), ("flat", t!("set-inputs-flat"))]);
+                        keys.choose(ui, "left_handed", t!("set-inputs-primary-button"), &[("false", t!("set-inputs-left")), ("true", t!("set-inputs-right"))]);
+                    });
+                    keys.switch(ui, "middle_click_paste", t!("set-inputs-middle-paste"));
                 });
-                keys.switch(ui, "middle_click_paste", t!("set-inputs-middle-paste"));
-            });
-            section(ui, "Scrolling", &mut |ui| {
-                if keys.has("mouse_natural_scroll") {
-                    let mut on = match keys.now("mouse_natural_scroll").as_str() {
-                        "on" => true,
-                        "off" => false,
-                        _ => keys.now("natural_scroll") == "true",
-                    };
-                    if controls::switch(ui, &mut on, t!("set-inputs-natural-scrolling")).changed() {
-                        keys.set("mouse_natural_scroll", if on { "on" } else { "off" }.into());
+            }
+            if card_shown(Page::Mouse, "Scrolling", found) {
+                section(ui, "Scrolling", &mut |ui| {
+                    if keys.has("mouse_natural_scroll") {
+                        let mut on = match keys.now("mouse_natural_scroll").as_str() {
+                            "on" => true,
+                            "off" => false,
+                            _ => keys.now("natural_scroll") == "true",
+                        };
+                        if controls::switch(ui, &mut on, t!("set-inputs-natural-scrolling")).changed() {
+                            keys.set("mouse_natural_scroll", if on { "on" } else { "off" }.into());
+                        }
                     }
-                }
-                rivet_look::prefs::grid(ui, "shell-mouse-scroll", |ui| {
-                    keys.slide(ui, "scroll_speed", t!("set-inputs-wheel-speed"), 0.25..=4.0, 0.25);
+                    keys.grid(ui, "shell-mouse-scroll", &["scroll_speed"], |keys, ui| {
+                        keys.slide(ui, "scroll_speed", t!("set-inputs-wheel-speed"), 0.25..=4.0, 0.25);
+                    });
                 });
-            });
+            }
         });
     }
 
     pub(super) fn touchpad_page(&mut self, ui: &mut egui::Ui) {
+        let found = plugged();
         self.with_keys(ui, |_, ui, keys| {
-            section(ui, "Pointer", &mut |ui| {
-                rivet_look::prefs::grid(ui, "shell-touchpad", |ui| {
-                    keys.slide(ui, "touchpad_speed", t!("set-inputs-speed"), -1.0..=1.0, 0.05);
-                    keys.choose(ui, "touchpad_accel", t!("set-inputs-acceleration"), &[("default", t!("set-inputs-default")), ("adaptive", t!("set-inputs-adaptive")), ("flat", t!("set-inputs-flat"))]);
+            if card_shown(Page::Touchpad, "Pointer", found) {
+                section(ui, "Pointer", &mut |ui| {
+                    keys.grid(ui, "shell-touchpad", &["touchpad_speed", "touchpad_accel"], |keys, ui| {
+                        keys.slide(ui, "touchpad_speed", t!("set-inputs-speed"), -1.0..=1.0, 0.05);
+                        keys.choose(ui, "touchpad_accel", t!("set-inputs-acceleration"), &[("default", t!("set-inputs-default")), ("adaptive", t!("set-inputs-adaptive")), ("flat", t!("set-inputs-flat"))]);
+                    });
+                    keys.switch(ui, "disable_while_typing", t!("set-inputs-off-while-typing"));
                 });
-                keys.switch(ui, "disable_while_typing", t!("set-inputs-off-while-typing"));
-            });
-            section(ui, "Clicking", &mut |ui| {
-                keys.switch(ui, "tap_to_click", t!("set-inputs-tap-to-click"));
-                keys.switch(ui, "tap_and_drag", t!("set-inputs-tap-and-drag"));
-                rivet_look::prefs::grid(ui, "shell-touchpad-click", |ui| {
-                    keys.choose(ui, "click_method", t!("set-inputs-right-click"), &[("default", t!("set-inputs-default")), ("areas", t!("set-inputs-by-corner")), ("fingers", t!("set-inputs-two-fingers"))]);
+            }
+            if card_shown(Page::Touchpad, "Clicking", found) {
+                section(ui, "Clicking", &mut |ui| {
+                    keys.switch(ui, "tap_to_click", t!("set-inputs-tap-to-click"));
+                    keys.switch(ui, "tap_and_drag", t!("set-inputs-tap-and-drag"));
+                    keys.grid(ui, "shell-touchpad-click", &["click_method"], |keys, ui| {
+                        keys.choose(ui, "click_method", t!("set-inputs-right-click"), &[("default", t!("set-inputs-default")), ("areas", t!("set-inputs-by-corner")), ("fingers", t!("set-inputs-two-fingers"))]);
+                    });
                 });
-            });
-            section(ui, "Scrolling", &mut |ui| {
-                let was = keys.now("natural_scroll") == "true";
-                keys.switch(ui, "natural_scroll", t!("set-inputs-natural-scrolling"));
-                keys.keep_mouse_scrolling(was);
-                rivet_look::prefs::grid(ui, "shell-touchpad-scroll", |ui| {
-                    keys.choose(ui, "scroll_method", t!("set-inputs-scroll-with"), &[("two-finger", t!("set-inputs-two-fingers")), ("edge", t!("set-inputs-the-edge"))]);
+            }
+            if card_shown(Page::Touchpad, "Scrolling", found) {
+                section(ui, "Scrolling", &mut |ui| {
+                    let was = keys.now("natural_scroll") == "true";
+                    keys.switch(ui, "natural_scroll", t!("set-inputs-natural-scrolling"));
+                    keys.keep_mouse_scrolling(was);
+                    keys.grid(ui, "shell-touchpad-scroll", &["scroll_method"], |keys, ui| {
+                        keys.choose(ui, "scroll_method", t!("set-inputs-scroll-with"), &[("two-finger", t!("set-inputs-two-fingers")), ("edge", t!("set-inputs-the-edge"))]);
+                    });
                 });
-            });
-            section(ui, "Gestures", &mut |ui| {
-                keys.switch(ui, "gestures", t!("set-inputs-gestures"));
-                rivet_look::prefs::grid(ui, "shell-touchpad-gestures", |ui| {
-                    keys.choose(ui, "gesture_up_down", t!("set-inputs-three-fingers"), &[("workspaces", t!("set-inputs-workspaces")), ("overview", t!("set-inputs-overview"))]);
-                    keys.slide(ui, "gesture_speed", t!("set-inputs-gesture-speed"), 0.25..=4.0, 0.25);
+            }
+            if card_shown(Page::Touchpad, "Gestures", found) {
+                section(ui, "Gestures", &mut |ui| {
+                    keys.switch(ui, "gestures", t!("set-inputs-gestures"));
+                    keys.grid(ui, "shell-touchpad-gestures", &["gesture_up_down", "gesture_speed"], |keys, ui| {
+                        keys.choose(ui, "gesture_up_down", t!("set-inputs-three-fingers"), &[("workspaces", t!("set-inputs-workspaces")), ("overview", t!("set-inputs-overview"))]);
+                        keys.slide(ui, "gesture_speed", t!("set-inputs-gesture-speed"), 0.25..=4.0, 0.25);
+                    });
                 });
-            });
+            }
         });
     }
 
@@ -353,7 +449,7 @@ impl SettingsApp {
                 });
                 ui.end_row();
             };
-            if found.tablet {
+            if card_shown(Page::PenTouch, "Pen tablet", found) {
                 section(ui, "Pen tablet", &mut |ui| {
                     rivet_look::prefs::grid(ui, "shell-pen", |ui| {
                         display(ui, keys, "pen_output", "shell-pen-display");
@@ -376,9 +472,9 @@ impl SettingsApp {
                     });
                 });
             }
-            if found.touchscreen {
+            if card_shown(Page::PenTouch, "Touchscreen", found) {
                 section(ui, "Touchscreen", &mut |ui| {
-                    rivet_look::prefs::grid(ui, "shell-touch", |ui| display(ui, keys, "touch_output", "shell-touch-display"));
+                    keys.grid(ui, "shell-touch", &["touch_output"], |keys, ui| display(ui, keys, "touch_output", "shell-touch-display"));
                     keys.switch(ui, "touch_gestures", t!("set-inputs-gestures"));
                 });
             }
