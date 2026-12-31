@@ -2,7 +2,7 @@
 name = "rivet-card"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "Address books with no interface: contacts in plain vCard files (the vdir layout), search, merging duplicates, photos, and syncing with CardDAV, Google and Microsoft"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/rivetsoft/apps"

@@ -2,7 +2,7 @@
 name = "rivet-calendar"
 version = "0.7.3"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "Your events by day, week or month, from plain folders or online accounts"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/rivetsoft/apps"

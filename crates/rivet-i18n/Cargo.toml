@@ -2,7 +2,7 @@
 name = "rivet-i18n"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "The words of Rivet apps in the person's language: Fluent messages each crate embeds, picked from LC_ALL, LC_MESSAGES and LANG with English behind every message, and numbers, sizes and dates written the way that language writes them"
 license = "MIT OR Apache-2.0"
 publish = false

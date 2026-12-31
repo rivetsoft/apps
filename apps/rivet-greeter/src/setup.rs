@@ -131,6 +131,21 @@ fn lockbox_helper() -> &'static str {
     ["/usr/bin/rivet-lockbox", "/usr/local/bin/rivet-lockbox"].into_iter().find(|p| std::path::Path::new(p).is_file()).unwrap_or("/usr/bin/rivet-lockbox")
 }
 const GREETD_PAM: &str = "/etc/pam.d/greetd";
+/// Where a distribution keeps greetd's own PAM file when /etc/pam.d has none (Fedora,
+/// openSUSE). A file of the same name in /etc/pam.d takes its place, so the lines go in a copy there.
+const GREETD_PAM_VENDOR: [&str; 2] = ["/usr/lib/pam.d/greetd", "/usr/etc/pam.d/greetd"];
+
+/// greetd's PAM file as it is now: the one in /etc/pam.d, else the distribution's, with where
+/// that came from.
+fn greetd_pam(etc: &std::path::Path, vendor: &[&std::path::Path]) -> Option<(String, Option<std::path::PathBuf>)> {
+    if let Ok(text) = std::fs::read_to_string(etc) {
+        return Some((text, None));
+    }
+    if etc.symlink_metadata().is_ok() {
+        return None;
+    }
+    vendor.iter().find_map(|v| std::fs::read_to_string(v).ok().map(|text| (text, Some(v.to_path_buf()))))
+}
 
 /// Whether Rivet Lockbox's PAM module is installed, beside the system's own modules.
 fn lockbox_installed() -> bool {
@@ -162,18 +177,25 @@ fn offer_lockbox() {
     if !lockbox_installed() {
         return;
     }
-    let Ok(pam) = std::fs::read_to_string(GREETD_PAM) else { return };
+    let vendor = GREETD_PAM_VENDOR.map(std::path::Path::new);
+    let Some((pam, from)) = greetd_pam(std::path::Path::new(GREETD_PAM), &vendor) else { return };
     if has_lockbox(&pam) {
         return;
     }
     use std::io::{BufRead, IsTerminal, Write};
     let helper = lockbox_helper();
     let lines = lockbox_lines(helper).lines().map(|l| format!("  {l}")).collect::<Vec<_>>().join("\n");
+    // Copied from the distribution's file first, which then stays as it is.
+    let copy = from.as_ref().map(|f| format!("copy {} to {GREETD_PAM} and ", f.display())).unwrap_or_default();
     if !std::io::stdin().is_terminal() {
-        println!("\nTo unlock Rivet Lockbox with the login password, add these lines to the end of {GREETD_PAM}:\n\n{lines}");
+        println!("\nTo unlock Rivet Lockbox with the login password, {copy}add these lines to the end of {GREETD_PAM}:\n\n{lines}");
         return;
     }
-    print!("\nUnlock Rivet Lockbox with the login password? This adds three lines to the end of {GREETD_PAM}:\n\n{lines}\n\nAdd them? [y/N] ");
+    let adds = match &from {
+        Some(f) => format!("This copies {} to {GREETD_PAM} and adds three lines to its end", f.display()),
+        None => format!("This adds three lines to the end of {GREETD_PAM}"),
+    };
+    print!("\nUnlock Rivet Lockbox with the login password? {adds}:\n\n{lines}\n\nAdd them? [y/N] ");
     let _ = std::io::stdout().flush();
     let mut answer = String::new();
     let _ = std::io::stdin().lock().read_line(&mut answer);
@@ -182,7 +204,7 @@ fn offer_lockbox() {
         return;
     }
     let tmp = format!("{GREETD_PAM}.rivet-greeter");
-    let mode = std::fs::metadata(GREETD_PAM).map(|m| m.permissions().mode() & 0o7777).unwrap_or(0o644);
+    let mode = std::fs::metadata(from.as_deref().unwrap_or(std::path::Path::new(GREETD_PAM))).map(|m| m.permissions().mode() & 0o7777).unwrap_or(0o644);
     let written = std::fs::write(&tmp, with_lockbox(&pam, helper)).and_then(|_| std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(mode))).and_then(|_| std::fs::rename(&tmp, GREETD_PAM));
     match written {
         Ok(()) => println!("Added them. The next login unlocks Rivet Lockbox."),
@@ -225,6 +247,27 @@ mod tests {
         clear_squatted(&root, &format!("sam:x:{uid}:{uid}::/home/sam:/bin/sh\nkim:x:{0}:{0}::/home/kim:/bin/sh\nlee:x:{uid}:{uid}::/home/lee:/bin/sh\n", uid + 1));
         assert!(root.join("sam").is_dir() && root.join("notes").is_dir());
         assert!(!root.join("kim").exists() && std::fs::symlink_metadata(root.join("lee")).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// /etc/pam.d's file when there is one; else the distribution's (Fedora's /usr/lib/pam.d),
+    /// named so it's copied to /etc/pam.d; nothing when neither is there.
+    #[test]
+    fn finds_greetds_pam_file_in_etc_or_the_distributions() {
+        let root = std::env::temp_dir().join(format!("rivet-greeter-pam-{}", std::process::id()));
+        let (etc, usr, other) = (root.join("etc/pam.d/greetd"), root.join("usr/lib/pam.d/greetd"), root.join("usr/etc/pam.d/greetd"));
+        std::fs::create_dir_all(usr.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(etc.parent().unwrap()).unwrap();
+        let vendor = [usr.as_path(), other.as_path()];
+        assert_eq!(greetd_pam(&etc, &vendor), None);
+        std::fs::write(&usr, "#%PAM-1.0\nauth substack system-auth\n").unwrap();
+        assert_eq!(greetd_pam(&etc, &vendor), Some(("#%PAM-1.0\nauth substack system-auth\n".into(), Some(usr.clone()))));
+        std::fs::write(&etc, "#%PAM-1.0\nauth include login\n").unwrap();
+        assert_eq!(greetd_pam(&etc, &vendor), Some(("#%PAM-1.0\nauth include login\n".into(), None)));
+        // One in /etc/pam.d that can't be read is never replaced by a copy.
+        std::fs::remove_file(&etc).unwrap();
+        std::os::unix::fs::symlink(root.join("nowhere"), &etc).unwrap();
+        assert_eq!(greetd_pam(&etc, &vendor), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 

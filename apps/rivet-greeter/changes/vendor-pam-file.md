@@ -1,0 +1,1 @@
+- **Lockbox's login lines on Fedora and openSUSE.** `rivet-greeter --setup` offered to add Rivet Lockbox's lines only when greetd's PAM file was in /etc/pam.d. Where the system keeps it in /usr/lib/pam.d instead, it now copies it to /etc/pam.d and adds them there.

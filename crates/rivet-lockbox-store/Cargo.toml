@@ -2,7 +2,7 @@
 name = "rivet-lockbox-store"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "Rivet Lockbox's collection files, with no interface: the format, its encryption and the folder they're kept in"
 license = "MIT OR Apache-2.0"
 publish = false

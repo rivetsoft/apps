@@ -2,7 +2,7 @@
 name = "rivet-fetch"
 version = "0.2.1"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "This computer at a glance in the terminal, beside Rivet the mascot"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/rivetsoft/apps"

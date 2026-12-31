@@ -2,7 +2,7 @@
 name = "rivet-icons"
 version = "0.2.1"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "Your apps on matching icon tiles, in your desktop's colors"
 license = "MIT OR Apache-2.0"
 publish = false

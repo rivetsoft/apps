@@ -2,7 +2,7 @@
 name = "rivetctl"
 version = "0.10.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "Install, update and build Rivetsoft's apps from the terminal"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/rivetsoft/apps"

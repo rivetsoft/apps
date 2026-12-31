@@ -134,7 +134,7 @@ On Arch Linux, it's the `softcore` package in Rivetsoft's pacman repository
 `rivet-desktop`, lists Rivetsoft instead
 ([the manual](docs/manual.md#softcore-in-the-rivetsoft-desktop)).
 
-To build it from source instead, you need Rust 1.88 or newer, clang (libclang, for the PipeWire
+To build it from source instead, you need Rust 1.95 or newer, clang (libclang, for the PipeWire
 bindings) and the same libraries with their headers, with libdrm, Wayland and libdisplay-info:
 
 ```sh

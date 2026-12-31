@@ -2,7 +2,7 @@
 name = "rivet-cursor"
 version = "0.2.1"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "Modern, Retro, Glass and Beige cursor themes for any desktop"
 license = "MIT OR Apache-2.0"
 publish = false

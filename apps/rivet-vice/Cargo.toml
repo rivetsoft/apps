@@ -2,7 +2,7 @@
 name = "rivet-vice"
 version = "0.5.3"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "Open archives, extract from them and make new ones"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/rivetsoft/apps"

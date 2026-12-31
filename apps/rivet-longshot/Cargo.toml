@@ -2,7 +2,7 @@
 name = "rivet-longshot"
 version = "0.4.3"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "Look through the pictures in a folder"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/rivetsoft/apps"

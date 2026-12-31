@@ -14,7 +14,7 @@ Issues labeled [good first issue](https://github.com/rivetsoft/apps/labels/good%
 
 ## Build and check
 
-You need Rust 1.88 or newer, and the headers for xkbcommon and PAM (`libxkbcommon-dev` and `libpam0g-dev` on Debian and Ubuntu, `libxkbcommon-devel` and `pam-devel` on Fedora). Plain `cargo build` builds Rivet Files only; name any other app with `-p`.
+You need Rust 1.95 or newer, and the headers for xkbcommon and PAM (`libxkbcommon-dev` and `libpam0g-dev` on Debian and Ubuntu, `libxkbcommon-devel` and `pam-devel` on Fedora). Plain `cargo build` builds Rivet Files only; name any other app with `-p`.
 
 ```sh
 cargo build -p rivet-notes                               # one app

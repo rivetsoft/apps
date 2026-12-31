@@ -2,7 +2,7 @@
 name = "rivet-meter"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "How busy the computer is, with no user interface: the processor and each core, memory, disk and network activity, the disks' space and the processes, read again and again, and ending a process"
 license = "MIT OR Apache-2.0"
 publish = false
