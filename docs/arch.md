@@ -154,9 +154,11 @@ Before removing `rivet-greeter`, point greetd's default session at another greet
 ## Rivet Manager and the packages
 
 Rivet Manager installs apps into your home folder (`~/.local/bin`), and pacman installs them
-for everyone (`/usr/bin`). When an app is installed both ways, the copy in your home folder is
-the one that runs. Choose one way per app: remove the app in Rivet Manager before installing its
-package, or remove the package before installing the app with Rivet Manager.
+for everyone (`/usr/bin`). Rivet Manager asks pacman which apps are its packages and leaves
+those to it. When an app is installed both ways, the copy in your home folder is the one that
+runs: on the Stable channel Rivet Manager stops updating it and says so, and removing it in
+Rivet Manager puts the package's in use. On the Alpha or Edge channel, which the packages don't
+follow, it offers that channel's newer version in your home folder, in front of the package's.
 
 With `rivet-desktop` installed, Rivet Manager is the system's updater: its System view runs
 `pacman -Syu` for Arch's, CachyOS's and Rivet's packages, the apps' packages among them, and

@@ -204,6 +204,11 @@ fn cli_list(o: &Opts) -> ExitCode {
                 })
                 .unwrap_or_default(),
         };
+        if r.shadows_package() {
+            mark = format!("  your system's packages have it too: rivetctl remove {} uses theirs", r.entry.id);
+        } else if let (Some((_, v)), Some(_)) = (r.install_copy(), &r.packaged) {
+            mark = format!("  {} is out on {}: rivetctl install {} puts it in front of the package", v.short(), r.channel.name(), r.entry.id);
+        }
         if let Some(note) = r.interrupted_note() {
             mark = format!("  {note}");
         }

@@ -357,6 +357,16 @@ pub fn row_json(w: &World, r: &Row) -> Value {
             "source": if i.ours { "rivet" } else { source(i.source()) },
         })
     });
+    // The system's own package of it, which updates it on Stable (rivet_install::state::Row::package_covers).
+    let package = r.packaged.as_ref().map(|p| {
+        json!({
+            "name": p.owner.package,
+            "manager": p.owner.tool,
+            "version": p.version.as_ref().map(|v| v.to_string()),
+            "path": p.path.display().to_string(),
+            "updates_it": r.package_covers(),
+        })
+    });
     json!({
         "id": r.entry.id,
         "title": r.entry.title,
@@ -366,6 +376,7 @@ pub fn row_json(w: &World, r: &Row) -> Value {
         "description": blurb(&r.entry),
         "held": r.entry.held,
         "installed": installed,
+        "package": package,
         "channel": r.channel.name(),
         "own_channel": r.own_channel,
         "offered": { "stable": stable, "alpha": alpha, "edge": edge },

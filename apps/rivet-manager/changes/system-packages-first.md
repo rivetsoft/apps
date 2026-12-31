@@ -1,0 +1,1 @@
+- **Plays nice with dnf, apt and pacman.** An app your system's packages installed is left to them, checked with rpm, dpkg or pacman, and when Rivet Manager's own copy sits in front of a package's on the Stable channel, it stops updating that copy and says to remove it. On Alpha or Edge, which the packages don't carry, it offers that channel's newer version beside the package.

@@ -1207,7 +1207,15 @@ impl ManagerApp {
                     ui.close();
                 }
             }
-            if row.install_copy().is_some() && ui.button(t!("card-install-here")).clicked() {
+            // Beside the system's package: the alpha or edge release it doesn't carry.
+            let install_copy = match (row.install_copy(), &row.packaged) {
+                (Some((_, v)), Some(_)) => Some(t!("card-switch-to", version = day_or_version(v))),
+                (Some(_), None) => Some(t!("card-install-here").to_string()),
+                (None, _) => None,
+            };
+            if let Some(label) = install_copy
+                && ui.button(label).clicked()
+            {
                 act = Some(Act::Install(i));
                 ui.close();
             }
@@ -1283,6 +1291,8 @@ impl ManagerApp {
                             local::Source::Elsewhere => (t!("card-left-alone", origin = capital(&inst.origin())), weak),
                             _ => (t!("card-updated-there", origin = capital(&inst.origin())), weak),
                         }
+                    } else if row.shadows_package() {
+                        (t!("card-shadows-package").to_string(), st.warning)
                     } else if let Some(withdrawn) = row.withdrawn_note() {
                         (withdrawn, st.warning)
                     } else if row.pinned.is_some() {

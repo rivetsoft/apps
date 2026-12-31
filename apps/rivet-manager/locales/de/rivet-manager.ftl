@@ -100,6 +100,7 @@ card-running-appimage = Läuft aus einem AppImage
 card-running-from = Läuft aus { $folder }
 card-left-alone = { $origin }, bleibt unverändert
 card-updated-there = { $origin }, wird dort aktualisiert
+card-shadows-package = Die Pakete deines Systems haben es auch: entferne diese Kopie, um deren zu nutzen
 card-kept = Bei dieser Version gehalten
 card-kept-new = Bei dieser Version gehalten · { $version } ist erschienen
 card-new-out = { $version } ist erschienen

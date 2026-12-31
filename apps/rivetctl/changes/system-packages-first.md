@@ -1,0 +1,1 @@
+- **Plays nice with dnf, apt and pacman.** An app your system's packages installed is left to them, checked with rpm, dpkg or pacman: on the Stable channel rivetctl stops updating its own copy in front of a package's and says how to remove it, and on Alpha or Edge `rivetctl install` puts that channel's newer version in front of the package. `list --json` names the package.
