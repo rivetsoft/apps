@@ -38,6 +38,14 @@ pub struct Disk {
     /// In use in a way no volume above shows: mounted or built on through the whole device, or
     /// through a partition UDisks didn't list.
     pub busy: bool,
+    /// UDisks says file managers leave it out.
+    pub hint_ignore: bool,
+    /// UDisks says it's the computer's own.
+    pub hint_system: bool,
+    /// The file a loop device reads.
+    pub backing: PathBuf,
+    /// Who attached a loop device, by user id.
+    pub set_up_by: Option<u32>,
 }
 
 /// A partition, or the whole device when a filesystem sits straight on it.
@@ -88,6 +96,19 @@ impl Disk {
     /// own NVMe or SATA ports never does, whatever it says: hot-swap bays report removable.
     pub fn portable(&self) -> bool {
         matches!(self.bus.as_str(), "usb" | "sdio") || (self.removable && !matches!(self.bus.as_str(), "nvme" | "sata" | "ata" | "emmc"))
+    }
+
+    /// Whether Drives leaves it out: a snap's image, a loop device or disk UDisks says to hide,
+    /// or an internal disk that's all swap. Loop devices `user` attached show, as do the
+    /// system's when `loops` offers them.
+    pub fn hidden(&self, user: u32, loops: bool) -> bool {
+        if self.is_loop() {
+            let snap = self.backing.starts_with("/var/lib/snapd") || self.volumes.iter().flat_map(|v| &v.mounts).any(|m| m.starts_with("/snap") || m.starts_with("/var/lib/snapd/snap"));
+            snap || (!loops && self.set_up_by != Some(user) && (self.hint_ignore || self.hint_system))
+        } else {
+            let all_swap = self.table.is_empty() && !self.volumes.is_empty() && self.volumes.iter().all(|v| v.fs == "swap");
+            self.hint_ignore || (all_swap && !self.portable())
+        }
     }
 
     /// The reason this disk may not be erased, if there is one. `loops` offers loop devices.
@@ -414,7 +435,8 @@ pub fn from_udisks(objects: &Objects) -> Vec<Disk> {
             volumes.push(volume(object, 0));
         }
         let mut name = [text(drive, "Vendor"), text(drive, "Model")].join(" ").trim().to_string();
-        if let Some(file) = looped.map(|l| path_of(Some(l), "BackingFile")) {
+        let backing = looped.map(|l| path_of(Some(l), "BackingFile"));
+        if let Some(file) = &backing {
             name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         }
         let optical = get::<Vec<String>>(drive, "MediaCompatibility").unwrap_or_default().iter().any(|m| m.starts_with("optical"));
@@ -440,9 +462,13 @@ pub fn from_udisks(objects: &Objects) -> Vec<Disk> {
             volumes,
             drive: drive_object,
             busy: false,
+            hint_ignore: flag(block, "HintIgnore"),
+            hint_system: flag(block, "HintSystem"),
+            backing: backing.unwrap_or_default(),
+            set_up_by: get(looped, "SetupByUID"),
         });
     }
-    disks.sort_by(|a, b| (a.portable(), &a.device).cmp(&(b.portable(), &b.device)));
+    disks.sort_by(|a, b| (a.is_loop(), a.portable(), &a.device).cmp(&(b.is_loop(), b.portable(), &b.device)));
     disks
 }
 
@@ -510,7 +536,7 @@ pub fn objects(bus: &zbus::blocking::Connection) -> zbus::Result<Objects> {
     Ok(manager.get_managed_objects()?)
 }
 
-/// The drives, and whether UDisks listed them (only then can anything be done to them).
+/// The drives Drives shows, and whether UDisks listed them (only then can anything be done to them).
 pub fn list() -> (Vec<Disk>, bool) {
     let udisks = bus().and_then(|bus| objects(&bus));
     let (mut disks, full) = match udisks {
@@ -534,6 +560,9 @@ pub fn list() -> (Vec<Disk>, bool) {
             (d.bus, d.removable) = ("emmc".into(), false);
         }
     }
+    // SAFETY: getuid only reads this process's user id.
+    let user = unsafe { libc::getuid() };
+    disks.retain(|d| !d.hidden(user, loops()));
     (disks, full)
 }
 
@@ -816,6 +845,69 @@ mod tests {
         let mut all = usb_stick();
         all[0].2 = vec![("ConnectionBus", val(7u32)), ("Removable", val("yes"))];
         assert_eq!(seen(all).refusal(false), Some(Refusal::Internal));
+    }
+
+    fn loop_device(path: &'static str, device: &str, file: &str, user: u32, hints: (bool, bool), mount: Option<&str>) -> Vec<Said> {
+        let mut all = vec![(path, "Block", vec![("Device", bytes(device)), ("Size", val(64u64)), ("IdType", val("squashfs")), ("HintIgnore", val(hints.0)), ("HintSystem", val(hints.1))]), (path, "Loop", vec![("BackingFile", bytes(file)), ("SetupByUID", val(user))])];
+        if let Some(at) = mount {
+            all.push((path, "Filesystem", vec![("MountPoints", val(vec![[at.as_bytes(), &[0]].concat()]))]));
+        }
+        all
+    }
+
+    /// The devices of `objects` that Drives shows user 1000.
+    fn listed(objects: Vec<Said>, loops: bool) -> Vec<String> {
+        let mut disks = from_udisks(&udisks(objects));
+        for d in &mut disks {
+            InUse::default().apply(d, None);
+        }
+        disks.iter().filter(|d| !d.hidden(1000, loops)).map(|d| d.device.display().to_string()).collect()
+    }
+
+    fn computer() -> Vec<Said> {
+        let mut all = usb_stick();
+        all.extend([
+            ("/d/nvme", "Drive", vec![("Model", val("SSD"))]),
+            ("/b/nvme0n1", "Block", vec![("Device", bytes("/dev/nvme0n1")), ("Drive", object("/d/nvme")), ("Size", val(512u64)), ("HintSystem", val(true))]),
+            ("/b/nvme0n1", "PartitionTable", vec![("Type", val("gpt"))]),
+            ("/b/zram0", "Block", vec![("Device", bytes("/dev/zram0")), ("Size", val(8u64)), ("IdType", val("swap")), ("HintSystem", val(true))]),
+        ]);
+        all.extend(loop_device("/b/loop0", "/dev/loop0", "/var/lib/snapd/snaps/core22_1.snap", 0, (true, true), Some("/snap/core22/1")));
+        all.extend(loop_device("/b/loop1", "/dev/loop1", "/home/sam/debian.iso", 1000, (false, true), None));
+        all
+    }
+
+    #[test]
+    fn drives_shows_real_disks_and_the_persons_own_images() {
+        assert_eq!(listed(computer(), false), ["/dev/nvme0n1", "/dev/sdz", "/dev/loop1"]);
+    }
+
+    #[test]
+    fn snaps_and_the_systems_loop_devices_are_left_out() {
+        // A snap, however it's told apart, even one the person's own user id attached.
+        for (file, at) in [("/var/lib/snapd/snaps/vivaldi_1.snap", None), ("/tmp/a.snap", Some("/snap/vivaldi/1")), ("/tmp/a.snap", Some("/var/lib/snapd/snap/vivaldi/1"))] {
+            assert!(listed(loop_device("/b/loop0", "/dev/loop0", file, 1000, (false, false), at), true).is_empty(), "{file} {at:?}");
+        }
+        // Root's or another person's, when UDisks says to hide it or that it's the system's.
+        for (user, hints) in [(0, (true, false)), (0, (false, true)), (1001, (false, true))] {
+            assert!(listed(loop_device("/b/loop0", "/dev/loop0", "/var/tmp/drive.bin", user, hints, None), false).is_empty(), "{user} {hints:?}");
+        }
+        // The same one is there for a run that offers loop devices, and one with no hint shows.
+        assert_eq!(listed(loop_device("/b/loop0", "/dev/loop0", "/var/tmp/drive.bin", 0, (false, true), None), true), ["/dev/loop0"]);
+        assert_eq!(listed(loop_device("/b/loop0", "/dev/loop0", "/var/tmp/drive.bin", 0, (false, false), None), false), ["/dev/loop0"]);
+    }
+
+    #[test]
+    fn ignored_and_swap_only_disks_are_left_out() {
+        let mut all = usb_stick();
+        all[1].2.push(("HintIgnore", val(true)));
+        assert!(listed(all, false).is_empty());
+        let swap = Disk { bus: "sata".into(), volumes: vec![Volume { fs: "swap".into(), ..Volume::default() }], ..Disk::default() };
+        assert!(swap.hidden(1000, false));
+        // A stick made into swap stays, so it can be formatted again.
+        assert!(!Disk { bus: "usb".into(), ..swap.clone() }.hidden(1000, false));
+        // A partitioned disk with swap on it stays.
+        assert!(!Disk { table: "gpt".into(), ..swap }.hidden(1000, false));
     }
 
     #[test]

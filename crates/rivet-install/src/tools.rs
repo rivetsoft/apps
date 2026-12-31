@@ -12,7 +12,7 @@ pub fn tools() -> Vec<Tool> {
     let plugin = json!({ "type": "string", "description": "The plugin's id, such as case (list_plugins has every id)" });
     let confirm = json!({ "type": "boolean", "description": "true to go ahead. Without it, nothing changes and the answer says what would happen" });
     vec![
-        Tool::reads("list_apps", "List the Rivet apps", "Every Rivet app, with what is installed and the version each channel (stable, alpha, edge) offers, and which have updates.", json!({ "type": "object", "properties": { "held": held }, "additionalProperties": false })).open_world(),
+        Tool::reads("list_apps", "List Rivetsoft's apps", "Each of Rivetsoft's apps, with what is installed and the version each channel (stable, alpha, edge) offers, and which have updates.", json!({ "type": "object", "properties": { "held": held }, "additionalProperties": false })).open_world(),
         Tool::reads("app_status", "One app's status", "One Rivet app: what is installed and where, its channel, what each channel offers and whether there is an update.", json!({ "type": "object", "properties": { "app": app, "held": held }, "required": ["app"], "additionalProperties": false }))
             .open_world(),
         Tool::changes(

@@ -37,7 +37,7 @@ key-skip-it = Passer
 
 search-apps = Rechercher des apps
 doctor-check-again = Vérifier à nouveau
-status-looking = Recherche des apps Rivet…
+status-looking = Recherche des apps Rivetsoft…
 status-check-failed = Impossible de rechercher des mises à jour : { $error }
 status-up-to-date = Tout est à jour
 status-pick-apps = Choisissez les apps qui vous plaisent
@@ -230,8 +230,8 @@ page-accounts = Comptes en ligne
 page-updates-about = Les versions que vous recevez, et quand Manager les recherche
 page-appearance-about = L’apparence de Rivet Manager
 page-apps-about = Où sont rangées les apps que vous installez
-page-accounts-about = Des comptes que toutes les apps Rivet peuvent utiliser
-page-tools-about = Ce que les assistants d’IA peuvent faire avec les apps Rivet
+page-accounts-about = Des comptes que toutes les apps Rivetsoft peuvent utiliser
+page-tools-about = Ce que les assistants d’IA peuvent faire avec les apps Rivetsoft
 page-keyboard-about = Les touches et ce qu’elles font
 
 ## Settings: Updates.
@@ -261,7 +261,7 @@ settings-others-left = Les apps installées autrement, par exemple par un paquet
 
 ## Settings: About.
 
-about-line = Installe et met à jour les apps Rivet.
+about-line = Installe et met à jour les apps Rivetsoft.
 about-intro = Revoir l’introduction
 about-releases = Ouvrir la page des versions
 
@@ -269,7 +269,7 @@ about-releases = Ouvrir la page des versions
 ## the app in five short steps. Each heading has room for about 32 characters, each body for about 160.
 
 intro-welcome-heading = Bonjour, je suis Rivet
-intro-welcome-body = Rivet Manager installe les apps Rivet et les garde à jour. Voici la visite rapide.
+intro-welcome-body = Rivet Manager installe les apps Rivetsoft et les garde à jour. Voici la visite rapide.
 intro-files-heading = Installer et mettre à jour
 intro-files-body = Choisissez une app sur la page Apps, puis Installer. Quand une nouvelle version sort, Mettre à jour apparaît sur sa carte, et l’icône de notification vous prévient.
 intro-docs-heading = Demandez au Docteur
@@ -303,7 +303,7 @@ cloud-check-again = Vérifier à nouveau
 
 tray-looking = Recherche de mises à jour…
 tray-check-failed = Impossible de rechercher des mises à jour : { $error }
-tray-up-to-date = Les apps Rivet sont à jour
+tray-up-to-date = Les apps Rivetsoft sont à jour
 tray-one-ready = Une mise à jour est prête : { $apps }
 tray-many-ready = { $count } mises à jour sont prêtes : { $apps }
 tray-install-one = Installer la mise à jour
@@ -317,7 +317,7 @@ notify-updated = Mis à jour
 notify-apps-updated = { $count } apps mises à jour
 notify-some-failed = Certaines mises à jour ne se sont pas installées
 notify-one-update = Une mise à jour pour une app Rivet
-notify-many-updates = { $count } mises à jour pour les apps Rivet
+notify-many-updates = { $count } mises à jour pour les apps Rivetsoft
 notify-open = Ouvrir
 
 ## The command line: rivet-manager --help. Keep the commands and options as they are; the
@@ -353,7 +353,7 @@ cli-mark-kept = gardée à cette version
 cli-running-from = { $version } (lancée depuis { $path })
 cli-from = { $version } ({ $origin } : { $path })
 cli-list-line = { $id } { $title } installée { $have } publiée { $out }{ $mark }
-cli-up-to-date = Les apps Rivet sont à jour.
+cli-up-to-date = Les apps Rivetsoft sont à jour.
 cli-no-app = rivet-manager : aucune app nommée { $name } (voir rivet-manager list)
 cli-nothing-to-update = Rien à mettre à jour.
 cli-not-updated-here = { $app } : pas mise à jour ici, { $why }
@@ -386,7 +386,7 @@ error-make = impossible de créer { $path } : { $error }
 
 ## The AI Tools page: what AI assistants can do through rivetctl, one row per tool.
 
-tool-list_apps = Lister les apps Rivet
+tool-list_apps = Lister les apps Rivetsoft
 tool-list_apps-about = Chaque app Rivet, avec ce qui est installé, la version proposée par chaque canal (stable, alpha, edge) et celles qui ont des mises à jour.
 tool-app_status = L’état d’une app
 tool-app_status-about = Une app Rivet : ce qui est installé et où, son canal, ce que propose chaque canal et s’il y a une mise à jour.
