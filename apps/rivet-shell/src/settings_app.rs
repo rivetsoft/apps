@@ -160,9 +160,8 @@ impl Page {
             })[i]
         };
         match self {
-            Page::Softcore | Page::Mouse => softcore_page::available(),
-            Page::Touchpad => softcore_page::available() && inputs::plugged().touchpad,
-            Page::PenTouch => softcore_page::available() && (inputs::plugged().tablet || inputs::plugged().touchscreen),
+            Page::Softcore => softcore_page::available(),
+            Page::Mouse | Page::Touchpad | Page::PenTouch => softcore_page::available() && inputs::has_cards(self, inputs::plugged()),
             Page::Privacy => std::env::args().any(|a| a == "--screenshot") || crate::portal::store::answering(),
             Page::Network => has(0),
             Page::Bluetooth => has(1),
@@ -597,6 +596,8 @@ fn section(ui: &mut egui::Ui, title: &str, body: &mut dyn FnMut(&mut egui::Ui)) 
     let r = prefs::card_rect(ui, &words, |ui| {
         on_card(ui.visuals_mut(), fill);
         body(ui);
+        #[cfg(test)]
+        empty_cards::note(ui, title);
     });
     search::mark(ui, title, r);
     nav::seen(ui, title, &words, r);
@@ -656,6 +657,55 @@ fn hint(ui: &mut egui::Ui, text: &str) {
     ui.add(egui::Label::new(egui::RichText::new(text).size(12.0 * rivet_look::fonts::scale()).color(weak)).wrap());
 }
 
+impl SettingsApp {
+    /// The cards of the page that's open.
+    fn draw_page(&mut self, ui: &mut egui::Ui, accent: egui::Color32) {
+        match self.page {
+            Page::Wallpaper => self.wallpaper_page(ui, accent),
+            Page::Appearance => self.appearance_page(ui),
+            Page::Applications => {
+                self.themed_apps_section(ui);
+                self.qt_apps_section(ui);
+                self.browser_colors_section(ui);
+            }
+            Page::Network => self.network_page(ui),
+            Page::Bluetooth => self.bluetooth_page(ui),
+            Page::Vpn => self.vpn_page(ui),
+            Page::Sound => self.sound_page(ui),
+            Page::User => self.user_page(ui, accent),
+            Page::Accounts => self.accounts.show(ui, &section, !self.s.settings_simple),
+            Page::BurrowBubble => self.burrow_page(ui),
+            Page::Profiles => self.profiles_page(ui),
+            Page::Panel => self.panel_page(ui),
+            Page::Dock => self.dock_page(ui),
+            Page::Widgets => self.widgets_page(ui),
+            Page::Desktop => self.desktop_page(ui),
+            Page::Launcher => self.launcher_page(ui),
+            Page::Notifications => self.notifications_page(ui),
+            Page::Clipboard => self.clipboard_page(ui),
+            Page::DefaultApps => self.default_apps_page(ui),
+            Page::Privacy => self.privacy_page(ui),
+            Page::Displays => self.displays_page(ui, accent),
+            Page::Keyboard => self.keyboard_page(ui),
+            Page::Mouse => self.mouse_page(ui),
+            Page::Touchpad => self.touchpad_page(ui),
+            Page::PenTouch => self.pen_page(ui),
+            Page::Printers => self.printers_page(ui),
+            Page::Passwords => self.passwords_page(ui),
+            Page::Accessibility => self.access_page(ui, accent),
+            Page::DateTime => self.datetime_page(ui),
+            Page::Region => self.region_page(ui),
+            Page::Startup => self.startup_page(ui),
+            Page::LoginScreen => self.login_page(ui),
+            Page::Updates => self.updates_page(ui),
+            Page::Idle => self.idle_page(ui),
+            Page::Plugins => self.plugins_page(ui),
+            Page::Softcore => self.softcore_page(ui, accent),
+            Page::About => self.about_page(ui),
+        }
+    }
+}
+
 impl eframe::App for SettingsApp {
     /// Checks: RIVET_SHELL_DRAG=x1,y1,x2,y2 presses at the first point, drags to the second and lets
     /// go (add ",hold" to keep holding, to see the drag mid-way).
@@ -681,6 +731,11 @@ impl eframe::App for SettingsApp {
         let ctx = ui.ctx().clone();
         let live = self.shot.is_none();
         shortcuts::settle(&ctx);
+        softcore_page::listen(&ctx);
+        // An Input page Softcore turns out to have nothing for isn't stayed on.
+        if !self.home && matches!(self.page, Page::Mouse | Page::Touchpad | Page::PenTouch) && !self.page.shown() {
+            self.home = true;
+        }
         // Changed from elsewhere since it was read here: read it again (twice a second, and not
         // mid-press, when a change of this window's own may be on its way).
         let now = ctx.input(|i| i.time);
@@ -799,49 +854,7 @@ impl eframe::App for SettingsApp {
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill)).show(ui, |ui| {
                 picked = prefs::layout_with(ui, nav::layout_id(), &tabs, current, self.page != Page::About, egui::CornerRadius::ZERO, side, |ui| {
                     nav::begin(ui, page_now);
-                    match self.page {
-                        Page::Wallpaper => self.wallpaper_page(ui, accent),
-                        Page::Appearance => self.appearance_page(ui),
-                        Page::Applications => {
-                            self.themed_apps_section(ui);
-                            self.qt_apps_section(ui);
-                            self.browser_colors_section(ui);
-                        }
-                        Page::Network => self.network_page(ui),
-                        Page::Bluetooth => self.bluetooth_page(ui),
-                        Page::Vpn => self.vpn_page(ui),
-                        Page::Sound => self.sound_page(ui),
-                        Page::User => self.user_page(ui, accent),
-                        Page::Accounts => self.accounts.show(ui, &section, !self.s.settings_simple),
-                        Page::BurrowBubble => self.burrow_page(ui),
-                        Page::Profiles => self.profiles_page(ui),
-                        Page::Panel => self.panel_page(ui),
-                        Page::Dock => self.dock_page(ui),
-                        Page::Widgets => self.widgets_page(ui),
-                        Page::Desktop => self.desktop_page(ui),
-                        Page::Launcher => self.launcher_page(ui),
-                        Page::Notifications => self.notifications_page(ui),
-                        Page::Clipboard => self.clipboard_page(ui),
-                        Page::DefaultApps => self.default_apps_page(ui),
-                        Page::Privacy => self.privacy_page(ui),
-                        Page::Displays => self.displays_page(ui, accent),
-                        Page::Keyboard => self.keyboard_page(ui),
-                        Page::Mouse => self.mouse_page(ui),
-                        Page::Touchpad => self.touchpad_page(ui),
-                        Page::PenTouch => self.pen_page(ui),
-                        Page::Printers => self.printers_page(ui),
-                        Page::Passwords => self.passwords_page(ui),
-                        Page::Accessibility => self.access_page(ui, accent),
-                        Page::DateTime => self.datetime_page(ui),
-                        Page::Region => self.region_page(ui),
-                        Page::Startup => self.startup_page(ui),
-                        Page::LoginScreen => self.login_page(ui),
-                        Page::Updates => self.updates_page(ui),
-                        Page::Idle => self.idle_page(ui),
-                        Page::Plugins => self.plugins_page(ui),
-                        Page::Softcore => self.softcore_page(ui, accent),
-                        Page::About => self.about_page(ui),
-                    }
+                    self.draw_page(ui, accent);
                 });
             });
             // A Softcore setting's mark clicked on a topical card: to it on the Softcore page.
@@ -1765,5 +1778,65 @@ mod i18n_words {
             }
         }
         assert_eq!(missing, Vec::<String>::new());
+    }
+}
+
+#[cfg(test)]
+mod empty_cards {
+    use std::cell::RefCell;
+
+    use super::{Page, SettingsApp, inputs, softcore_page};
+    use crate::devices::Plugged;
+    use eframe::egui;
+
+    thread_local! {
+        static EMPTY: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// Note a card whose body took no room worth a row.
+    pub(super) fn note(ui: &egui::Ui, title: &str) {
+        if ui.min_rect().height() < 12.0 {
+            EMPTY.with_borrow_mut(|e| e.push(title.to_string()));
+        }
+    }
+
+    /// Every page in Simple and Advanced: with all of Softcore's settings, with those of
+    /// Softcore 0.10, and under another compositor, with every kind of device and with none.
+    #[test]
+    fn no_page_has_an_empty_card() {
+        let all = crate::softcore::sample();
+        let mut old = all.clone();
+        old.settings.retain(|s| ["tap_to_click", "natural_scroll", "gestures", "gesture_up_down", "gesture_speed", "touch_gestures"].contains(&s.key.as_str()) || !inputs::ALL_KEYS.contains(&s.key.as_str()));
+        let none = Plugged::default();
+        let every = Plugged { touchpad: true, touchscreen: true, tablet: true };
+        let ctx = egui::Context::default();
+        let cc = eframe::CreationContext::_new_kittest(ctx.clone());
+        let mut app = SettingsApp::new(&cc, Some(std::env::temp_dir().join("rivet-shell-empty-cards.png")));
+        let mut wrong = Vec::new();
+        for (softcore, state) in [("all", Some(&all)), ("0.10", Some(&old)), ("another compositor", None)] {
+            for found in [every, none] {
+                softcore_page::pretend(state.cloned());
+                inputs::PRETEND_PLUGGED.set(Some(found));
+                for simple in [true, false] {
+                    app.s.settings_simple = simple;
+                    for page in Page::ALL {
+                        app.page = page;
+                        // Twice: grids and lists settle on the second frame.
+                        for _ in 0..2 {
+                            EMPTY.with_borrow_mut(Vec::clear);
+                            let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 20000.0))), ..Default::default() };
+                            ctx.run_ui(raw, |ui| app.draw_page(ui, ui.visuals().selection.bg_fill)).textures_delta.clear();
+                        }
+                        for title in EMPTY.with_borrow(Clone::clone) {
+                            wrong.push(format!("{} / {title}: Softcore {softcore}, {}, {found:?}", page.english(), if simple { "Simple" } else { "Advanced" }));
+                        }
+                    }
+                }
+                let listed = |p: Page| p.shown();
+                let full = found == every;
+                assert_eq!((listed(Page::Mouse), listed(Page::Touchpad), listed(Page::PenTouch)), (softcore == "all", state.is_some() && full, state.is_some() && full), "Softcore {softcore}, {found:?}");
+            }
+        }
+        assert_eq!(wrong, Vec::<String>::new());
     }
 }
