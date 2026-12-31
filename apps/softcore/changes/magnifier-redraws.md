@@ -1,1 +1,0 @@
-- While the magnifier is on, the display is drawn again only when something under it changed, instead of on every pass, so zooming in no longer keeps the GPU busy redrawing a still screen.

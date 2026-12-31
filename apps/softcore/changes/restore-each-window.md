@@ -1,1 +1,0 @@
-- Restoring a session gives each window back its own folder or file, so two Files windows no longer come back showing the same folder.

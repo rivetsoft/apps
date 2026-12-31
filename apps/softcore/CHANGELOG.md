@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.11.0
+
+- An input method's list of candidates (fcitx5, IBus) shows by the caret: under it, above it where there is no room beneath, and never off the display's edge. It used to sit in the window's corner for GTK and Rivet apps, whose carets have no width.
+- `softcore msg keyboard-layouts` lists the keyboard's layouts and the one in use, and `softcore msg keyboard-layout next` (or `prev`, or a number) switches. Rivet Shell's new Input Source item uses them.
+- With `--headless`, `softcore msg debug button CODE press|release` presses a pointer's button, for checks.
+- A program whose menu names itself as its parent, or whose menus name each other in a ring, is refused instead of leaving Softcore frozen.
+- A program can no longer stop Softcore by placing a surface above itself, by offering a graphics buffer in a format that is no format, or by asking twice for a copy of the pointer.
+- A program can no longer stop Softcore by shrinking a shared-memory pool to nothing, by handing a virtual keyboard a keymap file shorter than it says, or by asking for a screen copy of a region with a size below zero.
+- Menus and panels that ask for sizes, offsets or margins in the billions are kept within reach instead of wrapping around.
+- Activation tokens are forgotten once they are too old to use, so a program that asks for them without end no longer makes Softcore's memory grow.
+- A program that keeps thousands of buffers open no longer leaves Softcore without files to open for the next window: Softcore asks for as many as it is allowed, and the programs it starts keep the usual limit.
+- A window that claims to be millions of pixels across no longer stops Softcore when it closes on a machine that draws in software.
+- **Edge swipes on touchscreens.** Swiping down from the top edge opens the overview, and swiping up from the bottom edge opens the launcher. `touch_edge_top` and `touch_edge_bottom` change what each does or turn it off, and a tap on the edge is still a tap. Not yet checked on hardware.
+- **Pen buttons you can set.** `pen_button_1` and `pen_button_2` pick what a pen's buttons click as in apps that don't take pens: right, middle, back, forward or nothing. Apps that take pens still get the pen itself, with pressure, tilt and the eraser. Not yet checked on hardware.
+- `touch_output` and `pen_output` put every touchscreen or tablet over the display you name, without a line for each device. A touch at the far edge of a touchscreen now lands on the display's last pixel instead of just past it.
+- `softcore msg debug touch` and `debug pen` simulate touches and a pen with `--headless`, for checks.
+- `softcore msg action keyboard-shortcuts-inhibit-on` gives the focused window every key, and `-off` takes them back.
+- Restoring a session gives each window back its own folder or file, so two Files windows no longer come back showing the same folder.
+- **Tablet pads.** The buttons, rings and strips on a drawing tablet's pad go to the app you're typing in, through tablet-v2. `softcore msg debug pad` simulates one with `--headless`. Not yet checked on hardware.
+- With more than one display, a game or a video that has the whole of one is no longer held back by a display beside it that shows nothing new: its frames are drawn in time for each refresh.
+- Windows sliding on one display keep to that display's refresh while another display is still.
+- A display plugged in while another TTY has the screen is in use when you come back to Softcore, instead of staying dark until the next change.
+- A display that is pulled out the moment after it was plugged in no longer ends the programs that were just asking about it.
+- A frame the display refused is drawn again in full, instead of leaving the part that changed as it was until something else moved.
+- A display that never answers for a frame no longer stops showing anything new: after a moment Softcore draws it again.
+- The log says when a display is plugged in and the GPU has nothing left to drive it with.
+- Changing a display's resolution or refresh rate, in the settings or with a tool such as wlr-randr, switches it in place: panels stay on it, and windows and workspaces stay where they were instead of moving to the next display and back.
+- On a display that has to be set again to switch its variable refresh rate, `vrr=fullscreen` leaves it off instead of blanking the screen each time a window takes or leaves the whole display. `vrr=on` still keeps it on, and `softcore msg outputs` says which displays these are (`vrr_needs_modeset`).
+- When a display is unplugged or turned off, the pointer moves to a display that's still there, instead of being lost off screen until the mouse moves.
+- Panels and other shell surfaces on a display that's gone are told to close, instead of staying open for a display that isn't there.
+- A display that comes back after it was unplugged, turned off, or changed resolution, or after the lid opens, goes back where it was instead of landing to the right of the others. A `position` in the settings still wins, and if another display now covers its old place it goes to the right as before.
+- While the magnifier is on, the display is drawn again only when something under it changed, instead of on every pass, so zooming in no longer keeps the GPU busy redrawing a still screen.
+- The first step of a window sliding after a rest now matches the display's refresh, so on a fast display (120 or 144 Hz) a slide no longer starts with a jump.
+- On displays of Softcore's own, a program that keeps asking for frames without drawing anything new is answered once a refresh instead of as fast as it asks, so it no longer keeps Softcore busy for nothing. Anything new it draws is still shown at once.
+- With more than one display, a window drawing on one no longer makes Softcore draw the others again for nothing.
+- Your own language and formats, from `~/.config/locale.conf`, now apply to your Softcore session when you sign in.
+- **Mice, touchpads and keyboards have more settings:** speed and acceleration for each, left-handed buttons, middle-click paste, wheel speed, tap and drag, ignoring the touchpad while typing, how a touchpad clicks and scrolls, Num Lock at sign-in and a keyboard layout for each window.
+- Changes to tap-to-click and natural scrolling now apply at once, instead of the next time the device is plugged in.
+- The keyboard's Num Lock and Caps Lock lights now show what's on.
+- **Rivet Lockbox for sandboxed apps.** The Secret portal asks Rivet Lockbox first, then GNOME Keyring, then oo7, so Flatpak apps keep their passwords in Rivetsoft's keyring when it's installed.
+- **GNOME apps follow your settings.** Apps that read GNOME's settings through the desktop now get your font, cursor, clock format, icon theme, title bar buttons and accent from Softcore, so they match the rest of your desktop without GNOME installed.
+- **No GTK portal needed.** In a Softcore session, Softcore, Rivet Files and Rivet Shell answer what apps ask the desktop for: opening and saving, printing, notifications, picking an app, screen sharing and more. Passwords go to Rivet Lockbox, or to GNOME Keyring where Lockbox isn't installed. Running in the background, remote control and USB devices aren't offered yet, so an app asking for those is told no. docs/portal.md lists who answers what.
+- An app that offers a wallpaper with a preview now asks you first, every time, instead of setting it right away.
+- Apps set to start when you sign in now do: Softcore runs the entries in `~/.config/autostart` and `/etc/xdg/autostart`, through systemd where there is one.
+- The Rivetsoft desktop has a login entry of its own, Rivetsoft, which starts Softcore with `XDG_CURRENT_DESKTOP=Rivetsoft:softcore`. Softcore keeps those names for everything it starts, so the desktop's default apps, Softcore's portal routing and startup apps meant for either name all work.
+- On Arch, Softcore's own login entry moved to a new package, `softcore-session`, so the whole desktop (`rivet-desktop`) lists only Rivetsoft. Running Softcore on its own? `sudo pacman -S softcore-session` keeps it on the login screen, and pacman says so when it updates.
+- `softcore doctor` checks the Rivetsoft entry too.
+
 ## 0.10.0
 
 Your windows come back after a login. Also a magnifier, sticky, slow and bounce keys, and a lock screen that always gets your password, not some menu left open.

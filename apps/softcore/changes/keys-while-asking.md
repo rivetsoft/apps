@@ -1,1 +1,0 @@
-- `softcore msg action keyboard-shortcuts-inhibit-on` gives the focused window every key, and `-off` takes them back.
