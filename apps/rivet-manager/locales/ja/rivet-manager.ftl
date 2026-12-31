@@ -97,6 +97,7 @@ card-running-appimage = AppImageから実行中
 card-running-from = { $folder }から実行中
 card-left-alone = { $origin }、そのまま維持
 card-updated-there = { $origin }、そちらで更新
+card-shadows-package = システムのパッケージにもこのアプリがあります。そちらを使うには、このコピーを削除してください。
 card-kept = このバージョンを維持中
 card-kept-new = このバージョンを維持中 · { $version }が公開済み
 card-new-out = { $version }が公開されました

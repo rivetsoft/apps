@@ -3,7 +3,7 @@
 
 use crate::catalog::{self, Entry, Kind};
 use crate::channel::Channel;
-use crate::local::{self, Installed, Running};
+use crate::local::{self, Installed, Packaged, Running};
 use crate::releases::{Release, Version};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -24,6 +24,9 @@ pub struct Row {
     /// the power went): the version that was going in. What's here may be half of it, so it's
     /// offered again whatever version the program says it is.
     pub interrupted: Option<Version>,
+    /// The app from the system's packages (dnf, apt, pacman), beside Rivet Manager's own copy or
+    /// as the only one.
+    pub packaged: Option<Packaged>,
 }
 
 impl Row {
@@ -40,6 +43,9 @@ impl Row {
     /// though that's older. A version that was withdrawn is replaced by the newest good one the
     /// channel has, which is older when the fix went out on another channel.
     pub fn available(&self) -> Option<&(Release, Version)> {
+        if self.package_covers() {
+            return None;
+        }
         let i = self.installed.as_ref()?;
         let l = self.latest.as_ref()?;
         // Cut off halfway: what the channel has goes in again, whatever the program says it is.
@@ -57,6 +63,9 @@ impl Row {
 
     /// The installed version, when it was withdrawn (`yanked`) and it's ours to replace.
     pub fn withdrawn(&self) -> Option<&Version> {
+        if self.package_covers() {
+            return None;
+        }
         let i = self.installed.as_ref()?;
         i.version.as_ref().filter(|v| i.ours && self.entry.yanked.contains(v))
     }
@@ -100,12 +109,36 @@ impl Row {
         }
     }
 
-    /// Rivet Manager running without being installed: the release that would install it.
+    /// Rivet Manager running without being installed: the release that would install it. Or,
+    /// for an app from the system's packages, a newer release on a channel the package doesn't
+    /// follow (alpha, edge), installed in front of it for this person only.
     pub fn install_copy(&self) -> Option<&(Release, Version)> {
         let i = self.installed.as_ref()?;
+        if let Some(p) = &self.packaged
+            && i.running == Running::No
+        {
+            let l = self.latest.as_ref()?;
+            let newer = match &p.version {
+                Some(v) => l.1.edge().is_some() || *v < l.1,
+                None => true,
+            };
+            return (!i.ours && !self.package_covers() && newer).then_some(l);
+        }
         (i.running != Running::No)
             .then_some(self.latest.as_ref())
             .flatten()
+    }
+
+    /// The system's packages have the app, and it follows Stable, which they carry: its updates
+    /// come with the system's, and Rivet Manager steps aside. On Alpha or Edge it doesn't.
+    pub fn package_covers(&self) -> bool {
+        self.packaged.is_some() && self.channel == Channel::Stable
+    }
+
+    /// Rivet Manager's own copy is in front of the system package's on PATH, on a channel the
+    /// package covers: it isn't updated any more, and removing it puts the package's in use.
+    pub fn shadows_package(&self) -> bool {
+        self.package_covers() && self.installed.as_ref().is_some_and(|i| i.ours)
     }
 
     /// What this program needs before it can install or update the app: "Needs Rivet Manager
@@ -150,18 +183,25 @@ fn rows_of(releases: &[Release], channel: Channel, held: bool) -> Vec<Row> {
             (offered || listed(&e, c, true)).then_some((e, offered))
         })
         .collect();
-    let found: Vec<Option<Installed>> = std::thread::scope(|s| {
+    let found: Vec<(Option<Installed>, Option<Packaged>)> = std::thread::scope(|s| {
         let hs: Vec<_> = entries
             .iter()
-            .map(|(e, _)| s.spawn(move || local::detect(e)))
+            .map(|(e, _)| {
+                s.spawn(move || {
+                    let installed = local::detect(e);
+                    // Only an app that's here can be in the system's packages.
+                    let packaged = installed.as_ref().and_then(|_| local::packaged(e));
+                    (installed, packaged)
+                })
+            })
             .collect();
-        hs.into_iter().map(|h| h.join().ok().flatten()).collect()
+        hs.into_iter().map(|h| h.join().unwrap_or((None, None))).collect()
     });
     entries
         .into_iter()
         .zip(found)
-        .filter(|((_, offered), installed)| *offered || installed.as_ref().is_some_and(|i| i.ours))
-        .map(|((entry, offered), installed)| {
+        .filter(|((_, offered), (installed, _))| *offered || installed.as_ref().is_some_and(|i| i.ours))
+        .map(|((entry, offered), (installed, packaged))| {
             let mine = own.get(&entry.id).copied();
             let channel = mine.unwrap_or(channel);
             // An app that needs a newer Rivet Manager or rivetctl is listed with nothing to install.
@@ -179,6 +219,7 @@ fn rows_of(releases: &[Release], channel: Channel, held: bool) -> Vec<Row> {
                 own_channel: mine.is_some(),
                 pinned,
                 interrupted,
+                packaged,
             }
         })
         .collect()
@@ -235,7 +276,37 @@ mod tests {
             session: None,
             pinned: None,
             interrupted: None,
+            packaged: None,
         }
+    }
+
+    fn packaged(version: &str) -> Option<Packaged> {
+        Some(Packaged { path: "/usr/bin/x".into(), version: Version::parse(version), owner: local::Owner { tool: "rpm", package: "x".into() } })
+    }
+
+    #[test]
+    fn the_systems_package_comes_first_on_stable() {
+        // Rivet Manager's copy in front of the package's, on Stable: never updated, and named
+        // so it can be removed.
+        let mut both = row("files", Some(("0.14.0", true)));
+        both.packaged = packaged("0.14.0");
+        assert!(both.update().is_none() && both.available().is_none() && both.shadows_package());
+        // The package's alone: left to the system, as any package is.
+        let mut alone = row("files", Some(("0.14.0", false)));
+        alone.packaged = packaged("0.14.0");
+        assert!(alone.update().is_none() && alone.install_copy().is_none() && !alone.shadows_package());
+        assert!(alone.newer_elsewhere().is_some());
+        // On Alpha or Edge, which the package doesn't carry, a newer release goes in front of it.
+        alone.channel = Channel::Edge;
+        assert!(alone.install_copy().is_some() && alone.update().is_none() && !alone.package_covers());
+        alone.packaged = packaged("99.0.0");
+        assert!(alone.install_copy().is_none(), "nothing newer than the package's");
+        // Once installed, Rivet Manager's copy on Edge updates as any other.
+        both.channel = Channel::Edge;
+        assert!(!both.shadows_package() && both.update().is_some());
+        // Without the system's packages, nothing changes.
+        assert!(row("files", Some(("0.14.0", true))).update().is_some());
+        assert!(row("files", Some(("0.14.0", false))).install_copy().is_none());
     }
 
     #[test]
