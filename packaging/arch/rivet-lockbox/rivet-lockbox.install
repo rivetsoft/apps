@@ -1,0 +1,18 @@
+# Written by utilities/rivet-dev arch-pkgbuild lockbox from utilities/lib/arch.sh: change it there.
+post_install() {
+  cat <<'NOTE'
+Rivet Lockbox starts with a Softcore session; on another desktop, run
+  systemctl --user enable --now rivet-lockbox
+To unlock it with your login password, add these lines to the end of /etc/pam.d/greetd (or the
+file for your login screen), and the last one to /etc/pam.d/passwd too:
+  -auth      optional  pam_rivet_lockbox.so
+  -session   optional  pam_rivet_lockbox.so
+  -password  optional  pam_rivet_lockbox.so
+NOTE
+}
+
+pre_remove() {
+  if grep -qs pam_rivet_lockbox /etc/pam.d/*; then
+    echo "Some files in /etc/pam.d still name pam_rivet_lockbox.so. The lines start with -, so logins work without it, but take them out too."
+  fi
+}
