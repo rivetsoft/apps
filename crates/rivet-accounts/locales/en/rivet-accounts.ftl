@@ -21,7 +21,7 @@ apps-list = { $rest } and { $last }
 # The card that lists every account on this computer.
 section-accounts = Accounts
 # Shown in the Accounts card when there are no accounts yet. Mail, Calendar and Contacts are the apps.
-accounts-none = No accounts yet. Add one here or in Mail, Calendar or Contacts, and Rivetsoft's apps can use it.
+accounts-none = No accounts yet. Add one here or in Calendar, and Rivetsoft's apps can use it.
 # Button on an account's row; it asks before removing.
 button-remove = Remove…
 # Button on a browser sign-in account's row: signs in to it again.

@@ -11,7 +11,7 @@ apps-list = { $rest }、{ $last }
 ## The Online Accounts page
 
 section-accounts = アカウント
-accounts-none = アカウントはまだありません。ここかMail、Calendar、Contactsで追加すると、Rivetsoftのアプリで使えます。
+accounts-none = アカウントはまだありません。ここかCalendarで追加すると、Rivetsoftのアプリで使えます。
 button-remove = 削除…
 button-reconnect = 再接続
 button-new-password = 新しいパスワード…

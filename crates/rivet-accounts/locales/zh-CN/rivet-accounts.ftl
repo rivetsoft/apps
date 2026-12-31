@@ -11,7 +11,7 @@ apps-list = { $rest }和{ $last }
 ## The Online Accounts page
 
 section-accounts = 账户
-accounts-none = 还没有账户。在此处或在邮件、日历、联系人中添加一个，Rivetsoft 应用都能使用。
+accounts-none = 还没有账户。在此处或在日历中添加一个，Rivetsoft 应用都能使用。
 button-remove = 移除…
 button-reconnect = 重新连接
 button-new-password = 新密码…
