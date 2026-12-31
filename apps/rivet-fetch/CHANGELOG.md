@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- **Rivetsoft's apps.** Its list of modules now names Rivetsoft's apps that way.
+
 ## 0.2.0
 
 Shows off your computer in six more languages, and knows far more about it on FreeBSD.
