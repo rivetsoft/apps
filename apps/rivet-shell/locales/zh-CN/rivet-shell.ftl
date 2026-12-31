@@ -1079,15 +1079,15 @@ settings-the-new-picture-comes-in-from-the-right-pushing = 新图片从右侧进
 settings-the-new-picture-opens-from-the-middle-in-a-circl = 新图片从中间以圆形展开。
 settings-style = 风格
 settings-retro = 复古
-settings-glass-draws-the-shell-and-every-rivet-app-on-see = 玻璃风格让 Shell 和每个 Rivet 应用显示在透明表面上，背后的内容被模糊。
+settings-glass-draws-the-shell-and-every-rivet-app-on-see = 玻璃风格让 Shell 和Rivetsoft 应用显示在透明表面上，背后的内容被模糊。
 settings-warm-beige-with-beveled-buttons-and-title-bars = 温暖的米色，按钮带斜面立体边，标题栏由蓝渐变到青色，致敬 90 年代末的桌面。
 settings-glass = 玻璃
 settings-tint = 色调
 settings-reduce-transparency = 降低透明度
 settings-glowing-buttons = 按钮发光
 settings-glowing-buttons-about = 指向主要按钮时，它们以你的强调色发光，删除和移除则以红色发光。
-settings-retro-draws-the-shell-and-every-rivet-app-with-q = 复古风格让 Shell 和每个 Rivet 应用使用淡雅的轮廓、硬阴影和标签式标题。
-settings-retro-draws-the-shell-and-every-rivet-app-with-i = 复古风格让 Shell 和每个 Rivet 应用使用墨线轮廓、硬阴影和标签式标题。
+settings-retro-draws-the-shell-and-every-rivet-app-with-q = 复古风格让 Shell 和Rivetsoft 应用使用淡雅的轮廓、硬阴影和标签式标题。
+settings-retro-draws-the-shell-and-every-rivet-app-with-i = 复古风格让 Shell 和Rivetsoft 应用使用墨线轮廓、硬阴影和标签式标题。
 settings-other-theme-colors = 其他主题颜色
 settings-accent-only = 仅强调色
 settings-some = 少量
@@ -1256,7 +1256,7 @@ set-browser-colors-percent-lighter = 变浅 { $percent }%
 
 ## Settings: Burrow Bubble
 
-set-burrow-page-burrow-bubble-is-a-server-you-host-yourself-pair = Burrow Bubble 是你自己托管的服务器。将这台电脑与它配对，即可让各设备上的 Rivet 应用保持一致。
+set-burrow-page-burrow-bubble-is-a-server-you-host-yourself-pair = Burrow Bubble 是你自己托管的服务器。将这台电脑与它配对，即可让各设备上的 Rivetsoft 应用保持一致。
 set-burrow-page-save-your-desktop-setup-to-burrow-bubble-then-pu = 将桌面设置保存到 Burrow Bubble，再在另一台电脑上取回。
 set-burrow-page-open-import-export = 打开“导入/导出”
 set-burrow-page-notes-calendar-bookmarks-edit-and-terminal-sync = Notes、Calendar、Bookmarks、Edit 和 Terminal 安装后即会同步。
@@ -1269,8 +1269,8 @@ set-colors-from-the-wallpaper = 来自壁纸
 set-colors-a-palette = 调色板
 set-colors-an-accent = 强调色
 set-colors-colors-come-from-the-wallpaper-in-the-shell-and = 颜色取自壁纸，用于 Shell 和每个读取桌面颜色的应用。
-set-colors-a-ready-made-color-set-for-the-shell-and-every-r = 适用于 Shell 和每个 Rivet 应用的现成配色。
-set-colors-light-or-dark-an-accent-and-a-surface-color-for = 浅色或深色、一种强调色和一种表面颜色，用于 Shell 和每个 Rivet 应用。
+set-colors-a-ready-made-color-set-for-the-shell-and-every-r = 适用于 Shell 和Rivetsoft 应用的现成配色。
+set-colors-light-or-dark-an-accent-and-a-surface-color-for = 浅色或深色、一种强调色和一种表面颜色，用于 Shell 和Rivetsoft 应用。
 set-colors-base = 底色
 set-colors-card = 卡片
 set-colors-panel = 面板
@@ -1303,8 +1303,8 @@ set-colors-any-color = 任意颜色
 set-colors-from-the-accent = 来自强调色
 set-colors-screens-picture = { $screen } 的图片
 set-colors-screen-shows-the-shared-picture = { $screen }（显示共用图片）
-set-colors-rivet-apps = Rivet 应用
-set-colors-rivet-apps-then-change-color = 这样 Rivet 应用就会像桌面其他部分一样随壁纸变色
+set-colors-rivet-apps = Rivetsoft 应用
+set-colors-rivet-apps-then-change-color = 这样 Rivetsoft 应用就会像桌面其他部分一样随壁纸变色
 set-colors-couldnt-update-matugens-config = 无法更新 matugen 的配置：{ $e }
 
 ## Settings: network and Bluetooth
@@ -1482,7 +1482,7 @@ set-night-other-program = { $program } 正在运行，夜间模式将屏幕交�
 set-icon-pick-icon-theme = 图标主题
 set-icon-pick-used-for-apps-in-the-dock-launcher-panels-and-tr = 用于程序坞、启动器、面板和托盘中的应用。
 set-dynamic-icons-on = 图标放在统一的图块上，用你的颜色
-set-dynamic-icons-hint = 成为 GTK、Qt 和 Rivet 应用的图标主题，并随壁纸和强调色变化。
+set-dynamic-icons-hint = 成为 Rivetsoft、GTK 和 Qt 应用的图标主题，并随壁纸和强调色变化。
 set-dynamic-icons-shape = 形状
 set-dynamic-icons-finish = 质感
 set-dynamic-icons-strength = 强度
@@ -1792,7 +1792,7 @@ set-look-opts-radius-pt = { $n } pt
 ## Settings: pages
 
 set-nav-your-picture-and-the-place-the-weather-is-for = 你的账户和天气位置
-set-nav-accounts-every-rivet-app-can-use = 所有 Rivet 应用都能使用的账户
+set-nav-accounts-every-rivet-app-can-use = Rivetsoft 应用都能使用的账户
 set-nav-your-own-server-and-what-the-apps-sync-with-it = 你自己的服务器，以及应用与它同步的内容
 set-nav-your-setup-as-a-profile-export-it-import-one-or = 保存为文件的设置：导出、导入，或保存在 Burrow Bubble 上
 set-nav-the-desktop-picture-and-how-a-new-one-appears = 桌面图片以及新图片的出现方式
@@ -2977,7 +2977,7 @@ section-motion = 动效
 set-access-high-contrast = 高对比度
 set-access-high-contrast-hint = 纯色背景、全强度文字，每个控件都有边框。
 set-access-text-size = 文字大小
-set-access-text-size-hint = 在各应用自身大小的基础上，放大 Rivet 应用中的文字。
+set-access-text-size-hint = 在各应用自身大小的基础上，放大 Rivetsoft 应用中的文字。
 set-access-reduce-motion = 减少动效
 set-access-reduce-motion-hint = 面板、弹出窗口和窗口立即出现和消失，不再滑动、淡入淡出或弹跳。
 find-high-contrast = 高对比度

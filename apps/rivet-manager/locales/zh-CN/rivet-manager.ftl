@@ -221,7 +221,7 @@ page-accounts = 在线账户
 page-updates-about = 获取哪些版本，以及 Manager 何时检查
 page-appearance-about = Rivet Manager 的外观
 page-apps-about = 安装的应用存放在哪里
-page-accounts-about = 所有 Rivetsoft 应用都能使用的账户
+page-accounts-about = Rivetsoft 应用都能使用的账户
 page-tools-about = AI 助手可以对 Rivetsoft 应用做什么
 page-keyboard-about = 按键及其功能
 

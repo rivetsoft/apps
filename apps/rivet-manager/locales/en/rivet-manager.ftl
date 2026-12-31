@@ -298,7 +298,7 @@ page-accounts = Online Accounts
 page-updates-about = Which versions you get, and when Manager looks for them
 page-appearance-about = How Rivet Manager looks
 page-apps-about = Where the apps you install are kept
-page-accounts-about = Accounts Rivetsoft's apps can share
+page-accounts-about = Accounts Rivetsoft's apps can use
 page-tools-about = What AI assistants can do with Rivetsoft's apps
 page-keyboard-about = Keys and what they do
 

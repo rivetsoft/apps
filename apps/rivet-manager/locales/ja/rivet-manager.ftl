@@ -221,7 +221,7 @@ page-accounts = オンラインアカウント
 page-updates-about = 受け取るバージョンと、Managerが確認するタイミング
 page-appearance-about = Rivet Managerの見た目
 page-apps-about = インストールしたアプリの保存場所
-page-accounts-about = Rivetsoftのすべてのアプリで使えるアカウント
+page-accounts-about = Rivetsoftのアプリで使えるアカウント
 page-tools-about = AIアシスタントがRivetsoftアプリでできること
 page-keyboard-about = キーとその操作
 

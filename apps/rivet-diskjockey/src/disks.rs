@@ -898,6 +898,24 @@ mod tests {
     }
 
     #[test]
+    fn images_locked_sticks_and_empty_readers_stay() {
+        // A hybrid ISO the person attached, with its partitions read.
+        let mut iso = loop_device("/b/loop7", "/dev/loop7", "/home/sam/Downloads/debian.iso", 1000, (false, true), None);
+        iso.push(("/b/loop7", "PartitionTable", vec![("Type", val("dos"))]));
+        iso.push(("/b/loop7p1", "Block", vec![("Device", bytes("/dev/loop7p1")), ("Size", val(60u64)), ("IdType", val("iso9660")), ("HintSystem", val(true))]));
+        iso.push(("/b/loop7p1", "Partition", vec![("Table", object("/b/loop7")), ("Number", val(1u32))]));
+        assert_eq!(listed(iso, false), ["/dev/loop7"]);
+        // An encrypted stick, unlocked: the stick is listed, the volume opened from it isn't.
+        let mut locked = usb_stick();
+        locked[3].2.push(("IdType", val("crypto_LUKS")));
+        locked.push(("/b/dm_2d0", "Block", vec![("Device", bytes("/dev/dm-0")), ("CryptoBackingDevice", object("/b/sdz1")), ("Size", val(29u64)), ("IdType", val("ext4"))]));
+        assert_eq!(listed(locked, false), ["/dev/sdz"]);
+        // A card reader with no card in it.
+        let reader = vec![("/d/reader", "Drive", vec![("ConnectionBus", val("usb")), ("MediaRemovable", val(true)), ("MediaAvailable", val(false))]), ("/b/sdy", "Block", vec![("Device", bytes("/dev/sdy")), ("Drive", object("/d/reader")), ("Size", val(0u64))])];
+        assert_eq!(listed(reader, false), ["/dev/sdy"]);
+    }
+
+    #[test]
     fn ignored_and_swap_only_disks_are_left_out() {
         let mut all = usb_stick();
         all[1].2.push(("HintIgnore", val(true)));

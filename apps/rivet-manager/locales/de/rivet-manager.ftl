@@ -230,7 +230,7 @@ page-accounts = Online-Konten
 page-updates-about = Welche Versionen du bekommst und wann Manager danach sucht
 page-appearance-about = Wie Rivet Manager aussieht
 page-apps-about = Wo die Apps liegen, die du installierst
-page-accounts-about = Konten, die jede Rivetsoft-App verwenden kann
+page-accounts-about = Konten, die die Rivetsoft-Apps verwenden können
 page-tools-about = Was KI-Assistenten mit den Rivetsoft-Apps tun können
 page-keyboard-about = Tasten und was sie tun
 

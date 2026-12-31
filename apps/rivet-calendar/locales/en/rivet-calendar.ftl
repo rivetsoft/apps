@@ -538,7 +538,7 @@ add-account-button = Add Account…
 add-bubble-button = Burrow Bubble…
 # What screen readers say for it.
 add-bubble-named = Add a Burrow Bubble account
-accounts-hint = An account added once, here or in any Rivet app, is there for every Rivet app.
+accounts-hint = An account added once, here or in another of Rivetsoft's apps, is there in all of them.
 # Burrow Bubble's page.
 cloud-why = Pair this computer with your Burrow to keep your calendars the same on every device.
 cloud-not-added = The server's calendars aren't in Calendar yet.

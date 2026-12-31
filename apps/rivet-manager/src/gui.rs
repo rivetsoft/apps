@@ -2164,7 +2164,7 @@ mod tests {
             more: true,
             slots,
         };
-        let long = "The rivet command: make, run, check, picture, bundle and release Rivet apps, and then some more words.";
+        let long = "The rivet command: make, run, check, picture, bundle and release Rivetsoft apps, and then some more words.";
         vec![
             card("Rivet Calendar With A Long Name", true, long, "The login screen starts a different Rivet Calendar", Some(("Installed", "Dec 16, 2025 build")), vec![Slot::Button("Add to Login Screen".into(), true), Slot::Button("Switch to 0.6.0".into(), true)]),
             card("Rivet Files", false, "The file manager your friends will want", "", Some(("Installed", "0.5.1")), vec![Slot::Button("Open".into(), true), Slot::Button("Update to 0.6.0".into(), true)]),

@@ -230,7 +230,7 @@ page-accounts = Comptes en ligne
 page-updates-about = Les versions que vous recevez, et quand Manager les recherche
 page-appearance-about = L’apparence de Rivet Manager
 page-apps-about = Où sont rangées les apps que vous installez
-page-accounts-about = Des comptes que toutes les apps Rivetsoft peuvent utiliser
+page-accounts-about = Des comptes que les apps Rivetsoft peuvent utiliser
 page-tools-about = Ce que les assistants d’IA peuvent faire avec les apps Rivetsoft
 page-keyboard-about = Les touches et ce qu’elles font
 
