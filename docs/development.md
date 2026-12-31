@@ -6,7 +6,7 @@ for how the apps share code, see [Shared crates](shared-crates.md).
 
 ## Building
 
-You need Rust 1.88 or newer. The repository is one Cargo workspace. Plain `cargo build` builds
+You need Rust 1.95 or newer. The repository is one Cargo workspace. Plain `cargo build` builds
 Rivet Files only, so name any other app with `-p`:
 
 ```sh

@@ -2,7 +2,7 @@
 name = "rivet-integrations"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "What a Rivet can reach outside Riveting, with no user interface: the integrations file, their secrets in the keyring, signing in to an MCP server, and the tool server that gives a Rivet's provider their tools, asking the person before a change"
 license = "MIT OR Apache-2.0"
 publish = false

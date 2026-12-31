@@ -2,7 +2,7 @@
 name = "rivet-capture"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "Recording sound through PipeWire with no user interface: the microphone and what the computer plays, as tracks in step, with their levels"
 license = "MIT OR Apache-2.0"
 publish = false

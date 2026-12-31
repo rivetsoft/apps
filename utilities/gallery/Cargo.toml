@@ -2,7 +2,7 @@
 name = "rivet-gallery"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "Draws the pictures of the shared parts in docs/: the anatomy of an app window and the component gallery"
 license = "MIT OR Apache-2.0"
 publish = false

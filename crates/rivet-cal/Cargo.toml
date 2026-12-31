@@ -2,7 +2,7 @@
 name = "rivet-cal"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "Calendars with no interface: events in plain .ics folders (the vdir layout), repeating events, the events in a span of days, and syncing with CalDAV, Google and Microsoft"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/rivetsoft/apps"

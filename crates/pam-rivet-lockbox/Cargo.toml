@@ -2,7 +2,7 @@
 name = "pam-rivet-lockbox"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "Rivet Lockbox's PAM module: unlocks the login keyring with the login password, and keeps the two in step"
 license = "MIT OR Apache-2.0"
 publish = false

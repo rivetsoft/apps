@@ -54,6 +54,11 @@ jobs:
       - name: Changelog fragments
         run: sh utilities/lib/changes-test.sh
 
+      # Each app's rust-version is what Rivet Manager, rivetctl and the Fedora specs hold a
+      # build from source to, so a crate update that needs a newer Rust has to raise it.
+      - name: Crates need no newer Rust than the apps say
+        run: python3 utilities/lib/msrv-check.py
+
       # The tests read the desktop's file-type database (shared-mime-info); Rivet Shell's keyboard
       # handling links libxkbcommon, and its lock screen links PAM. mold links the test binaries.
       - name: Install file-type database, keyboard and password libraries

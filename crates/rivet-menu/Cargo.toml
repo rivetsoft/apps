@@ -2,7 +2,7 @@
 name = "rivet-menu"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "An app's menus written once: drawn as its in-window menu bar, its hamburger or a right-click menu, or shown on Rivet Shell's panel (the app menu) through dbusmenu and the AppMenu registrar"
 license = "MIT OR Apache-2.0"
 publish = false

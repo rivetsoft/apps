@@ -2,7 +2,7 @@
 name = "rivet-ext"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.95"
 description = "Plugins for the Rivet apps: the manifest, where plugins live, which are on, and the program a plugin runs, spoken to in JSON-RPC over its standard input and output"
 license = "MIT OR Apache-2.0"
 publish = false
