@@ -196,7 +196,7 @@ catalog-cant-keep = カタログを{ $path }に保存できませんでした
 catalog-newer = カタログの形式（{ $format }）が、{ $program }が読める形式（{ $reads }）より新しいです
 catalog-garbled = カタログを解釈できませんでした（{ $detail }）
 catalog-update-note = 最新のアプリを表示するには{ $program }を更新してください
-catalog-new-blurb = Rivetアプリに新しく追加されました。
+catalog-new-blurb = Rivetsoftアプリに新しく追加されました。
 
 ## The Doctor: what the installed apps do without on this computer. Rivet Manager's Doctor page and `rivetctl doctor`.
 ## Each finding has a name (a program, a library or a short label), one line on what it adds or what's wrong, and a fix.

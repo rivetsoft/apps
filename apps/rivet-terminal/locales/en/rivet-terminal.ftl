@@ -251,6 +251,6 @@ cloud-settings = Keeps Terminal's look, fonts and keys the same on every paired 
 # Under the Keyboard page.
 keys-plain-ctrl = Plain Ctrl+letters go to the programs in the terminal, so Terminal's own keys use Ctrl+Shift.
 # On the About page, under the name.
-about-line = A terminal with tabs and split panes, in the Rivet apps' look.
+about-line = A terminal with tabs and split panes, in the look of Rivetsoft's apps.
 # "alacritty_terminal" and "Apache-2.0" are names: keep them.
 about-emulation = Terminal emulation by alacritty_terminal (Apache-2.0).

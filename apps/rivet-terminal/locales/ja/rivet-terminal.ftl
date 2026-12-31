@@ -172,5 +172,5 @@ confirm-close-hint = シェル以外のもの（エディター、ビルド、ss
 cloud-why = このコンピューターをBurrowとペアリングすると、Terminalの設定をすべてのコンピューターでそろえられます。
 cloud-settings = Terminalの見た目、フォント、キーをペアリングしたすべてのコンピューターでそろえます。
 keys-plain-ctrl = Ctrl+文字キーはターミナル内のプログラムに送られるため、Terminal自身のキーはCtrl+Shiftを使います。
-about-line = タブと分割ペインを備えた、Rivetアプリの見た目のターミナル。
+about-line = タブと分割ペインを備えた、Rivetsoftアプリの見た目のターミナル。
 about-emulation = ターミナルエミュレーションはalacritty_terminal（Apache-2.0）によるものです。

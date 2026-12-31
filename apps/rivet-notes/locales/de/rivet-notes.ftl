@@ -13,7 +13,7 @@ help-file =
     eine file://-Adresse geht auch
 help-new = Eine Notiz anlegen und öffnen
 help-tags = Die Tags eines Vaults auflisten, mit der Zahl der Notizen je Tag
-help-vaults = Die Vaults und das Todo-Tag, für andere Rivet-Apps
+help-vaults = Die Vaults und das Todo-Tag, für andere Rivetsoft-Apps
 help-shell-plugin = Als Notizen-Plugin von Rivet Shell laufen (die Shell startet das)
 help-mcp =
     Die Vaults KI-Assistenten als Werkzeuge anbieten, über Standard-

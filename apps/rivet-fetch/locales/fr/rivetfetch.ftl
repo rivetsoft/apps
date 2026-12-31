@@ -47,8 +47,8 @@ module-swap = le swap utilisé
 module-disk = l’espace utilisé sur le disque racine
 module-battery = la charge de la batterie
 module-locale = le réglage de langue
-module-rivet = quelles apps Rivet sont installées
-module-rivet-memory = la mémoire utilisée par chaque app Rivet ouverte
+module-rivet = quelles apps Rivetsoft sont installées
+module-rivet-memory = la mémoire utilisée par chaque app Rivetsoft ouverte
 module-colors = les 16 couleurs du terminal
 module-break = une ligne vide
 

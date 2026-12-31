@@ -13,7 +13,7 @@ help-file =
     también sirve una dirección file://
 help-new = Crea una nota y la abre
 help-tags = Lista las etiquetas de una bóveda, con cuántas notas tiene cada una
-help-vaults = Las bóvedas y la etiqueta de tareas, para otras apps de Rivet
+help-vaults = Las bóvedas y la etiqueta de tareas, para otras apps de Rivetsoft
 help-shell-plugin = Se ejecuta como el complemento de notas de Rivet Shell (lo inicia el shell)
 help-mcp =
     Ofrece las bóvedas a asistentes de IA como herramientas, por la entrada

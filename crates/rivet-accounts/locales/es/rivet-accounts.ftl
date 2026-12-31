@@ -11,7 +11,7 @@ apps-list = { $rest } y { $last }
 ## The Online Accounts page
 
 section-accounts = Cuentas
-accounts-none = Aún no hay cuentas. Añade una aquí o en Correo, Calendario o Contactos, y todas las apps de Rivet podrán usarla.
+accounts-none = Aún no hay cuentas. Añade una aquí o en Correo, Calendario o Contactos, y las apps de Rivetsoft podrán usarla.
 button-remove = Quitar…
 button-reconnect = Volver a conectar
 button-new-password = Nueva contraseña…
@@ -78,7 +78,7 @@ hint-quick-microsoft = Tu navegador se abre para iniciar sesión con Microsoft.
 field-client-id = ID de cliente
 field-client-secret = Secreto de cliente
 field-accounts = Cuentas
-hint-own-app = Tu propia app de { $provider } se configura una vez para todas las apps de Rivet.
+hint-own-app = Tu propia app de { $provider } se configura una vez para las apps de Rivetsoft.
 link-own-app = Cómo crear una app de { $provider }
 hint-two-step = Requiere la verificación en dos pasos en tu cuenta de Google.
 hint-microsoft-browser = Las cuentas de Microsoft inician sesión en el navegador. Outlook.com no acepta contraseñas de apps de correo.

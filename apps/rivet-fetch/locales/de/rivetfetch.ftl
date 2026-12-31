@@ -47,8 +47,8 @@ module-swap = belegter Auslagerungsspeicher
 module-disk = belegter Platz auf dem Wurzellaufwerk
 module-battery = der Ladestand des Akkus
 module-locale = die Spracheinstellung
-module-rivet = welche Rivet-Apps installiert sind
-module-rivet-memory = der Speicher, den jede laufende Rivet-App nutzt
+module-rivet = welche Rivetsoft-Apps installiert sind
+module-rivet-memory = der Speicher, den jede laufende Rivetsoft-App nutzt
 module-colors = die 16 Farben des Terminals
 module-break = eine leere Zeile
 

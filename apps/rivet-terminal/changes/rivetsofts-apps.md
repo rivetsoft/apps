@@ -1,0 +1,1 @@
+- **Rivetsoft's apps.** The About line now says the look of Rivetsoft's apps.

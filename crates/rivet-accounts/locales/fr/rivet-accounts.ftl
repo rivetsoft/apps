@@ -11,7 +11,7 @@ apps-list = { $rest } et { $last }
 ## The Online Accounts page
 
 section-accounts = Comptes
-accounts-none = Aucun compte pour l’instant. Ajoutez-en un ici ou dans Courrier, Calendrier ou Contacts, et toutes les apps Rivet pourront l’utiliser.
+accounts-none = Aucun compte pour l’instant. Ajoutez-en un ici ou dans Courrier, Calendrier ou Contacts, et les apps Rivetsoft pourront l’utiliser.
 button-remove = Supprimer…
 button-reconnect = Reconnecter
 button-new-password = Nouveau mot de passe…
@@ -75,7 +75,7 @@ hint-quick-microsoft = Votre navigateur s’ouvre pour vous connecter avec Micro
 field-client-id = ID client
 field-client-secret = Secret client
 field-accounts = Comptes
-hint-own-app = Votre propre app { $provider } se configure une seule fois pour toutes les apps Rivet.
+hint-own-app = Votre propre app { $provider } se configure une seule fois pour les apps Rivetsoft.
 link-own-app = Créer une app { $provider }
 hint-two-step = Nécessite la validation en deux étapes sur votre compte Google.
 hint-microsoft-browser = Les comptes Microsoft se connectent dans le navigateur. Outlook.com n’accepte pas les mots de passe des apps de messagerie.

@@ -11,7 +11,7 @@ apps-list = { $rest }、{ $last }
 ## The Online Accounts page
 
 section-accounts = アカウント
-accounts-none = アカウントはまだありません。ここかMail、Calendar、Contactsで追加すると、すべてのRivetアプリで使えます。
+accounts-none = アカウントはまだありません。ここかMail、Calendar、Contactsで追加すると、Rivetsoftのアプリで使えます。
 button-remove = 削除…
 button-reconnect = 再接続
 button-new-password = 新しいパスワード…
@@ -72,7 +72,7 @@ hint-quick-microsoft = ブラウザーが開き、Microsoftでサインインし
 field-client-id = クライアントID
 field-client-secret = クライアントシークレット
 field-accounts = アカウント
-hint-own-app = 自分の{ $provider }アプリは、一度設定すればすべてのRivetアプリで使えます。
+hint-own-app = 自分の{ $provider }アプリは、一度設定すればRivetsoftのアプリで使えます。
 link-own-app = { $provider }アプリの作り方
 hint-two-step = Googleアカウントで2段階認証プロセスが必要です。
 hint-microsoft-browser = Microsoftアカウントはブラウザーでサインインします。Outlook.comはメールアプリからのパスワードを受け付けません。

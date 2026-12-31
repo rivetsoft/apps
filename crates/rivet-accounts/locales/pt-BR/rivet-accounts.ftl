@@ -11,7 +11,7 @@ apps-list = { $rest } e { $last }
 ## The Online Accounts page
 
 section-accounts = Contas
-accounts-none = Nenhuma conta ainda. Adicione uma aqui ou em E-mail, Calendário ou Contatos, e todos os apps do Rivet poderão usá-la.
+accounts-none = Nenhuma conta ainda. Adicione uma aqui ou em E-mail, Calendário ou Contatos, e os apps da Rivetsoft poderão usá-la.
 button-remove = Remover…
 button-reconnect = Reconectar
 button-new-password = Nova senha…
@@ -75,7 +75,7 @@ hint-quick-microsoft = Seu navegador abre para você entrar com a Microsoft.
 field-client-id = ID do cliente
 field-client-secret = Segredo do cliente
 field-accounts = Contas
-hint-own-app = Seu próprio app do { $provider } é configurado uma vez para todos os apps do Rivet.
+hint-own-app = Seu próprio app do { $provider } é configurado uma vez para os apps da Rivetsoft.
 link-own-app = Como criar um app do { $provider }
 hint-two-step = Requer a verificação em duas etapas na sua Conta do Google.
 hint-microsoft-browser = Contas da Microsoft entram pelo navegador. O Outlook.com não aceita senhas de apps de e-mail.

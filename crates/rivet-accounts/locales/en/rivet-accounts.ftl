@@ -21,7 +21,7 @@ apps-list = { $rest } and { $last }
 # The card that lists every account on this computer.
 section-accounts = Accounts
 # Shown in the Accounts card when there are no accounts yet. Mail, Calendar and Contacts are the apps.
-accounts-none = No accounts yet. Add one here or in Mail, Calendar or Contacts, and every Rivet app can use it.
+accounts-none = No accounts yet. Add one here or in Mail, Calendar or Contacts, and Rivetsoft's apps can use it.
 # Button on an account's row; it asks before removing.
 button-remove = Remove…
 # Button on a browser sign-in account's row: signs in to it again.
@@ -147,7 +147,7 @@ field-client-secret = Client secret
 # A field's label for a Microsoft app: which kinds of Microsoft account it lets in (audience-*).
 field-accounts = Accounts
 # $provider is Google or Microsoft.
-hint-own-app = Your own { $provider } app is set up once for every Rivet app.
+hint-own-app = Your own { $provider } app is set up once for Rivetsoft's apps.
 # A link to the help page on making the app. $provider is Google or Microsoft.
 link-own-app = How to Make a { $provider } App
 hint-two-step = Needs 2-Step Verification on your Google Account.

@@ -44,8 +44,8 @@ module-swap = 已用交换空间
 module-disk = 根驱动器的已用空间
 module-battery = 电池电量
 module-locale = 语言设置
-module-rivet = 已安装的 Rivet 应用
-module-rivet-memory = 每个运行中的 Rivet 应用所用内存
+module-rivet = 已安装的 Rivetsoft 应用
+module-rivet-memory = 每个运行中的 Rivetsoft 应用所用内存
 module-colors = 终端的 16 种颜色
 module-break = 空行
 

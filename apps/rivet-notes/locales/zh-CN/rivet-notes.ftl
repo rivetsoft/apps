@@ -13,7 +13,7 @@ help-file =
     也可以使用 file:// 地址
 help-new = 新建笔记并打开
 help-tags = 列出笔记库中的标签，以及每个标签的笔记数
-help-vaults = 笔记库和待办标签，供其他 Rivet 应用使用
+help-vaults = 笔记库和待办标签，供其他 Rivetsoft 应用使用
 help-shell-plugin = 作为 Rivet Shell 的笔记插件运行（由 Shell 启动）
 help-mcp =
     通过标准输入和输出（MCP）将笔记库作为工具
