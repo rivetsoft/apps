@@ -172,5 +172,5 @@ confirm-close-hint = 仅当 shell 以外的程序（编辑器、构建、ssh…�
 cloud-why = 将这台电脑与你的 Burrow 配对，让 Terminal 的设置在每台电脑上保持一致。
 cloud-settings = 让 Terminal 的外观、字体和按键在每台已配对的电脑上保持一致。
 keys-plain-ctrl = 普通的 Ctrl+字母会发送给终端中的程序，所以 Terminal 自己的按键使用 Ctrl+Shift。
-about-line = 带标签页和分屏窗格的终端，采用 Rivet 应用的外观。
+about-line = 带标签页和分屏窗格的终端，采用 Rivetsoft 应用的外观。
 about-emulation = 终端模拟由 alacritty_terminal（Apache-2.0）提供。

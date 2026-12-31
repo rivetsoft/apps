@@ -13,7 +13,7 @@ help-file =
     file://アドレスも使えます
 help-new = ノートを作成して開きます
 help-tags = 保管庫のタグを、各タグが付いたノートの数とともに一覧表示します
-help-vaults = ほかのRivetアプリ向けに、保管庫とToDoタグを出力します
+help-vaults = ほかのRivetsoftアプリ向けに、保管庫とToDoタグを出力します
 help-shell-plugin = Rivet ShellのNotesプラグインとして実行します（シェルが起動します）
 help-mcp =
     保管庫をツールとしてAIアシスタントに提供します。ウィンドウなしで、

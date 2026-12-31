@@ -172,5 +172,5 @@ confirm-close-hint = Seulement quand autre chose que le shell tourne (un éditeu
 cloud-why = Associez cet ordinateur à votre Burrow pour garder les mêmes réglages de Terminal sur tous vos ordinateurs.
 cloud-settings = Garde l’apparence, les polices et les touches de Terminal identiques sur tous les ordinateurs associés.
 keys-plain-ctrl = Ctrl et une lettre vont aux programmes du terminal, les touches de Terminal utilisent donc Ctrl+Shift.
-about-line = Un terminal avec des onglets et des volets, dans le style des applications Rivet.
+about-line = Un terminal avec des onglets et des volets, dans le style des apps Rivetsoft.
 about-emulation = Émulation de terminal par alacritty_terminal (Apache-2.0).

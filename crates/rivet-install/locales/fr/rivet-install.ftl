@@ -226,7 +226,7 @@ catalog-cant-keep = impossible de conserver le catalogue dans { $path }
 catalog-newer = le catalogue est dans un format plus récent ({ $format }) que celui que lit { $program } ({ $reads })
 catalog-garbled = le catalogue était incompréhensible ({ $detail })
 catalog-update-note = Mettez { $program } à jour pour voir les dernières apps
-catalog-new-blurb = Nouveau dans les apps Rivet.
+catalog-new-blurb = Nouveau dans les apps Rivetsoft.
 
 ## The Doctor: what the installed apps do without on this computer. Rivet Manager’s Doctor page and `rivetctl doctor`.
 ## Each finding has a name (a program, a library or a short label), one line on what it adds or what’s wrong, and a fix.

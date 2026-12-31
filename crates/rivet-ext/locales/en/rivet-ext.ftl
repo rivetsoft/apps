@@ -79,7 +79,7 @@ no-list = Couldn't get the plugin list. Check your connection and try again.
 # $name is the plugin's name. $app is the one app the list is for, such as Rivet Shell.
 no-release = { $name } has no release for this version of { $app }.
 # $name is the plugin's name.
-no-release-apps = { $name } has no release for the Rivet apps yet.
+no-release-apps = { $name } has no release for Rivetsoft's apps yet.
 not-matching = The download doesn't match the plugin list, so nothing was installed. Try again later.
 # $source is what was typed: a file, a folder or an address.
 not-a-source = { $source } isn't a file, a folder or an address

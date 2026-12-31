@@ -1,6 +1,6 @@
 # Connect your accounts
 
-Add your account once in Rivet Manager → Online Accounts (or in any Rivet app), and every Rivet app can use it.
+Add your account once in Rivet Manager → Online Accounts (or in another of Rivetsoft's apps), and Rivetsoft's apps can use it.
 
 This is the people's guide, also on the site at [rivetsoft.org/docs/accounts](https://rivetsoft.org/docs/accounts/), which the setup's **Help with Accounts** link opens. The code is [`crates/rivet-accounts`](../crates/rivet-accounts); [Where it is in the code](#where-it-is-in-the-code) maps each part.
 

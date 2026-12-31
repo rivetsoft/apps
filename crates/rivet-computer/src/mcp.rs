@@ -275,7 +275,7 @@ fn all_tools(computer: &Computer) -> Vec<Value> {
     if windows.is_empty() {
         return tools;
     }
-    tools.push(json!({"name": "screenshot", "description": format!("Draw a Rivet app's window to a picture, as it looks with nothing else on the screen. Most apps draw their own sample data; {} draw what open names instead.", OPENS.join(", ")), "inputSchema": {"type": "object", "properties": {"program": {"type": "string", "enum": windows}, "open": {"type": "string", "description": "A file or folder in your computer for the app to open: a vault for rivet-notes, a file or folder for rivet-edit, a folder for rivet-files. A relative path is from your home folder."}}, "required": ["program"]}}));
+    tools.push(json!({"name": "screenshot", "description": format!("Draw a Rivetsoft app's window to a picture, as it looks with nothing else on the screen. Most apps draw their own sample data; {} draw what open names instead.", OPENS.join(", ")), "inputSchema": {"type": "object", "properties": {"program": {"type": "string", "enum": windows}, "open": {"type": "string", "description": "A file or folder in your computer for the app to open: a vault for rivet-notes, a file or folder for rivet-edit, a folder for rivet-files. A relative path is from your home folder."}}, "required": ["program"]}}));
     if computer.has_screen() {
         let mut opens = windows.clone();
         opens.extend(shown_browser(computer));
@@ -1086,7 +1086,7 @@ mod tests {
         assert!(fake.calls().is_empty(), "nothing is made or woken to say it");
     }
 
-    /// A Rivet app's tool server in a fake computer: it answers the handshake, lists `tools`, and
+    /// A Rivetsoft app's tool server in a fake computer: it answers the handshake, lists `tools`, and
     /// answers a call to `missing` with an error and any other with what it was asked.
     fn app_server(app: &str, tools: &[&str], input: Option<&[u8]>) -> crate::Ran {
         let mut out = Vec::new();

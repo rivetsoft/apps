@@ -288,7 +288,7 @@ catalog-garbled = the catalog didn't make sense ({ $detail })
 # A line under the app list, when a newer catalog needs a newer Rivet Manager or rivetctl.
 catalog-update-note = Update { $program } to see the latest apps
 # The description of an app the catalog doesn't describe yet, found in the releases.
-catalog-new-blurb = New in the Rivet apps.
+catalog-new-blurb = New in Rivetsoft's apps.
 
 ## The Doctor: what the installed apps do without on this computer. Rivet Manager's Doctor page and `rivetctl doctor`.
 ## Each finding has a name (a program, a library or a short label), one line on what it adds or what's wrong, and a fix.

@@ -1,4 +1,4 @@
-//! Rivet app projects: a Cargo package with `[package.metadata.rivet]`, alone in its repository
+//! Rivetsoft app projects: a Cargo package with `[package.metadata.rivet]`, alone in its repository
 //! or one of many in a workspace with a `rivet.toml` at its top.
 
 use std::collections::BTreeMap;
@@ -650,7 +650,7 @@ impl Workspace {
                 return Ok(Workspace { root: dir.to_path_buf(), mode: Mode::Single, config: None, projects: vec![p] });
             }
         }
-        Err(format!("{} isn't in a Rivet app: no rivet.toml above it, and no Cargo.toml with [package.metadata.rivet] (docs/cli.md)", start.display()))
+        Err(format!("{} isn't in a Rivetsoft app: no rivet.toml above it, and no Cargo.toml with [package.metadata.rivet] (docs/cli.md)", start.display()))
     }
 
     /// The workspace whose rivet.toml is in this folder.

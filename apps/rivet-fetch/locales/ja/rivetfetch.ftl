@@ -44,8 +44,8 @@ module-swap = 使用中のスワップ
 module-disk = ルートドライブの使用容量
 module-battery = バッテリーの残量
 module-locale = 言語の設定
-module-rivet = インストール済みのRivetアプリ
-module-rivet-memory = 実行中の各Rivetアプリのメモリ使用量
+module-rivet = インストール済みのRivetsoftアプリ
+module-rivet-memory = 実行中の各Rivetsoftアプリのメモリ使用量
 module-colors = ターミナルの16色
 module-break = 空行
 

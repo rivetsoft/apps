@@ -11,7 +11,7 @@ apps-list = { $rest }和{ $last }
 ## The Online Accounts page
 
 section-accounts = 账户
-accounts-none = 还没有账户。在此处或在邮件、日历、联系人中添加一个，所有 Rivet 应用都能使用。
+accounts-none = 还没有账户。在此处或在邮件、日历、联系人中添加一个，Rivetsoft 应用都能使用。
 button-remove = 移除…
 button-reconnect = 重新连接
 button-new-password = 新密码…
@@ -75,7 +75,7 @@ hint-quick-microsoft = 浏览器会打开，用 Microsoft 登录。
 field-client-id = 客户端 ID
 field-client-secret = 客户端密钥
 field-accounts = 账户
-hint-own-app = 你自己的 { $provider } 应用只需设置一次，所有 Rivet 应用通用。
+hint-own-app = 你自己的 { $provider } 应用只需设置一次，Rivetsoft 应用通用。
 link-own-app = 如何创建 { $provider } 应用
 hint-two-step = 需要在 Google 账户上开启两步验证。
 hint-microsoft-browser = Microsoft 账户通过浏览器登录。Outlook.com 不接受邮件应用的密码。

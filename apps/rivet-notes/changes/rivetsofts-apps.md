@@ -1,0 +1,1 @@
+- **Rivetsoft's apps.** The help line for the vaults command now calls them Rivetsoft's other apps.

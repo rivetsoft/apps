@@ -196,7 +196,7 @@ catalog-cant-keep = 无法将应用目录保存到 { $path }
 catalog-newer = 应用目录的格式（{ $format }）比 { $program } 能读取的格式（{ $reads }）更新
 catalog-garbled = 无法解析应用目录（{ $detail }）
 catalog-update-note = 更新 { $program } 以查看最新应用
-catalog-new-blurb = Rivet 应用新成员。
+catalog-new-blurb = Rivetsoft 应用新成员。
 
 ## The Doctor: what the installed apps do without on this computer. Rivet Manager's Doctor page and `rivetctl doctor`.
 ## Each finding has a name (a program, a library or a short label), one line on what it adds or what's wrong, and a fix.

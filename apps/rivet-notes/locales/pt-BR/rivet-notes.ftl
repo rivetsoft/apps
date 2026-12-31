@@ -13,7 +13,7 @@ help-file =
     um endereço file:// também funciona
 help-new = Cria uma nota e a abre
 help-tags = Lista as tags de um cofre, com quantas notas têm cada uma
-help-vaults = Os cofres e a tag de tarefas, para outros apps Rivet
+help-vaults = Os cofres e a tag de tarefas, para outros apps da Rivetsoft
 help-shell-plugin = Roda como o plugin de notas do Rivet Shell (o shell o inicia)
 help-mcp =
     Oferece os cofres a assistentes de IA como ferramentas, pela entrada

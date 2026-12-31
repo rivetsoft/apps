@@ -17,7 +17,7 @@ help-file =
     a file:// address works too
 help-new = Make a note and open it
 help-tags = List the tags in a vault, with how many notes have each
-help-vaults = The vaults and the todo tag, for other Rivet apps
+help-vaults = The vaults and the todo tag, for Rivetsoft's other apps
 help-shell-plugin = Run as Rivet Shell's Notes plugin (the shell starts this)
 # Two lines, each about 50 characters at most. MCP is a protocol's name.
 help-mcp =

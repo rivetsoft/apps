@@ -316,7 +316,7 @@ tray-updating = Mise à jour de { $app }…
 notify-updated = Mis à jour
 notify-apps-updated = { $count } apps mises à jour
 notify-some-failed = Certaines mises à jour ne se sont pas installées
-notify-one-update = Une mise à jour pour une app Rivet
+notify-one-update = Une mise à jour pour une app Rivetsoft
 notify-many-updates = { $count } mises à jour pour les apps Rivetsoft
 notify-open = Ouvrir
 
@@ -387,19 +387,19 @@ error-make = impossible de créer { $path } : { $error }
 ## The AI Tools page: what AI assistants can do through rivetctl, one row per tool.
 
 tool-list_apps = Lister les apps Rivetsoft
-tool-list_apps-about = Chaque app Rivet, avec ce qui est installé, la version proposée par chaque canal (stable, alpha, edge) et celles qui ont des mises à jour.
+tool-list_apps-about = Chaque app Rivetsoft, avec ce qui est installé, la version proposée par chaque canal (stable, alpha, edge) et celles qui ont des mises à jour.
 tool-app_status = L’état d’une app
-tool-app_status-about = Une app Rivet : ce qui est installé et où, son canal, ce que propose chaque canal et s’il y a une mise à jour.
+tool-app_status-about = Une app Rivetsoft : ce qui est installé et où, son canal, ce que propose chaque canal et s’il y a une mise à jour.
 tool-install_app = Installer une app
-tool-install_app-about = Installer une app Rivet depuis sa version publiée, ou la mettre à jour si elle est installée.
+tool-install_app-about = Installer une app Rivetsoft depuis sa version publiée, ou la mettre à jour si elle est installée.
 tool-update_apps = Installer les mises à jour
-tool-update_apps-about = Installer les mises à jour d’une app Rivet, ou de toutes les apps si aucune n’est indiquée.
+tool-update_apps-about = Installer les mises à jour d’une app Rivetsoft, ou de toutes les apps si aucune n’est indiquée.
 tool-pin_app = Garder une app à une version
-tool-pin_app-about = Garder une app Rivet à sa version, ou à une version donnée (installée d’abord si ce n’est pas celle présente), pour que les mises à jour la laissent tranquille ; avec unpin: true, la laisser de nouveau se mettre à jour.
+tool-pin_app-about = Garder une app Rivetsoft à sa version, ou à une version donnée (installée d’abord si ce n’est pas celle présente), pour que les mises à jour la laissent tranquille ; avec unpin: true, la laisser de nouveau se mettre à jour.
 tool-remove_app = Supprimer une app
-tool-remove_app-about = Supprimer une app Rivet installée par l’utilisateur de cet ordinateur : son programme, son entrée dans le lanceur et ses icônes.
+tool-remove_app-about = Supprimer une app Rivetsoft installée par l’utilisateur de cet ordinateur : son programme, son entrée dans le lanceur et ses icônes.
 tool-doctor = Vérifier cet ordinateur
-tool-doctor-about = Pour chaque app Rivet installée, les programmes et bibliothèques qui lui manquent ici (comme libmpv pour Rivet Cinema) et ce que chacun ajoute, plus le PATH, l’écran de connexion, le sélecteur de fichiers et la zone de notification, chacun avec la commande d’installation pour ce système ou ce qu’il faut faire.
+tool-doctor-about = Pour chaque app Rivetsoft installée, les programmes et bibliothèques qui lui manquent ici (comme libmpv pour Rivet Cinema) et ce que chacun ajoute, plus le PATH, l’écran de connexion, le sélecteur de fichiers et la zone de notification, chacun avec la commande d’installation pour ce système ou ce qu’il faut faire.
 tool-list_plugins = Lister les extensions
 tool-list_plugins-about = Les extensions de Rivet Notes, Rivet Edit et Rivet Files : celles installées ou fournies avec une app, et celles de la liste des extensions, avec les apps que chacune enrichit, sa version, si elle est activée et s’il existe une mise à jour.
 tool-install_plugin = Installer une extension
