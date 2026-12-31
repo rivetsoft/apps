@@ -60,7 +60,7 @@ entry is in `softcore-session`, which only Softcore on its own needs. Updating f
 `rivet-desktop` takes Softcore's entry away with the next `softcore` update, and Rivet Greeter
 offers Rivetsoft to whoever signed in to Softcore before.
 
-It also makes Rivet's apps the default for what they open in the Rivetsoft desktop, in
+It also makes Rivetsoft's apps the default for what they open in the Rivetsoft desktop, in
 `/usr/share/applications/rivetsoft-mimeapps.list`: Files for folders, Edit for text and code, Notes for
 Markdown, Reader for PDFs and comics, Long Shot for pictures, Vice for archives, Calendar for
 calendars, and Rivet Terminal as the terminal (`/etc/xdg/xdg-terminals.list`). Your own choices,

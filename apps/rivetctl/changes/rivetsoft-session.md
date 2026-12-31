@@ -1,1 +1,1 @@
-- `rivetctl install softcore` puts the Rivetsoft desktop on the login screen, as Rivetsoft. The Softcore entry an earlier version put there goes away, unless Softcore was also installed for everyone by hand.
+- `rivetctl install softcore` lists the desktop on the login screen as Rivetsoft. The Softcore entry an earlier version put there goes away, unless Softcore was also installed for everyone by hand.
