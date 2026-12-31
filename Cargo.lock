@@ -4347,7 +4347,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-color"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "eframe",
  "rivet-i18n",
