@@ -1,1 +1,0 @@
-- A plugin's command opens files in the open folder or beside the open file, and nowhere else.

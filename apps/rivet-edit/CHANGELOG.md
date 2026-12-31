@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.9.0
+
+- A window with the keyboard in a text field no longer redraws itself many times a second while an input method (fcitx5, IBus) runs.
+- A new file takes the keyboard straight away, so you can start typing without clicking in it first.
+- The style choice in Preferences wraps onto a second row in a narrow window instead of being cut off.
+- A plugin's command opens files in the open folder or beside the open file, and nowhere else.
+- The plugin sandbox now keeps a plugin's program away from your terminals, your session's keyring, and devices such as the microphone.
+- A plugin that prints without end, or stops reading what the app sends it, no longer makes the app use more and more memory.
+- A plugin turned off in another app, Rivet Manager or rivetctl stays off when a plugin here saves something.
+- In Aged Beige, what the pointer is on shows again: a tab's close button and the rows of pop-up lists and side panels were drawn in the window's own color under the pointer, so nothing stood out.
+- In Aged Beige, the search field is sunk into the window like the style's other fields, where it was a flat box with a soft shadow.
+- In Aged Beige, the check boxes and choices in menus and in Quick Actions are the style's own sunken boxes with a tick or a dot, where they were rounded and filled in the accent, and a key in Quick Actions sits in a square frame.
+- In Aged Beige, the close button of Preferences rises like the style's other flat buttons when pointed at and presses in while held, where it lit up as a red disc.
+- In Japanese, the keys in a button's tooltip sit in full-width brackets, as they do in the other apps.
+- In the Git panel, Commit is drawn like every other app's main button in each style.
+- Get Plugins shows each plugin's cover beside it. Covers are kept on your computer for a week, so they still show offline.
+- In Preferences, the icon theme, the file icons, Indent with and the tab size are each one control with the chosen option lit, as Light or dark is on the Appearance page, where each option was a word of its own.
+- **From Rivetsoft.** The About page in Preferences now says who the app is from.
+
 ## 0.8.0
 
 Get plugins right from Preferences, and your files come back after a login. Plugin formatters now stay in the sandbox, where they belong.

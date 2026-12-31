@@ -1,1 +1,0 @@
-- In the Git panel, Commit is drawn like every other app's main button in each style.
