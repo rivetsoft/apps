@@ -86,8 +86,12 @@ desktop's backend:
 | `rivet-shell.portal` and its D-Bus service | `apps/rivet-shell/data` | `/usr/share/…` by the package; `~/.local/share/…` by `rivet-shell --install-desktop-entry` |
 
 xdg-desktop-portal picks `softcore-portals.conf` because `XDG_CURRENT_DESKTOP` is `softcore`.
-It reads `~/.config/xdg-desktop-portal/softcore-portals.conf` before the system's: copy it there
-and change a line to send one interface elsewhere.
+In the Rivetsoft desktop it is `Rivetsoft:softcore`: the portal looks for `rivetsoft-portals.conf`
+first, finds none (there isn't one, on purpose), and reads `softcore-portals.conf`, so the one
+file routes both and can't drift from a copy. It reads
+`~/.config/xdg-desktop-portal/softcore-portals.conf` before the system's: copy it there and
+change a line to send one interface elsewhere. A `rivetsoft-portals.conf` of your own there works
+too, for the Rivetsoft desktop alone; it takes the place of the whole file, not single lines.
 
 ## Installing
 
@@ -101,7 +105,9 @@ person (or `--system` for everyone), Rivet Manager and the archives' `install.sh
 
 `utilities/lib/portal-check.sh` starts a bus of its own with xdg-desktop-portal, Softcore's and
 Rivet Shell's backends and a stand-in notification server, and asks through the portal as an
-app does: Settings, Account, Notification, Print's question and DynamicLauncher. Rivet Shell's
+app does: Settings, Account, Notification, Print's question and DynamicLauncher, once as
+`softcore` and once as `Rivetsoft:softcore`, checking each time that `softcore-portals.conf`
+chose every backend. Rivet Shell's
 questions answer Yes by themselves (`RIVET_PORTAL_ANSWER=yes`), so no window opens and the
 session you're in isn't touched. Build `rivet-shell` and `softcore` first. What needs a
 screen (ScreenCast, Screenshot, Rivet Files' picker) is checked in a Softcore session, by hand.

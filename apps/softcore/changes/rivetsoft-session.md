@@ -1,0 +1,3 @@
+- The Rivetsoft desktop has a login entry of its own, Rivetsoft, which starts Softcore with `XDG_CURRENT_DESKTOP=Rivetsoft:softcore`. Softcore keeps those names for everything it starts, so the desktop's default apps, Softcore's portal routing and startup apps meant for either name all work.
+- On Arch, Softcore's own login entry moved to a new package, `softcore-session`, so the whole desktop (`rivet-desktop`) lists only Rivetsoft. Running Softcore on its own? `sudo pacman -S softcore-session` keeps it on the login screen, and pacman says so when it updates.
+- `softcore doctor` checks the Rivetsoft entry too.

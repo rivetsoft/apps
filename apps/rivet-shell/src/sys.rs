@@ -47,9 +47,15 @@ impl Compositor {
         } else if has("SWAYSOCK") {
             return Compositor::Sway;
         }
-        let desk = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_lowercase();
+        Compositor::named(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default())
+    }
+
+    /// From XDG_CURRENT_DESKTOP's names. The Rivetsoft desktop is Softcore, whether or not
+    /// softcore is named after it.
+    fn named(desktops: &str) -> Compositor {
+        let desk = desktops.to_lowercase();
         let named = |n: &str| desk.split(':').any(|d| d == n);
-        if named("softcore") {
+        if named("softcore") || named("rivetsoft") {
             Compositor::Softcore
         } else if named("niri") {
             Compositor::Niri
@@ -1318,6 +1324,15 @@ mod tests {
 
     /// Programs run to read something, counted.
     pub static RUNS: AtomicU64 = AtomicU64::new(0);
+
+    #[test]
+    fn the_rivetsoft_desktop_is_softcore() {
+        assert_eq!(Compositor::named("Rivetsoft:softcore"), Compositor::Softcore);
+        assert_eq!(Compositor::named("Rivetsoft"), Compositor::Softcore);
+        assert_eq!(Compositor::named("softcore"), Compositor::Softcore);
+        assert_eq!(Compositor::named("niri"), Compositor::Niri);
+        assert_eq!(Compositor::named("GNOME"), Compositor::Other);
+    }
 
     #[test]
     fn hyprland_055_speaks_lua() {

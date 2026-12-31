@@ -1,0 +1,11 @@
+# Written by utilities/rivet-dev arch-pkgbuild softcore from utilities/lib/arch.sh: change it there.
+pre_upgrade() {
+  if pacman -Qqo /usr/share/wayland-sessions/softcore.desktop 2>/dev/null | grep -qx softcore \
+    && ! pacman -Qq rivet-desktop >/dev/null 2>&1 && ! pacman -Qq softcore-session >/dev/null 2>&1; then
+    cat <<'NOTE'
+Softcore's entry on the login screen is in its own package now. To keep signing in to Softcore:
+
+  sudo pacman -S softcore-session
+NOTE
+  fi
+}

@@ -29,7 +29,7 @@ is_extra() {
 }
 
 # rivet-desktop has to bring every released app that isn't held, Rivet Manager included (it
-# updates the system there, docs/system-updates.md), and nothing that isn't one; and the defaults its mimeapps.list sets have
+# updates the system there, docs/system-updates.md), and nothing that isn't one; and the defaults its rivetsoft-mimeapps.list sets have
 # to be types each app's desktop file says it opens. It may name an app no longer held that
 # hasn't had its first release yet: DESKTOP_WAITS then names it, and the repository keeps the
 # rivet-desktop it has until that release, whose run builds both, so it never depends on a
@@ -55,9 +55,9 @@ check_desktop() {
         fi
     done
     DESKTOP_WAITS=${DESKTOP_WAITS# }
-    sed -n 's/^\([^#[][^=]*\)=\(.*\)\.desktop;$/\1 \2/p' "$desk/mimeapps.list" | while read -r type app; do
+    sed -n 's/^\([^#[][^=]*\)=\(.*\)\.desktop;$/\1 \2/p' "$desk/rivetsoft-mimeapps.list" | while read -r type app; do
         f=$(app_select "$app" && echo "$APP/data/$DESKTOP")
-        grep -q "^MimeType=\(.*;\)\?$type;" "$f" || { echo "$desk/mimeapps.list opens $type with $app, but $f doesn't list it in MimeType." >&2; echo bad; }
+        grep -q "^MimeType=\(.*;\)\?$type;" "$f" || { echo "$desk/rivetsoft-mimeapps.list opens $type with $app, but $f doesn't list it in MimeType." >&2; echo bad; }
     done | grep -q bad && bad=1
     [ -z "$bad" ]
 }
@@ -269,19 +269,16 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
   cp -a $APP/data/plugins/. \"\$pkgdir/usr/share/rivet-shell/plugins/\""
     fi
     # What installing for everyone puts in place beside the program, the pacman way. Softcore:
-    # what `softcore install --system` writes, in /usr. Its session entry starts the launcher,
-    # which runs the Softcore Rivet Manager keeps in ~/.local/bin when there is one, else this one;
-    # without the X-Rivet-Welcome line, Rivet Manager leaves the entry to pacman. Rivet Greeter: the
+    # what `softcore install --system` writes, in /usr, except its entry on the login screen,
+    # which is the second package, softcore-session (write_softcore_session_package): rivet-desktop
+    # depends on Softcore and lists the Rivetsoft session instead, so only Softcore on its own
+    # puts "Softcore" there. Rivet Greeter: the
     # folder `rivet-greeter --setup` makes, through systemd-tmpfiles, and greetd's settings as a
     # note (rivet-greeter.install), since a package never changes /etc/greetd/config.toml.
     system= install=
     case "$APP_ID" in
         softcore)
             system="
-  sed '/^# Written by Rivet Manager/d' $APP/data/softcore-session > \"\$srcdir/softcore-session\"
-  install -Dm755 \"\$srcdir/softcore-session\" \"\$pkgdir/usr/bin/softcore-session\"
-  sed -e 's#/usr/local/bin/softcore-session#/usr/bin/softcore-session#' -e '/^X-Rivet-Welcome=/d' $APP/data/softcore-session.desktop > \"\$srcdir/softcore.desktop\"
-  install -Dm644 \"\$srcdir/softcore.desktop\" \"\$pkgdir/usr/share/wayland-sessions/softcore.desktop\"
   install -Dm644 $APP/data/softcore-session.target -t \"\$pkgdir/usr/lib/systemd/user\"
   install -Dm644 $APP/data/softcore.portal -t \"\$pkgdir/usr/share/xdg-desktop-portal/portals\"
   install -Dm644 $APP/data/softcore-portals.conf -t \"\$pkgdir/usr/share/xdg-desktop-portal\"
@@ -325,9 +322,13 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
     {
         echo "# Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>"
         echo "# Written by utilities/rivet-dev arch-pkgbuild $APP_ID from utilities/lib/arch.sh: change it there."
-        if [ "$has_cursors" -gt 0 ]; then
+        if [ "$APP_ID" = softcore ]; then
             echo "pkgbase=$DIST_NAME"
-            echo "pkgname=('$DIST_NAME' 'rivet-cursors')"
+            if [ "$has_cursors" -gt 0 ]; then
+                echo "pkgname=('$DIST_NAME' 'softcore-session' 'rivet-cursors')"
+            else
+                echo "pkgname=('$DIST_NAME' 'softcore-session')"
+            fi
         elif [ "$has_icons" -gt 0 ]; then
             echo "pkgbase=$DIST_NAME"
             echo "pkgname=('$DIST_NAME' 'rivet-icons')"
@@ -354,10 +355,13 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
         [ -z "$install" ] || echo "install=$install"
         echo "_tag=$tag"
         echo "_dir=$top"
-        src_name='$pkgname' also_build= package_fn=package
+        src_name='$pkgname' also_build= package_fn=package own_install=
         [ "$APP_ID" != lockbox ] || also_build=' -p pam-rivet-lockbox'
-        if [ "$has_cursors" -gt 0 ]; then
-            src_name='$pkgbase' also_build=' -p rivet-cursor' package_fn=package_$DIST_NAME
+        if [ "$APP_ID" = softcore ]; then
+            # Its note belongs to softcore alone, not to the other packages it makes.
+            src_name='$pkgbase' package_fn=package_$DIST_NAME own_install="
+  install=$DIST_NAME.install"
+            [ "$has_cursors" -eq 0 ] || also_build=' -p rivet-cursor'
         elif [ "$has_icons" -gt 0 ]; then
             src_name='$pkgbase' also_build=' -p rivet-icons' package_fn=package_$DIST_NAME
         fi
@@ -382,7 +386,7 @@ build() {
   cargo build --frozen --release -p $PKG$also_build
 }
 
-$package_fn() {
+$package_fn() {$own_install
   cd "\$_dir"
   install -Dm755 "\${CARGO_TARGET_DIR:-target}/release/$BIN" "\$pkgdir/usr/bin/$BIN"
 $desktop
@@ -392,14 +396,57 @@ $plugins$bundle$system
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "\$pkgdir/usr/share/licenses/\$pkgname"
 }
 EOF
+        [ "$APP_ID" != softcore ] || write_softcore_session_package
         [ "$has_cursors" -eq 0 ] || write_cursors_package
         [ "$has_icons" -eq 0 ] || write_icons_package
     } > "$dir/PKGBUILD"
+    [ "$APP_ID" != softcore ] || write_softcore_install > "$dir/$DIST_NAME.install"
     [ "$APP_ID" != greeter ] || write_greeter_install > "$dir/$install"
     [ "$APP_ID" != lockbox ] || write_lockbox_install > "$dir/$install"
     # The package under the name it had before goes, now this one replaces it.
     [ -z "$OLD_NAME" ] || rm -rf "packaging/arch/$OLD_NAME"
     echo "$dir/PKGBUILD: $DIST_NAME $ver"
+}
+
+# The package that puts Softcore on the login screen, for Softcore on its own: the entry and the
+# launcher it starts, which runs the Softcore Rivet Manager keeps in ~/.local/bin when there is
+# one, else this one. Without the X-Rivet-Welcome line, Rivet Manager leaves the entry to pacman.
+# rivet-desktop doesn't depend on it: the desktop's entry is Rivetsoft's.
+write_softcore_session_package() {
+    cat <<'EOF'
+
+package_softcore-session() {
+  pkgdesc='Softcore on the login screen, for Softcore on its own (rivet-desktop lists Rivetsoft)'
+  arch=('any')
+  depends=("softcore=$pkgver-$pkgrel")
+  optdepends=()
+  cd "$_dir"
+  sed '/^# Written by /d' apps/softcore/data/softcore-session > "$srcdir/softcore-session"
+  install -Dm755 "$srcdir/softcore-session" "$pkgdir/usr/bin/softcore-session"
+  sed -e 's#/usr/local/bin/softcore-session#/usr/bin/softcore-session#' -e '/^X-Rivet-Welcome=/d' apps/softcore/data/softcore-session.desktop > "$srcdir/softcore.desktop"
+  install -Dm644 "$srcdir/softcore.desktop" "$pkgdir/usr/share/wayland-sessions/softcore.desktop"
+  install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
+}
+EOF
+}
+
+# Said by pacman when Softcore is updated from a package that had its login screen entry: the
+# entry is softcore-session's now, which nothing installs by itself. The Rivetsoft desktop lists
+# Rivetsoft instead, so only Softcore on its own is told.
+write_softcore_install() {
+    cat <<'EOF'
+# Written by utilities/rivet-dev arch-pkgbuild softcore from utilities/lib/arch.sh: change it there.
+pre_upgrade() {
+  if pacman -Qqo /usr/share/wayland-sessions/softcore.desktop 2>/dev/null | grep -qx softcore \
+    && ! pacman -Qq rivet-desktop >/dev/null 2>&1 && ! pacman -Qq softcore-session >/dev/null 2>&1; then
+    cat <<'NOTE'
+Softcore's entry on the login screen is in its own package now. To keep signing in to Softcore:
+
+  sudo pacman -S softcore-session
+NOTE
+  fi
+}
+EOF
 }
 
 # The second package a Softcore tag with rivet-cursors makes: the program, and Rivet's four

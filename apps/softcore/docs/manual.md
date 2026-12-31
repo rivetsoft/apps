@@ -58,8 +58,8 @@ Mod+Shift+E leave.
 The same `install.sh` is in each release's download, `softcore-VERSION-x86_64-linux.tar.gz`,
 where it installs the program beside it instead of building one.
 
-That installs Softcore for everyone on the machine, and it is in the login manager's list
-of sessions from the next time you log out:
+That installs Softcore on its own for everyone on the machine, and it is in the login
+manager's list of sessions, as Softcore, from the next time you log out:
 
 | What | Where |
 | --- | --- |
@@ -72,6 +72,33 @@ of sessions from the next time you log out:
 From the source code the script is `cargo build --release` and then `sudo softcore install --system`, which a
 built Softcore can do on its own. For a package, `DESTDIR=/some/root softcore install
 --system` writes the same files under that folder.
+
+On Arch, the same comes as two packages from Rivetsoft's repository: `softcore` is the
+compositor, and `softcore-session` adds its entry to the login screen. To sign in to Softcore
+on its own, install both: `sudo pacman -S softcore-session`.
+
+### Softcore in the Rivetsoft desktop
+
+Installing the Rivetsoft desktop (the `rivet-desktop` package, Rivet Mixtape, or Rivet Manager
+and rivetctl, which install Softcore for you) puts Rivetsoft in the login screen's list instead
+of Softcore: one entry for the whole desktop, as GNOME and Plasma have one each, whatever their
+compositor is called. Its entry, `rivetsoft.desktop`, starts `rivetsoft-session`, which starts
+the same Softcore (your own from `~/.local/bin` first) with `XDG_CURRENT_DESKTOP=Rivetsoft:softcore`
+and `XDG_SESSION_DESKTOP=rivetsoft`. Softcore keeps those names for everything it starts:
+Rivetsoft first, for what is the desktop's own (its default apps, `rivetsoft-mimeapps.list`),
+and softcore after it, so what is made for Softcore (its portals.conf, startup apps with
+`OnlyShowIn=softcore`) still finds it. Everything else about the session is the same.
+
+| What | rivet-desktop | Rivet Manager and rivetctl |
+| --- | --- | --- |
+| The entry login managers list | `/usr/share/wayland-sessions/rivetsoft.desktop` | the same |
+| What it starts | `/usr/bin/rivetsoft-session` | `/usr/local/bin/rivetsoft-session` |
+
+Updating to this from a Softcore entry Rivet Manager wrote takes that entry away, unless
+Softcore is also installed for everyone by hand (`/usr/local/bin/softcore`); updating
+`softcore` with pacman takes its entry away unless `softcore-session` is installed. Rivet
+Greeter then offers Rivetsoft to whoever signed in to Softcore before, once: pick Softcore at
+the login screen after that and it stays picked.
 
 Without root, `softcore install` puts the session target and the portal's files under your
 home (`~/.config`, `~/.local/share`). That is enough for the file picker and screen sharing
@@ -1427,8 +1454,9 @@ ask for its own windows' places, isn't offered yet (see below).
 
 Softcore runs the desktop's autostart entries: the `.desktop` files in `~/.config/autostart`, which
 take the place of same-named ones in `/etc/xdg/autostart`, leaving out the ones marked `Hidden=true`, the ones whose
-`OnlyShowIn` or `NotShowIn` rules out `softcore` (the name in `XDG_CURRENT_DESKTOP`), and the
-ones whose `TryExec` program isn't installed. Rivet Shell lists them on Settings' Startup Apps page.
+`OnlyShowIn` or `NotShowIn` rules out the names in `XDG_CURRENT_DESKTOP` (`softcore`, or
+`Rivetsoft` and `softcore` in the Rivetsoft desktop; matched exactly, as systemd does, so
+`Rivetsoft` and `rivetsoft` differ), and the ones whose `TryExec` program isn't installed. Rivet Shell lists them on Settings' Startup Apps page.
 
 With systemd, `softcore-session.target` wants `xdg-desktop-autostart.target`, so each entry is a
 user service of its own, with its output in the journal (`journalctl --user -u 'app-*@autostart*'`),

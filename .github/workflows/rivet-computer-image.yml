@@ -149,7 +149,7 @@ jobs:
           test "$(docker run --rm rivet-computer:check cat /etc/rivet-computer-version)" = "$version"
           test "$(docker run --rm rivet-computer:check cat /etc/rivet-computer-releases | tr ' ' '=' | paste -sd ' ')" = "$RELEASES"
           # rivet-desktop's default apps and wallpaper, from its own recipes.
-          docker run --rm rivet-computer:check sh -c 'grep -qx "inode/directory=rivet-files.desktop;" /usr/share/applications/mimeapps.list && grep -qx rivet-terminal.desktop /etc/xdg/xdg-terminals.list && test -s /usr/share/backgrounds/rivet/dusk.png && test -s /usr/local/lib/rivet-reader/libpdfium.so'
+          docker run --rm rivet-computer:check sh -c 'grep -qx "inode/directory=rivet-files.desktop;" /usr/share/applications/rivetsoft-mimeapps.list && grep -qx rivet-terminal.desktop /etc/xdg/xdg-terminals.list && test -s /usr/share/backgrounds/rivet/dusk.png && test -s /usr/local/lib/rivet-reader/libpdfium.so'
           for program in $(awk '$1 == "app" { print $4 }' crates/rivet-computer/image/contents); do
             echo "$program --help"
             docker run --rm rivet-computer:check "$program" --help > /dev/null

@@ -422,7 +422,7 @@ pub fn list_on_login(e: &Entry, set: &dyn Fn(Stage)) -> Result<(), String> {
         return Ok(());
     }
     set(Stage::Listing);
-    session::add(session::Ask::here()).map_err(|r| t!("error-unlisted", app = e.title.as_str(), reason = r.reason()))
+    session::add(session::Ask::here()).map_err(|r| t!("error-unlisted", app = session::NAME, reason = r.reason()))
 }
 
 /// A compositor's download has its program and no installer to run (Softcore's own asks for

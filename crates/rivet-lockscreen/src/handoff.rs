@@ -247,11 +247,10 @@ pub fn session_now() -> Option<String> {
 /// their wallpaper last first. Anyone who hasn't left a wallpaper gets Rivet's own, when it's
 /// installed.
 pub fn people() -> Vec<Person> {
-    people_in(&std::fs::read_to_string("/etc/passwd").unwrap_or_default(), &dir(), crate::default_wallpaper())
+    people_in(&std::fs::read_to_string("/etc/passwd").unwrap_or_default(), &dir(), crate::default_wallpaper(), &sessions())
 }
 
-fn people_in(passwd: &str, root: &Path, default_wallpaper: Option<PathBuf>) -> Vec<Person> {
-    let fallback = sessions().into_iter().next().map(|s| s.exec).unwrap_or_default();
+fn people_in(passwd: &str, root: &Path, default_wallpaper: Option<PathBuf>, sessions: &[Session]) -> Vec<Person> {
     let hidden = hidden_in(root);
     let mut out: Vec<(Person, Option<SystemTime>)> = passwd
         .lines()
@@ -272,7 +271,8 @@ fn people_in(passwd: &str, root: &Path, default_wallpaper: Option<PathBuf>) -> V
             let name = Some(crate::look::one_line(&read("name"))).filter(|n| !n.is_empty()).unwrap_or_else(|| gecos.split(',').next().filter(|g| !g.trim().is_empty()).unwrap_or(login).trim().to_string());
             // The desktop they chose at the login screen, or the one their session left, whichever is newer.
             let left = own.then(|| dir.join("session")).and_then(|p| Some((std::fs::symlink_metadata(&p).ok()?.modified().ok(), read_own(&p, uid)?)));
-            let session = [left, chosen(root, login)].into_iter().flatten().filter(|(_, s)| !s.trim().is_empty()).max_by_key(|(t, _)| *t).map(|(_, s)| s.trim().to_string()).unwrap_or_else(|| fallback.clone());
+            let saved = [left, chosen(root, login)].into_iter().flatten().filter(|(_, s)| !s.trim().is_empty()).max_by_key(|(t, _)| *t).map(|(_, s)| s.trim().to_string());
+            let session = offered(saved, sessions, met_rivetsoft(root, login)).unwrap_or_default();
             let faces = file("face.png").into_iter().chain([crate::accounts_face(login)]).collect();
             Some((Person { login: login.to_string(), name, look: Look::from_text(&read("look")), wallpaper, faces, session: command(&session) }, changed))
         })
@@ -309,6 +309,15 @@ pub fn remember(login: &str, cmd: &[String]) {
     if std::fs::write(&tmp, cmd.join(" ")).is_ok() {
         let _ = std::fs::rename(&tmp, dir.join(login));
     }
+    if sessions().iter().any(Session::is_rivetsoft) {
+        let _ = std::fs::write(dir.join(format!("{MET_RIVETSOFT}{login}")), "");
+    }
+}
+
+/// Whether the greeter has offered `login` the Rivetsoft desktop at a sign-in already.
+fn met_rivetsoft(root: &Path, login: &str) -> bool {
+    let dir = root.join(CHOSEN);
+    greeter_owns(&dir) && greeter_owns(&dir.join(format!("{MET_RIVETSOFT}{login}")))
 }
 
 /// The desktop `login` chose at the login screen, and when.
@@ -319,6 +328,45 @@ fn chosen(root: &Path, login: &str) -> Option<(Option<SystemTime>, String)> {
         return None;
     }
     Some((std::fs::symlink_metadata(&f).ok()?.modified().ok(), read_own(&f, unsafe { libc::geteuid() })?))
+}
+
+/// The session offered when nobody has chosen one: the Rivetsoft desktop's, else Softcore's,
+/// else the first.
+pub fn default_session(sessions: &[Session]) -> Option<&Session> {
+    sessions.iter().find(|s| s.is_rivetsoft()).or_else(|| sessions.iter().find(|s| s.is_softcore())).or_else(|| sessions.first())
+}
+
+impl Session {
+    /// The Rivetsoft desktop (rivetsoft.desktop): Softcore as Rivetsoft.
+    pub fn is_rivetsoft(&self) -> bool {
+        self.desktops.iter().any(|d| d.eq_ignore_ascii_case("rivetsoft"))
+    }
+
+    /// Softcore on its own (softcore.desktop).
+    fn is_softcore(&self) -> bool {
+        !self.is_rivetsoft() && self.desktops.iter().any(|d| d.eq_ignore_ascii_case("softcore"))
+    }
+}
+
+/// Marks, in the greeter's own folder, the people it has offered the Rivetsoft desktop: from
+/// then on, a choice of Softcore on its own is theirs to keep.
+const MET_RIVETSOFT: &str = ".rivetsoft.";
+
+/// The desktop to offer someone who left or chose `saved`. Softcore on its own, from before
+/// the Rivetsoft session was installed, turns into Rivetsoft once (`met` says it has); a
+/// session that isn't installed any more turns into the default. With no sessions known,
+/// what they had stays.
+fn offered(saved: Option<String>, sessions: &[Session], met: bool) -> Option<String> {
+    let fallback = || default_session(sessions).map(|s| s.exec.clone());
+    let Some(saved) = saved.filter(|s| !s.trim().is_empty()) else { return fallback() };
+    if sessions.is_empty() {
+        return Some(saved);
+    }
+    let Some(s) = sessions.iter().find(|s| s.command() == command(&saved)) else { return fallback() };
+    match sessions.iter().find(|d| d.is_rivetsoft()) {
+        Some(desktop) if s.is_softcore() && !met => Some(desktop.exec.clone()),
+        _ => Some(saved),
+    }
 }
 
 /// A .desktop Exec line as a command: its field codes (%f, %U…) left out.
@@ -350,7 +398,7 @@ mod tests {
         let look = Look { accent: [200, 40, 120], secondary: Some([0, 132, 184]), clock_format: "%H.%M".into(), ..Look::default() };
         publish(&look, "Sam Rivers", Some(&wall)).unwrap();
         let passwd = format!("{login}:x:{uid}:{uid}:Someone Else:/home/{login}:/bin/bash\nnobody:x:65534:65534::/:/sbin/nologin\n");
-        let people = people_in(&passwd, &dir, None);
+        let people = people_in(&passwd, &dir, None, &[]);
         assert_eq!(people.len(), 1);
         let p = &people[0];
         assert_eq!(p.wallpaper.as_deref(), Some(dir.join(&login).join("wallpaper.png").as_path()));
@@ -369,11 +417,11 @@ mod tests {
         std::fs::write(dir.join("sam/look"), "accent=#ff0000\n").unwrap();
         // The folder is this account's, so for an account with any other uid it isn't trusted.
         let other = if uid == 1000 { 1001 } else { 1000 };
-        let people = people_in(&format!("sam:x:{other}:{other}:Sam Rivers,,,:/home/sam:/bin/zsh\n"), &dir, None);
+        let people = people_in(&format!("sam:x:{other}:{other}:Sam Rivers,,,:/home/sam:/bin/zsh\n"), &dir, None, &[]);
         assert_eq!(people.len(), 1);
         assert_eq!((people[0].name.as_str(), people[0].look.accent, people[0].wallpaper.is_none()), ("Sam Rivers", Look::default().accent, true));
         // With Rivet's wallpaper installed, someone who left none is shown on it.
-        let people = people_in(&format!("sam:x:{other}:{other}:Sam Rivers,,,:/home/sam:/bin/zsh\n"), &dir, Some(PathBuf::from("/rivet/dusk.png")));
+        let people = people_in(&format!("sam:x:{other}:{other}:Sam Rivers,,,:/home/sam:/bin/zsh\n"), &dir, Some(PathBuf::from("/rivet/dusk.png")), &[]);
         assert_eq!(people[0].wallpaper.as_deref(), Some(Path::new("/rivet/dusk.png")));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -410,7 +458,7 @@ mod tests {
         assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o644) }, 0);
         std::fs::File::create(mine.join("session")).unwrap().set_len(TEXT_MAX + 1).unwrap();
         std::fs::File::create(mine.join("wallpaper.png")).unwrap().set_len(PICTURE_MAX + 1).unwrap();
-        let people = people_in(&format!("{login}:x:{uid}:{uid}:Sam Rivers:/home/{login}:/bin/bash\n"), &dir, None);
+        let people = people_in(&format!("{login}:x:{uid}:{uid}:Sam Rivers:/home/{login}:/bin/bash\n"), &dir, None, &[]);
         let p = &people[0];
         assert_eq!((p.name.as_str(), &p.look, p.wallpaper.is_none()), ("Sam Rivers", &Look::default(), true));
         assert!(!p.session.iter().any(|w| w.contains('\0')));
@@ -443,9 +491,9 @@ mod tests {
         let passwd = format!("{login}:x:{uid}:{uid}:Sam:/home/{login}:/bin/bash\n");
         at(&left, 1_000);
         at(&chose, 2_000);
-        assert_eq!(people_in(&passwd, &dir, None)[0].session, ["chosen-desktop"]);
+        assert_eq!(people_in(&passwd, &dir, None, &[])[0].session, ["chosen-desktop"]);
         at(&left, 3_000);
-        assert_eq!(people_in(&passwd, &dir, None)[0].session, ["left-desktop", "--x"]);
+        assert_eq!(people_in(&passwd, &dir, None, &[])[0].session, ["left-desktop", "--x"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -454,7 +502,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rivet-greeter-hidden-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let passwd = "sam:x:1000:1000:Sam:/home/sam:/bin/bash\nkim:x:1001:1001:Kim:/home/kim:/bin/bash\n";
-        let names = |dir: &Path| people_in(passwd, dir, None).into_iter().map(|p| p.login).collect::<Vec<_>>();
+        let names = |dir: &Path| people_in(passwd, dir, None, &[]).into_iter().map(|p| p.login).collect::<Vec<_>>();
         std::fs::write(dir.join(HIDDEN), "kim\n").unwrap();
         assert_eq!(names(&dir), ["sam"]);
         std::fs::write(dir.join(HIDDEN), "kim\nsam\n").unwrap();
@@ -465,6 +513,55 @@ mod tests {
     #[test]
     fn an_unknown_session_is_still_a_wayland_one() {
         assert_eq!(launch(&["no-such-session".into()]), (vec!["no-such-session".to_string()], vec!["XDG_SESSION_TYPE=wayland".to_string()]));
+    }
+
+    fn session(name: &str, desktops: &[&str], exec: &str) -> Session {
+        Session { name: name.into(), desktops: desktops.iter().map(|d| d.to_string()).collect(), exec: exec.into(), x11: false }
+    }
+
+    /// With nothing chosen, the login screen offers the Rivetsoft desktop, else Softcore on its
+    /// own, else the first, whatever order their files are in.
+    #[test]
+    fn the_default_is_the_rivetsoft_desktop() {
+        let (gnome, softcore, rivetsoft) = (session("GNOME", &["GNOME"], "gnome-session"), session("Softcore", &["softcore"], "/usr/bin/softcore-session"), session("Rivetsoft", &["Rivetsoft", "softcore"], "/usr/bin/rivetsoft-session"));
+        assert_eq!(default_session(&[gnome.clone(), softcore.clone(), rivetsoft.clone()]), Some(&rivetsoft));
+        assert_eq!(default_session(&[gnome.clone(), softcore.clone()]), Some(&softcore));
+        assert_eq!(default_session(std::slice::from_ref(&gnome)), Some(&gnome));
+        assert_eq!(default_session(&[]), None);
+        assert!(rivetsoft.is_rivetsoft() && !rivetsoft.is_softcore() && softcore.is_softcore() && !gnome.is_softcore());
+    }
+
+    /// Someone whose desktop was Softcore before the Rivetsoft session came is offered
+    /// Rivetsoft, once: after a sign-in that offered it, Softcore stays theirs if they pick it.
+    #[test]
+    fn softcore_turns_into_rivetsoft_once() {
+        let (gnome, softcore, rivetsoft) = (session("GNOME", &["GNOME"], "gnome-session"), session("Softcore", &["softcore"], "/usr/bin/softcore-session"), session("Rivetsoft", &["Rivetsoft", "softcore"], "/usr/bin/rivetsoft-session"));
+        let both = [gnome.clone(), softcore.clone(), rivetsoft.clone()];
+        let offer = |saved: Option<&str>, sessions: &[Session], met: bool| offered(saved.map(String::from), sessions, met);
+        assert_eq!(offer(Some("/usr/bin/softcore-session"), &both, false).as_deref(), Some("/usr/bin/rivetsoft-session"));
+        assert_eq!(offer(Some("/usr/bin/softcore-session"), &both, true).as_deref(), Some("/usr/bin/softcore-session"));
+        // Another desktop chosen stays chosen.
+        assert_eq!(offer(Some("gnome-session"), &both, false).as_deref(), Some("gnome-session"));
+        // Without the Rivetsoft session, Softcore stays.
+        assert_eq!(offer(Some("/usr/bin/softcore-session"), &[gnome.clone(), softcore.clone()], false).as_deref(), Some("/usr/bin/softcore-session"));
+        // Softcore's entry gone with the update (rivet-desktop): the default, Rivetsoft.
+        assert_eq!(offer(Some("/usr/bin/softcore-session"), &[gnome.clone(), rivetsoft.clone()], true).as_deref(), Some("/usr/bin/rivetsoft-session"));
+        // Nothing chosen yet: the default.
+        assert_eq!(offer(None, &both, false).as_deref(), Some("/usr/bin/rivetsoft-session"));
+        // No sessions known: what they had.
+        assert_eq!(offer(Some("left-desktop --x"), &[], false).as_deref(), Some("left-desktop --x"));
+    }
+
+    /// Signing in at the login screen marks that it offered Rivetsoft, in the greeter's own
+    /// folder only.
+    #[test]
+    fn the_mark_is_the_greeters_own() {
+        let dir = std::env::temp_dir().join(format!("rivet-greeter-met-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(CHOSEN)).unwrap();
+        assert!(!met_rivetsoft(&dir, "sam"));
+        std::fs::write(dir.join(CHOSEN).join(".rivetsoft.sam"), "").unwrap();
+        assert!(met_rivetsoft(&dir, "sam") && !met_rivetsoft(&dir, "kim"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

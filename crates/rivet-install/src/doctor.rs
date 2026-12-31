@@ -1085,9 +1085,9 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
         } else {
             session::status()
         };
-        let what = t!("doctor-login-what", app = e.title.as_str());
+        let what = t!("doctor-login-what", app = session::NAME);
         let runs_other = (!pretending && inst.ours)
-            .then(|| session_runs_other(e, inst))
+            .then(|| session_runs_other(inst))
             .flatten();
         let fix_login = Fix::Action(Action::LoginProgram(e.id.clone()));
         if runs_other.is_none()
@@ -1115,25 +1115,25 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
             ),
             session::Status::Bypassed => item(
                 what,
-                t!("doctor-login-bypassed", app = e.title.as_str()),
+                t!("doctor-login-bypassed", app = session::NAME),
                 Level::Problem,
                 fix_login,
             ),
             session::Status::Listed | session::Status::Other => item(
                 what,
-                t!("doctor-login-listed", app = e.title.as_str()),
+                t!("doctor-login-listed", app = session::NAME),
                 Level::Here,
                 Fix::None,
             ),
             session::Status::Missing => item(
                 what,
-                t!("doctor-login-missing", app = e.title.as_str()),
+                t!("doctor-login-missing", app = session::NAME),
                 Level::Problem,
                 Fix::Action(Action::LoginScreen(e.id.clone())),
             ),
             session::Status::Changed => item(
                 what,
-                t!("doctor-login-changed", app = e.title.as_str()),
+                t!("doctor-login-changed", app = session::NAME),
                 Level::Problem,
                 Fix::Action(Action::LoginScreen(e.id.clone())),
             ),
@@ -1243,7 +1243,7 @@ pub fn run(apps: &[(Entry, Installed)]) -> Report {
 
 /// "Your Softcore session runs /usr/local/bin/softcore 0.1.0, not the installed 0.2.1", when
 /// signing in starts a different program from the one installed here.
-fn session_runs_other(e: &Entry, inst: &Installed) -> Option<String> {
+fn session_runs_other(inst: &Installed) -> Option<String> {
     let (_, program) = session::runs()?;
     if program.canonicalize().ok() == inst.path.canonicalize().ok() {
         return None;
@@ -1253,8 +1253,8 @@ fn session_runs_other(e: &Entry, inst: &Installed) -> Option<String> {
         .as_ref()
         .map_or_else(|| shown(&inst.path), |v| v.label());
     Some(match local::version_of(&program) {
-        Some(v) => t!("doctor-session-runs-other-version", app = e.title.as_str(), program = shown(&program), version = v.label(), ours = ours),
-        None => t!("doctor-session-runs-other", app = e.title.as_str(), program = shown(&program), ours = ours),
+        Some(v) => t!("doctor-session-runs-other-version", app = session::NAME, program = shown(&program), version = v.label(), ours = ours),
+        None => t!("doctor-session-runs-other", app = session::NAME, program = shown(&program), ours = ours),
     })
 }
 

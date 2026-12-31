@@ -4,6 +4,14 @@ Rivetsoft is a set of separate programs: a compositor (Softcore), a desktop shel
 about twenty apps, and Rivet Manager, which installs them. Each one is built and released on its
 own, and each one works without the others. They still look and behave like one system.
 
+Installed together (`rivet-desktop`, Rivet Mixtape, or Rivet Manager), they are the Rivetsoft
+desktop, and the login screen lists it as one session, Rivetsoft, as it lists GNOME or Plasma.
+That session is Softcore started with `XDG_CURRENT_DESKTOP=Rivetsoft:softcore`: Rivetsoft for
+what belongs to the desktop (its default apps), softcore for what belongs to the compositor
+(its portal routing, startup apps meant for it). Softcore on its own, installed by its own
+directions, is listed as Softcore
+([Softcore in the Rivetsoft desktop](../apps/softcore/docs/manual.md#softcore-in-the-rivetsoft-desktop)).
+
 That comes from sharing, and they share in three ways:
 
 1. **Code.** The apps are built from the same crates. The look, the toolbar, Preferences and the
@@ -224,8 +232,8 @@ flowchart TB
     `com.canonical.dbusmenu` to the shell's App Menu item.
   - **Media:** players reach Now Playing through MPRIS.
 - **The portal.** Every app opens and saves through xdg-desktop-portal (`rivet_look::chooser`).
-  In a Softcore session its backends are Rivetsoft's (Softcore's, Rivet Files' and Rivet
-  Shell's), all but the keyring's. [The desktop portal](portal.md) says which answers what.
+  In a Softcore session, the Rivetsoft desktop's included, its backends are Rivetsoft's
+  (Softcore's, Rivet Files' and Rivet Shell's), all but the keyring's. [The desktop portal](portal.md) says which answers what.
 - **Softcore.** The shell asks `softcore msg` about workspaces and windows, as it asks `niri msg`
   on niri. The shell's Settings draws Softcore's page from `softcore settings describe`, so
   Softcore owns its own settings file.

@@ -1,12 +1,14 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # The whole Rivet desktop in one package: Softcore, Rivet Shell, Rivet Greeter and every app
-# that isn't held. Rivet Manager is among them as the system's updater: with this package and
+# that isn't held, and the Rivetsoft session the login screen lists. Softcore comes without its
+# own entry there (that's softcore-session, for Softcore on its own), so signing in offers
+# Rivetsoft, not the compositor. Rivet Manager is among them as the system's updater: with this package and
 # the [rivet] repository it updates pacman's packages and Flatpak's apps (docs/system-updates.md),
 # and leaves the apps to pacman. Written by hand, not by
 # arch.sh, which checks depends against utilities/lib/apps.sh: when an app is released for the
 # first time or held, change the list and raise pkgver, or the published package stays as it is.
 pkgname=rivet-desktop
-pkgver=1.3.0
+pkgver=1.4.0
 pkgrel=1
 pkgdesc="The Rivetsoft desktop: Softcore, Rivet Shell, Rivet Greeter and Rivetsoft's apps"
 arch=('any')
@@ -48,12 +50,17 @@ optdepends=(
 )
 backup=('etc/xdg/xdg-terminals.list')
 install=rivet-desktop.install
-source=('mimeapps.list' 'xdg-terminals.list' 'greetd.toml' 'LICENSE-MIT' 'LICENSE-APACHE')
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+source=('rivetsoft.desktop' 'rivetsoft-session' 'rivetsoft-mimeapps.list' 'xdg-terminals.list' 'greetd.toml' 'LICENSE-MIT' 'LICENSE-APACHE')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 
 package() {
-  # Rivet's apps open what they're made for, until someone chooses otherwise.
-  install -Dm644 mimeapps.list -t "$pkgdir/usr/share/applications"
+  # The Rivetsoft session: its entry on the login screen, and the launcher that starts Softcore
+  # as the Rivetsoft desktop (XDG_CURRENT_DESKTOP=Rivetsoft:softcore).
+  install -Dm644 rivetsoft.desktop -t "$pkgdir/usr/share/wayland-sessions"
+  install -Dm755 rivetsoft-session -t "$pkgdir/usr/bin"
+  # Rivet's apps open what they're made for in the Rivetsoft desktop, until someone chooses
+  # otherwise.
+  install -Dm644 rivetsoft-mimeapps.list -t "$pkgdir/usr/share/applications"
   install -Dm644 xdg-terminals.list -t "$pkgdir/etc/xdg"
   # greetd's settings for Rivet Greeter, as an example: /etc/greetd/config.toml is greetd's.
   install -Dm644 greetd.toml -t "$pkgdir/usr/share/rivet-desktop"

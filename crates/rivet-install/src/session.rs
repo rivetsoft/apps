@@ -1,13 +1,19 @@
-//! A compositor's place on the login screen. Login managers (GDM, SDDM, LightDM, greetd's
-//! greeters and Rivet Greeter) list the sessions in /usr/share/wayland-sessions, which only root
-//! can write, so this is the one step of an install that asks for a password. It writes two
-//! files: the session entry, and a small launcher in /usr/local/bin that starts the Softcore of
-//! whoever signs in (the one Rivet Manager keeps in their ~/.local/bin), so updates never need
-//! root again. An entry from before the launcher (Softcore's own installer used to start
-//! /usr/local/bin/softcore directly) kept the session on that copy however often Softcore was
-//! updated; it is set aside, never deleted, and replaced by this one. Nothing here is written
-//! without asking: the root part runs through pkexec, or
-//! sudo in a terminal, and when neither can ask, the exact command to run is given instead.
+//! The desktop's place on the login screen. Installing Softcore here installs the Rivetsoft
+//! desktop, so the login screen lists Rivetsoft, as rivet-desktop's package does, and never the
+//! compositor on its own (that's Softcore's own `install --system`, or the softcore-session
+//! package). Login managers (GDM, SDDM, LightDM, greetd's greeters and Rivet Greeter) list the
+//! sessions in /usr/share/wayland-sessions, which only root can write, so this is the one step of
+//! an install that asks for a password. It writes two files: the session entry, and a small
+//! launcher in /usr/local/bin that starts the Softcore of whoever signs in (the one Rivet Manager
+//! keeps in their ~/.local/bin) as Rivetsoft, so updates never need root again.
+//!
+//! Rivet Manager listed Softcore before (softcore.desktop and softcore-session); writing the
+//! Rivetsoft entry takes those away, unless Softcore is installed for everyone by hand
+//! (/usr/local/bin/softcore, `softcore install --system`, which writes the same entry), since
+//! that is Softcore on its own. An entry that starts a copy installed by hand directly is set
+//! aside, never deleted, and replaced by this one. Nothing here is written without asking: the
+//! root part runs through pkexec, or sudo in a terminal, and when neither can ask, the exact
+//! command to run is given instead.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -20,26 +26,32 @@ const SESSIONS: &str = "usr/share/wayland-sessions";
 /// Also read by GDM, SDDM and Rivet Greeter: an entry here is someone else's install.
 const LOCAL_SESSIONS: &str = "usr/local/share/wayland-sessions";
 /// The launcher the entry runs.
-const LAUNCHER: &str = "usr/local/bin/softcore-session";
+const LAUNCHER: &str = "usr/local/bin/rivetsoft-session";
+/// rivet-desktop's, which starts the same way.
+const PACKAGE_LAUNCHER: &str = "usr/bin/rivetsoft-session";
 /// The session entry's file, in either folder.
-const FILE: &str = "softcore.desktop";
+const FILE: &str = "rivetsoft.desktop";
+/// What the login screen calls the session, for sentences about it.
+pub const NAME: &str = "Rivetsoft";
+
+/// rivet-desktop's entry and launcher, the same files with this launcher's place.
+const PACKAGE_ENTRY: &str = include_str!("../../../packaging/arch/rivet-desktop/rivetsoft.desktop");
+const LAUNCHER_TEXT: &str = include_str!("../../../packaging/arch/rivet-desktop/rivetsoft-session");
 
 fn entry_text() -> String {
-    format!(
-        "[Desktop Entry]\nName=Softcore\nComment=A scrolling compositor: windows in columns on a strip you scroll through\nExec=/{LAUNCHER}\nTryExec=/{LAUNCHER}\nType=Application\nDesktopNames=softcore\nX-Rivet-Welcome=true\n"
-    )
+    PACKAGE_ENTRY.replace(&format!("/{PACKAGE_LAUNCHER}"), &format!("/{LAUNCHER}")) + "X-Rivet-Welcome=true\n"
 }
 
-const LAUNCHER_TEXT: &str = r#"#!/bin/sh
-# Starts Softcore from the login screen for whoever signs in: their own copy, which Rivet
-# Welcome and rivetctl keep up to date in ~/.local/bin, or else one installed for everyone.
-# Written by Rivet Manager; removing Softcore there takes it away.
-for program in "${XDG_BIN_HOME:-$HOME/.local/bin}/softcore" /usr/local/bin/softcore /usr/bin/softcore; do
-    [ -x "$program" ] && exec "$program" "$@"
-done
-echo "softcore-session: Softcore isn't installed for $(id -un); install it with Rivet Manager or rivetctl" >&2
-exit 1
-"#;
+/// What Rivet Manager wrote before the Rivetsoft session: Softcore's own entry and launcher.
+const OLD_FILE: &str = "softcore.desktop";
+const OLD_LAUNCHER: &str = "usr/local/bin/softcore-session";
+/// Softcore installed for everyone by hand, whose own installer writes that same entry.
+const BY_HAND: &str = "usr/local/bin/softcore";
+
+/// Rivet Manager's Softcore entry is still there, and isn't also Softcore's own installer's.
+fn old_entry(root: &Path) -> bool {
+    std::fs::read_to_string(root.join(SESSIONS).join(OLD_FILE)).is_ok_and(|t| ours(&t)) && !runnable(&root.join(BY_HAND))
+}
 
 /// Whether Rivet Manager puts Softcore on the login screen here: on Linux. On FreeBSD it installs
 /// Softcore and leaves the login screen to Softcore's own install.sh, since login managers there
@@ -155,7 +167,7 @@ pub fn status_in(root: &Path) -> Status {
     let runnable = std::fs::metadata(&launcher)
         .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o005 == 0o005);
     let same = std::fs::read_to_string(&launcher).is_ok_and(|t| t == LAUNCHER_TEXT);
-    if text == entry_text() && runnable && same {
+    if text == entry_text() && runnable && same && !old_entry(root) {
         Status::Listed
     } else {
         Status::Changed
@@ -165,9 +177,10 @@ pub fn status_in(root: &Path) -> Status {
 /// The root part of adding the entry, as a script for sh: both files from here-documents (so
 /// nothing is copied from a folder anyone else could change), then their SELinux labels.
 /// An entry that bypasses the launcher is first set aside beside itself as
-/// softcore.desktop.before-rivet, which login managers don't read, so nothing is deleted.
+/// rivetsoft.desktop.before-rivet, which login managers don't read, so nothing is deleted.
 fn add_script(root: &Path) -> String {
     let p = |rel: &str| root.join(rel).display().to_string();
+    let old = old_script(root);
     let (entry, launcher) = (p(&format!("{SESSIONS}/{FILE}")), p(LAUNCHER));
     let aside: String = entries(root)
         .iter()
@@ -178,7 +191,7 @@ fn add_script(root: &Path) -> String {
         })
         .collect();
     format!(
-        "set -e\numask 022\n{aside}mkdir -p '{sessions}' '{bin}'\ncat > '{launcher}.new' <<'RIVET_LAUNCHER'\n{LAUNCHER_TEXT}RIVET_LAUNCHER\nchmod 755 '{launcher}.new'\nmv -f '{launcher}.new' '{launcher}'\ncat > '{entry}.new' <<'RIVET_ENTRY'\n{text}RIVET_ENTRY\nchmod 644 '{entry}.new'\nmv -f '{entry}.new' '{entry}'\nif command -v restorecon >/dev/null 2>&1; then restorecon '{launcher}' '{entry}' >/dev/null 2>&1 || true; fi\n",
+        "set -e\numask 022\n{aside}mkdir -p '{sessions}' '{bin}'\ncat > '{launcher}.new' <<'RIVET_LAUNCHER'\n{LAUNCHER_TEXT}RIVET_LAUNCHER\nchmod 755 '{launcher}.new'\nmv -f '{launcher}.new' '{launcher}'\ncat > '{entry}.new' <<'RIVET_ENTRY'\n{text}RIVET_ENTRY\nchmod 644 '{entry}.new'\nmv -f '{entry}.new' '{entry}'\nif command -v restorecon >/dev/null 2>&1; then restorecon '{launcher}' '{entry}' >/dev/null 2>&1 || true; fi\n{old}",
         sessions = p(SESSIONS),
         bin = p("usr/local/bin"),
         text = entry_text(),
@@ -190,9 +203,19 @@ fn remove_script(root: &Path) -> String {
     let p = |rel: &str| root.join(rel).display().to_string();
     let entry = p(&format!("{SESSIONS}/{FILE}"));
     format!(
-        "set -e\nif grep -qx 'X-Rivet-Welcome=true' '{entry}' 2>/dev/null; then rm -f '{entry}'; fi\nrm -f '{launcher}'\n",
+        "set -e\nif grep -qx 'X-Rivet-Welcome=true' '{entry}' 2>/dev/null; then rm -f '{entry}'; fi\nrm -f '{launcher}'\n{old}",
         launcher = p(LAUNCHER),
+        old = old_script(root),
     )
+}
+
+/// Rivet Manager's Softcore entry and launcher from before the Rivetsoft session go, checked
+/// again as root: only its own (X-Rivet-Welcome), and not when Softcore is installed for
+/// everyone by hand, whose installer wrote the same entry for Softcore on its own.
+fn old_script(root: &Path) -> String {
+    let p = |rel: &str| root.join(rel).display().to_string();
+    let (entry, launcher, by_hand) = (p(&format!("{SESSIONS}/{OLD_FILE}")), p(OLD_LAUNCHER), p(BY_HAND));
+    format!("if grep -qx 'X-Rivet-Welcome=true' '{entry}' 2>/dev/null && [ ! -x '{by_hand}' ]; then\n    rm -f '{entry}'\n    if grep -q '^# Written by Rivet Manager' '{launcher}' 2>/dev/null; then rm -f '{launcher}'; fi\nfi\n")
 }
 
 /// Where the scripts are kept, so the command given when nothing can ask for a password still
@@ -283,7 +306,7 @@ pub fn add(ask: Ask) -> Result<(), Refusal> {
 /// They stay while a Softcore installed for everyone is left (by hand, or a package), since
 /// the launcher starts that one for people without their own.
 pub fn remove(ask: Ask) -> Result<(), Refusal> {
-    if !status().ours() || system_wide(Path::new("/")) {
+    if !(status().ours() || old_entry(Path::new("/"))) || system_wide(Path::new("/")) {
         return Ok(());
     }
     let root = Path::new("/");
@@ -318,7 +341,7 @@ pub fn runs() -> Option<(PathBuf, PathBuf)> {
 pub fn runs_in(root: &Path, bin_home: &Path) -> Option<(PathBuf, PathBuf)> {
     let (entry, text) = entries(root).into_iter().find_map(|(p, t)| Some((p, t?)))?;
     let program = match exec(&text)? {
-        e if e == format!("/{LAUNCHER}") => std::iter::once(bin_home.join("softcore"))
+        e if e == format!("/{LAUNCHER}") || e == format!("/{PACKAGE_LAUNCHER}") => std::iter::once(bin_home.join("softcore"))
             .chain(SYSTEM_PROGRAMS.iter().map(|p| root.join(p)))
             .find(|p| runnable(p))?,
         e if e.starts_with('/') => root.join(e.trim_start_matches('/')),
@@ -456,9 +479,12 @@ mod tests {
     #[test]
     fn the_entry_starts_the_launcher_by_its_whole_path() {
         let e = entry_text();
-        assert!(e.contains("\nExec=/usr/local/bin/softcore-session\n"));
-        assert!(e.contains("\nTryExec=/usr/local/bin/softcore-session\n"));
-        assert!(e.contains("\nDesktopNames=softcore\n"));
+        assert!(e.starts_with("[Desktop Entry]\nName=Rivetsoft\n"));
+        assert!(e.contains("\nExec=/usr/local/bin/rivetsoft-session\n"));
+        assert!(e.contains("\nTryExec=/usr/local/bin/rivetsoft-session\n"));
+        assert!(e.contains("\nDesktopNames=Rivetsoft;softcore;\n"));
+        assert!(e.ends_with("\nX-Rivet-Welcome=true\n"));
+        assert!(LAUNCHER_TEXT.contains("\nexport XDG_CURRENT_DESKTOP=Rivetsoft:softcore XDG_SESSION_DESKTOP=rivetsoft\n"));
         assert!(LAUNCHER_TEXT.starts_with("#!/bin/sh\n"));
         assert!(LAUNCHER_TEXT.contains("/.local/bin}/softcore"));
     }
@@ -518,7 +544,7 @@ mod tests {
         assert_eq!(status_in(&root), Status::Changed);
         sh(&add_script(&root));
         // An older entry of ours needs writing again; the current one doesn't.
-        std::fs::write(&entry, entry_text().replace("Name=Softcore", "Name=Old")).unwrap();
+        std::fs::write(&entry, entry_text().replace("Name=Rivetsoft", "Name=Old")).unwrap();
         assert!(status_in(&root).needs_writing());
         sh(&add_script(&root));
         assert_eq!(status_in(&root), Status::Listed);
@@ -547,18 +573,82 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Softcore's own installer writes the same two files, so the login screen starts the same
-    /// way however Softcore was installed.
+    /// rivet-desktop's package lists the same session, so the login screen starts the desktop
+    /// the same way however it was installed: the same launcher, and the same entry but for
+    /// where the launcher is and Rivet Manager's mark.
     #[test]
-    fn softcores_installer_writes_the_same_files() {
-        assert_eq!(
-            include_str!("../../../apps/softcore/data/softcore-session"),
-            LAUNCHER_TEXT
-        );
-        assert_eq!(
-            include_str!("../../../apps/softcore/data/softcore-session.desktop"),
-            entry_text()
-        );
+    fn rivet_desktop_lists_the_same_session() {
+        let package = entry_text().replace("/usr/local/bin/", "/usr/bin/").replace("X-Rivet-Welcome=true\n", "");
+        assert_eq!(package, PACKAGE_ENTRY);
+        assert!(PACKAGE_ENTRY.contains("\nExec=/usr/bin/rivetsoft-session\n"));
+        // The launcher starts Softcore the way Softcore's own does, with the desktop's names.
+        let softcore = include_str!("../../../apps/softcore/data/softcore-session");
+        let starts = |t: &str| t.lines().filter(|l| !l.starts_with('#') && !l.starts_with("export ") && !l.starts_with("echo ")).map(str::to_string).collect::<Vec<_>>();
+        assert_eq!(starts(LAUNCHER_TEXT), starts(softcore));
+        // Softcore's own entry isn't Rivet Manager's, which leaves it to whoever wrote it.
+        assert!(!ours(include_str!("../../../apps/softcore/data/softcore-session.desktop")));
+    }
+
+    const OLD_ENTRY: &str = "[Desktop Entry]\nName=Softcore\nComment=A scrolling compositor: windows in columns on a strip you scroll through\nExec=/usr/local/bin/softcore-session\nTryExec=/usr/local/bin/softcore-session\nType=Application\nDesktopNames=softcore\nX-Rivet-Welcome=true\n";
+    const OLD_LAUNCHER_TEXT: &str = "#!/bin/sh\n# Starts Softcore from the login screen for whoever signs in: their own copy, which Rivet\n# Welcome and rivetctl keep up to date in ~/.local/bin, or else one installed for everyone.\n# Written by Rivet Manager; removing Softcore there takes it away.\nexit 1\n";
+
+    fn old(root: &Path) -> (PathBuf, PathBuf) {
+        let (entry, launcher) = (root.join(SESSIONS).join(OLD_FILE), root.join(OLD_LAUNCHER));
+        std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(launcher.parent().unwrap()).unwrap();
+        std::fs::write(&entry, OLD_ENTRY).unwrap();
+        std::fs::write(&launcher, OLD_LAUNCHER_TEXT).unwrap();
+        (entry, launcher)
+    }
+
+    /// Updating from a Rivet Manager that listed Softcore: the login screen lists Rivetsoft in
+    /// its place, and no Softcore entry is left behind.
+    #[test]
+    fn rivet_managers_softcore_entry_gives_way_to_rivetsoft() {
+        let root = temp("old-entry");
+        sh(&add_script(&root));
+        assert_eq!(status_in(&root), Status::Listed);
+        let (entry, launcher) = old(&root);
+        assert_eq!(status_in(&root), Status::Changed);
+        sh(&add_script(&root));
+        assert_eq!(status_in(&root), Status::Listed);
+        assert!(!entry.exists() && !launcher.exists());
+        let _ = std::fs::remove_dir_all(&root);
+        // The same from nothing listed yet.
+        let root = temp("old-entry-only");
+        let (entry, launcher) = old(&root);
+        assert_eq!(status_in(&root), Status::Missing);
+        sh(&add_script(&root));
+        assert_eq!(status_in(&root), Status::Listed);
+        assert!(!entry.exists() && !launcher.exists());
+        // And taking Rivetsoft away takes an old one too.
+        let (entry, _) = old(&root);
+        sh(&remove_script(&root));
+        assert_eq!(status_in(&root), Status::Missing);
+        assert!(!entry.exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Softcore installed for everyone by hand writes the same entry for Softcore on its own:
+    /// it stays beside Rivetsoft's, and so does a launcher someone else wrote.
+    #[test]
+    fn softcore_on_its_own_keeps_its_entry() {
+        let root = temp("by-hand");
+        let (entry, launcher) = old(&root);
+        exe(&root.join(BY_HAND));
+        assert_eq!(status_in(&root), Status::Missing);
+        sh(&add_script(&root));
+        assert_eq!(status_in(&root), Status::Listed);
+        assert_eq!(std::fs::read_to_string(&entry).unwrap(), OLD_ENTRY);
+        assert!(launcher.exists());
+        sh(&remove_script(&root));
+        assert!(entry.exists() && launcher.exists());
+        // Without the hand-installed copy, the entry goes, but not a launcher Rivet Manager didn't write.
+        std::fs::remove_file(root.join(BY_HAND)).unwrap();
+        std::fs::write(&launcher, "#!/bin/sh\n# Someone's own.\n").unwrap();
+        sh(&add_script(&root));
+        assert!(!entry.exists() && launcher.exists());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     fn exe(p: &Path) {
@@ -592,7 +682,7 @@ mod tests {
         sh(&add_script(&root));
         assert_eq!(status_in(&root), Status::Listed);
         assert_eq!(
-            std::fs::read_to_string(root.join(SESSIONS).join("softcore.desktop.before-rivet"))
+            std::fs::read_to_string(root.join(SESSIONS).join("rivetsoft.desktop.before-rivet"))
                 .unwrap(),
             theirs
         );
@@ -619,7 +709,7 @@ mod tests {
         std::fs::write(&local, "[Desktop Entry]\nExec=softcore --tty\n").unwrap();
         std::fs::write(
             root.join(LOCAL_SESSIONS)
-                .join("softcore.desktop.before-rivet"),
+                .join("rivetsoft.desktop.before-rivet"),
             "earlier",
         )
         .unwrap();
@@ -641,7 +731,7 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(
                 root.join(LOCAL_SESSIONS)
-                    .join("softcore.desktop.before-rivet")
+                    .join("rivetsoft.desktop.before-rivet")
             )
             .unwrap(),
             "earlier"

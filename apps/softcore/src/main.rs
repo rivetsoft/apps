@@ -17,6 +17,7 @@ mod cast;
 mod cast;
 mod config;
 mod cursor;
+mod desktop;
 mod devices;
 mod float;
 mod foreign;
@@ -298,7 +299,7 @@ fn main() {
         // Entries turned off the GNOME way, which systemd would start all the same.
         if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
             use rivet_xdg::autostart;
-            let entries = autostart::Startup::from(&autostart::own_dir(), &autostart::system_dirs(), "softcore");
+            let entries = autostart::Startup::from(&autostart::own_dir(), &autostart::system_dirs(), &desktop::names().current);
             if let Err(e) = autostart::hold_back_units(&entries, std::path::Path::new(&runtime)) {
                 eprintln!("softcore: couldn't hold back a startup app: {e}");
             }
@@ -316,7 +317,7 @@ fn main() {
     // without (FreeBSD, and some Linux systems) Softcore starts the entries itself.
     if session_mark.is_some() && !std::path::Path::new("/run/systemd/system").is_dir() {
         use rivet_xdg::autostart;
-        for e in autostart::Startup::from(&autostart::own_dir(), &autostart::system_dirs(), "softcore").to_run() {
+        for e in autostart::Startup::from(&autostart::own_dir(), &autostart::system_dirs(), &desktop::names().current).to_run() {
             state.spawn(&format!("exec {}", e.shell_line()));
         }
     }

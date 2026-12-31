@@ -1,6 +1,7 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild softcore from utilities/lib/arch.sh: change it there.
-pkgname=softcore
+pkgbase=softcore
+pkgname=('softcore' 'softcore-session')
 pkgver=0.4.2
 pkgrel=1
 pkgdesc='A scrolling compositor: windows in columns on a strip you scroll through'
@@ -13,7 +14,7 @@ optdepends=('rivet-shell: the panel, dock, launcher and lock screen it starts' '
 options=('!lto')
 _tag=softcore-v0.4.2
 _dir=apps-softcore-v0.4.2
-source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
+source=("$pkgbase-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
 sha256sums=('65435e3bb7109e4d7218cf43b9c9ce280253b8819b3d2c77150735634e7c1761')
 
 prepare() {
@@ -33,7 +34,8 @@ build() {
   cargo build --frozen --release -p softcore
 }
 
-package() {
+package_softcore() {
+  install=softcore.install
   cd "$_dir"
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/softcore" "$pkgdir/usr/bin/softcore"
   # Started by the login screen, so no launcher entry.
@@ -41,14 +43,23 @@ package() {
   [ -f "$icon" ] || icon=apps/softcore/data/softcore.svg
   install -Dm644 "$icon" "$pkgdir/usr/share/icons/hicolor/scalable/apps/softcore.svg"
 
-  sed '/^# Written by Rivet Manager/d' apps/softcore/data/softcore-session > "$srcdir/softcore-session"
-  install -Dm755 "$srcdir/softcore-session" "$pkgdir/usr/bin/softcore-session"
-  sed -e 's#/usr/local/bin/softcore-session#/usr/bin/softcore-session#' -e '/^X-Rivet-Welcome=/d' apps/softcore/data/softcore-session.desktop > "$srcdir/softcore.desktop"
-  install -Dm644 "$srcdir/softcore.desktop" "$pkgdir/usr/share/wayland-sessions/softcore.desktop"
   install -Dm644 apps/softcore/data/softcore-session.target -t "$pkgdir/usr/lib/systemd/user"
   install -Dm644 apps/softcore/data/softcore.portal -t "$pkgdir/usr/share/xdg-desktop-portal/portals"
   install -Dm644 apps/softcore/data/softcore-portals.conf -t "$pkgdir/usr/share/xdg-desktop-portal"
   install -Dm644 apps/softcore/docs/manual.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 apps/softcore/README.md apps/softcore/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
+  install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
+}
+
+package_softcore-session() {
+  pkgdesc='Softcore on the login screen, for Softcore on its own (rivet-desktop lists Rivetsoft)'
+  arch=('any')
+  depends=("softcore=$pkgver-$pkgrel")
+  optdepends=()
+  cd "$_dir"
+  sed '/^# Written by /d' apps/softcore/data/softcore-session > "$srcdir/softcore-session"
+  install -Dm755 "$srcdir/softcore-session" "$pkgdir/usr/bin/softcore-session"
+  sed -e 's#/usr/local/bin/softcore-session#/usr/bin/softcore-session#' -e '/^X-Rivet-Welcome=/d' apps/softcore/data/softcore-session.desktop > "$srcdir/softcore.desktop"
+  install -Dm644 "$srcdir/softcore.desktop" "$pkgdir/usr/share/wayland-sessions/softcore.desktop"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
 }

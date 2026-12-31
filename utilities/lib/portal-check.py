@@ -4,6 +4,7 @@ in for the notification server, and asks each interface the way an app does."""
 import os
 import subprocess
 import sys
+import threading
 
 from gi.repository import Gio, GLib
 
@@ -43,7 +44,11 @@ def notifications(conn, sender, path, iface, method, args, inv):
 bus.register_object("/org/freedesktop/Notifications", NOTIFY, notifications, None, None)
 Gio.bus_own_name_on_connection(bus, "org.freedesktop.Notifications", 0, None, None)
 
-portal = subprocess.Popen([os.environ["PORTAL"], "--replace"], stderr=subprocess.PIPE, text=True)
+# --verbose: what it says shows which backend it chose for each interface, and from where.
+portal = subprocess.Popen([os.environ["PORTAL"], "--replace", "--verbose"], stderr=subprocess.PIPE, text=True)
+said = []
+reader = threading.Thread(target=lambda: said.extend(portal.stderr), daemon=True)
+reader.start()
 
 
 def call(iface, method, args, signature):
@@ -178,10 +183,19 @@ def stop_the_rest():
 stop_the_rest()
 portal.terminate()
 try:
-    _, err = portal.communicate(timeout=5)
+    portal.wait(timeout=5)
 except subprocess.TimeoutExpired:
     portal.kill()
-    _, err = portal.communicate()
+    portal.wait()
+reader.join(timeout=5)
+err = "".join(said)
+# Every interface by Softcore's portals.conf, which the Rivetsoft desktop (Rivetsoft:softcore)
+# reaches too, having no conf of its own; never by the .portal files' UseIn alone.
+if "(interface specific config)" not in err or "Found 'none' in configuration for org.freedesktop.impl.portal.Background" not in err:
+    print("FAIL  softcore-portals.conf wasn't read for %s" % os.environ.get("XDG_CURRENT_DESKTOP"), file=sys.stderr)
+    failed.append("portals.conf")
+else:
+    print("ok    softcore-portals.conf routes every interface for %s" % os.environ.get("XDG_CURRENT_DESKTOP"))
 if failed:
     print("\nxdg-desktop-portal said:\n" + err[-3000:], file=sys.stderr)
     sys.exit(1)

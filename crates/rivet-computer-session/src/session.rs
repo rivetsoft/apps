@@ -216,7 +216,9 @@ pub fn serve(idle: u64) -> Result<(), String> {
     for k in ["WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "SOFTCORE_SOCKET", "DBUS_SESSION_BUS_ADDRESS"] {
         c.env_remove(k);
     }
-    c.env("XDG_RUNTIME_DIR", &runtime).env("SOFTCORE_CONFIG", file("softcore")).stdin(Stdio::null()).stdout(Stdio::piped()).process_group(0);
+    // The Rivetsoft desktop, as its login entry starts it: its apps open what rivet-desktop's
+    // rivetsoft-mimeapps.list says.
+    c.env("XDG_RUNTIME_DIR", &runtime).env("SOFTCORE_CONFIG", file("softcore")).env("XDG_CURRENT_DESKTOP", "Rivetsoft:softcore").env("XDG_SESSION_DESKTOP", "rivetsoft").stdin(Stdio::null()).stdout(Stdio::piped()).process_group(0);
     if let Some(home) = std::env::var_os("HOME") {
         c.current_dir(home);
     }

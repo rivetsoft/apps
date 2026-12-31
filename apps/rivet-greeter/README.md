@@ -21,7 +21,9 @@ computer's own list, such as network logins. Rivet Manager and rivetctl don't in
 - **Works without Rivet Shell.** Rivet Shell leaves your wallpaper and look for it whenever they
   change. On any other desktop, `rivet-greeter sync` does the same.
 - **Signs in through greetd**, which starts the desktop you picked (else the one you were
-  using last, else the first Wayland session installed).
+  using last, else the Rivetsoft desktop, else the first Wayland session installed). Signed in
+  to Softcore before Rivetsoft was installed? It offers Rivetsoft once; pick Softcore after that
+  and it stays picked.
 
 ![A wrong password: the field turns red and says so](../../docs/screenshots/rivet-greeter-error-wide.png)
 
@@ -71,7 +73,7 @@ go through `rivet-greeter configure` as root:
 
 ```sh
 sudo rivet-greeter configure --use                  # greetd shows Rivet Greeter
-sudo rivet-greeter configure --auto sam softcore-session   # sign sam in without asking
+sudo rivet-greeter configure --auto sam /usr/bin/rivetsoft-session   # sign sam in without asking
 sudo rivet-greeter configure --no-auto
 sudo rivet-greeter configure --hide kim             # leave kim off the login screen
 sudo rivet-greeter configure --undo                 # put back greetd's previous settings

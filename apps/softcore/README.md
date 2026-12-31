@@ -112,8 +112,9 @@ made for each other, and each works without the other.
 ## Install
 
 [Rivet Manager](../rivet-manager/README.md) and [rivetctl](../rivetctl/README.md) install
-Softcore and put it on the login screen. Or download `softcore-VERSION-x86_64-linux.tar.gz`
-from [Softcore's releases](https://rivetsoft.org/releases/?app=softcore), then:
+Softcore as part of the Rivetsoft desktop, and put Rivetsoft on the login screen. To run
+Softcore on its own, listed as Softcore, download `softcore-VERSION-x86_64-linux.tar.gz` from
+[Softcore's releases](https://rivetsoft.org/releases/?app=softcore), then:
 
 ```sh
 tar xzf softcore-VERSION-x86_64-linux.tar.gz
@@ -122,13 +123,16 @@ cd softcore-VERSION-x86_64-linux
 ./install.sh --uninstall   # takes it all away again
 ```
 
-That installs it for everyone on the machine, and puts it in your login manager's list of
-sessions from the next time you log out. It needs glibc 2.39 or newer (Ubuntu 24.04, Fedora
+That installs it for everyone on the machine, and puts Softcore in your login manager's list
+of sessions from the next time you log out. It needs glibc 2.39 or newer (Ubuntu 24.04, Fedora
 40, Debian 13) and the libraries a Wayland desktop usually has: libseat, libinput, libgbm, EGL,
 libxkbcommon and PipeWire.
 
 On Arch Linux, it's the `softcore` package in Rivetsoft's pacman repository
-([Rivetsoft on Arch Linux](../../docs/arch.md)): `sudo pacman -S softcore rivet-shell`.
+([Rivetsoft on Arch Linux](../../docs/arch.md)), with its login screen entry in
+`softcore-session`: `sudo pacman -S softcore-session rivet-shell`. The whole desktop,
+`rivet-desktop`, lists Rivetsoft instead
+([the manual](docs/manual.md#softcore-in-the-rivetsoft-desktop)).
 
 To build it from source instead, you need Rust 1.88 or newer, clang (libclang, for the PipeWire
 bindings) and the same libraries with their headers, with libdrm, Wayland and libdisplay-info:
