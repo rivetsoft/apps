@@ -46,7 +46,7 @@ system-deps = ["pam-dev"]
 headline = "Keeps your secrets. Unlike your coworkers."
 line = "Keeps the passwords your apps save, encrypted on disk, unlocked when you log in and locked before the computer sleeps."
 short = "A keyring for passwords and keys, encrypted on disk"
-pending = true
+pending = false
 
 [package.metadata.rivet.release]
 channel = "alpha"

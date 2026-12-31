@@ -15,6 +15,8 @@ everyone. Either way, you add the lines that unlock it at login yourself, and bo
 for you. The design is
 [docs/keyring.md](../../docs/keyring.md).
 
+![Rivet Shell asking for the keyring's password: Rivet FTP wants to use your saved passwords](../../docs/screenshots/rivet-lockbox-unlock.jpg)
+
 - **One keyring at a time.** It takes `org.freedesktop.secrets` only when no other keyring has
   it, and `rivet-lockbox status` says which one does. If GNOME Keyring or KWallet already holds
   your passwords and Lockbox holds none, it lets that keyring keep answering until you import.
@@ -29,6 +31,8 @@ for you. The design is
 - **Flatpak apps too.** It answers the Secret portal, so sandboxed apps keep their passwords here.
 - **Brings your passwords along.** `rivet-lockbox import` copies them from the keyring that
   answers now.
+
+![Settings' Passwords page: four saved passwords with Copy and Delete, and when the keyring locks](../../docs/screenshots/rivet-lockbox-passwords.png)
 
 ```sh
 rivet-lockbox status   # who answers as the Secret Service, and each collection

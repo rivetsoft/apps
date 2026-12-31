@@ -128,8 +128,7 @@
       "name": "Rivet Lockbox",
       "headline": "Keeps your secrets. Unlike your coworkers.",
       "line": "Keeps the passwords your apps save, encrypted on disk, unlocked when you log in and locked before the computer sleeps.",
-      "short": "A keyring for passwords and keys, encrypted on disk",
-      "pending": true
+      "short": "A keyring for passwords and keys, encrypted on disk"
     },
     "longshot": {
       "name": "Rivet Long Shot",
