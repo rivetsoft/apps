@@ -1,1 +1,0 @@
-- In Chinese, the keys in the sidebar tabs' tooltips sit in full-width brackets, as they do in the other apps.
