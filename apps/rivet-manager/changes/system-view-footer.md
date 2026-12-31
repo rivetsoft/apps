@@ -1,2 +1,0 @@
-- The System view no longer says "Everything is up to date" about your apps while system updates are waiting.
-- The "System updates are ready" notification goes away once the system is updated.
