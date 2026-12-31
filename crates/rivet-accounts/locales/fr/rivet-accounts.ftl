@@ -11,7 +11,7 @@ apps-list = { $rest } et { $last }
 ## The Online Accounts page
 
 section-accounts = Comptes
-accounts-none = Aucun compte pour l’instant. Ajoutez-en un ici ou dans Calendrier, et les apps Rivetsoft pourront l’utiliser.
+accounts-none = Aucun compte pour l’instant. Ajoutez-en un, et les apps Rivetsoft pourront l’utiliser.
 button-remove = Supprimer…
 button-reconnect = Reconnecter
 button-new-password = Nouveau mot de passe…
