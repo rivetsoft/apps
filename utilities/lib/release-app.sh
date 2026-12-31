@@ -90,7 +90,13 @@ fi
 # Rivet Lockbox's PAM module, linked for the same glibc, beside the program.
 if [ "$APP_ID" = lockbox ]; then
     triple=$(./utilities/lib/gnu-triple.sh)
-    cargo zigbuild --profile dist --locked --target "$triple.${LINK_GLIBC:-$GLIBC_LINK_VERSION}" -p pam-rivet-lockbox
+    # Zig's linker doesn't search the system's library folders, so libpam.so (libpam0g-dev) is
+    # handed to it in a folder of its own.
+    pamlib=$CACHE/link-libs-pam
+    mkdir -p "$pamlib"
+    ln -sf "$(cc -print-file-name=libpam.so)" "$pamlib/libpam.so"
+    [ -e "$pamlib/libpam.so" ] || { echo "libpam.so not found: install libpam0g-dev (or pam)" >&2; exit 1; }
+    RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-L native=$pamlib" cargo zigbuild --profile dist --locked --target "$triple.${LINK_GLIBC:-$GLIBC_LINK_VERSION}" -p pam-rivet-lockbox
     strip -o "$STAGE/libpam_rivet_lockbox.so" "target/$triple/dist/libpam_rivet_lockbox.so"
     ./utilities/lib/check-glibc.sh --max "$GLIBC_MAX_VERSION" "$STAGE/libpam_rivet_lockbox.so"
 fi

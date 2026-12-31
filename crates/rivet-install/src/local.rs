@@ -221,6 +221,109 @@ pub fn parse_version_line(out: &str) -> Option<Version> {
     line.split_whitespace().last().and_then(Version::parse)
 }
 
+/// The app's program as one of the system's packages installed it, found beside Rivet Manager's
+/// own copy or alone: what Rivet Manager steps aside for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Packaged {
+    pub path: PathBuf,
+    pub version: Option<Version>,
+    pub owner: Owner,
+}
+
+/// The package manager that installed a program, and the package it's in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Owner {
+    /// rpm, dpkg or pacman.
+    pub tool: &'static str,
+    pub package: String,
+}
+
+/// The app's program from the system's packages: the first on PATH outside ~/.local/bin that
+/// rpm, dpkg or pacman says is one of its packages' files. A program put in /usr/bin some other
+/// way (make install) isn't one. (Runs those tools: keep it off the UI thread.)
+pub fn packaged(e: &Entry) -> Option<Packaged> {
+    if let Some(p) = pretend_packaged(e) {
+        return p;
+    }
+    let path = std::env::var_os("PATH")?;
+    let home = bin_home();
+    let program = std::env::split_paths(&path).filter(|d| *d != home).map(|d| d.join(&e.bin)).find(|p| is_exe(p))?;
+    let owner = owner(&program)?;
+    Some(Packaged { version: version_of(&program), path: program, owner })
+}
+
+/// Checks: `RIVET_WELCOME_PACKAGED=files=0.16.0` pretends the system's packages have those.
+fn pretend_packaged(e: &Entry) -> Option<Option<Packaged>> {
+    let spec = std::env::var("RIVET_WELCOME_PACKAGED").ok()?;
+    let found = spec.split(',').filter_map(|p| p.split_once('=')).find(|(id, _)| *id == e.id).map(|(_, v)| Packaged {
+        path: PathBuf::from("/usr/bin").join(&e.bin),
+        version: Version::parse(v),
+        owner: Owner { tool: "rpm", package: e.dist.clone() },
+    });
+    Some(found)
+}
+
+/// Which package installed `path`, asked of each package manager this system has.
+pub fn owner(path: &Path) -> Option<Owner> {
+    // dpkg knows a file by the path its package names, which may be /bin on a merged /usr.
+    let real = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let paths = if real == path { vec![path.to_path_buf()] } else { vec![path.to_path_buf(), real] };
+    for p in &paths {
+        let arg = p.to_string_lossy().into_owned();
+        let asked: [(&'static str, &str, Vec<&str>); 3] = [
+            ("rpm", "rpm", vec!["-qf", "--qf", "%{NAME}\\n", &arg]),
+            ("dpkg", "dpkg-query", vec!["-S", &arg]),
+            ("pacman", "pacman", vec!["-Qqo", &arg]),
+        ];
+        for (tool, program, args) in asked {
+            if !on_path(program) {
+                continue;
+            }
+            if let Some(package) = run(program, &args, ASKED).and_then(|out| package_in(tool, &out)) {
+                return Some(Owner { tool, package });
+            }
+        }
+    }
+    None
+}
+
+/// The package's name in what rpm -qf, dpkg-query -S or pacman -Qqo said when it found one:
+/// "rivet-files", "rivet-files: /usr/bin/rivet-files" (dpkg; "a, b: path" when two share it).
+fn package_in(tool: &str, out: &str) -> Option<String> {
+    let line = out.lines().next()?.trim();
+    let name = match tool {
+        "dpkg" => line.split_once(": ")?.0.split(',').next()?.trim(),
+        _ => line,
+    };
+    // A package's name never has a space: anything else is a message, not a name.
+    let name = name.split(':').next()?.trim();
+    (!name.is_empty() && !name.contains(char::is_whitespace)).then(|| name.to_string())
+}
+
+fn on_path(program: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| is_exe(&d.join(program))))
+}
+
+/// What a program printed, when it finished in time and said it succeeded.
+fn run(program: &str, args: &[&str], given: Duration) -> Option<String> {
+    let mut child = Command::new(program).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let start = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) if start.elapsed() < given => std::thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    };
+    let mut out = String::new();
+    std::io::Read::read_to_string(child.stdout.as_mut()?, &mut out).ok()?;
+    status.success().then_some(out)
+}
+
 /// Checks pretend what's installed (`RIVET_WELCOME_INSTALLED`).
 pub(crate) fn pretending() -> bool {
     std::env::var_os("RIVET_WELCOME_INSTALLED").is_some()
@@ -781,6 +884,17 @@ mod tests {
                 assert_eq!(parse_version_line(&format!("{name} 1.2.3\n")), Version::parse("1.2.3"), "{name}");
             }
         }
+    }
+
+    #[test]
+    fn package_names_from_each_package_manager() {
+        assert_eq!(package_in("rpm", "rivet-files\n"), Some("rivet-files".into()));
+        assert_eq!(package_in("pacman", "softcore\n"), Some("softcore".into()));
+        assert_eq!(package_in("dpkg", "rivet-files: /usr/bin/rivet-files\n"), Some("rivet-files".into()));
+        assert_eq!(package_in("dpkg", "rivet-files:amd64: /usr/bin/rivet-files\n"), Some("rivet-files".into()));
+        assert_eq!(package_in("dpkg", "a, b: /usr/bin/x\n"), Some("a".into()));
+        assert_eq!(package_in("rpm", "file /usr/bin/x is not owned by any package\n"), None);
+        assert_eq!(package_in("rpm", ""), None);
     }
 
     #[test]

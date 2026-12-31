@@ -1,0 +1,141 @@
+name: Fedora packages
+
+# The Rivetsoft packages for Fedora, built on COPR (docs/fedora.md). COPR builds each package
+# from its spec in packaging/fedora on main, fetching its source through .copr/Makefile.
+#
+# - A pull request that touches the packaging checks rivetsoft-desktop against the released
+#   apps, parses every spec, builds the source RPM of each spec it changes (the archive checked
+#   against its sources file, the crates vendored), builds the cheap ones and Rivet Fetch into
+#   RPMs offline and installs them in a clean Fedora.
+# - A push to main that changes a package's folder asks COPR to build that package; Run workflow
+#   asks for the ones named, or all. Both need the COPR_CONFIG secret (a COPR API token's
+#   ~/.config/copr file); without it they say so and build nothing.
+on:
+  pull_request:
+    paths:
+      - "packaging/fedora/**"
+      - "packaging/arch/rivet-desktop/**"
+      - "packaging/arch/rivet-wallpapers/**"
+      - "utilities/lib/fedora.sh"
+      - "utilities/lib/apps.sh"
+      - ".copr/**"
+      - ".github/workflows/fedora.yml"
+  push:
+    branches: [main]
+    paths:
+      - "packaging/fedora/**"
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: "Packages for COPR to build, separated by spaces (softcore rivet-shell), or all"
+        required: true
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fedora-${{ github.event_name == 'pull_request' && github.ref || 'copr' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The COPR project the packages are built in (docs/fedora.md), from a repository variable so
+  # it can move to a group without a change here.
+  COPR_PROJECT: ${{ vars.COPR_PROJECT || 'ulinaaron/rivetsoft' }}
+
+jobs:
+  check:
+    name: Build and install on Fedora
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - name: Install the build tools
+        run: dnf -y install cargo curl git-core python3 rpm-build rpmdevtools tar xz 'dnf5-command(builddep)'
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: rivetsoft-desktop brings every released app
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sh utilities/lib/fedora.sh check
+
+      - name: Every spec parses
+        run: for s in packaging/fedora/*/*.spec; do rpmspec -P "$s" > /dev/null || exit 1; done
+
+      - name: Build the changed packages and the cheap ones
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          git fetch -q --depth=1 origin "$BASE" || true
+          changed=$(git diff --name-only "$BASE" HEAD -- packaging/fedora | cut -d/ -f3 | sort -u)
+          mkdir -p dist/fedora/srpm dist/fedora/rpms
+          for n in $changed rivet-wallpapers rivetsoft-desktop rivet-fetch; do
+            spec=packaging/fedora/$n/$n.spec
+            [ -f "$spec" ] || continue
+            ls dist/fedora/srpm/"$n"-[0-9]*.src.rpm >/dev/null 2>&1 && continue
+            # Not released yet: its source RPM can't be made until the tag is out.
+            if grep -q "isn't out yet" "$spec"; then echo "$n waits for its first release."; continue; fi
+            echo "::group::$n"
+            sh utilities/lib/fedora.sh srpm "$spec" dist/fedora/srpm
+            echo "::endgroup::"
+          done
+          # The cheap ones become RPMs here; the rest are COPR's (and the docs' local build).
+          for n in rivet-wallpapers rivetsoft-desktop rivet-fetch; do
+            s=$(ls dist/fedora/srpm/"$n"-[0-9]*.src.rpm)
+            dnf -y builddep "$s"
+            rpmbuild --rebuild --define "_rpmdir $PWD/dist/fedora/rpms" "$s"
+          done
+          find dist/fedora/rpms -name '*.rpm'
+
+      - name: Install them in a clean Fedora
+        run: |
+          set -eu
+          dnf -y install dist/fedora/rpms/*/rivet-wallpapers-*.rpm dist/fedora/rpms/*/rivet-fetch-*.rpm
+          rivetfetch --version
+          test -f /usr/share/backgrounds/rivet/dusk.png
+          # rivetsoft-desktop needs every app, which COPR builds: check its files instead.
+          rpm -qlp dist/fedora/rpms/noarch/rivetsoft-desktop-*.rpm | grep -x /usr/share/wayland-sessions/rivetsoft.desktop
+
+  copr:
+    name: Build on COPR
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Ask COPR to build
+        shell: bash
+        env:
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+          EVENT: ${{ github.event_name }}
+          PACKAGES: ${{ inputs.packages }}
+        run: |
+          set -eu
+          if [ -z "$COPR_CONFIG" ]; then
+            echo "::warning::The COPR_CONFIG secret isn't set, so nothing was sent to COPR (docs/fedora.md)."
+            exit 0
+          fi
+          if [ "$EVENT" = push ]; then
+            list=$(git diff --name-only HEAD~1 HEAD -- packaging/fedora | cut -d/ -f3 | sort -u)
+          elif [ "$PACKAGES" = all ]; then
+            list=$(ls packaging/fedora)
+          else
+            list=$PACKAGES
+          fi
+          pipx install copr-cli
+          mkdir -p ~/.config
+          printf '%s\n' "$COPR_CONFIG" > ~/.config/copr
+          for n in $list; do
+            [ -f "packaging/fedora/$n/$n.spec" ] || { echo "No packaging/fedora/$n/$n.spec."; continue; }
+            if grep -q "isn't out yet" "packaging/fedora/$n/$n.spec"; then echo "$n waits for its first release."; continue; fi
+            copr-cli build-package "$COPR_PROJECT" --name "$n" --nowait
+          done

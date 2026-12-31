@@ -97,6 +97,7 @@ card-running-appimage = 正从 AppImage 运行
 card-running-from = 正从 { $folder } 运行
 card-left-alone = { $origin }，保持原样
 card-updated-there = { $origin }，在那里更新
+card-shadows-package = 系统软件包里也有这个应用。删除这个副本即可使用系统的。
 card-kept = 保持在此版本
 card-kept-new = 保持在此版本 · { $version } 已发布
 card-new-out = { $version } 已发布
