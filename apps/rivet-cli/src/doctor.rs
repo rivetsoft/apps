@@ -231,12 +231,12 @@ pub fn run(ws: Option<&Workspace>, args: &[String]) -> Result<ExitCode> {
     };
     match ws {
         Some(w) if w.mode == Mode::Workspace => println!("Rivet workspace at {}", w.root.display()),
-        Some(w) => println!("Rivet app {} at {}", w.projects[0].meta.name, w.root.display()),
-        None => println!("Not in a Rivet app; checking this computer only."),
+        Some(w) => println!("Rivetsoft app {} at {}", w.projects[0].meta.name, w.root.display()),
+        None => println!("Not in a Rivetsoft app; checking this computer only."),
     }
     let one = match (ws, args.iter().find(|a| !a.starts_with('-'))) {
         (Some(w), Some(name)) => Some(w.app(Some(name))?),
-        (None, Some(name)) => return Err(format!("{name}: not in a Rivet app, so there are no apps to look at")),
+        (None, Some(name)) => return Err(format!("{name}: not in a Rivetsoft app, so there are no apps to look at")),
         (Some(w), None) if w.mode == Mode::Single => Some(&w.projects[0]),
         _ => None,
     };

@@ -13,12 +13,12 @@ pub fn tools() -> Vec<Tool> {
     let confirm = json!({ "type": "boolean", "description": "true to go ahead. Without it, nothing changes and the answer says what would happen" });
     vec![
         Tool::reads("list_apps", "List Rivetsoft's apps", "Each of Rivetsoft's apps, with what is installed and the version each channel (stable, alpha, edge) offers, and which have updates.", json!({ "type": "object", "properties": { "held": held }, "additionalProperties": false })).open_world(),
-        Tool::reads("app_status", "One app's status", "One Rivet app: what is installed and where, its channel, what each channel offers and whether there is an update.", json!({ "type": "object", "properties": { "app": app, "held": held }, "required": ["app"], "additionalProperties": false }))
+        Tool::reads("app_status", "One app's status", "One Rivetsoft app: what is installed and where, its channel, what each channel offers and whether there is an update.", json!({ "type": "object", "properties": { "app": app, "held": held }, "required": ["app"], "additionalProperties": false }))
             .open_world(),
         Tool::changes(
             "install_app",
             "Install an app",
-            "Install a Rivet app from its release, or update it if it is installed. With channel, the app follows that channel from now on. Installing Softcore also adds it to the login screen, which asks the person for their password. Needs confirm: true to change anything.",
+            "Install a Rivetsoft app from its release, or update it if it is installed. With channel, the app follows that channel from now on. Installing Softcore also adds it to the login screen, which asks the person for their password. Needs confirm: true to change anything.",
             json!({
                 "type": "object",
                 "properties": {
@@ -33,13 +33,13 @@ pub fn tools() -> Vec<Tool> {
         )
         .idempotent()
         .open_world(),
-        Tool::changes("update_apps", "Install updates", "Install the updates of one Rivet app, or of every app when app is left out. Needs confirm: true to change anything.", json!({ "type": "object", "properties": { "app": app, "held": held, "confirm": confirm }, "additionalProperties": false }))
+        Tool::changes("update_apps", "Install updates", "Install the updates of one Rivetsoft app, or of every app when app is left out. Needs confirm: true to change anything.", json!({ "type": "object", "properties": { "app": app, "held": held, "confirm": confirm }, "additionalProperties": false }))
             .idempotent()
             .open_world(),
         Tool::changes(
             "pin_app",
             "Keep an app at a version",
-            "Keep a Rivet app at the version it has, or at version (installed first when it isn't the one here), so updates leave it alone; with unpin: true, let it update again. Needs confirm: true to change anything.",
+            "Keep a Rivetsoft app at the version it has, or at version (installed first when it isn't the one here), so updates leave it alone; with unpin: true, let it update again. Needs confirm: true to change anything.",
             json!({
                 "type": "object",
                 "properties": {
@@ -58,7 +58,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::destroys(
             "remove_app",
             "Remove an app",
-            "Remove a Rivet app this computer's user installed: its program, launcher entry and icons. Its settings and documents stay. Removing Softcore also takes it off the login screen, which asks the person for their password. Needs confirm: true to change anything.",
+            "Remove a Rivetsoft app this computer's user installed: its program, launcher entry and icons. Its settings and documents stay. Removing Softcore also takes it off the login screen, which asks the person for their password. Needs confirm: true to change anything.",
             json!({ "type": "object", "properties": { "app": app, "held": held, "confirm": confirm }, "required": ["app"], "additionalProperties": false }),
         )
         .idempotent(),
@@ -89,7 +89,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::reads(
             "doctor",
             "Check this computer",
-            "For each installed Rivet app, the programs and libraries it does without here (such as libmpv for Rivet Cinema) and what each adds, plus PATH, the login screen, the file picker and the tray, each with the install command for this system or what to do.",
+            "For each installed Rivetsoft app, the programs and libraries it does without here (such as libmpv for Rivet Cinema) and what each adds, plus PATH, the login screen, the file picker and the tray, each with the install command for this system or what to do.",
             json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         ),
     ]
