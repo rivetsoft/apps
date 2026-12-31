@@ -1,1 +1,0 @@
-- The empty Online Accounts page now reads the same wherever it shows.

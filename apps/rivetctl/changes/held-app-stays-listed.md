@@ -1,1 +1,0 @@
-- An app you installed that is later held back from release stays in the list without `--held`, so you can still remove it.

@@ -1,1 +1,0 @@
-- **Rivetsoft's apps.** The list's header and what AI assistants read now call them by that name.

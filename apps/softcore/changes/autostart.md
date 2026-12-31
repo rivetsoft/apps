@@ -1,1 +1,0 @@
-- Apps set to start when you sign in now do: Softcore runs the entries in `~/.config/autostart` and `/etc/xdg/autostart`, through systemd where there is one.

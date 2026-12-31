@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+- **The login screen takes taps.** Tap the power buttons, pick the desktop to start, or tap another display to move the login screen there.
+- The login screen shows your style and colors from the first frame, instead of blinking dark for one frame first.
+- **Rivet Lockbox at login.** With Rivet Lockbox installed, `rivet-greeter --setup` offers to set up greetd so your login password unlocks the keyring.
+- Rivet Shell's Settings can change the login screen: automatic sign-in and who is listed. greetd's settings are checked before they're written, and the previous file is kept as a backup.
+- With nothing picked yet, the login screen offers the Rivetsoft desktop first.
+- Signed in to Softcore before Rivetsoft was installed? You're offered Rivetsoft once. Pick Softcore after that and it stays picked.
+- A desktop that's no longer installed isn't offered. You get the default instead.
+
 ## 0.4.2
 
 Still looks good before you log in, even when someone left junk in its folder.

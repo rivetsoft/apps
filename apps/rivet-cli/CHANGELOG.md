@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- `rivet catalog` and `rivet check` fail when Rivet Manager's or rivetctl's own `min-client` names itself, which no older copy could ever update to.
+- **Rivetsoft apps.** The help line now says what the command makes by that name.
+
 ## 0.3.0
 
 `rivet yank` withdraws a bad release, and `rivet prune-releases` clears out old downloads. Still early.

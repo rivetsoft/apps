@@ -1,1 +1,0 @@
-- **Rivetsoft apps.** The help line now says what the command makes by that name.

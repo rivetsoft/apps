@@ -1,1 +1,0 @@
-- `rivetctl pin APP VERSION` moves an app that's already kept at another version, as `rivetctl install APP@VERSION` says it does. It answered "it's kept at" before.

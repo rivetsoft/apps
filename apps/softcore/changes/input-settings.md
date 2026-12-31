@@ -1,3 +1,0 @@
-- **Mice, touchpads and keyboards have more settings:** speed and acceleration for each, left-handed buttons, middle-click paste, wheel speed, tap and drag, ignoring the touchpad while typing, how a touchpad clicks and scrolls, Num Lock at sign-in and a keyboard layout for each window.
-- Changes to tap-to-click and natural scrolling now apply at once, instead of the next time the device is plugged in.
-- The keyboard's Num Lock and Caps Lock lights now show what's on.

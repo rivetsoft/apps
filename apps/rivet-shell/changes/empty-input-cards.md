@@ -1,1 +1,0 @@
-- With an older Softcore, Settings no longer shows empty cards on the Mouse, Touchpad and Pen & Touch pages. A page with nothing to set is left out.

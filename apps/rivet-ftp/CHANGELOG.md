@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.3
+
+- The style choice in Preferences wraps onto a second row in a narrow window instead of being cut off.
+- In Aged Beige, what the pointer is on shows again: a tab's close button and the rows of pop-up lists and side panels were drawn in the window's own color under the pointer, so nothing stood out.
+- In Aged Beige, the search field is sunk into the window like the style's other fields, where it was a flat box with a soft shadow.
+- In Aged Beige, the check boxes and choices in menus and in Quick Actions are the style's own sunken boxes with a tick or a dot, where they were rounded and filled in the accent, and a key in Quick Actions sits in a square frame.
+- In Aged Beige, the close button of Preferences rises like the style's other flat buttons when pointed at and presses in while held, where it lit up as a red disc.
+- In Preferences, If it's already there, Double-click a file and Start in are each one control with the chosen option lit, as Light or dark is on the Appearance page, where each option was a word of its own.
+- **From Rivetsoft.** The About page in Preferences now says who the app is from.
+
 ## 0.7.2
 
 A file name with a line break in it now gets a polite no instead of a hang-up.

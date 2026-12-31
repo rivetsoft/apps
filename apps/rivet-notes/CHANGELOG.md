@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.12.0
+
+- A window with the keyboard in a text field no longer redraws itself many times a second while an input method (fcitx5, IBus) runs.
+- A plugin command chosen from Quick Actions works on the text you had selected, so Change Case no longer asks you to select some text first.
+- The style choice in Preferences wraps onto a second row in a narrow window instead of being cut off.
+- Code blocks and tables that other notes link to now show how many links they have, as bullets and paragraphs already do.
+- Peek lists the links to a block under that block, and clicking the block scrolls to it.
+- A link to a block that moved to another note still finds it: the hover card shows where it is now, and following the link takes you there.
+- Back and forward put a note back where you had scrolled it.
+- When you're zoomed into a bullet, Ctrl+A in its title selects the title, and pressing it again selects everything under it.
+- In the Retro style, the breadcrumb's × is a sticker like the other buttons.
+- In Japanese and Chinese, the keys in a button's tooltip sit in full-width brackets, as they already did in Calendar, Cinema and Reader.
+- A plugin's command opens notes in the vault only, wherever the path it names really leads.
+- The plugin sandbox now keeps a plugin's program away from your terminals, your session's keyring, and devices such as the microphone.
+- A plugin that prints without end, or stops reading what the app sends it, no longer makes the app use more and more memory.
+- A plugin turned off in another app, Rivet Manager or rivetctl stays off when a plugin here saves something.
+- In Aged Beige, what the pointer is on shows again: a tab's close button and the rows of pop-up lists and side panels were drawn in the window's own color under the pointer, so nothing stood out.
+- In Aged Beige, the search field is sunk into the window like the style's other fields, where it was a flat box with a soft shadow.
+- In Aged Beige, the check boxes and choices in menus and in Quick Actions are the style's own sunken boxes with a tick or a dot, where they were rounded and filled in the accent, and a key in Quick Actions sits in a square frame.
+- In Aged Beige, the close button of Preferences rises like the style's other flat buttons when pointed at and presses in while held, where it lit up as a red disc.
+- In Chinese, the keys in the sidebar tabs' tooltips sit in full-width brackets, as they do in the other apps.
+- Get Plugins shows each plugin's cover beside it. Covers are kept on your computer for a week, so they still show offline.
+- **Journal blocks are out of alpha.** They're a regular module now, with no Alpha tag on the Modules page of Preferences, and still off until you turn them on.
+- **From Rivetsoft.** The About page in Preferences now says who the app is from.
+- **Rivetsoft's apps.** The help line for the vaults command now calls them Rivetsoft's other apps.
+
 ## 0.11.0
 
 Get plugins without leaving your notes, and AI tools that stay inside your vaults.

@@ -1,1 +1,0 @@
-- **Asks in its own windows.** When an app needs you to pick an app to open a file, allow something, share your name and picture, or add it to your apps, Rivet Shell now asks you in its own dialog, in your style.

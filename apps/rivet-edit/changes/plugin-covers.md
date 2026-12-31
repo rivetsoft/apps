@@ -1,1 +1,0 @@
-- Get Plugins shows each plugin's cover beside it. Covers are kept on your computer for a week, so they still show offline.

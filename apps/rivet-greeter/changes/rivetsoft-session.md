@@ -1,3 +1,0 @@
-- With nothing picked yet, the login screen offers the Rivetsoft desktop first.
-- Signed in to Softcore before Rivetsoft was installed? You're offered Rivetsoft once. Pick Softcore after that and it stays picked.
-- A desktop that's no longer installed isn't offered. You get the default instead.

@@ -1,1 +1,0 @@
-- A window with the keyboard in a text field no longer redraws itself many times a second while an input method (fcitx5, IBus) runs.

@@ -1,1 +1,0 @@
-- With more than one display, a window drawing on one no longer makes Softcore draw the others again for nothing.

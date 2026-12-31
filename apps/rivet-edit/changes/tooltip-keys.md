@@ -1,1 +1,0 @@
-- In Japanese, the keys in a button's tooltip sit in full-width brackets, as they do in the other apps.

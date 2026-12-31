@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.17.0
+
+- The style choice in Preferences wraps onto a second row in a narrow window instead of being cut off.
+- Stopping a copy or a move to another drive takes away the folder it was partway through, instead of leaving half of it under the folder's own name, and no longer reports the stop as something that went wrong.
+- A file whose copy fails partway, on a full disk or a drive pulled out, no longer leaves a cut-off file under its name.
+- Cancel now stops an undo of a move too.
+- A copy keeps the modified date of what it was copied from, folders included, instead of the moment it was copied. Moving to another drive, moving to the Trash from another drive and putting back from it keep their dates too, so photos moved to a USB stick still sort by date.
+- Empty Trash now says which items it couldn't delete and why, and leaves them able to be put back, instead of leaving them behind without a word. Folders that can't be written to, such as a package cache or a copy from a CD, no longer get in its way.
+- Deleting an item from the Trash for good also removes the Trash's note about it, so the next item of that name isn't given a number.
+- F2 in the Trash no longer renames an item there, which left it with nowhere to be put back to. The menus already left Rename out.
+- Search results you delete, move or rename leave the list, instead of staying there until you search again.
+- A search of subfolders stops when you leave it or start another. Before, one that had found nothing kept reading the rest of the folders in the background.
+- Renaming a file or folder to the same name in other capitals ("photo.jpg" to "Photo.JPG") works on FAT and exFAT sticks and cards. Before, Rename and the name field in Properties said the name was already used, and only renaming several items at once got through.
+- Renaming never replaces a broken link that already has the name.
+- The arrow keys go on from the item you were on after the folder changes or is sorted another way. Before, they went on from whatever had taken its place in the list, so Shift with an arrow could select a neighbor you never chose.
+- After you rename, paste or make an item, the arrow keys move from it instead of starting at the top.
+- In Japanese and Chinese, the keys in a button's tooltip sit in full-width brackets, as they already did in Calendar, Cinema and Reader.
+- A plugin's action can ask Files to open a folder or a document. A program, a script or anything else that would run is shown in its folder instead, chosen, for you to open.
+- The plugin sandbox now keeps a plugin's program away from your terminals, your session's keyring, and devices such as the microphone.
+- A plugin that prints without end, or stops reading what the app sends it, no longer makes the app use more and more memory.
+- A plugin turned off in another app, Rivet Manager or rivetctl stays off when a plugin here saves something.
+- In Aged Beige, what the pointer is on shows again: a tab's close button and the rows of pop-up lists and side panels were drawn in the window's own color under the pointer, so nothing stood out.
+- In Aged Beige, the search field is sunk into the window like the style's other fields, where it was a flat box with a soft shadow.
+- In Aged Beige, the check boxes and choices in menus and in Quick Actions are the style's own sunken boxes with a tick or a dot, where they were rounded and filled in the accent, and a key in Quick Actions sits in a square frame.
+- In Aged Beige, the close button of Preferences rises like the style's other flat buttons when pointed at and presses in while held, where it lit up as a red disc.
+- Get Plugins shows each plugin's cover beside it. Covers are kept on your computer for a week, so they still show offline.
+- In Preferences, Default view and Sidebar icons are each one control with the chosen option lit, as Light or dark is on the Appearance page, where each option was a word of its own.
+- **From Rivetsoft.** The About page in Preferences now says who the app is from.
+- **Rivetsoft's apps.** The color tip in Preferences now calls them by that name.
+
 ## 0.16.0
 
 Get plugins right from Preferences, your tabs come back after a login, and an archive of more than 100,000 files asks before it moves in.

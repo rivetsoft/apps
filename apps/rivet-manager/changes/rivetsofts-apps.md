@@ -1,1 +1,0 @@
-- **Rivetsoft's apps.** The window, tray and notifications now call them by that name.

@@ -1,1 +1,0 @@
-- **Rivetsoft's apps.** Settings now calls the whole set of apps by that name.

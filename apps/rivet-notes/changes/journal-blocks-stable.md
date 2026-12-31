@@ -1,1 +1,0 @@
-- **Journal blocks are out of alpha.** They're a regular module now, with no Alpha tag on the Modules page of Preferences, and still off until you turn them on.

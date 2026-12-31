@@ -1,1 +1,0 @@
-- **Prints for other apps too.** Apps that print through the desktop get Rivet Shell's print dialog: choose the printer, copies, pages, paper, orientation, color and two-sided printing, and the job goes to the printers on Settings' Printers page.

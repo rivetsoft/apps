@@ -1,1 +1,0 @@
-- The style choice in Settings wraps onto a second row in a narrow window instead of being cut off.

@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.15.0
+
+- **Input sources on the panel.** The new Input Source item shows what the keyboard types with: fcitx5's or IBus's input method (拼, あ, 한), or the keyboard layout on Softcore. Click for the next one, right-click for the one before. It hides while there is only one.
+- Settings' Keyboard page has an Input methods card: it says whether fcitx5 or IBus is installed and running, opens its setup window, and, on Softcore, starts it with the session so X11 apps can use it too.
+- The on-screen keyboard no longer gets in the way of fcitx5 or IBus while one runs or is set to start: Chinese, Japanese and Korean typing keeps working, and the keyboard comes up from its panel item or Mod+Alt+K.
+- **Touchscreens.** The panels, dock, launcher, quick settings, notifications, power dialog and Start Menu work by touch: tap to click, long-press for the right-click menu, drag to scroll.
+- **The on-screen keyboard types with two thumbs.** Each finger gets its own key, in the order they land, so fast typing doesn't drop or swap letters. A held key still repeats.
+- Swipe a notification to the side to dismiss it, on the screen or in the list. It works with the pointer too.
+- Settings' Pen & Touch page sets which display the tablet covers and what the pen's buttons click as. The edge swipes are under Gestures on the Softcore page.
+- Settings: a Keys row's Change, Reset and Cancel wrap onto a second line in a narrow window instead of running off the card.
+- **The lock screen takes taps.** Tap the power buttons or the player, or tap another display to move the lock screen there.
+- The power dialog shows the time in 12- or 24-hour format, matching your panel's clock.
+- On Settings' Advanced page, volume, brightness, music and wallpaper each get their own rows under Keys, so you can give any of them keys of your own.
+- In Aged Beige, what the pointer is on shows again: a tab's close button and the rows of pop-up lists and side panels were drawn in the window's own color under the pointer, so nothing stood out.
+- In Aged Beige, the search field is sunk into the window like the style's other fields, where it was a flat box with a soft shadow.
+- In Aged Beige, the check boxes and choices in menus and in Quick Actions are the style's own sunken boxes with a tick or a dot, where they were rounded and filled in the accent, and a key in Quick Actions sits in a square frame.
+- Get Plugins shows each plugin's cover beside it. Covers are kept on your computer for a week, so they still show offline.
+- Settings → Plugins is calmer: each plugin's own settings fold away behind a Settings toggle on its row, Add to Panel and View Source are quieter, and Remove is a trash can that asks before it removes the plugin.
+- **Even icons in Settings.** The icons for Desktop, Printers and Accessibility were drawn with a heavier line than the other pages' icons, in every style. They use the same line now, and Desktop shows the overview it sets up instead of a monitor.
+- In the Modern style, Settings' sidebar shows each page's symbol in white on a small colored tile. The colors come from your accent, and pages in the same group share a hue. In the Glass style, the symbols sit in a see-through bubble, in the sidebar and on the All Settings page.
+- **From Rivetsoft.** The About page in Settings now says who the app is from.
+- **Aged Beige no longer forgets what year it is.** The launcher, menus, panels and lock screen show up in your style and colors from the first frame, instead of blinking dark for one frame first. Every style had the blink; light ones showed it most.
+- **Asks in its own windows.** When an app needs you to pick an app to open a file, allow something, share your name and picture, or add it to your apps, Rivet Shell now asks you in its own dialog, in your style.
+- **Prints for other apps too.** Apps that print through the desktop get Rivet Shell's print dialog: choose the printer, copies, pages, paper, orientation, color and two-sided printing, and the job goes to the printers on Settings' Printers page.
+- **Date & Time** has its own Settings page: 24-hour or 12-hour clock, how the date shows, the time, set automatically or by hand, and the time zone, which can follow where you are.
+- **Region & Language** has its own Settings page: your language and formats, and the whole computer's.
+- The clock on the desktop and in the overview now follows your 24-hour or 12-hour choice.
+- **Your account** on Settings' Profile page: change your name and your password.
+- Administrators can add and remove users, and make other users administrators, on the same page.
+- **Notifications and mail from sandboxed apps.** Notifications that apps send through the desktop show as Rivet Shell's notifications, buttons included, and an app's "send by email" opens a new message in your default mail app.
+- **Passwords, kept by Rivet Lockbox.** With Rivetsoft's keyring installed, the shell asks for its password in the same dialog as an administrator's, the lock screen unlocks it with your login password, and Settings' new Passwords page shows what apps saved: search them, copy one (it leaves the clipboard after 30 seconds), delete one, change the keyring's password, and choose when it locks. Early alpha, like Rivet Lockbox itself.
+- **Input has its own pages in Settings:** Keyboard, Mouse, Touchpad, and Pen & Touch. Each one shows when your desktop and your devices can use it.
+- Pick keyboard layouts from a searchable list, put them in order and choose how to switch between them, instead of typing their short names.
+- Caps Lock and the Compose key are plain choices, and there's a box to try out key repeat.
+- The keyboard, touchpad and input method settings moved here from the Desktop page.
+- **See what apps may do.** Settings' new Privacy page shows what you've let apps do, like taking screenshots or using the camera, and can make any of them ask again. It also lists the web apps and shortcuts other apps added to your launcher, so you can remove them. The Notifications page turns each app's notifications on or off, and "Open with" can make your pick the default for that kind of file.
+- Settings has a Startup Apps page: see what opens when you sign in, turn entries off, add an app or a command, and remove your own.
+- Settings has a Login Screen page when Rivet Greeter is installed: set it up, keep it in your wallpaper and colors, choose the desktop it offers, sign in automatically and choose who it lists.
+- Settings has an Updates page when Rivet Manager is installed: system and Flatpak updates, the tray and how often it looks, and which versions of the apps you get.
+- With an older Softcore, Settings no longer shows empty cards on the Mouse, Touchpad and Pen & Touch pages. A page with nothing to set is left out.
+- Works in the Rivetsoft desktop's session (`XDG_CURRENT_DESKTOP=Rivetsoft:softcore`) as it does under Softcore, and the Login Screen page signs you in to Rivetsoft when you haven't picked a desktop.
+- **Rivetsoft's apps.** Settings now calls the whole set of apps by that name.
+- The empty Online Accounts page now reads the same wherever it shows.
+
 ## 0.14.0
 
 A Start Menu for people who'd rather click, a power dialog with second thoughts built in, a launcher that finds your files, an on-screen keyboard and a new Accessibility page.

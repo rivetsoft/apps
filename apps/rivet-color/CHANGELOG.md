@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.2
+
+- The style choice in Preferences wraps onto a second row in a narrow window instead of being cut off.
+- In Japanese and Chinese, the keys in a button's tooltip sit in full-width brackets, as they already did in Calendar, Cinema and Reader.
+- In Aged Beige, what the pointer is on shows again: a tab's close button and the rows of pop-up lists and side panels were drawn in the window's own color under the pointer, so nothing stood out.
+- In Aged Beige, the check boxes and choices in menus and in Quick Actions are the style's own sunken boxes with a tick or a dot, where they were rounded and filled in the accent, and a key in Quick Actions sits in a square frame.
+- In Aged Beige, the close button of Preferences rises like the style's other flat buttons when pointed at and presses in while held, where it lit up as a red disc.
+- **From Rivetsoft.** The About page in Preferences now says who the app is from.
+
 ## 0.5.1
 
 Aged Beige selections you can actually read. A color picker really should.

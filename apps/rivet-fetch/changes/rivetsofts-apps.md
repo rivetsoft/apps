@@ -1,1 +1,0 @@
-- **Rivetsoft's apps.** Its list of modules now names Rivetsoft's apps that way.

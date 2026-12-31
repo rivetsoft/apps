@@ -1,1 +1,0 @@
-- Settings: a Keys row's Change, Reset and Cancel wrap onto a second line in a narrow window instead of running off the card.
