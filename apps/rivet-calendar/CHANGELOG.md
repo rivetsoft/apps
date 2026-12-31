@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.3
+
+- The style choice in Preferences wraps onto a second row in a narrow window instead of being cut off.
+- **A screen reader reads an event's notes.** The notes and the joining details in an event's window read as their text instead of a nameless control.
+- In Aged Beige, the search field is sunk into the window like the style's other fields, where it was a flat box with a soft shadow.
+- In Aged Beige, the check boxes and choices in menus and in Quick Actions are the style's own sunken boxes with a tick or a dot, where they were rounded and filled in the accent, and a key in Quick Actions sits in a square frame.
+- In Aged Beige, the close button of Preferences rises like the style's other flat buttons when pointed at and presses in while held, where it lit up as a red disc.
+- In Preferences, Weeks start on and Times are each one control with the chosen option lit, as Light or dark is on the Appearance page, where each option was a word of its own.
+- **From Rivetsoft.** The About page in Preferences now says who the app is from.
+- **Rivetsoft's apps.** The accounts hint now calls the whole set of apps by that name.
+- The empty Online Accounts page now reads the same wherever it shows.
+
 ## 0.7.2
 
 Sign-ins got tougher and links got pickier. The meetings, sadly, are still on.
