@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.10.0
+
+- `rivetctl build gaugectl` installs it: its version wasn't read, so the build was taken for one that doesn't start and removed again.
+- A check for updates made while the disk was full no longer hides the releases that came out since: the list is asked for whole again next time.
+- `rivetctl pin APP VERSION` moves an app that's already kept at another version, as `rivetctl install APP@VERSION` says it does. It answered "it's kept at" before.
+- An app whose installed version was withdrawn is offered the newest good version on your channel, even when that's an older one, and says its version was withdrawn. Nothing was offered before when the fix was on another channel.
+- A system update with a keyring in it no longer says nothing was updated when the second password isn't given: the keyring is in by then, so it says so and names the command that finishes the rest.
+- An app whose install was cut off says so in the list, and `rivetctl update` installs it again.
+- The copy kept for putting the previous version back is checked before it's used, and going back no longer needs free space on a full disk.
+- A newly installed app is given longer to answer before its install is taken for one that doesn't start and the old version is put back.
+- An update is written through to the disk before it takes the old version's place, so a power cut just after it can't leave an empty program behind on filesystems like XFS.
+- The room an install needs now counts the copy kept for putting the old version back, and a full disk is said as one in any language instead of as the installer's last line.
+- A check for new apps that failed, such as one made offline at sign-in, is tried again after 15 minutes instead of six hours.
+- A new catalog that can't be saved on a full disk no longer drops the list back to the one built in.
+- An installer that runs out of time is stopped along with everything it started, and half-copied files left by an install that was cut off are cleared before the next one.
+- An app you installed that is later held back from release stays in the list without `--held`, so you can still remove it.
+- A plugin update that can't be put in place leaves the plugin you had, and folders left in the plugins folder by an install that was stopped partway are cleared at the next one.
+- Updating to an edge build that was replaced by a newer one since the list was read installs the newer one, where it said the download was missing before.
+- Checking for updates reads one signed list of releases, where it read GitHub's own list page by page. A check no longer counts against GitHub's hourly limit, and an app stays in the list however many releases there have been since its last one.
+- **Rivetsoft's apps.** The list's header and what AI assistants read now call them by that name.
+- `rivetctl install softcore` lists the desktop on the login screen as Rivetsoft. The Softcore entry an earlier version put there goes away, unless Softcore was also installed for everyone by hand.
+
 ## 0.9.0
 
 `rivetctl system-update` for Rivet Mixtape, and an AI assistant can't say you agreed when you didn't.

@@ -1,1 +1,0 @@
-- The room an install needs now counts the copy kept for putting the old version back, and a full disk is said as one in any language instead of as the installer's last line.

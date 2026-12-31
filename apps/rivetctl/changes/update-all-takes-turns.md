@@ -1,1 +1,0 @@
-- A newly installed app is given longer to answer before its install is taken for one that doesn't start and the old version is put back.
