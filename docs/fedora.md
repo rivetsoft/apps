@@ -3,7 +3,7 @@
 Rivetsoft's released apps and the whole desktop come as Fedora packages, built on
 [COPR](https://copr.fedorainfracloud.org/), Fedora's build service, which signs them. dnf
 installs, updates and removes them like any other package. They're built for Fedora's current
-release and the next one (Rawhide), on x86_64 and aarch64.
+release and for Rawhide, its development branch, on x86_64 and aarch64.
 
 ## Add the repository
 
@@ -18,8 +18,8 @@ rest of the system's, through `sudo dnf upgrade` or GNOME Software.
 ## The whole desktop
 
 `rivetsoft-desktop` (which `dnf install rivet-desktop` also finds, the Arch name) brings Softcore,
-Rivet Shell, Rivet Greeter with greetd, Rivet Lockbox, every released app, Rivet's wallpapers, the
-Noto fonts Rivet's look is drawn in and the desktop portal. PipeWire, NetworkManager, Bluetooth,
+Rivet Shell, Rivet Greeter with greetd, Rivet Lockbox, Rivetsoft's released apps, Rivetsoft's wallpapers,
+the Noto fonts Rivetsoft's look is drawn in and the desktop portal. PipeWire, NetworkManager, Bluetooth,
 power profiles and Xwayland's satellite are recommended, so dnf installs them too unless told
 not to (`--setopt=install_weak_deps=False`); `dnf repoquery --recommends --suggests rivetsoft-desktop`
 lists them and the rest.
@@ -28,7 +28,7 @@ It adds Rivetsoft to the login screen's list of sessions
 (`/usr/share/wayland-sessions/rivetsoft.desktop`) and makes Rivetsoft's apps the default for
 what they open in the Rivetsoft desktop, as on Arch ([arch.md](arch.md#the-whole-desktop)).
 
-To sign in with Rivet Greeter, give greetd Rivet's settings (this replaces
+To sign in with Rivet Greeter, give greetd Rivetsoft's settings (this replaces
 `/etc/greetd/config.toml`) and make greetd your login screen in place of GDM or SDDM:
 
 ```sh
@@ -51,7 +51,7 @@ sudo cp /usr/lib/pam.d/greetd /etc/pam.d/greetd
 printf '%s\n' '-auth      optional  pam_rivet_lockbox.so' '-session   optional  pam_rivet_lockbox.so' '-password  optional  pam_rivet_lockbox.so' | sudo tee -a /etc/pam.d/greetd
 ```
 
-Changing your password with `passwd` re-wraps the keyring when `/etc/pam.d/passwd` has the
+Changing your password with `passwd` changes the keyring's password too when `/etc/pam.d/passwd` has the
 `-password` line too. The leading `-` makes a missing module harmless ([keyring.md](keyring.md)).
 
 ## Rivet Manager and the packages
@@ -89,7 +89,7 @@ utilities/rivet-dev fedora-spec notes
 ```
 
 and open a pull request with the result. The Fedora packages workflow (`fedora.yml`) parses
-every spec, builds the source RPMs of the ones that changed and installs the cheap ones in a
+every spec, builds the source RPMs of the ones that changed and installs the quick ones in a
 clean Fedora; once merged, it asks COPR to build each package whose folder changed. An app with
 no release yet gets a spec at its next version, which waits for that tag.
 
