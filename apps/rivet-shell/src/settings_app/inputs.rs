@@ -10,7 +10,7 @@ use eframe::egui;
 use rivet_i18n::t;
 
 use super::search_menu::search_menu;
-use super::{SettingsApp, controls, desktop_page, hint, section, softcore_page};
+use super::{Page, SettingsApp, controls, desktop_page, hint, section, softcore_page};
 use crate::devices::{self, Plugged};
 use crate::softcore::State;
 use crate::xkb::{self, Layout};
@@ -18,7 +18,30 @@ use crate::xkb::{self, Layout};
 /// Softcore's settings on each card. A card draws only when the running Softcore has one of
 /// its settings, and a page is listed only when one of its cards draws.
 #[cfg(test)]
-pub(super) const ALL_KEYS: [&str; 22] = ["mouse_speed", "mouse_accel", "left_handed", "middle_click_paste", "mouse_natural_scroll", "scroll_speed", "touchpad_speed", "touchpad_accel", "disable_while_typing", "tap_to_click", "tap_and_drag", "click_method", "natural_scroll", "scroll_method", "gestures", "gesture_up_down", "gesture_speed", "pen_output", "pen_button_1", "pen_button_2", "touch_output", "touch_gestures"];
+pub(super) const ALL_KEYS: [&str; 22] = [
+    "mouse_speed",
+    "mouse_accel",
+    "left_handed",
+    "middle_click_paste",
+    "mouse_natural_scroll",
+    "scroll_speed",
+    "touchpad_speed",
+    "touchpad_accel",
+    "disable_while_typing",
+    "tap_to_click",
+    "tap_and_drag",
+    "click_method",
+    "natural_scroll",
+    "scroll_method",
+    "gestures",
+    "gesture_up_down",
+    "gesture_speed",
+    "pen_output",
+    "pen_button_1",
+    "pen_button_2",
+    "touch_output",
+    "touch_gestures",
+];
 pub(super) const MOUSE_POINTER: [&str; 4] = ["mouse_speed", "mouse_accel", "left_handed", "middle_click_paste"];
 pub(super) const MOUSE_SCROLLING: [&str; 2] = ["mouse_natural_scroll", "scroll_speed"];
 pub(super) const TOUCHPAD_POINTER: [&str; 3] = ["touchpad_speed", "touchpad_accel", "disable_while_typing"];
@@ -28,15 +51,29 @@ pub(super) const TOUCHPAD_GESTURES: [&str; 3] = ["gestures", "gesture_up_down", 
 pub(super) const PEN_TABLET: [&str; 3] = ["pen_output", "pen_button_1", "pen_button_2"];
 pub(super) const TOUCHSCREEN: [&str; 2] = ["touch_output", "touch_gestures"];
 
+/// The Input pages' cards, by page and title.
+const CARDS: [(Page, &str); 8] = [(Page::Mouse, "Pointer"), (Page::Mouse, "Scrolling"), (Page::Touchpad, "Pointer"), (Page::Touchpad, "Clicking"), (Page::Touchpad, "Scrolling"), (Page::Touchpad, "Gestures"), (Page::PenTouch, "Pen tablet"), (Page::PenTouch, "Touchscreen")];
+
+/// Whether the card titled `section` on `page` draws for `found`: its device is plugged in and
+/// Softcore has one of its settings. Every other page's cards do, so search can ask of any.
+pub(super) fn card_shown(page: Page, section: &str, found: Plugged) -> bool {
+    let (plugged, keys): (bool, &[&str]) = match (page, section) {
+        (Page::Mouse, "Pointer") => (true, &MOUSE_POINTER),
+        (Page::Mouse, "Scrolling") => (true, &MOUSE_SCROLLING),
+        (Page::Touchpad, "Pointer") => (found.touchpad, &TOUCHPAD_POINTER),
+        (Page::Touchpad, "Clicking") => (found.touchpad, &TOUCHPAD_CLICKING),
+        (Page::Touchpad, "Scrolling") => (found.touchpad, &TOUCHPAD_SCROLLING),
+        (Page::Touchpad, "Gestures") => (found.touchpad, &TOUCHPAD_GESTURES),
+        (Page::PenTouch, "Pen tablet") => (found.tablet, &PEN_TABLET),
+        (Page::PenTouch, "Touchscreen") => (found.touchscreen, &TOUCHSCREEN),
+        _ => return true,
+    };
+    plugged && !softcore_page::lacks(keys)
+}
+
 /// Whether the Mouse, Touchpad or Pen & Touch page has a card to show for `found`.
-pub(super) fn has_cards(page: super::Page, found: Plugged) -> bool {
-    let any = |keys: &[&str]| !softcore_page::lacks(keys);
-    match page {
-        super::Page::Mouse => any(&MOUSE_POINTER) || any(&MOUSE_SCROLLING),
-        super::Page::Touchpad => found.touchpad && (any(&TOUCHPAD_POINTER) || any(&TOUCHPAD_CLICKING) || any(&TOUCHPAD_SCROLLING) || any(&TOUCHPAD_GESTURES)),
-        super::Page::PenTouch => (found.tablet && any(&PEN_TABLET)) || (found.touchscreen && any(&TOUCHSCREEN)),
-        _ => true,
-    }
+pub(super) fn has_cards(page: Page, found: Plugged) -> bool {
+    CARDS.iter().filter(|c| c.0 == page).any(|c| card_shown(page, c.1, found))
 }
 
 #[cfg(test)]
@@ -317,8 +354,9 @@ impl SettingsApp {
     }
 
     pub(super) fn mouse_page(&mut self, ui: &mut egui::Ui) {
+        let found = plugged();
         self.with_keys(ui, |_, ui, keys| {
-            if keys.any(&MOUSE_POINTER) {
+            if card_shown(Page::Mouse, "Pointer", found) {
                 section(ui, "Pointer", &mut |ui| {
                     keys.grid(ui, "shell-mouse", &["mouse_speed", "mouse_accel", "left_handed"], |keys, ui| {
                         keys.slide(ui, "mouse_speed", t!("set-inputs-speed"), -1.0..=1.0, 0.05);
@@ -328,7 +366,7 @@ impl SettingsApp {
                     keys.switch(ui, "middle_click_paste", t!("set-inputs-middle-paste"));
                 });
             }
-            if keys.any(&MOUSE_SCROLLING) {
+            if card_shown(Page::Mouse, "Scrolling", found) {
                 section(ui, "Scrolling", &mut |ui| {
                     if keys.has("mouse_natural_scroll") {
                         let mut on = match keys.now("mouse_natural_scroll").as_str() {
@@ -349,8 +387,9 @@ impl SettingsApp {
     }
 
     pub(super) fn touchpad_page(&mut self, ui: &mut egui::Ui) {
+        let found = plugged();
         self.with_keys(ui, |_, ui, keys| {
-            if keys.any(&TOUCHPAD_POINTER) {
+            if card_shown(Page::Touchpad, "Pointer", found) {
                 section(ui, "Pointer", &mut |ui| {
                     keys.grid(ui, "shell-touchpad", &["touchpad_speed", "touchpad_accel"], |keys, ui| {
                         keys.slide(ui, "touchpad_speed", t!("set-inputs-speed"), -1.0..=1.0, 0.05);
@@ -359,7 +398,7 @@ impl SettingsApp {
                     keys.switch(ui, "disable_while_typing", t!("set-inputs-off-while-typing"));
                 });
             }
-            if keys.any(&TOUCHPAD_CLICKING) {
+            if card_shown(Page::Touchpad, "Clicking", found) {
                 section(ui, "Clicking", &mut |ui| {
                     keys.switch(ui, "tap_to_click", t!("set-inputs-tap-to-click"));
                     keys.switch(ui, "tap_and_drag", t!("set-inputs-tap-and-drag"));
@@ -368,7 +407,7 @@ impl SettingsApp {
                     });
                 });
             }
-            if keys.any(&TOUCHPAD_SCROLLING) {
+            if card_shown(Page::Touchpad, "Scrolling", found) {
                 section(ui, "Scrolling", &mut |ui| {
                     let was = keys.now("natural_scroll") == "true";
                     keys.switch(ui, "natural_scroll", t!("set-inputs-natural-scrolling"));
@@ -378,7 +417,7 @@ impl SettingsApp {
                     });
                 });
             }
-            if keys.any(&TOUCHPAD_GESTURES) {
+            if card_shown(Page::Touchpad, "Gestures", found) {
                 section(ui, "Gestures", &mut |ui| {
                     keys.switch(ui, "gestures", t!("set-inputs-gestures"));
                     keys.grid(ui, "shell-touchpad-gestures", &["gesture_up_down", "gesture_speed"], |keys, ui| {
@@ -410,7 +449,7 @@ impl SettingsApp {
                 });
                 ui.end_row();
             };
-            if found.tablet && keys.any(&PEN_TABLET) {
+            if card_shown(Page::PenTouch, "Pen tablet", found) {
                 section(ui, "Pen tablet", &mut |ui| {
                     rivet_look::prefs::grid(ui, "shell-pen", |ui| {
                         display(ui, keys, "pen_output", "shell-pen-display");
@@ -433,7 +472,7 @@ impl SettingsApp {
                     });
                 });
             }
-            if found.touchscreen && keys.any(&TOUCHSCREEN) {
+            if card_shown(Page::PenTouch, "Touchscreen", found) {
                 section(ui, "Touchscreen", &mut |ui| {
                     keys.grid(ui, "shell-touch", &["touch_output"], |keys, ui| display(ui, keys, "touch_output", "shell-touch-display"));
                     keys.switch(ui, "touch_gestures", t!("set-inputs-gestures"));

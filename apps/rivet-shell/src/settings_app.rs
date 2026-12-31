@@ -1785,36 +1785,50 @@ mod i18n_words {
 mod empty_cards {
     use std::cell::RefCell;
 
-    use super::{Page, SettingsApp, inputs, softcore_page};
+    use super::{Page, SettingsApp, inputs, search, softcore_page};
     use crate::devices::Plugged;
     use eframe::egui;
 
     thread_local! {
         static EMPTY: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+        static DRAWN: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     }
 
-    /// Note a card whose body took no room worth a row.
+    /// Note a card drawn, and whether its body took no room worth a row.
     pub(super) fn note(ui: &egui::Ui, title: &str) {
+        DRAWN.with_borrow_mut(|d| d.push(title.to_string()));
         if ui.min_rect().height() < 12.0 {
             EMPTY.with_borrow_mut(|e| e.push(title.to_string()));
         }
     }
 
     /// Every page in Simple and Advanced: with all of Softcore's settings, with those of
-    /// Softcore 0.10, and under another compositor, with every kind of device and with none.
+    /// Softcore 0.10, and under another compositor, with every kind of device, a touchscreen
+    /// alone, a pen tablet alone and none.
+    /// Search finds no card that isn't drawn, too. It runs in a process of its own: drawing the
+    /// pages turns on the shell's checks-only switches (no saving, sample settings), which the
+    /// other tests running beside it mustn't see.
     #[test]
     fn no_page_has_an_empty_card() {
+        if std::env::var_os("RIVET_SHELL_EMPTY_CARDS").is_none() {
+            let out = std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", "settings_app::empty_cards::no_page_has_an_empty_card", "--nocapture"]).env("RIVET_SHELL_EMPTY_CARDS", "1").output().unwrap();
+            assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            assert!(String::from_utf8_lossy(&out.stdout).contains("1 passed"), "the test didn't run in its own process");
+            return;
+        }
         let all = crate::softcore::sample();
         let mut old = all.clone();
         old.settings.retain(|s| ["tap_to_click", "natural_scroll", "gestures", "gesture_up_down", "gesture_speed", "touch_gestures"].contains(&s.key.as_str()) || !inputs::ALL_KEYS.contains(&s.key.as_str()));
         let none = Plugged::default();
         let every = Plugged { touchpad: true, touchscreen: true, tablet: true };
+        let touchscreen = Plugged { touchscreen: true, ..none };
+        let tablet = Plugged { tablet: true, ..none };
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
         let mut app = SettingsApp::new(&cc, Some(std::env::temp_dir().join("rivet-shell-empty-cards.png")));
         let mut wrong = Vec::new();
         for (softcore, state) in [("all", Some(&all)), ("0.10", Some(&old)), ("another compositor", None)] {
-            for found in [every, none] {
+            for found in [every, touchscreen, tablet, none] {
                 softcore_page::pretend(state.cloned());
                 inputs::PRETEND_PLUGGED.set(Some(found));
                 for simple in [true, false] {
@@ -1824,17 +1838,30 @@ mod empty_cards {
                         // Twice: grids and lists settle on the second frame.
                         for _ in 0..2 {
                             EMPTY.with_borrow_mut(Vec::clear);
+                            DRAWN.with_borrow_mut(Vec::clear);
                             let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 20000.0))), ..Default::default() };
                             ctx.run_ui(raw, |ui| app.draw_page(ui, ui.visuals().selection.bg_fill)).textures_delta.clear();
                         }
+                        let view = if simple { "Simple" } else { "Advanced" };
                         for title in EMPTY.with_borrow(Clone::clone) {
-                            wrong.push(format!("{} / {title}: Softcore {softcore}, {}, {found:?}", page.english(), if simple { "Simple" } else { "Advanced" }));
+                            wrong.push(format!("{} / {title}: Softcore {softcore}, {view}, {found:?}", page.english()));
+                        }
+                        // Every Input card search offers is one the page drew.
+                        if matches!(page, Page::Mouse | Page::Touchpad | Page::PenTouch) {
+                            let drawn = DRAWN.with_borrow(Clone::clone);
+                            for en in search::INDEX.iter().filter(|en| en.page == page && !en.section.is_empty()) {
+                                let offered = page.shown() && search::find(en.title).iter().any(|hit| hit.page == en.page && hit.section == en.section && hit.title == en.title);
+                                if offered && !drawn.iter().any(|d| d == en.section) {
+                                    wrong.push(format!("search offers {} / {} but it isn't drawn: Softcore {softcore}, {view}, {found:?}", page.english(), en.section));
+                                }
+                            }
                         }
                     }
                 }
                 let listed = |p: Page| p.shown();
-                let full = found == every;
-                assert_eq!((listed(Page::Mouse), listed(Page::Touchpad), listed(Page::PenTouch)), (softcore == "all", state.is_some() && full, state.is_some() && full), "Softcore {softcore}, {found:?}");
+                let new = softcore == "all";
+                let pen = found.touchscreen || (found.tablet && new);
+                assert_eq!((listed(Page::Mouse), listed(Page::Touchpad), listed(Page::PenTouch)), (new, state.is_some() && found.touchpad, state.is_some() && pen), "Softcore {softcore}, {found:?}");
             }
         }
         assert_eq!(wrong, Vec::<String>::new());
