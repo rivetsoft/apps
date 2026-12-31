@@ -22,8 +22,8 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 OUT=packaging/fedora
-# The oldest Rust the apps build with: egui 0.37's rust-version, newer than the 1.88 the apps'
-# Cargo.toml files say (docs/fedora.md).
+# The oldest Rust the apps build with: their rust-version, which utilities/lib/msrv-check.py
+# holds to what their crates need.
 RUST_MIN=1.95
 EXTRAS="rivet-wallpapers rivetsoft-desktop"
 
