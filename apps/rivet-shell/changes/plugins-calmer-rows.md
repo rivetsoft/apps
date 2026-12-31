@@ -1,1 +1,0 @@
-- Settings → Plugins is calmer: each plugin's own settings fold away behind a Settings toggle on its row, Add to Panel and View Source are quieter, and Remove is a trash can that asks before it removes the plugin.

@@ -1,1 +1,0 @@
-- Works in the Rivetsoft desktop's session (`XDG_CURRENT_DESKTOP=Rivetsoft:softcore`) as it does under Softcore, and the Login Screen page signs you in to Rivetsoft when you haven't picked a desktop.

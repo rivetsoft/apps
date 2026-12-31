@@ -1,1 +1,0 @@
-- Settings has a Startup Apps page: see what opens when you sign in, turn entries off, add an app or a command, and remove your own.

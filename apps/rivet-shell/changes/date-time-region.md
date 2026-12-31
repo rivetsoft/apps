@@ -1,3 +1,0 @@
-- **Date & Time** has its own Settings page: 24-hour or 12-hour clock, how the date shows, the time, set automatically or by hand, and the time zone, which can follow where you are.
-- **Region & Language** has its own Settings page: your language and formats, and the whole computer's.
-- The clock on the desktop and in the overview now follows your 24-hour or 12-hour choice.

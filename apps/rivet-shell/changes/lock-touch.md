@@ -1,1 +1,0 @@
-- **The lock screen takes taps.** Tap the power buttons or the player, or tap another display to move the lock screen there.
