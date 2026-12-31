@@ -131,7 +131,7 @@ card-running-from = Running from { $folder }
 # An app installed some other way. $origin is where from, already capitalized, such as "From Flatpak" or "In /usr/bin".
 card-left-alone = { $origin }, left as it is
 card-updated-there = { $origin }, updated there
-card-shadows-package = Your system's packages have it too: remove this copy to use theirs
+card-shadows-package = Your system's packages have this app too. Remove this copy to use theirs.
 card-kept = Kept at this version
 # $version is the newer version, such as "0.7.0" or "Dec 17 build".
 card-kept-new = Kept at this version · { $version } is out
