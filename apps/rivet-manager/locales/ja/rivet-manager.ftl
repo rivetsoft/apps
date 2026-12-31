@@ -37,7 +37,7 @@ key-skip-it = スキップ
 
 search-apps = アプリを検索
 doctor-check-again = 再確認
-status-looking = Rivetアプリを探しています…
+status-looking = Rivetsoftアプリを探しています…
 status-check-failed = アップデートを確認できませんでした: { $error }
 status-up-to-date = すべて最新です
 status-pick-apps = 使いたいアプリを選んでください
@@ -221,8 +221,8 @@ page-accounts = オンラインアカウント
 page-updates-about = 受け取るバージョンと、Managerが確認するタイミング
 page-appearance-about = Rivet Managerの見た目
 page-apps-about = インストールしたアプリの保存場所
-page-accounts-about = すべてのRivetアプリで使えるアカウント
-page-tools-about = AIアシスタントがRivetアプリでできること
+page-accounts-about = Rivetsoftのアプリで使えるアカウント
+page-tools-about = AIアシスタントがRivetsoftアプリでできること
 page-keyboard-about = キーとその操作
 
 ## Settings: Updates.
@@ -252,7 +252,7 @@ settings-others-left = パッケージやFlatpakなど、別の方法でイン�
 
 ## Settings: About.
 
-about-line = Rivetアプリをインストール、更新します。
+about-line = Rivetsoftアプリをインストール、更新します。
 about-intro = はじめにを表示
 about-releases = リリースページを開く
 
@@ -260,7 +260,7 @@ about-releases = リリースページを開く
 ## the app in five short steps. Each heading has room for about 32 characters, each body for about 160.
 
 intro-welcome-heading = こんにちは、Rivetです
-intro-welcome-body = Rivet ManagerはRivetアプリをインストールし、最新の状態に保ちます。簡単にご案内します。
+intro-welcome-body = Rivet ManagerはRivetsoftアプリをインストールし、最新の状態に保ちます。簡単にご案内します。
 intro-files-heading = インストールと更新
 intro-files-body = 「アプリ」ページでアプリを選び、「インストール」を選びます。新しいバージョンが出ると、カードに「更新」が表示され、トレイアイコンでもお知らせします。
 intro-docs-heading = ドクターに相談
@@ -294,7 +294,7 @@ cloud-check-again = 再確認
 
 tray-looking = アップデートを確認しています…
 tray-check-failed = アップデートを確認できませんでした: { $error }
-tray-up-to-date = Rivetアプリは最新です
+tray-up-to-date = Rivetsoftアプリは最新です
 tray-one-ready = アップデートがあります: { $apps }
 tray-many-ready = { $count }件のアップデートがあります: { $apps }
 tray-install-one = アップデートをインストール
@@ -307,8 +307,8 @@ tray-updating = { $app }を更新しています…
 notify-updated = 更新しました
 notify-apps-updated = { $count }個のアプリを更新しました
 notify-some-failed = 一部のアップデートをインストールできませんでした
-notify-one-update = Rivetアプリのアップデート
-notify-many-updates = Rivetアプリのアップデート: { $count }件
+notify-one-update = Rivetsoftアプリのアップデート
+notify-many-updates = Rivetsoftアプリのアップデート: { $count }件
 notify-open = 開く
 
 ## The command line: rivet-manager --help. Keep the commands and options as they are; the
@@ -344,7 +344,7 @@ cli-mark-kept = このバージョンを維持中
 cli-running-from = { $version }（{ $path }から実行中）
 cli-from = { $version }（{ $origin }: { $path }）
 cli-list-line = { $id } { $title } インストール済み { $have } 公開 { $out }{ $mark }
-cli-up-to-date = Rivetアプリは最新です。
+cli-up-to-date = Rivetsoftアプリは最新です。
 cli-no-app = rivet-manager: { $name }というアプリはありません（rivet-manager listを参照）
 cli-nothing-to-update = 更新するものはありません。
 cli-not-updated-here = { $app }: ここでは更新しません。{ $why }
@@ -377,8 +377,8 @@ error-make = { $path }を作成できませんでした: { $error }
 
 ## The AI Tools page: what AI assistants can do through rivetctl, one row per tool.
 
-tool-list_apps = Rivetアプリの一覧
-tool-list_apps-about = すべてのRivetアプリについて、インストール済みのものと各チャンネル（stable、alpha、edge）が提供するバージョン、アップデートの有無を示します。
+tool-list_apps = Rivetsoftアプリの一覧
+tool-list_apps-about = Rivetsoftのすべてのアプリについて、インストール済みのものと各チャンネル（stable、alpha、edge）が提供するバージョン、アップデートの有無を示します。
 tool-app_status = アプリの状態
 tool-app_status-about = 1つのRivetアプリについて、インストール済みのものとその場所、チャンネル、各チャンネルが提供するもの、アップデートの有無を示します。
 tool-install_app = アプリをインストール

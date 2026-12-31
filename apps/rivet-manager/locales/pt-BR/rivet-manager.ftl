@@ -37,7 +37,7 @@ key-skip-it = Pular
 
 search-apps = Buscar apps
 doctor-check-again = Verificar de novo
-status-looking = Procurando os apps do Rivet…
+status-looking = Procurando os apps da Rivetsoft…
 status-check-failed = Não foi possível procurar atualizações: { $error }
 status-up-to-date = Tudo está atualizado
 status-pick-apps = Escolha os apps que quiser
@@ -230,8 +230,8 @@ page-accounts = Contas online
 page-updates-about = Quais versões você recebe e quando o Manager procura por elas
 page-appearance-about = A aparência do Rivet Manager
 page-apps-about = Onde ficam os apps que você instala
-page-accounts-about = Contas que todos os apps do Rivet podem usar
-page-tools-about = O que assistentes de IA podem fazer com os apps do Rivet
+page-accounts-about = Contas que os apps da Rivetsoft podem usar
+page-tools-about = O que assistentes de IA podem fazer com os apps da Rivetsoft
 page-keyboard-about = As teclas e o que elas fazem
 
 ## Settings: Updates.
@@ -261,7 +261,7 @@ settings-others-left = Apps instalados de outro jeito, como um pacote ou Flatpak
 
 ## Settings: About.
 
-about-line = Instala e atualiza os apps do Rivet.
+about-line = Instala e atualiza os apps da Rivetsoft.
 about-intro = Mostrar a introdução
 about-releases = Abrir a página de versões
 
@@ -269,7 +269,7 @@ about-releases = Abrir a página de versões
 ## the app in five short steps. Each heading has room for about 32 characters, each body for about 160.
 
 intro-welcome-heading = Oi, eu sou o Rivet
-intro-welcome-body = O Rivet Manager instala os apps do Rivet e os mantém atualizados. Aqui vai o tour rápido.
+intro-welcome-body = O Rivet Manager instala os apps da Rivetsoft e os mantém atualizados. Aqui vai o tour rápido.
 intro-files-heading = Instalar e atualizar
 intro-files-body = Escolha um app na página Apps e clique em Instalar. Quando sai uma versão nova, Atualizar aparece no cartão dele, e o ícone da bandeja avisa você.
 intro-docs-heading = Pergunte ao Doutor
@@ -303,7 +303,7 @@ cloud-check-again = Verificar de novo
 
 tray-looking = Procurando atualizações…
 tray-check-failed = Não foi possível procurar atualizações: { $error }
-tray-up-to-date = Os apps do Rivet estão atualizados
+tray-up-to-date = Os apps da Rivetsoft estão atualizados
 tray-one-ready = Uma atualização está pronta: { $apps }
 tray-many-ready = { $count } atualizações estão prontas: { $apps }
 tray-install-one = Instalar a atualização
@@ -317,7 +317,7 @@ notify-updated = Atualizado
 notify-apps-updated = { $count } apps atualizados
 notify-some-failed = Algumas atualizações não foram instaladas
 notify-one-update = Uma atualização para um app do Rivet
-notify-many-updates = { $count } atualizações para os apps do Rivet
+notify-many-updates = { $count } atualizações para os apps da Rivetsoft
 notify-open = Abrir
 
 ## The command line: rivet-manager --help. Keep the commands and options as they are; the
@@ -353,7 +353,7 @@ cli-mark-kept = mantido nesta versão
 cli-running-from = { $version } (rodando a partir de { $path })
 cli-from = { $version } ({ $origin }: { $path })
 cli-list-line = { $id } { $title } instalado { $have } publicado { $out }{ $mark }
-cli-up-to-date = Os apps do Rivet estão atualizados.
+cli-up-to-date = Os apps da Rivetsoft estão atualizados.
 cli-no-app = rivet-manager: nenhum app chamado { $name } (veja rivet-manager list)
 cli-nothing-to-update = Nada para atualizar.
 cli-not-updated-here = { $app }: não atualizado aqui, { $why }
@@ -386,8 +386,8 @@ error-make = não foi possível criar { $path }: { $error }
 
 ## The AI Tools page: what AI assistants can do through rivetctl, one row per tool.
 
-tool-list_apps = Listar os apps do Rivet
-tool-list_apps-about = Cada app do Rivet, com o que está instalado, a versão que cada canal (stable, alpha, edge) oferece e quais têm atualizações.
+tool-list_apps = Listar os apps da Rivetsoft
+tool-list_apps-about = Cada app da Rivetsoft, com o que está instalado, a versão que cada canal (stable, alpha, edge) oferece e quais têm atualizações.
 tool-app_status = O status de um app
 tool-app_status-about = Um app do Rivet: o que está instalado e onde, o canal dele, o que cada canal oferece e se há uma atualização.
 tool-install_app = Instalar um app

@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Rivet Manager
-Comment=Checks for new versions of the Rivet apps
+Comment=Checks for new versions of Rivetsoft's apps
 Exec=rivet-manager --tray
 Icon=rivet-manager
 Terminal=false

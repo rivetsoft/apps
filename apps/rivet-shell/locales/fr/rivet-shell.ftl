@@ -1132,15 +1132,15 @@ settings-the-new-picture-comes-in-from-the-right-pushing = La nouvelle image arr
 settings-the-new-picture-opens-from-the-middle-in-a-circl = La nouvelle image s’ouvre en cercle depuis le centre.
 settings-style = Style
 settings-retro = Rétro
-settings-glass-draws-the-shell-and-every-rivet-app-on-see = Verre dessine le shell et toutes les apps Rivet sur des surfaces transparentes, au-dessus d’un flou de ce qui se trouve derrière.
+settings-glass-draws-the-shell-and-every-rivet-app-on-see = Verre dessine le shell et les apps Rivetsoft sur des surfaces transparentes, au-dessus d’un flou de ce qui se trouve derrière.
 settings-warm-beige-with-beveled-buttons-and-title-bars = Beige chaud avec des boutons biseautés et des barres de titre qui passent du bleu au bleu canard, comme les bureaux de la fin des années 90.
 settings-glass = Verre
 settings-tint = Teinte
 settings-reduce-transparency = Réduire la transparence
 settings-glowing-buttons = Boutons lumineux
 settings-glowing-buttons-about = Les boutons principaux s’illuminent de votre accent quand vous les pointez, et Supprimer et Retirer en rouge.
-settings-retro-draws-the-shell-and-every-rivet-app-with-q = Rétro dessine le shell et toutes les apps Rivet avec des contours discrets, des ombres nettes et des titres sur étiquettes.
-settings-retro-draws-the-shell-and-every-rivet-app-with-i = Rétro dessine le shell et toutes les apps Rivet avec des contours à l’encre, des ombres nettes et des titres sur étiquettes.
+settings-retro-draws-the-shell-and-every-rivet-app-with-q = Rétro dessine le shell et les apps Rivetsoft avec des contours discrets, des ombres nettes et des titres sur étiquettes.
+settings-retro-draws-the-shell-and-every-rivet-app-with-i = Rétro dessine le shell et les apps Rivetsoft avec des contours à l’encre, des ombres nettes et des titres sur étiquettes.
 settings-other-theme-colors = Autres couleurs du thème
 settings-accent-only = Accent seul
 settings-some = Un peu
@@ -1309,7 +1309,7 @@ set-browser-colors-percent-lighter = { $percent } % plus clair
 
 ## Settings: Burrow Bubble
 
-set-burrow-page-burrow-bubble-is-a-server-you-host-yourself-pair = Burrow Bubble est un serveur que vous hébergez vous-même. Associez-y cet ordinateur pour garder vos apps Rivet identiques sur tous vos appareils.
+set-burrow-page-burrow-bubble-is-a-server-you-host-yourself-pair = Burrow Bubble est un serveur que vous hébergez vous-même. Associez-y cet ordinateur pour garder vos apps Rivetsoft identiques sur tous vos appareils.
 set-burrow-page-save-your-desktop-setup-to-burrow-bubble-then-pu = Enregistrez votre configuration du bureau sur Burrow Bubble, puis récupérez-la sur un autre ordinateur.
 set-burrow-page-open-import-export = Ouvrir Importer / Exporter
 set-burrow-page-notes-calendar-bookmarks-edit-and-terminal-sync = Notes, Calendar, Bookmarks, Edit et Terminal se synchronisent une fois installées.
@@ -1322,8 +1322,8 @@ set-colors-from-the-wallpaper = Depuis le fond d’écran
 set-colors-a-palette = Une palette
 set-colors-an-accent = Un accent
 set-colors-colors-come-from-the-wallpaper-in-the-shell-and = Les couleurs viennent du fond d’écran, dans le shell et toutes les apps qui lisent les couleurs du bureau.
-set-colors-a-ready-made-color-set-for-the-shell-and-every-r = Un jeu de couleurs tout prêt pour le shell et toutes les apps Rivet.
-set-colors-light-or-dark-an-accent-and-a-surface-color-for = Clair ou sombre, un accent et une couleur de surface, pour le shell et toutes les apps Rivet.
+set-colors-a-ready-made-color-set-for-the-shell-and-every-r = Un jeu de couleurs tout prêt pour le shell et les apps Rivetsoft.
+set-colors-light-or-dark-an-accent-and-a-surface-color-for = Clair ou sombre, un accent et une couleur de surface, pour le shell et les apps Rivetsoft.
 set-colors-base = Base
 set-colors-card = Carte
 set-colors-panel = Panneau
@@ -1356,8 +1356,8 @@ set-colors-any-color = N’importe quelle couleur
 set-colors-from-the-accent = Depuis l’accent
 set-colors-screens-picture = Image de { $screen }
 set-colors-screen-shows-the-shared-picture = { $screen } (affiche l’image partagée)
-set-colors-rivet-apps = Apps Rivet
-set-colors-rivet-apps-then-change-color = Les apps Rivet changent alors de couleur avec le fond d’écran, comme le reste du bureau
+set-colors-rivet-apps = Apps Rivetsoft
+set-colors-rivet-apps-then-change-color = Les apps Rivetsoft changent alors de couleur avec le fond d’écran, comme le reste du bureau
 set-colors-couldnt-update-matugens-config = Impossible de mettre à jour la configuration de matugen : { $e }
 
 ## Settings: network and Bluetooth
@@ -1538,7 +1538,7 @@ set-night-other-program = { $program } est en cours d’exécution : l’éclair
 set-icon-pick-icon-theme = Thème d’icônes
 set-icon-pick-used-for-apps-in-the-dock-launcher-panels-and-tr = Utilisé pour les apps du dock, du lanceur, des panneaux et de la zone de notification.
 set-dynamic-icons-on = Icônes sur des tuiles assorties, à vos couleurs
-set-dynamic-icons-hint = Devient le thème d’icônes des apps GTK, Qt et Rivet, et change avec le fond d’écran et la couleur d’accent.
+set-dynamic-icons-hint = Devient le thème d’icônes des apps Rivetsoft et des apps GTK et Qt, et change avec le fond d’écran et la couleur d’accent.
 set-dynamic-icons-shape = Forme
 set-dynamic-icons-finish = Finition
 set-dynamic-icons-strength = Intensité
@@ -1854,7 +1854,7 @@ set-look-opts-radius-pt = { $n } pt
 ## Settings: pages
 
 set-nav-your-picture-and-the-place-the-weather-is-for = Votre compte et votre lieu météo
-set-nav-accounts-every-rivet-app-can-use = Les comptes que toutes les apps Rivet peuvent utiliser
+set-nav-accounts-every-rivet-app-can-use = Les comptes que les apps Rivetsoft peuvent utiliser
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Votre propre serveur, et ce que les apps y synchronisent
 set-nav-your-setup-as-a-profile-export-it-import-one-or = Votre configuration, enregistrée dans un fichier : exportez-la, importez-en une ou gardez-la sur Burrow Bubble
 set-nav-the-desktop-picture-and-how-a-new-one-appears = L’image du bureau et la façon dont une nouvelle apparaît
@@ -3057,7 +3057,7 @@ section-motion = Mouvement
 set-access-high-contrast = Contraste élevé
 set-access-high-contrast-hint = Fonds unis, texte à pleine intensité et un bord autour de chaque contrôle.
 set-access-text-size = Taille du texte
-set-access-text-size-hint = Agrandit le texte dans les apps Rivet, en plus de la taille propre à chaque app.
+set-access-text-size-hint = Agrandit le texte dans les apps Rivetsoft, en plus de la taille propre à chaque app.
 set-access-reduce-motion = Réduire les animations
 set-access-reduce-motion-hint = Les panneaux, menus surgissants et fenêtres apparaissent et partent d’un coup au lieu de glisser, de fondre ou de rebondir.
 find-high-contrast = Contraste élevé

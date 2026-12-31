@@ -1,0 +1,1 @@
+- **Rivetsoft's apps.** The accounts hint now calls the whole set of apps by that name.

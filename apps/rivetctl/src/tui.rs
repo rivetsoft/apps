@@ -962,7 +962,7 @@ fn draw(f: &mut Frame, ui: &Ui) {
     let mut head = vec![
         Span::styled(" rivetctl ", accent()),
         Span::raw(format!(
-            " The Rivet apps   Channel: {}",
+            " Rivetsoft's apps   Channel: {}",
             channel::default().name()
         )),
     ];

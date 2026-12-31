@@ -2,7 +2,7 @@
 Type=Application
 Name=Rivet CLI
 GenericName=App Developer Tool
-Comment=The rivet command: make, run, check, picture, bundle and release Rivet apps
+Comment=The rivet command: make, run, check, picture, bundle and release Rivetsoft apps
 Exec=rivet
 Icon=rivet-cli
 Terminal=true

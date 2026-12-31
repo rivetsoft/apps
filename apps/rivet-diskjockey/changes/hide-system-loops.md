@@ -1,0 +1,1 @@
+- **Drives shows your drives.** Snap packages, the system's loop devices and swap are left out. Disk images you attach yourself are listed under Images.

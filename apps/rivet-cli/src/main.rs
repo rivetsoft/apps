@@ -21,7 +21,7 @@ use project::{Mode, Platform, Project, Workspace, sh_quote};
 pub type Result<T> = std::result::Result<T, String>;
 
 const HELP: &str = "\
-rivet: make, run, check, picture, bundle and release Rivet apps
+rivet: make, run, check, picture, bundle and release Rivetsoft apps
 
 Usage: rivet <command> [APP] [options]
 

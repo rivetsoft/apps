@@ -30,7 +30,7 @@ use serde_json::{Value, json};
 
 use crate::apps::{self, Done, World};
 
-const INSTRUCTIONS: &str = "Tools for the Rivet apps on this computer (a file manager, editor, terminal, notes and more, from github.com/rivetsoft/apps). Use list_apps or app_status to see what is installed and what each channel offers. An app kept at a version (pinned) is never updated until pin_app lets it go. install_app, update_apps, pin_app, remove_app, install_plugin, turn_plugin and remove_plugin change the computer: call them first without confirm to see what they would do, tell the person, and call again with confirm set to true only once they agree. Apps are installed for this user alone, in ~/.local/bin. Softcore, the compositor, also goes on the login screen, which shows the person a password window; if they decline, install_app again tries again. Plugins add to Rivet Notes, Edit and Files (list_plugins); they're off until turned on, and one that's on runs as the person. The tools named for an app (notes_search, files_list, calendar_list_events) are that installed app's own: they work with its files whether its window is open or not, and one that changes something asks the person first.";
+const INSTRUCTIONS: &str = "Tools for Rivetsoft's apps on this computer (a file manager, editor, terminal, notes and more, from github.com/rivetsoft/apps). Use list_apps or app_status to see what is installed and what each channel offers. An app kept at a version (pinned) is never updated until pin_app lets it go. install_app, update_apps, pin_app, remove_app, install_plugin, turn_plugin and remove_plugin change the computer: call them first without confirm to see what they would do, tell the person, and call again with confirm set to true only once they agree. Apps are installed for this user alone, in ~/.local/bin. Softcore, the compositor, also goes on the login screen, which shows the person a password window; if they decline, install_app again tries again. Plugins add to Rivet Notes, Edit and Files (list_plugins); they're off until turned on, and one that's on runs as the person. The tools named for an app (notes_search, files_list, calendar_list_events) are that installed app's own: they work with its files whether its window is open or not, and one that changes something asks the person first.";
 
 fn flag(args: &Value, k: &str) -> bool {
     args.get(k).and_then(Value::as_bool).unwrap_or(false)
@@ -431,7 +431,7 @@ const CALL_LIMIT: Duration = Duration::from_secs(120);
 /// The person's switches for rivetctl's own tools (None) or for the app with this program.
 type SwitchesOf = Box<dyn Fn(Option<&str>) -> Switches + Sync>;
 
-/// rivetctl as the controller: its own tools, and the tools of the Rivet apps installed here,
+/// rivetctl as the controller: its own tools, and the tools of Rivetsoft's apps installed here,
 /// named for each app (`notes_search`), listed and called through each app's own tool server.
 pub struct Controller {
     apps: Vec<Target<'static>>,
@@ -490,7 +490,7 @@ impl Provider for Controller {
     fn about(&self) -> About {
         About {
             name: "rivetctl".into(),
-            title: "Rivet apps".into(),
+            title: "Rivetsoft's apps".into(),
             version: env!("CARGO_PKG_VERSION").into(),
             instructions: INSTRUCTIONS.into(),
         }

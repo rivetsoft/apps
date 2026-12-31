@@ -503,7 +503,7 @@ prefs-follow-desktop-colors = Follow desktop colors
 prefs-no-color-file = No desktop color file found
 # matugen is a program that makes colors from the wallpaper; keep its name.
 prefs-add-matugen = Add Template to matugen
-prefs-add-matugen-tip = Rivet apps then change color with the wallpaper.
+prefs-add-matugen-tip = Rivetsoft's apps then change color with the wallpaper.
 prefs-matugen-failed = Could not update matugen's config: { $error }
 prefs-copy-template = Copy Template
 prefs-copy-template-tip = Copy the matugen template text

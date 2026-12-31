@@ -2162,7 +2162,7 @@ mod tests {
             more: true,
             slots,
         };
-        let long = "The rivet command: make, run, check, picture, bundle and release Rivet apps, and then some more words.";
+        let long = "The rivet command: make, run, check, picture, bundle and release Rivetsoft apps, and then some more words.";
         vec![
             card("Rivet Calendar With A Long Name", true, long, "The login screen starts a different Rivet Calendar", Some(("Installed", "Dec 16, 2025 build")), vec![Slot::Button("Add to Login Screen".into(), true), Slot::Button("Switch to 0.6.0".into(), true)]),
             card("Rivet Files", false, "The file manager your friends will want", "", Some(("Installed", "0.5.1")), vec![Slot::Button("Open".into(), true), Slot::Button("Update to 0.6.0".into(), true)]),
@@ -2170,7 +2170,7 @@ mod tests {
             card("Rivet Notes", false, "Markdown notes", "Remove Rivet Notes? Its settings and your files stay.", Some(("Installed", "0.6.0")), vec![Slot::Button("Cancel".into(), true), Slot::Danger("Remove".into())]),
             card("Rivet Vice", true, long, "Released Dec 17 · 7.3 MB", Some(("Available", "0.6.0")), vec![Slot::Progress("Downloading 3.9 of 9.0 MB".into(), 0.4)]),
             card("Rivet Recap", false, "Record meetings", "Not released yet", None, vec![Slot::Text("Build it from source for now (see the README)".into())]),
-            card("Rivet Manager", false, "Install and update the Rivet apps", "", Some(("Installed", "0.6.0")), vec![]),
+            card("Rivet Manager", false, "Install and update Rivetsoft's apps", "", Some(("Installed", "0.6.0")), vec![]),
         ]
     }
 

@@ -676,17 +676,23 @@ impl App {
 
     fn sidebar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         sidebar::heading(ui, t!("sidebar-drives"));
-        for d in &self.found.disks {
+        self.disk_rows(ui, ctx, false);
+        sidebar::heading(ui, t!("sidebar-images"));
+        self.disk_rows(ui, ctx, true);
+        let icon = self.icons.symbol(ctx, &["media-flash-symbolic", "document-save-symbolic"], 16.0);
+        if sidebar::row(ui, icon.as_ref(), t!("write-title"), "", self.show == Show::Write).clicked() {
+            self.show = Show::Write;
+        }
+    }
+
+    /// The sidebar's rows for the attached images, or for the drives.
+    fn disk_rows(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, images: bool) {
+        for d in self.found.disks.iter().filter(|d| d.is_loop() == images) {
             let icon = self.icons.symbol(ctx, disk_icon(d), 16.0);
             let chosen = self.show == Show::Drive(d.device.clone());
             if sidebar::row(ui, icon.as_ref(), &title(d), &size(d.size), chosen).on_hover_text(title(d)).clicked() {
                 self.show = Show::Drive(d.device.clone());
             }
-        }
-        sidebar::heading(ui, t!("sidebar-images"));
-        let icon = self.icons.symbol(ctx, &["media-flash-symbolic", "document-save-symbolic"], 16.0);
-        if sidebar::row(ui, icon.as_ref(), t!("write-title"), "", self.show == Show::Write).clicked() {
-            self.show = Show::Write;
         }
     }
 

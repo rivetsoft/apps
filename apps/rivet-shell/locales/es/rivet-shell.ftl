@@ -1132,15 +1132,15 @@ settings-the-new-picture-comes-in-from-the-right-pushing = La imagen nueva entra
 settings-the-new-picture-opens-from-the-middle-in-a-circl = La imagen nueva se abre desde el centro en un círculo.
 settings-style = Estilo
 settings-retro = Retro
-settings-glass-draws-the-shell-and-every-rivet-app-on-see = Cristal dibuja el shell y todas las apps de Rivet sobre superficies transparentes, con lo que hay detrás desenfocado.
+settings-glass-draws-the-shell-and-every-rivet-app-on-see = Cristal dibuja el shell y las apps de Rivetsoft sobre superficies transparentes, con lo que hay detrás desenfocado.
 settings-warm-beige-with-beveled-buttons-and-title-bars = Beige cálido con botones biselados y barras de título que pasan de azul a verde azulado, como los escritorios de finales de los 90.
 settings-glass = Cristal
 settings-tint = Tinte
 settings-reduce-transparency = Reducir la transparencia
 settings-glowing-buttons = Botones que brillan
 settings-glowing-buttons-about = Los botones principales brillan con tu acento al señalarlos, y Eliminar y Quitar brillan en rojo.
-settings-retro-draws-the-shell-and-every-rivet-app-with-q = Retro dibuja el shell y todas las apps de Rivet con contornos discretos, sombras duras y títulos en etiquetas.
-settings-retro-draws-the-shell-and-every-rivet-app-with-i = Retro dibuja el shell y todas las apps de Rivet con contornos de tinta, sombras duras y títulos en etiquetas.
+settings-retro-draws-the-shell-and-every-rivet-app-with-q = Retro dibuja el shell y las apps de Rivetsoft con contornos discretos, sombras duras y títulos en etiquetas.
+settings-retro-draws-the-shell-and-every-rivet-app-with-i = Retro dibuja el shell y las apps de Rivetsoft con contornos de tinta, sombras duras y títulos en etiquetas.
 settings-other-theme-colors = Otros colores del tema
 settings-accent-only = Solo acento
 settings-some = Algo
@@ -1309,7 +1309,7 @@ set-browser-colors-percent-lighter = { $percent } % más claro
 
 ## Settings: Burrow Bubble
 
-set-burrow-page-burrow-bubble-is-a-server-you-host-yourself-pair = Burrow Bubble es un servidor que alojas tú mismo. Vincula este equipo con él para que tus apps de Rivet sean iguales en todos tus dispositivos.
+set-burrow-page-burrow-bubble-is-a-server-you-host-yourself-pair = Burrow Bubble es un servidor que alojas tú mismo. Vincula este equipo con él para que tus apps de Rivetsoft sean iguales en todos tus dispositivos.
 set-burrow-page-save-your-desktop-setup-to-burrow-bubble-then-pu = Guarda la configuración de tu escritorio en Burrow Bubble y descárgala en otro equipo.
 set-burrow-page-open-import-export = Abrir Importar / Exportar
 set-burrow-page-notes-calendar-bookmarks-edit-and-terminal-sync = Notes, Calendar, Bookmarks, Edit y Terminal se sincronizan una vez instaladas.
@@ -1322,8 +1322,8 @@ set-colors-from-the-wallpaper = Del fondo de pantalla
 set-colors-a-palette = Una paleta
 set-colors-an-accent = Un acento
 set-colors-colors-come-from-the-wallpaper-in-the-shell-and = Los colores salen del fondo de pantalla, en el shell y en todas las apps que leen los colores del escritorio.
-set-colors-a-ready-made-color-set-for-the-shell-and-every-r = Un conjunto de colores ya hecho para el shell y todas las apps de Rivet.
-set-colors-light-or-dark-an-accent-and-a-surface-color-for = Claro u oscuro, un acento y un color de superficie, para el shell y todas las apps de Rivet.
+set-colors-a-ready-made-color-set-for-the-shell-and-every-r = Un conjunto de colores ya hecho para el shell y las apps de Rivetsoft.
+set-colors-light-or-dark-an-accent-and-a-surface-color-for = Claro u oscuro, un acento y un color de superficie, para el shell y las apps de Rivetsoft.
 set-colors-base = Base
 set-colors-card = Tarjeta
 set-colors-panel = Panel
@@ -1356,8 +1356,8 @@ set-colors-any-color = Cualquier color
 set-colors-from-the-accent = A partir del acento
 set-colors-screens-picture = Imagen de { $screen }
 set-colors-screen-shows-the-shared-picture = { $screen } (muestra la imagen compartida)
-set-colors-rivet-apps = Apps de Rivet
-set-colors-rivet-apps-then-change-color = Así las apps de Rivet cambian de color con el fondo de pantalla, como el resto del escritorio
+set-colors-rivet-apps = Apps de Rivetsoft
+set-colors-rivet-apps-then-change-color = Así las apps de Rivetsoft cambian de color con el fondo de pantalla, como el resto del escritorio
 set-colors-couldnt-update-matugens-config = No se pudo actualizar la configuración de matugen: { $e }
 
 ## Settings: network and Bluetooth
@@ -1538,7 +1538,7 @@ set-night-other-program = { $program } se está ejecutando, así que la luz noct
 set-icon-pick-icon-theme = Tema de iconos
 set-icon-pick-used-for-apps-in-the-dock-launcher-panels-and-tr = Se usa para las apps del dock, el lanzador, los paneles y la bandeja.
 set-dynamic-icons-on = Iconos en mosaicos a juego, con tus colores
-set-dynamic-icons-hint = Se convierte en el tema de iconos de las apps GTK, Qt y Rivet, y cambia con el fondo y el color de acento.
+set-dynamic-icons-hint = Se convierte en el tema de iconos de las apps de Rivetsoft y de las apps GTK y Qt, y cambia con el fondo y el color de acento.
 set-dynamic-icons-shape = Forma
 set-dynamic-icons-finish = Acabado
 set-dynamic-icons-strength = Intensidad
@@ -1854,7 +1854,7 @@ set-look-opts-radius-pt = { $n } pt
 ## Settings: pages
 
 set-nav-your-picture-and-the-place-the-weather-is-for = Tu cuenta y tu ubicación para el tiempo
-set-nav-accounts-every-rivet-app-can-use = Cuentas que pueden usar todas las apps de Rivet
+set-nav-accounts-every-rivet-app-can-use = Cuentas que pueden usar las apps de Rivetsoft
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Tu propio servidor y lo que las apps sincronizan con él
 set-nav-your-setup-as-a-profile-export-it-import-one-or = Tu configuración, guardada en un archivo: expórtala, importa una o guárdala en Burrow Bubble
 set-nav-the-desktop-picture-and-how-a-new-one-appears = La imagen del escritorio y cómo aparece una nueva
@@ -3058,7 +3058,7 @@ section-motion = Movimiento
 set-access-high-contrast = Alto contraste
 set-access-high-contrast-hint = Fondos lisos, texto con toda su fuerza y un borde en cada control.
 set-access-text-size = Tamaño del texto
-set-access-text-size-hint = Agranda el texto en las apps de Rivet, además del tamaño propio de cada app.
+set-access-text-size-hint = Agranda el texto en las apps de Rivetsoft, además del tamaño propio de cada app.
 set-access-reduce-motion = Reducir movimiento
 set-access-reduce-motion-hint = Paneles, ventanas emergentes y ventanas aparecen y se van al instante en vez de deslizarse, fundirse o rebotar.
 find-high-contrast = Alto contraste

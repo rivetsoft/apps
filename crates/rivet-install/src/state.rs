@@ -426,6 +426,7 @@ mod tests {
             }
             // Installed for everyone by its own install.sh: never offered, held apps or not.
             assert!(!ids(c).contains(&"greeter".to_string()), "greeter on {c:?}");
+            assert!(!ids(c).contains(&"lockbox".to_string()), "lockbox on {c:?}");
         }
         assert!(
             !catalog::discovered(&[], true)

@@ -1,0 +1,1 @@
+- **Rivetsoft's apps.** The color tip in Preferences now calls them by that name.

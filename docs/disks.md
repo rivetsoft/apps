@@ -20,6 +20,21 @@ UDisks2 over the system bus (`GetManagedObjects`), every two seconds on a thread
 `lsblk` lists the drives and nothing can be changed. Health is UDisks' last SMART reading; the app
 never starts a test or wakes a drive for one.
 
+## What's listed
+
+Drives lists internal disks, USB sticks, memory cards and optical drives. Images lists the disk
+images the person attached (a loop device whose UDisks `SetupByUID` is theirs). Left out
+(`Disk::hidden`):
+
+- A snap's loop device: its file is under `/var/lib/snapd`, or it's mounted under `/snap` or
+  `/var/lib/snapd/snap`.
+- Any other loop device the person didn't attach, when UDisks marks it `HintIgnore` or
+  `HintSystem`.
+- A disk UDisks marks `HintIgnore`, and an internal disk that's swap from end to end. zram has no
+  drive behind it and is never listed.
+
+A hidden device still counts in what's in use below.
+
 ## What may be erased
 
 A disk is offered for writing or formatting only if all of these hold:
@@ -91,8 +106,8 @@ Images are copied byte for byte. Linux installers boot that way; Windows install
 ignored test that writes, verifies, formats, mounts and renames on it through UDisks, then removes
 it. It needs sudo. The test refuses anything but a loop device over its own file.
 
-`RIVET_DISKJOCKEY_LOOP=1` offers loop devices as targets in the window, for trying the app against
-a file. They're refused otherwise.
+`RIVET_DISKJOCKEY_LOOP=1` lists loop devices made with `sudo losetup` and offers loop devices as
+targets in the window, for trying the app against a file. They're refused otherwise.
 
 Eject and power off need a real drive, which the test doesn't touch. Unplugging partway isn't
 simulated either; the error mapping has a unit test.

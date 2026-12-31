@@ -37,7 +37,7 @@ key-skip-it = 跳过
 
 search-apps = 搜索应用
 doctor-check-again = 重新检查
-status-looking = 正在查找 Rivet 应用…
+status-looking = 正在查找 Rivetsoft 应用…
 status-check-failed = 无法检查更新：{ $error }
 status-up-to-date = 全部已是最新
 status-pick-apps = 选择你想要的应用
@@ -221,8 +221,8 @@ page-accounts = 在线账户
 page-updates-about = 获取哪些版本，以及 Manager 何时检查
 page-appearance-about = Rivet Manager 的外观
 page-apps-about = 安装的应用存放在哪里
-page-accounts-about = 所有 Rivet 应用都能使用的账户
-page-tools-about = AI 助手可以对 Rivet 应用做什么
+page-accounts-about = Rivetsoft 应用都能使用的账户
+page-tools-about = AI 助手可以对 Rivetsoft 应用做什么
 page-keyboard-about = 按键及其功能
 
 ## Settings: Updates.
@@ -252,7 +252,7 @@ settings-others-left = 以其他方式（如软件包或 Flatpak）安装的应�
 
 ## Settings: About.
 
-about-line = 安装和更新 Rivet 应用。
+about-line = 安装和更新 Rivetsoft 应用。
 about-intro = 显示介绍
 about-releases = 打开发布页面
 
@@ -260,7 +260,7 @@ about-releases = 打开发布页面
 ## the app in five short steps. Each heading has room for about 32 characters, each body for about 160.
 
 intro-welcome-heading = 你好，我是 Rivet
-intro-welcome-body = Rivet Manager 用来安装 Rivet 应用并保持更新。下面带你快速看一遍。
+intro-welcome-body = Rivet Manager 用来安装 Rivetsoft 应用并保持更新。下面带你快速看一遍。
 intro-files-heading = 安装和更新
 intro-files-body = 在“应用”页面选择一个应用，然后选择“安装”。有新版本时，卡片上会出现“更新”，托盘图标也会提醒你。
 intro-docs-heading = 问问诊断
@@ -294,7 +294,7 @@ cloud-check-again = 重新检查
 
 tray-looking = 正在检查更新…
 tray-check-failed = 无法检查更新：{ $error }
-tray-up-to-date = Rivet 应用已是最新
+tray-up-to-date = Rivetsoft 应用已是最新
 tray-one-ready = 有 1 个更新可用：{ $apps }
 tray-many-ready = { $count } 个更新可用：{ $apps }
 tray-install-one = 安装更新
@@ -307,8 +307,8 @@ tray-updating = 正在更新 { $app }…
 notify-updated = 已更新
 notify-apps-updated = 已更新 { $count } 个应用
 notify-some-failed = 部分更新未能安装
-notify-one-update = 有 1 个 Rivet 应用更新
-notify-many-updates = 有 { $count } 个 Rivet 应用更新
+notify-one-update = 有 1 个 Rivetsoft 应用更新
+notify-many-updates = 有 { $count } 个 Rivetsoft 应用更新
 notify-open = 打开
 
 ## The command line: rivet-manager --help. Keep the commands and options as they are; the
@@ -344,7 +344,7 @@ cli-mark-kept = 保持在此版本
 cli-running-from = { $version }（从 { $path } 运行）
 cli-from = { $version }（{ $origin }：{ $path }）
 cli-list-line = { $id } { $title } 已安装 { $have } 已发布 { $out }{ $mark }
-cli-up-to-date = Rivet 应用已是最新。
+cli-up-to-date = Rivetsoft 应用已是最新。
 cli-no-app = rivet-manager：没有名为 { $name } 的应用（参见 rivet-manager list）
 cli-nothing-to-update = 没有需要更新的内容。
 cli-not-updated-here = { $app }：不在此处更新，{ $why }
@@ -377,8 +377,8 @@ error-make = 无法创建 { $path }：{ $error }
 
 ## The AI Tools page: what AI assistants can do through rivetctl, one row per tool.
 
-tool-list_apps = 列出 Rivet 应用
-tool-list_apps-about = 所有 Rivet 应用，包括已安装的内容、各通道（stable、alpha、edge）提供的版本，以及哪些有更新。
+tool-list_apps = 列出 Rivetsoft 应用
+tool-list_apps-about = 所有 Rivetsoft 应用，包括已安装的内容、各通道（stable、alpha、edge）提供的版本，以及哪些有更新。
 tool-app_status = 单个应用的状态
 tool-app_status-about = 一个 Rivet 应用：已安装的内容和位置、其通道、各通道提供的版本，以及是否有更新。
 tool-install_app = 安装应用

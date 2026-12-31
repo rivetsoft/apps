@@ -29,7 +29,7 @@ fn sample() -> Startup {
     Startup::listing(vec![
         e("backup.desktop", "Back up photos", "", "system-run", false, true),
         e("nm-applet.desktop", "Network", "Manage your network connections", "nm-device-wireless", true, false),
-        e("rivet-manager-tray.desktop", "Rivet Manager", "Looks for new versions of the Rivet apps", "rivet-manager", true, true),
+        e("rivet-manager-tray.desktop", "Rivet Manager", "Checks for new versions of Rivetsoft's apps", "rivet-manager", true, true),
         e("syncthing-start.desktop", "Syncthing", "Keeps your folders in step", "syncthing", true, false),
     ])
 }

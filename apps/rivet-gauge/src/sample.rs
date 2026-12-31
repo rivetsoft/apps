@@ -125,7 +125,7 @@ pub fn startup() -> crate::startup::Startup {
     let e = |file: &str, name: &str, comment: &str, on: bool| crate::startup::Entry { file: file.into(), name: name.into(), comment: comment.into(), on, path: file.into(), ..Default::default() };
     crate::startup::Startup::listing(vec![
         e("nm-applet.desktop", "Network", "Manage your network connections", true),
-        e("rivet-manager.desktop", "Rivet Manager", "Keep the Rivet apps up to date", true),
+        e("rivet-manager.desktop", "Rivet Manager", "Install and update Rivetsoft's apps, with a tray icon for what's new", true),
         e("rivet-recap.desktop", "Rivet Recap", "Record meetings with notes", false),
         e("syncthing-start.desktop", "Syncthing", "Start Syncthing", true),
         e("xdg-user-dirs.desktop", "User folders update", "Update common folders names to match current locale", true),

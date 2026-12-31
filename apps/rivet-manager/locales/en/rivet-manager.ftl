@@ -48,7 +48,7 @@ key-skip-it = Skip it
 search-apps = Search apps
 # The Doctor view's button that looks at the computer again.
 doctor-check-again = Check Again
-status-looking = Looking for the Rivet apps…
+status-looking = Looking for Rivetsoft's apps…
 # $error is why, as a clause in lower case ("couldn't reach GitHub").
 status-check-failed = Couldn't look for updates: { $error }
 status-up-to-date = Everything is up to date
@@ -298,8 +298,8 @@ page-accounts = Online Accounts
 page-updates-about = Which versions you get, and when Manager looks for them
 page-appearance-about = How Rivet Manager looks
 page-apps-about = Where the apps you install are kept
-page-accounts-about = Accounts every Rivet app can use
-page-tools-about = What AI assistants can do with the Rivet apps
+page-accounts-about = Accounts Rivetsoft's apps can use
+page-tools-about = What AI assistants can do with Rivetsoft's apps
 page-keyboard-about = Keys and what they do
 
 ## Settings: Updates.
@@ -334,7 +334,7 @@ settings-others-left = Apps installed some other way, such as a package or Flatp
 
 ## Settings: About.
 
-about-line = Installs and updates the Rivet apps.
+about-line = Installs and updates Rivetsoft's apps.
 about-intro = Show the Introduction
 about-releases = Open the Releases Page
 
@@ -343,7 +343,7 @@ about-releases = Open the Releases Page
 
 # Rivet is the mascot's name and the name of the apps. Keep it a friendly hello in his own voice.
 intro-welcome-heading = Hello, I'm Rivet
-intro-welcome-body = Rivet Manager installs the Rivet apps and keeps them up to date. Here's the short tour.
+intro-welcome-body = Rivet Manager installs Rivetsoft's apps and keeps them up to date. Here's the short tour.
 intro-files-heading = Install and update
 # Install and Update are buttons on the Apps page; use their words.
 intro-files-body = Pick an app on the Apps page and choose Install. When a new version is out, Update shows on its card, and the tray icon lets you know.
@@ -385,7 +385,7 @@ cloud-check-again = Check Again
 
 tray-looking = Looking for updates…
 tray-check-failed = Couldn't look for updates: { $error }
-tray-up-to-date = The Rivet apps are up to date
+tray-up-to-date = Rivetsoft's apps are up to date
 # $apps is the update, such as "Rivet Files 0.7.0".
 tray-one-ready = An update is ready: { $apps }
 # $apps is a list such as "Rivet Files 0.7.0, Rivet Notes 0.2.0".
@@ -403,7 +403,7 @@ notify-updated = Updated
 notify-apps-updated = { $count } apps updated
 notify-some-failed = Some updates didn't install
 notify-one-update = An update for a Rivet app
-notify-many-updates = { $count } updates for the Rivet apps
+notify-many-updates = { $count } updates for Rivetsoft's apps
 # The notification's button.
 notify-open = Open
 
@@ -447,7 +447,7 @@ cli-from = { $version } ({ $origin }: { $path })
 # One line of rivet-manager list. $id and $title are already padded with spaces to line up;
 # keep "installed" and "released" short.
 cli-list-line = { $id } { $title } installed { $have } released { $out }{ $mark }
-cli-up-to-date = The Rivet apps are up to date.
+cli-up-to-date = Rivetsoft's apps are up to date.
 # $name is what was typed.
 cli-no-app = rivet-manager: no app called { $name } (see rivet-manager list)
 cli-nothing-to-update = Nothing to update.
@@ -485,8 +485,8 @@ error-make = couldn't make { $path }: { $error }
 
 ## The AI Tools page: what AI assistants can do through rivetctl, one row per tool.
 
-tool-list_apps = List the Rivet apps
-tool-list_apps-about = Every Rivet app, with what is installed and the version each channel (stable, alpha, edge) offers, and which have updates.
+tool-list_apps = List Rivetsoft's apps
+tool-list_apps-about = Each of Rivetsoft's apps, with what is installed and the version each channel (stable, alpha, edge) offers, and which have updates.
 tool-app_status = One app's status
 tool-app_status-about = One Rivet app: what is installed and where, its channel, what each channel offers and whether there is an update.
 tool-install_app = Install an app

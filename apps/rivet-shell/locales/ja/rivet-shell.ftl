@@ -1076,15 +1076,15 @@ settings-the-new-picture-comes-in-from-the-right-pushing = 新しい画像が右
 settings-the-new-picture-opens-from-the-middle-in-a-circl = 新しい画像が中央から円形に広がります。
 settings-style = スタイル
 settings-retro = レトロ
-settings-glass-draws-the-shell-and-every-rivet-app-on-see = グラスは、シェルとすべてのRivetアプリを、背後をぼかした半透明の面で表示します。
+settings-glass-draws-the-shell-and-every-rivet-app-on-see = グラスは、シェルとRivetsoftのアプリを、背後をぼかした半透明の面で表示します。
 settings-warm-beige-with-beveled-buttons-and-title-bars = 温かみのあるベージュに、立体的なボタンと青から青緑へ変わるタイトルバー。90年代後半のデスクトップ風です。
 settings-glass = グラス
 settings-tint = 色合い
 settings-reduce-transparency = 透明度を下げる
 settings-glowing-buttons = ボタンを光らせる
 settings-glowing-buttons-about = ポインターを重ねると、主なボタンはあなたのアクセントで、削除と取り除くは赤で光ります。
-settings-retro-draws-the-shell-and-every-rivet-app-with-q = レトロは、シェルとすべてのRivetアプリを、控えめな輪郭線、くっきりした影、タグ付きの見出しで表示します。
-settings-retro-draws-the-shell-and-every-rivet-app-with-i = レトロは、シェルとすべてのRivetアプリを、インクの輪郭線、くっきりした影、タグ付きの見出しで表示します。
+settings-retro-draws-the-shell-and-every-rivet-app-with-q = レトロは、シェルとRivetsoftのアプリを、控えめな輪郭線、くっきりした影、タグ付きの見出しで表示します。
+settings-retro-draws-the-shell-and-every-rivet-app-with-i = レトロは、シェルとRivetsoftのアプリを、インクの輪郭線、くっきりした影、タグ付きの見出しで表示します。
 settings-other-theme-colors = テーマのほかの色
 settings-accent-only = アクセントのみ
 settings-some = 一部
@@ -1253,7 +1253,7 @@ set-browser-colors-percent-lighter = { $percent }%明るく
 
 ## Settings: Burrow Bubble
 
-set-burrow-page-burrow-bubble-is-a-server-you-host-yourself-pair = Burrow Bubbleは自分で運用するサーバーです。このコンピューターをペアリングすると、どのデバイスでもRivetアプリを同じ状態に保てます。
+set-burrow-page-burrow-bubble-is-a-server-you-host-yourself-pair = Burrow Bubbleは自分で運用するサーバーです。このコンピューターをペアリングすると、どのデバイスでもRivetsoftアプリを同じ状態に保てます。
 set-burrow-page-save-your-desktop-setup-to-burrow-bubble-then-pu = デスクトップの設定をBurrow Bubbleに保存し、別のコンピューターで取り込めます。
 set-burrow-page-open-import-export = インポート/エクスポートを開く
 set-burrow-page-notes-calendar-bookmarks-edit-and-terminal-sync = Notes、Calendar、Bookmarks、Edit、Terminalは、インストールすると同期されます。
@@ -1266,8 +1266,8 @@ set-colors-from-the-wallpaper = 壁紙から
 set-colors-a-palette = パレット
 set-colors-an-accent = アクセント
 set-colors-colors-come-from-the-wallpaper-in-the-shell-and = シェルと、デスクトップの色を読み込むすべてのアプリで、壁紙から色を作ります。
-set-colors-a-ready-made-color-set-for-the-shell-and-every-r = シェルとすべてのRivetアプリ用の、既成の配色です。
-set-colors-light-or-dark-an-accent-and-a-surface-color-for = シェルとすべてのRivetアプリ用に、ライトかダーク、アクセント、面の色を選びます。
+set-colors-a-ready-made-color-set-for-the-shell-and-every-r = シェルとRivetsoftのアプリ用の、既成の配色です。
+set-colors-light-or-dark-an-accent-and-a-surface-color-for = シェルとRivetsoftのアプリ用に、ライトかダーク、アクセント、面の色を選びます。
 set-colors-base = ベース
 set-colors-card = カード
 set-colors-panel = パネル
@@ -1300,8 +1300,8 @@ set-colors-any-color = 任意の色
 set-colors-from-the-accent = アクセントから
 set-colors-screens-picture = { $screen }の画像
 set-colors-screen-shows-the-shared-picture = { $screen }（共通の画像を表示）
-set-colors-rivet-apps = Rivetアプリ
-set-colors-rivet-apps-then-change-color = Rivetアプリも、デスクトップのほかの部分と同じく壁紙に合わせて色が変わります
+set-colors-rivet-apps = Rivetsoftアプリ
+set-colors-rivet-apps-then-change-color = Rivetsoftアプリも、デスクトップのほかの部分と同じく壁紙に合わせて色が変わります
 set-colors-couldnt-update-matugens-config = matugenの設定を更新できませんでした: { $e }
 
 ## Settings: network and Bluetooth
@@ -1479,7 +1479,7 @@ set-night-other-program = { $program } が実行中のため、夜間モード�
 set-icon-pick-icon-theme = アイコンテーマ
 set-icon-pick-used-for-apps-in-the-dock-launcher-panels-and-tr = ドック、ランチャー、パネル、トレイのアプリに使われます。
 set-dynamic-icons-on = おそろいのタイルにアイコンを、自分の色で
-set-dynamic-icons-hint = GTK、Qt、Rivet のアプリのアイコンテーマになり、壁紙とアクセントに合わせて変わります。
+set-dynamic-icons-hint = Rivetsoft、GTK、Qt のアプリのアイコンテーマになり、壁紙とアクセントに合わせて変わります。
 set-dynamic-icons-shape = 形
 set-dynamic-icons-finish = 仕上げ
 set-dynamic-icons-strength = 強さ
@@ -1789,7 +1789,7 @@ set-look-opts-radius-pt = { $n } pt
 ## Settings: pages
 
 set-nav-your-picture-and-the-place-the-weather-is-for = アカウントと天気の場所
-set-nav-accounts-every-rivet-app-can-use = すべてのRivetアプリで使えるアカウント
+set-nav-accounts-every-rivet-app-can-use = Rivetsoftのアプリで使えるアカウント
 set-nav-your-own-server-and-what-the-apps-sync-with-it = 自分のサーバーと、アプリが同期する内容
 set-nav-your-setup-as-a-profile-export-it-import-one-or = ファイルに保存した構成: エクスポート、インポート、またはBurrow Bubbleに保存します
 set-nav-the-desktop-picture-and-how-a-new-one-appears = デスクトップの画像と、新しい画像の切り替え方
@@ -2981,7 +2981,7 @@ section-motion = 動き
 set-access-high-contrast = ハイコントラスト
 set-access-high-contrast-hint = 無地の背景、最大の濃さの文字、すべてのコントロールに枠線。
 set-access-text-size = 文字サイズ
-set-access-text-size-hint = 各アプリのサイズに加えて、Rivet アプリの文字を大きくします。
+set-access-text-size-hint = 各アプリのサイズに加えて、Rivetsoft アプリの文字を大きくします。
 set-access-reduce-motion = 視差効果を減らす
 set-access-reduce-motion-hint = パネル、ポップアップ、ウインドウがスライド・フェード・バウンドせずにすぐ表示・消去されます。
 find-high-contrast = ハイコントラスト

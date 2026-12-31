@@ -1200,7 +1200,7 @@ settings-the-new-picture-comes-in-from-the-right-pushing = The new picture comes
 settings-the-new-picture-opens-from-the-middle-in-a-circl = The new picture opens from the middle in a circle.
 settings-style = Style
 settings-retro = Retro
-settings-glass-draws-the-shell-and-every-rivet-app-on-see = Glass draws the shell and every Rivet app on see-through surfaces over a blur of what's behind.
+settings-glass-draws-the-shell-and-every-rivet-app-on-see = Glass draws the shell and Rivetsoft's apps on see-through surfaces over a blur of what's behind.
 settings-warm-beige-with-beveled-buttons-and-title-bars = Warm beige with beveled buttons and title bars that fade from blue to teal, after the desktops of the late 90s.
 settings-glass = Glass
 settings-tint = Tint
@@ -1209,8 +1209,8 @@ settings-reduce-transparency = Reduce transparency
 settings-glowing-buttons = Glowing buttons
 # Small line under it. Delete and Remove are button names: use the apps' own words for them.
 settings-glowing-buttons-about = Main buttons glow in your accent when you point at them, and Delete and Remove glow red.
-settings-retro-draws-the-shell-and-every-rivet-app-with-q = Retro draws the shell and every Rivet app with quiet outlines, hard shadows and headings on tags.
-settings-retro-draws-the-shell-and-every-rivet-app-with-i = Retro draws the shell and every Rivet app with ink outlines, hard shadows and headings on tags.
+settings-retro-draws-the-shell-and-every-rivet-app-with-q = Retro draws the shell and Rivetsoft's apps with quiet outlines, hard shadows and headings on tags.
+settings-retro-draws-the-shell-and-every-rivet-app-with-i = Retro draws the shell and Rivetsoft's apps with ink outlines, hard shadows and headings on tags.
 settings-other-theme-colors = Other theme colors
 settings-accent-only = Accent Only
 settings-some = Some
@@ -1385,7 +1385,7 @@ set-browser-colors-percent-lighter = { $percent }% lighter
 
 ## Settings: Burrow Bubble
 
-set-burrow-page-burrow-bubble-is-a-server-you-host-yourself-pair = Burrow Bubble is a server you host yourself. Pair this computer with it to keep your Rivet apps the same on every device.
+set-burrow-page-burrow-bubble-is-a-server-you-host-yourself-pair = Burrow Bubble is a server you host yourself. Pair this computer with it to keep Rivetsoft's apps the same on every device.
 set-burrow-page-save-your-desktop-setup-to-burrow-bubble-then-pu = Save your desktop setup to Burrow Bubble, then pull it down on another computer.
 set-burrow-page-open-import-export = Open Import / Export
 set-burrow-page-notes-calendar-bookmarks-edit-and-terminal-sync = Notes, Calendar, Bookmarks, Edit and Terminal sync once they're installed.
@@ -1398,8 +1398,8 @@ set-colors-from-the-wallpaper = From the Wallpaper
 set-colors-a-palette = A Palette
 set-colors-an-accent = An Accent
 set-colors-colors-come-from-the-wallpaper-in-the-shell-and = Colors come from the wallpaper, in the shell and every app that reads the desktop's colors.
-set-colors-a-ready-made-color-set-for-the-shell-and-every-r = A ready-made color set for the shell and every Rivet app.
-set-colors-light-or-dark-an-accent-and-a-surface-color-for = Light or dark, an accent and a surface color, for the shell and every Rivet app.
+set-colors-a-ready-made-color-set-for-the-shell-and-every-r = A ready-made color set for the shell and Rivetsoft's apps.
+set-colors-light-or-dark-an-accent-and-a-surface-color-for = Light or dark, an accent and a surface color, for the shell and Rivetsoft's apps.
 set-colors-base = Base
 set-colors-card = Card
 set-colors-panel = Panel
@@ -1434,8 +1434,8 @@ set-colors-any-color = Any color
 set-colors-from-the-accent = From the accent
 set-colors-screens-picture = { $screen }'s Picture
 set-colors-screen-shows-the-shared-picture = { $screen } (Shows the Shared Picture)
-set-colors-rivet-apps = Rivet apps
-set-colors-rivet-apps-then-change-color = Rivet apps then change color with the wallpaper, like the rest of the desktop
+set-colors-rivet-apps = Rivetsoft's apps
+set-colors-rivet-apps-then-change-color = Rivetsoft's apps then change color with the wallpaper, like the rest of the desktop
 set-colors-couldnt-update-matugens-config = Couldn't update matugen's config: { $e }
 
 ## Settings: network and Bluetooth
@@ -1655,7 +1655,7 @@ set-night-other-program = { $program } is running, so Night Light leaves the scr
 set-icon-pick-icon-theme = Icon theme
 set-icon-pick-used-for-apps-in-the-dock-launcher-panels-and-tr = Used for apps in the dock, launcher, panels and tray.
 set-dynamic-icons-on = Icons on matching tiles, in your colors
-set-dynamic-icons-hint = Becomes the icon theme for GTK, Qt and Rivet apps, and changes with the wallpaper and accent.
+set-dynamic-icons-hint = Becomes the icon theme for Rivetsoft's apps and for GTK and Qt apps, and changes with the wallpaper and accent.
 set-dynamic-icons-shape = Shape
 set-dynamic-icons-finish = Finish
 set-dynamic-icons-strength = Strength
@@ -1977,7 +1977,7 @@ set-look-opts-radius-pt = { $n } pt
 ## Settings: pages
 
 set-nav-your-picture-and-the-place-the-weather-is-for = Your account and your weather location
-set-nav-accounts-every-rivet-app-can-use = Accounts every Rivet app can use
+set-nav-accounts-every-rivet-app-can-use = Accounts Rivetsoft's apps can use
 set-nav-saved-passwords-and-when-they-lock = Saved passwords, and when they lock
 set-nav-your-own-server-and-what-the-apps-sync-with-it = Your own server, and what the apps sync with it
 set-nav-your-setup-as-a-profile-export-it-import-one-or = Your setup, saved to a file: export it, import one, or keep it on Burrow Bubble
@@ -3322,7 +3322,7 @@ section-motion = Motion
 set-access-high-contrast = High contrast
 set-access-high-contrast-hint = Plain backgrounds, full-strength text and an edge on every control.
 set-access-text-size = Text size
-set-access-text-size-hint = Makes text bigger in the Rivet apps, on top of each app's own size.
+set-access-text-size-hint = Makes text bigger in Rivetsoft's apps, on top of each app's own size.
 set-access-reduce-motion = Reduce motion
 set-access-reduce-motion-hint = Panels, pop-ups and windows appear and go at once instead of sliding, fading or bouncing.
 find-high-contrast = High contrast
