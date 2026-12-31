@@ -750,19 +750,17 @@ impl ManagerApp {
             }
             Act::AddToLogin(i) => {
                 if let Some(r) = self.rows.get(i).cloned() {
-                    let title = r.entry.title.clone();
                     self.task(r.entry.id.clone(), move || match install::list_on_login(&r.entry, &|_| {}) {
-                        Ok(()) => (t!("note-on-login", app = title.as_str()), false),
+                        Ok(()) => (t!("note-on-login", app = session::NAME), false),
                         Err(e) => (format!("{e}."), true),
                     });
                 }
             }
             Act::TakeOffLogin(i) => {
                 if let Some(r) = self.rows.get(i).cloned() {
-                    let title = r.entry.title.clone();
                     self.task(r.entry.id.clone(), move || match session::remove(session::Ask::Window) {
-                        Ok(()) => (t!("note-off-login", app = title.as_str()), false),
-                        Err(e) => (t!("note-still-on-login", app = title.as_str(), reason = e.reason()), true),
+                        Ok(()) => (t!("note-off-login", app = session::NAME), false),
+                        Err(e) => (t!("note-still-on-login", app = session::NAME, reason = e.reason()), true),
                     });
                 }
             }
@@ -1362,7 +1360,7 @@ impl ManagerApp {
                 slots.push(Slot::Text(t!("card-run-in-terminal", program = row.entry.bin.as_str())));
                 acts.push(None);
             } else if row.installed.is_some() && row.entry.kind == Kind::Compositor && row.session.is_some_and(|s| s.shown()) {
-                slots.push(Slot::Text(t!("card-choose-on-login", app = row.entry.title.as_str())));
+                slots.push(Slot::Text(t!("card-choose-on-login", app = session::NAME)));
                 acts.push(None);
             }
             if let Some((_, new)) = row.update() {

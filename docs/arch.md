@@ -54,8 +54,14 @@ wallpapers (`rivet-wallpapers`), its key (`rivet-keyring`), the Noto fonts Rivet
 drawn in and the desktop portals. Extras such as PipeWire, NetworkManager, Bluetooth and
 matugen are optional: `pacman -Qi rivet-desktop` lists them.
 
-It also makes Rivet's apps the default for what they open, in
-`/usr/share/applications/mimeapps.list`: Files for folders, Edit for text and code, Notes for
+Your login screen lists it as Rivetsoft (`/usr/share/wayland-sessions/rivetsoft.desktop`),
+the whole desktop in one entry, and not Softcore, the compositor it runs on: Softcore's own
+entry is in `softcore-session`, which only Softcore on its own needs. Updating from an earlier
+`rivet-desktop` takes Softcore's entry away with the next `softcore` update, and Rivet Greeter
+offers Rivetsoft to whoever signed in to Softcore before.
+
+It also makes Rivet's apps the default for what they open in the Rivetsoft desktop, in
+`/usr/share/applications/rivetsoft-mimeapps.list`: Files for folders, Edit for text and code, Notes for
 Markdown, Reader for PDFs and comics, Long Shot for pictures, Vice for archives, Calendar for
 calendars, and Rivet Terminal as the terminal (`/etc/xdg/xdg-terminals.list`). Your own choices,
 in Rivet Shell's Settings → Default Apps or any other desktop's, come first.
@@ -68,7 +74,7 @@ sudo cp /usr/share/rivet-desktop/greetd.toml /etc/greetd/config.toml
 sudo systemctl enable --force greetd.service
 ```
 
-Or keep your login screen and pick Softcore in its list of sessions.
+Or keep your login screen and pick Rivetsoft in its list of sessions.
 
 `sudo pacman -Rns rivet-desktop` removes it and everything it brought that nothing else needs.
 
@@ -94,6 +100,7 @@ you choose another, and Rivet Greeter shows it for anyone who hasn't left a wall
 | `rivet-snip` | `rivet-snip` | Rivet Snip (alpha) |
 | `rivet-shell` | `rivet-shell` | Rivet Shell (alpha) |
 | `softcore` | `softcore` | Softcore (alpha) |
+| `softcore-session` | | Softcore on its own in the login screen's list of sessions |
 | `rivet-greeter` | `rivet-greeter` | Rivet Greeter (alpha) |
 | `rivet-lockbox` | `rivet-lockbox` | Rivet Lockbox (alpha), with its PAM module; the lines that unlock it at login are yours to add ([keyring.md](keyring.md)) |
 | `rivet-vice` | `rivet-vice` | Rivet Vice (alpha) |
@@ -105,7 +112,7 @@ you choose another, and Rivet Greeter shows it for anyone who hasn't left a wall
 | `rivet-manager` | `rivet-manager` | Rivet Manager (it replaces the `rivet-welcome` package) |
 | `rivetctl` | `rivetctl` | rivetctl |
 | `rivet-cli` | `rivet` | Rivet CLI (alpha; it needs Rivet Files 0.14.0 or later, whose package no longer has a `rivet` program) |
-| `rivet-desktop` | | All of the above, with greetd, the wallpapers and the key |
+| `rivet-desktop` | | All of the above but `softcore-session`, with greetd, the wallpapers, the key and the Rivetsoft session |
 | `rivet-wallpapers` | | Rivet's wallpapers |
 | `rivet-cursors` | `rivet-cursors` | Rivet's cursor themes, Modern, Retro, Glass and Beige, for any desktop ([cursors.md](cursors.md)). Built with Softcore, from its next release on |
 | `rivet-keyring` | | The key the repository is signed with |
@@ -115,13 +122,16 @@ haven't been released yet have no package.
 
 ## Softcore and Rivet Greeter
 
-`softcore` puts Softcore in your login screen's list of sessions, with its portal settings and
-the systemd target its session starts. Install `rivet-shell` too for the panel, dock and launcher
-it starts.
+`softcore` is the compositor, with its portal settings and the systemd target its session
+starts. To sign in to Softcore on its own, install `softcore-session` too, which puts Softcore in
+your login screen's list of sessions, and `rivet-shell` for the panel, dock and launcher it
+starts: `sudo pacman -S softcore-session rivet-shell`. Updating `softcore` from a package that
+had the entry itself takes it away, and pacman says to install `softcore-session` to keep it.
 
-If Softcore is already in that list from Rivet Manager, rivetctl or its `install.sh`, pacman
-stops on `/usr/share/wayland-sessions/softcore.desktop`. Take that one away first: remove
-Softcore in Rivet Manager, or run `sudo softcore uninstall --system` for `install.sh`'s.
+If Softcore is already in that list from its `install.sh`, pacman stops on
+`/usr/share/wayland-sessions/softcore.desktop`; run `sudo softcore uninstall --system` first.
+In the same way, `rivet-desktop` stops on `/usr/share/wayland-sessions/rivetsoft.desktop` when
+Rivet Manager or rivetctl put Rivetsoft there: remove Softcore in Rivet Manager first.
 
 `rivet-greeter` needs greetd, which it brings, and a compositor to show it in: cage, Sway or
 Softcore. The package makes `/var/lib/rivet-greeter`, where each person's wallpaper and look are

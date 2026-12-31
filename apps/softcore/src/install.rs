@@ -4,10 +4,11 @@
 //!
 //! For one person it writes the session's files under their home. With `--system`, as root,
 //! it installs Softcore for everyone: the program itself, those files, and the entry that
-//! puts Softcore in a login manager's list of sessions. The entry starts a small launcher,
-//! /usr/local/bin/softcore-session, which runs the Softcore of whoever signs in (the one Rivet
-//! Manager and rivetctl keep up to date in ~/.local/bin) and only else this one, so the session
-//! never stays on an old copy. Rivet Manager writes the same two files.
+//! puts Softcore in a login manager's list of sessions. That entry is for Softcore on its own:
+//! the Rivetsoft desktop has its own, Rivetsoft, which Rivet Manager, rivetctl and rivet-desktop
+//! put there instead. The entry starts a small launcher, /usr/local/bin/softcore-session, which
+//! runs the Softcore of whoever signs in (the one Rivet Manager and rivetctl keep up to date in
+//! ~/.local/bin) and only else this one, so the session never stays on an old copy.
 //!
 //! Both also install Rivet's four cursor themes as ordinary ones (rivet-cursor's export), so
 //! apps that load their cursor themselves (GTK 3, Xwayland) and other desktops have them too.
@@ -197,13 +198,14 @@ pub fn run(args: &[String], remove: bool) -> i32 {
     0
 }
 
-/// The entries login managers read for Softcore, in the order they look (/usr/local/share
-/// comes first in XDG_DATA_DIRS and hides the other).
-const ENTRIES: [&str; 2] = ["/usr/local/share/wayland-sessions/softcore.desktop", "/usr/share/wayland-sessions/softcore.desktop"];
+/// The entries login managers read that start Softcore, the Rivetsoft desktop's first, each in
+/// the order they look (/usr/local/share comes first in XDG_DATA_DIRS and hides the other).
+const ENTRIES: [&str; 4] = ["/usr/local/share/wayland-sessions/rivetsoft.desktop", "/usr/share/wayland-sessions/rivetsoft.desktop", "/usr/local/share/wayland-sessions/softcore.desktop", "/usr/share/wayland-sessions/softcore.desktop"];
 
-/// The launchers an entry can start: the one for everyone that `install --system` and Rivet
-/// Manager write, and the Arch package's.
-const LAUNCHERS: [&str; 2] = ["/usr/local/bin/softcore-session", "/usr/bin/softcore-session"];
+/// The launchers an entry can start, which run your own Softcore first: Softcore's own, which
+/// `install --system` writes, and the Rivetsoft desktop's, which Rivet Manager writes; and the
+/// Arch packages' of each.
+const LAUNCHERS: [&str; 4] = ["/usr/local/bin/softcore-session", "/usr/bin/softcore-session", "/usr/local/bin/rivetsoft-session", "/usr/bin/rivetsoft-session"];
 
 fn runnable(p: &Path) -> bool {
     std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
@@ -248,7 +250,7 @@ pub fn doctor() -> i32 {
     let shown = me.as_ref().map_or_else(|| "softcore".into(), |p| p.display().to_string());
     println!("This is {shown} {}.", env!("CARGO_PKG_VERSION"));
     let Some((entry, program)) = session(Path::new("/"), &bin_home()) else {
-        println!("The login screen doesn't list Softcore, or the program its entry names isn't there.\nRivet Manager and rivetctl list it when they install Softcore; sudo softcore install --system lists this one.");
+        println!("The login screen doesn't list Rivetsoft or Softcore, or the program its entry names isn't there.\nRivet Manager and rivetctl list Rivetsoft when they install Softcore; sudo softcore install --system lists this one as Softcore.");
         return 1;
     };
     println!("Your Softcore session runs {} {} ({}).", program.display(), version_of(&program), entry.display());
@@ -305,6 +307,10 @@ mod tests {
         // The Arch package's entry starts its launcher in /usr/bin, which picks the same way.
         std::fs::write(&entry, "[Desktop Entry]\nExec=/usr/bin/softcore-session\n").unwrap();
         assert_eq!(session(&root, &mine), Some((entry, mine.join("softcore"))));
+        // The Rivetsoft desktop's entry comes first, and its launcher picks the same way too.
+        let desktop = root.join("usr/share/wayland-sessions/rivetsoft.desktop");
+        std::fs::write(&desktop, "[Desktop Entry]\nName=Rivetsoft\nExec=/usr/bin/rivetsoft-session\n").unwrap();
+        assert_eq!(session(&root, &mine), Some((desktop, mine.join("softcore"))));
         let _ = std::fs::remove_dir_all(&root);
     }
 

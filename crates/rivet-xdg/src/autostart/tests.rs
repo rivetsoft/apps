@@ -71,6 +71,23 @@ fn desktops_as_systemd_reads_them() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// The Rivetsoft desktop is `Rivetsoft:softcore`: entries for either name run, entries kept
+/// from either don't, and the names stay case-sensitive, as systemd matches them.
+#[test]
+fn the_rivetsoft_desktop_is_rivetsoft_and_softcore() {
+    let (dir, own, sys) = dirs("rivetsoft");
+    put(&sys, "desktop.desktop", "Name=D\nExec=d\nOnlyShowIn=Rivetsoft;\n");
+    put(&sys, "compositor.desktop", "Name=C\nExec=c\nOnlyShowIn=softcore;\n");
+    put(&sys, "lower.desktop", "Name=L\nExec=l\nOnlyShowIn=rivetsoft;\n");
+    put(&sys, "not-desktop.desktop", "Name=N\nExec=n\nNotShowIn=Rivetsoft;\n");
+    put(&sys, "not-compositor.desktop", "Name=M\nExec=m\nNotShowIn=softcore;\n");
+    put(&sys, "gnome.desktop", "Name=G\nExec=g\nOnlyShowIn=GNOME;\n");
+    let names = |desktops: &str| Startup::from(&own, std::slice::from_ref(&sys), desktops).entries.iter().map(|e| e.file.clone()).collect::<Vec<_>>();
+    assert_eq!(names("Rivetsoft:softcore"), ["compositor.desktop", "desktop.desktop"]);
+    assert_eq!(names("softcore"), ["compositor.desktop", "not-desktop.desktop"]);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn adding_and_removing_the_persons_own() {
     let (dir, own, sys) = dirs("add");

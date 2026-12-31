@@ -556,7 +556,7 @@ say "This machine is a Rivet computer at version $version."
         }
         // The default apps and terminal rivet-desktop sets are apps with a window in the computer.
         let windows: Vec<String> = apps().iter().filter(|a| a.window).flat_map(|a| std::fs::read_dir(root.join("apps").join(a.dir).join("data")).into_iter().flatten().flatten().map(|f| f.file_name().to_string_lossy().into_owned())).filter(|n| n.ends_with(".desktop")).collect();
-        let lists = std::fs::read_to_string(desktop.join("mimeapps.list")).unwrap() + &std::fs::read_to_string(desktop.join("xdg-terminals.list")).unwrap();
+        let lists = std::fs::read_to_string(desktop.join("rivetsoft-mimeapps.list")).unwrap() + &std::fs::read_to_string(desktop.join("xdg-terminals.list")).unwrap();
         for line in lists.lines().filter(|l| !l.starts_with('#') && !l.starts_with('[')) {
             for id in line.rsplit('=').next().unwrap_or("").split(';').map(str::trim).filter(|id| id.ends_with(".desktop")) {
                 if !windows.iter().any(|w| w == id) {

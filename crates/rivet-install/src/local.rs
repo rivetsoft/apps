@@ -624,7 +624,7 @@ pub fn remove(e: &Entry) -> Result<(), String> {
     // Installed again later, it comes at the newest version rather than the one it was kept at.
     crate::pin::forget(&e.id)?;
     if e.kind == Kind::Compositor && crate::session::supported() {
-        crate::session::remove(crate::session::Ask::here()).map_err(|r| t!("error-still-listed", app = e.title.as_str(), reason = r.reason()))?;
+        crate::session::remove(crate::session::Ask::here()).map_err(|r| t!("error-still-listed", app = crate::session::NAME, reason = r.reason()))?;
     }
     // Rivet Manager itself: the tray no longer starts at sign-in.
     if e.kind == Kind::Manager {

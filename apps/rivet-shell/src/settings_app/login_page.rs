@@ -25,11 +25,11 @@ fn sample(how: &str) -> Login {
         greetd: Ok(greetd_config::Read { greeter: greeter(if new { "agreety --cmd /bin/sh" } else { "cage -s -- rivet-greeter" }), automatic: None }),
         other_manager: how == "other",
         undo: !new,
-        sessions: vec![session("Softcore", "softcore-session"), session("GNOME", "gnome-session")],
+        sessions: vec![session("Rivetsoft", "rivetsoft-session"), session("GNOME", "gnome-session")],
         accounts: vec![("sam".into(), "Sam Rivers".into()), ("kim".into(), "Kim Vale".into())],
         hidden: Vec::new(),
         me: "sam".into(),
-        session: Some("softcore-session".into()),
+        session: Some("rivetsoft-session".into()),
     }
 }
 
@@ -126,7 +126,7 @@ impl SettingsApp {
             };
             ui.add_enabled_ui(l.configures && l.greetd.is_ok() && !l.other_manager && !busy, |ui| {
                 if controls::switch(ui, &mut on, label).changed() {
-                    let exec = Some(s.greeter_session.clone()).filter(|x| desktop(x).is_some()).or_else(|| l.session.clone()).or_else(|| l.sessions.first().map(|x| x.exec.clone()));
+                    let exec = Some(s.greeter_session.clone()).filter(|x| desktop(x).is_some()).or_else(|| l.session.clone()).or_else(|| handoff::default_session(&l.sessions).map(|x| x.exec.clone()));
                     ask = match (on, exec) {
                         (true, Some(exec)) => Some(Ask::Root(vec!["configure", "--auto"], vec![l.me.clone(), exec])),
                         (false, _) => Some(Ask::Root(vec!["configure", "--no-auto"], Vec::new())),

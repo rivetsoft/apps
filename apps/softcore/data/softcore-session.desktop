@@ -5,4 +5,3 @@ Exec=/usr/local/bin/softcore-session
 TryExec=/usr/local/bin/softcore-session
 Type=Application
 DesktopNames=softcore
-X-Rivet-Welcome=true

@@ -169,8 +169,8 @@ jobs:
           }
           . utilities/lib/apps.sh
           # The first app's package (not rivet-desktop, rivet-keyring, rivet-wallpapers or
-          # Softcore's second package, rivet-cursors).
-          first=$(ls dist/arch/*.pkg.tar.zst | grep -Ev '/rivet-(desktop|keyring|wallpapers|cursors)-[0-9]' | head -n 1)
+          # Softcore's other packages, softcore-session and rivet-cursors).
+          first=$(ls dist/arch/*.pkg.tar.zst | grep -Ev '/(rivet-(desktop|keyring|wallpapers|cursors)|softcore-session)-[0-9]' | head -n 1)
           app_select "$(basename "$first" | sed -E 's/-[0-9][^-]*-[0-9]+-[^-]+\.pkg\.tar\.zst$//')"
           as_builder gpg --armor --export "$GPGKEY" > /tmp/rivet-test.asc
           # The container's keyring has Arch's keys but no local key to vouch with, as a real
@@ -216,9 +216,20 @@ jobs:
             rm -f /var/cache/pacman/pkg/"$pkg"*
             check pacman --config /tmp/pacman.conf -S --noconfirm rivet/rivet-desktop
             check pacman-key --list-keys 9D6850C37B9F5792F8B95E9FE72BA066C6912598
-            for f in /usr/share/applications/mimeapps.list /etc/xdg/xdg-terminals.list /usr/share/backgrounds/rivet/dusk.png /usr/share/wayland-sessions/softcore.desktop; do
+            for f in /usr/share/applications/rivetsoft-mimeapps.list /etc/xdg/xdg-terminals.list /usr/share/backgrounds/rivet/dusk.png /usr/share/wayland-sessions/rivetsoft.desktop /usr/bin/rivetsoft-session; do
               [ -s "$f" ] || { echo "::error::rivet-desktop didn't bring $f."; exit 1; }
             done
+            # The login screen lists the desktop, Rivetsoft, and not the compositor on its own:
+            # Softcore's entry is softcore-session's, which the desktop doesn't bring.
+            if [ -e /usr/share/wayland-sessions/softcore.desktop ] || pacman -Q softcore-session 2>/dev/null; then
+              echo "::error::rivet-desktop put Softcore's own entry on the login screen."
+              exit 1
+            fi
+            if ls dist/arch/softcore-session-[0-9]*.pkg.tar.zst >/dev/null 2>&1; then
+              check pacman --config /tmp/pacman.conf -S --noconfirm rivet/softcore-session
+              [ -s /usr/share/wayland-sessions/softcore.desktop ] || { echo "::error::softcore-session didn't bring Softcore's entry."; exit 1; }
+              check pacman --config /tmp/pacman.conf -Rns --noconfirm softcore-session
+            fi
             check pacman --config /tmp/pacman.conf -Rns --noconfirm rivet-desktop
             if pacman -Q softcore 2>/dev/null; then echo "::error::softcore is still installed after removing rivet-desktop."; exit 1; fi
             echo "pacman installed rivet-desktop with everything it brings, and removed it all."

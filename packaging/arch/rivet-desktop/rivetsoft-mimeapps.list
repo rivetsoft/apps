@@ -1,4 +1,5 @@
-# Rivet's apps as the default for what each one opens, for everyone on this computer.
+# Rivet's apps as the default for what each one opens, for everyone signed in to the Rivetsoft
+# desktop (XDG_CURRENT_DESKTOP names Rivetsoft first), so other desktops here keep their own.
 # Installed by rivet-desktop. A person's own choices (~/.config/mimeapps.list, Rivet Shell's
 # Settings > Default Apps) and /etc/xdg/mimeapps.list come first.
 [Default Applications]

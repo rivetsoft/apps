@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Rivetsoft
+Comment=The Rivetsoft desktop: Softcore, Rivet Shell and Rivetsoft's apps
+Exec=/usr/bin/rivetsoft-session
+TryExec=/usr/bin/rivetsoft-session
+Type=Application
+DesktopNames=Rivetsoft;softcore;

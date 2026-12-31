@@ -6,6 +6,6 @@ To sign in with Rivet Greeter, give greetd Rivet's settings (this replaces /etc/
   sudo cp /usr/share/rivet-desktop/greetd.toml /etc/greetd/config.toml
   sudo systemctl enable --force greetd.service
 
-It shows at the next restart. Or keep your login screen and pick Softcore in its sessions.
+It shows at the next restart. Or keep your login screen and pick Rivetsoft in its sessions.
 NOTE
 }
