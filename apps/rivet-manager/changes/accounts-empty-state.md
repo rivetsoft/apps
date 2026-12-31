@@ -1,1 +1,1 @@
-- **Online Accounts points at what's out.** With no accounts yet, it no longer suggests adding one in apps that aren't released yet.
+- The empty Online Accounts page now reads the same wherever it shows.
