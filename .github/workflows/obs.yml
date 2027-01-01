@@ -130,6 +130,7 @@ jobs:
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -q
             apt-get install -y -q --no-install-recommends dpkg-dev devscripts equivs
+            mkdir -p build
             for n in rivet-fetch rivet-wallpapers rivetsoft-desktop; do
               dpkg-source -x src/$n/*.dsc build/$n
               (cd build/$n && mk-build-deps -i -r -t "apt-get -y -q --no-install-recommends" debian/control && dpkg-buildpackage -us -uc -b)
