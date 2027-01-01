@@ -444,6 +444,12 @@ srpm() {
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     mkdir -p "$work/SOURCES"
+    # COPR's builds (.copr/Makefile) add when they were made to the release, 1.202701311200, so
+    # each build, a rebuild of the same version included, is newer to dnf than the last.
+    if [ -n "${FEDORA_STAMP:-}" ]; then
+        sed "s/^\(Release: *[0-9][0-9]*\)%{?dist}/\1.$FEDORA_STAMP%{?dist}/" "$spec" > "$work/$(basename "$spec")"
+        spec=$work/$(basename "$spec")
+    fi
     for f in "$here"/*; do [ "$(basename "$f")" = sources ] || cp -p "$f" "$work/SOURCES/"; done
     for d in $(sed -n 's/^# rivet-files: //p' "$spec"); do cp -p "$ROOT/$d"/* "$work/SOURCES/"; done
     name=$(rpmspec -q --srpm --qf '%{name}' "$spec")

@@ -11,6 +11,8 @@ name: Fedora packages
 #   asks for the ones named, or all.
 # - A release going live (rivet release live) writes that app's spec again, commits it to main and
 #   asks COPR to build it, so Fedora doesn't trail the releases.
+# - Once a month COPR builds every package again, against Fedora's newest libraries, in case one
+#   of them changed under a package that hasn't had a release since.
 # Building needs the COPR_CONFIG secret (a COPR API token's ~/.config/copr file); without it the
 # job says so and builds nothing.
 on:
@@ -29,6 +31,8 @@ on:
       - "packaging/fedora/**"
   release:
     types: [published]
+  schedule:
+    - cron: "23 7 2 * *"
   workflow_dispatch:
     inputs:
       packages:
@@ -167,7 +171,7 @@ jobs:
           elif [ "$EVENT" = release ]; then
             list=${CHANGED:-}
             [ -n "$list" ] || { echo "Nothing new for COPR."; exit 0; }
-          elif [ "$PACKAGES" = all ]; then
+          elif [ "$EVENT" = schedule ] || [ "$PACKAGES" = all ]; then
             list=$(ls packaging/fedora)
           else
             list=$PACKAGES
