@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec fetch from utilities/lib/fedora.sh: change it there.
-%global tag rivet-fetch-v0.2.0
-%global top apps-rivet-fetch-v0.2.0
+%global tag rivet-fetch-v0.2.1
+%global top apps-rivet-fetch-v0.2.1
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,7 +8,7 @@
 %global _target_dir target
 
 Name:           rivet-fetch
-Version:        0.2.0
+Version:        0.2.1
 Release:        1%{?dist}
 Summary:        This computer at a glance in the terminal, beside Rivet the mascot
 License:        MIT OR Apache-2.0
@@ -48,5 +48,5 @@ install -Dpm644 apps/rivet-fetch/data/rivet-fetch-modern.svg %{buildroot}%{_data
 
 
 %changelog
-* Wed Dec 23 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.2.0-1
-- rivet-fetch-v0.2.0 (apps/rivet-fetch/CHANGELOG.md)
+* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.2.1-1
+- rivet-fetch-v0.2.1 (apps/rivet-fetch/CHANGELOG.md)

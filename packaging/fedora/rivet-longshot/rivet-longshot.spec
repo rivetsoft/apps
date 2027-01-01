@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec longshot from utilities/lib/fedora.sh: change it there.
-%global tag rivet-longshot-v0.4.2
-%global top apps-rivet-longshot-v0.4.2
+%global tag rivet-longshot-v0.4.3
+%global top apps-rivet-longshot-v0.4.3
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,7 +8,7 @@
 %global _target_dir target
 
 Name:           rivet-longshot
-Version:        0.4.2
+Version:        0.4.3
 Release:        1%{?dist}
 Summary:        Look through the pictures in a folder, from Rivetsoft
 License:        MIT OR Apache-2.0
@@ -68,5 +68,5 @@ install -Dpm644 apps/rivet-longshot/data/rivet-longshot-modern.svg %{buildroot}%
 
 
 %changelog
-* Fri Dec 25 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.4.2-1
-- rivet-longshot-v0.4.2 (apps/rivet-longshot/CHANGELOG.md)
+* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.4.3-1
+- rivet-longshot-v0.4.3 (apps/rivet-longshot/CHANGELOG.md)

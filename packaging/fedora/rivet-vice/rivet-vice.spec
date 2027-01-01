@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec vice from utilities/lib/fedora.sh: change it there.
-%global tag rivet-vice-v0.5.2
-%global top apps-rivet-vice-v0.5.2
+%global tag rivet-vice-v0.5.3
+%global top apps-rivet-vice-v0.5.3
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,7 +8,7 @@
 %global _target_dir target
 
 Name:           rivet-vice
-Version:        0.5.2
+Version:        0.5.3
 Release:        1%{?dist}
 Summary:        Open archives, extract from them and make new ones, from Rivetsoft
 License:        MIT OR Apache-2.0
@@ -68,5 +68,5 @@ install -Dpm644 apps/rivet-vice/data/rivet-vice-modern.svg %{buildroot}%{_datadi
 
 
 %changelog
-* Fri Dec 25 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.5.2-1
-- rivet-vice-v0.5.2 (apps/rivet-vice/CHANGELOG.md)
+* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.5.3-1
+- rivet-vice-v0.5.3 (apps/rivet-vice/CHANGELOG.md)

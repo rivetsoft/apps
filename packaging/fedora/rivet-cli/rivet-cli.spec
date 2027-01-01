@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec cli from utilities/lib/fedora.sh: change it there.
-%global tag rivet-cli-v0.3.0
-%global top apps-rivet-cli-v0.3.0
+%global tag rivet-cli-v0.3.1
+%global top apps-rivet-cli-v0.3.1
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,7 +8,7 @@
 %global _target_dir target
 
 Name:           rivet-cli
-Version:        0.3.0
+Version:        0.3.1
 Release:        1%{?dist}
 Summary:        The rivet command: make, run, check, picture, bundle and release Rivetsoft apps
 License:        MIT OR Apache-2.0
@@ -53,5 +53,5 @@ install -Dpm644 apps/rivet-cli/data/rivet-cli-modern.svg %{buildroot}%{_datadir}
 
 
 %changelog
-* Fri Dec 25 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.3.0-1
-- rivet-cli-v0.3.0 (apps/rivet-cli/CHANGELOG.md)
+* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.3.1-1
+- rivet-cli-v0.3.1 (apps/rivet-cli/CHANGELOG.md)

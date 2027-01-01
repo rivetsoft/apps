@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec reader from utilities/lib/fedora.sh: change it there.
-%global tag rivet-reader-v0.3.2
-%global top apps-rivet-reader-v0.3.2
+%global tag rivet-reader-v0.3.3
+%global top apps-rivet-reader-v0.3.3
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -9,7 +9,7 @@
 %global __provides_exclude_from ^/usr/lib/rivet-reader/.*$
 
 Name:           rivet-reader
-Version:        0.3.2
+Version:        0.3.3
 Release:        1%{?dist}
 Summary:        Read PDFs and comic books, scrolling or a page at a time, from Rivetsoft
 License:        MIT OR Apache-2.0
@@ -80,5 +80,5 @@ install -pm644 pdfium/licenses/* %{buildroot}%{_licensedir}/%{name}/pdfium/
 
 
 %changelog
-* Fri Dec 25 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.3.2-1
-- rivet-reader-v0.3.2 (apps/rivet-reader/CHANGELOG.md)
+* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.3.3-1
+- rivet-reader-v0.3.3 (apps/rivet-reader/CHANGELOG.md)

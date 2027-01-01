@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec shell from utilities/lib/fedora.sh: change it there.
-%global tag rivet-shell-v0.14.0
-%global top apps-rivet-shell-v0.14.0
+%global tag rivet-shell-v0.15.0
+%global top apps-rivet-shell-v0.15.0
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,7 +8,7 @@
 %global _target_dir target
 
 Name:           rivet-shell
-Version:        0.14.0
+Version:        0.15.0
 Release:        1%{?dist}
 Summary:        A panel, dock, launcher, widgets and wallpaper for Wayland desktops
 License:        MIT OR Apache-2.0
@@ -66,6 +66,8 @@ install -Dpm644 apps/rivet-shell/data/rivet-shell-settings.desktop %{buildroot}%
 install -Dpm644 apps/rivet-shell/data/rivet-shell-modern.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/rivet-shell.svg
 mkdir -p %{buildroot}%{_datadir}/rivet-shell/plugins
 cp -a apps/rivet-shell/data/plugins/. %{buildroot}%{_datadir}/rivet-shell/plugins/
+install -Dpm644 apps/rivet-shell/data/rivet-shell.portal %{buildroot}%{_datadir}/xdg-desktop-portal/portals/rivet-shell.portal
+install -Dpm644 apps/rivet-shell/data/org.freedesktop.impl.portal.desktop.rivetshell.service %{buildroot}%{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.rivetshell.service
 install -Dpm755 %{_target_dir}/release/rivet-icons %{buildroot}%{_bindir}/rivet-icons
 %files
 %license LICENSE-MIT LICENSE-APACHE
@@ -74,6 +76,8 @@ install -Dpm755 %{_target_dir}/release/rivet-icons %{buildroot}%{_bindir}/rivet-
 %{_datadir}/applications/rivet-shell-settings.desktop
 %{_datadir}/icons/hicolor/scalable/apps/rivet-shell.svg
 %{_datadir}/rivet-shell
+%{_datadir}/xdg-desktop-portal/portals/rivet-shell.portal
+%{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.rivetshell.service
 
 %package -n rivet-icons
 Summary:        Rivetsoft's dynamic icons: your apps on matching tiles, in your desktop's colors, for any desktop
@@ -90,5 +94,5 @@ the program alone.
 %{_bindir}/rivet-icons
 
 %changelog
-* Fri Dec 25 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.14.0-1
-- rivet-shell-v0.14.0 (apps/rivet-shell/CHANGELOG.md)
+* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.15.0-1
+- rivet-shell-v0.15.0 (apps/rivet-shell/CHANGELOG.md)

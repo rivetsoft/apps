@@ -8,8 +8,13 @@ name: Fedora packages
 #   against its sources file, the crates vendored), builds the cheap ones and Rivet Fetch into
 #   RPMs offline and installs them in a clean Fedora.
 # - A push to main that changes a package's folder asks COPR to build that package; Run workflow
-#   asks for the ones named, or all. Both need the COPR_CONFIG secret (a COPR API token's
-#   ~/.config/copr file); without it they say so and build nothing.
+#   asks for the ones named, or all.
+# - A release going live (rivet release live) writes that app's spec again, commits it to main and
+#   asks COPR to build it, so Fedora doesn't trail the releases.
+# - Once a month COPR builds every package again, against Fedora's newest libraries, in case one
+#   of them changed under a package that hasn't had a release since.
+# Building needs the COPR_CONFIG secret (a COPR API token's ~/.config/copr file); without it the
+# job says so and builds nothing.
 on:
   pull_request:
     paths:
@@ -24,6 +29,10 @@ on:
     branches: [main]
     paths:
       - "packaging/fedora/**"
+  release:
+    types: [published]
+  schedule:
+    - cron: "23 7 2 * *"
   workflow_dispatch:
     inputs:
       packages:
@@ -35,7 +44,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: fedora-${{ github.event_name == 'pull_request' && github.ref || 'copr' }}
+  # A release's run has a group of its own: when several go live at once, each one runs.
+  group: fedora-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'release' && github.event.release.tag_name || 'copr' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -104,13 +114,45 @@ jobs:
 
   copr:
     name: Build on COPR
-    if: github.event_name != 'pull_request'
+    # Not for the nightly edge builds' releases or the catalog's.
+    if: >-
+      github.event_name != 'pull_request' &&
+      !(github.event_name == 'release' && (endsWith(github.event.release.tag_name, '-edge') || github.event.release.tag_name == 'catalog'))
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          ref: ${{ github.event_name == 'release' && 'main' || '' }}
+          fetch-depth: ${{ github.event_name == 'release' && 0 || 2 }}
+
+      - name: Write the released app's spec
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -eu
+          # A tag is its package's name and -vVERSION; Rivet Files' are plain vVERSION.
+          case "$TAG" in v[0-9]*) n=rivet-files ;; *) n=${TAG%-v[0-9]*} ;; esac
+          [ -d "packaging/fedora/$n" ] || { echo "$TAG has no Fedora package."; exit 0; }
+          sh utilities/lib/fedora.sh spec "$n"
+          git add "packaging/fedora/$n"
+          if git diff --cached --quiet; then
+            echo "packaging/fedora/$n already matches $TAG."
+            exit 0
+          fi
+          echo "CHANGED=$n" >> "$GITHUB_ENV"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "fedora: $n from $TAG"
+          # Other releases' runs push beside this one.
+          for try in 1 2 3 4 5; do
+            git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0
+            sleep $((try * 5))
+          done
+          exit 1
 
       - name: Set up the packages and ask COPR to build
         shell: bash
@@ -126,7 +168,10 @@ jobs:
           fi
           if [ "$EVENT" = push ]; then
             list=$(git diff --name-only HEAD~1 HEAD -- packaging/fedora | cut -d/ -f3 | sort -u)
-          elif [ "$PACKAGES" = all ]; then
+          elif [ "$EVENT" = release ]; then
+            list=${CHANGED:-}
+            [ -n "$list" ] || { echo "Nothing new for COPR."; exit 0; }
+          elif [ "$EVENT" = schedule ] || [ "$PACKAGES" = all ]; then
             list=$(ls packaging/fedora)
           else
             list=$PACKAGES
