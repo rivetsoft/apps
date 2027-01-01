@@ -1750,7 +1750,7 @@ mod i18n_words {
             }
         };
         for (group, _) in nav::GROUPS {
-            if *group != "Rivet" {
+            if *group != "Rivetsoft" {
                 want("nav", group);
             }
         }
