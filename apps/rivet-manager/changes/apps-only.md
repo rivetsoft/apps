@@ -1,1 +1,0 @@
-- **Just the apps.** Rivet Manager no longer offers Softcore and Rivet Shell as new installs: the Rivetsoft desktop comes from its packages or Rivet Mixtape, and rivetctl still installs both for your user. A Softcore or Rivet Shell that Rivet Manager installed before stays under Desktop, where it keeps updating and can be removed.
