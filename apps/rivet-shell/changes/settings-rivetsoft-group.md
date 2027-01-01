@@ -1,0 +1,1 @@
+- Settings: the sidebar's Rivet group is now called Rivetsoft.
