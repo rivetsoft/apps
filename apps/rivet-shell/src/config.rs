@@ -499,10 +499,22 @@ pub enum QuickStyle {
     Sidebar,
     /// A short, wide strip of round keys, faders and a tape counter.
     Switchboard,
+    /// A pill over the top panel that grows in place into the controls.
+    Island,
+    /// A ring round the pointer, with rings of networks and outputs beyond it.
+    Radial,
+    /// The whole screen as a toy desk: a radio, a lamp, a cassette, a meter.
+    Desk,
+    /// Settings typed as words ("wifi off", "vol 30"), with the state as chips.
+    Command,
 }
 
 impl QuickStyle {
-    pub const ALL: [QuickStyle; 5] = [QuickStyle::Classic, QuickStyle::Tiles, QuickStyle::Pills, QuickStyle::Sidebar, QuickStyle::Switchboard];
+    pub const ALL: [QuickStyle; 9] = [QuickStyle::Classic, QuickStyle::Tiles, QuickStyle::Pills, QuickStyle::Sidebar, QuickStyle::Switchboard, QuickStyle::Island, QuickStyle::Radial, QuickStyle::Desk, QuickStyle::Command];
+    /// Drawn without the popup's card, over the whole screen.
+    pub fn free(self) -> bool {
+        matches!(self, QuickStyle::Island | QuickStyle::Radial | QuickStyle::Desk | QuickStyle::Command)
+    }
     pub fn name(self) -> &'static str {
         match self {
             QuickStyle::Classic => "classic",
@@ -510,6 +522,10 @@ impl QuickStyle {
             QuickStyle::Pills => "pills",
             QuickStyle::Sidebar => "sidebar",
             QuickStyle::Switchboard => "switchboard",
+            QuickStyle::Island => "island",
+            QuickStyle::Radial => "radial",
+            QuickStyle::Desk => "desk",
+            QuickStyle::Command => "command",
         }
     }
     pub fn from(v: &str) -> QuickStyle {

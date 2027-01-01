@@ -724,6 +724,12 @@ quick-up-days = Ligado há { $days } d { $hours } h
 quick-up-hours = Ligado há { $hours } h { $minutes } min
 quick-back = Voltar
 quick-outputs = Saídas de som
+quick-command-hint = Digite um ajuste: wifi off, vol 30, dark
+quick-command-turn-on = Ativar { $what }
+quick-command-turn-off = Desativar { $what }
+quick-command-volume = Definir o volume em { $level }%
+quick-command-brightness = Definir o brilho em { $level }%
+quick-command-nothing = Nada corresponde a “{ $query }”
 
 ## Wi-Fi and Bluetooth radios
 

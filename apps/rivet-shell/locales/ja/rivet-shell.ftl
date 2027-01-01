@@ -677,6 +677,12 @@ quick-up-days = 稼働時間: { $days }日{ $hours }時間
 quick-up-hours = 稼働時間: { $hours }時間{ $minutes }分
 quick-back = 戻る
 quick-outputs = サウンド出力
+quick-command-hint = 設定を入力: wifi off、vol 30、dark
+quick-command-turn-on = { $what }をオン
+quick-command-turn-off = { $what }をオフ
+quick-command-volume = 音量を { $level }% にする
+quick-command-brightness = 明るさを { $level }% にする
+quick-command-nothing = 「{ $query }」に一致するものはありません
 
 ## Wi-Fi and Bluetooth radios
 

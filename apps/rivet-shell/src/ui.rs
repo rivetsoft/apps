@@ -1645,6 +1645,8 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
     match &mut pop.kind {
         PopupKind::Hud { edit, query, pick, card, opened } => return crate::board::hud(ui, edit, query, pick, card, *opened, m, kit),
         PopupKind::WidgetEdit => return crate::board::desktop_edit(ui, m, kit),
+        // Quick settings laid out without a card draw over the whole screen themselves.
+        PopupKind::Control { .. } if m.s.quick_style.free() => return crate::quick_free::show(ui, pop, m, kit),
         _ => {}
     }
     let v = ui.visuals().clone();

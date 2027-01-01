@@ -68,7 +68,7 @@ pub fn height(m: &Model, ctx: &egui::Context) -> f32 {
         // As tall as the screen allows: the popup keeps it clear of the panels.
         QuickStyle::Sidebar => 4000.0,
         QuickStyle::Switchboard => board_height(m),
-        QuickStyle::Classic => crate::quick::height(m, ctx),
+        _ => crate::quick::height(m, ctx),
     }
 }
 
@@ -80,7 +80,7 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
         QuickStyle::Pills => pills(ui, drag, m, kit, &mut acts),
         QuickStyle::Sidebar => sidebar(ui, drag, m, kit, &mut acts),
         QuickStyle::Switchboard => switchboard(ui, drag, m, kit, &mut acts),
-        QuickStyle::Classic => {}
+        _ => {}
     }
     m.acts.extend(acts);
 }
@@ -89,18 +89,18 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
 
 /// The colors for what's drawn on a surface [`surface`] painted.
 #[derive(Clone, Copy)]
-struct Ink {
-    icon: Color32,
-    text: Color32,
-    sub: Color32,
+pub(crate) struct Ink {
+    pub icon: Color32,
+    pub text: Color32,
+    pub sub: Color32,
     /// What the surface was filled with (for hover fills on it).
-    under: Color32,
+    pub under: Color32,
 }
 
 /// A switch's surface, in the style's way: lit like a selected item when on (in the toggles'
 /// own color when they have one), a quiet fill when off; a hard shadow in Retro; held in or
 /// raised in Aged Beige, whose surfaces are square.
-fn surface(ui: &egui::Ui, r: Rect, radius: f32, on: bool, hot: bool, tone: Color32, accent: Color32) -> Ink {
+pub(crate) fn surface(ui: &egui::Ui, r: Rect, radius: f32, on: bool, hot: bool, tone: Color32, accent: Color32) -> Ink {
     let v = ui.visuals();
     let p = ui.painter();
     let retro = rivet_look::style::retro(ui.ctx());
@@ -165,13 +165,13 @@ fn surface(ui: &egui::Ui, r: Rect, radius: f32, on: bool, hot: bool, tone: Color
 }
 
 /// The ring round whatever has the keyboard's focus.
-fn focus_ring(ui: &egui::Ui, resp: &Response, r: Rect, radius: f32, accent: Color32) {
+pub(crate) fn focus_ring(ui: &egui::Ui, resp: &Response, r: Rect, radius: f32, accent: Color32) {
     if resp.has_focus() {
         ui.painter().rect_stroke(r.expand(2.0), radius + 2.0, Stroke::new(2.0, accent), egui::StrokeKind::Outside);
     }
 }
 
-fn radius_for(r: Rect, round: bool) -> f32 {
+pub(crate) fn radius_for(r: Rect, round: bool) -> f32 {
     if rivet_look::theme::beige_drawn() {
         0.0
     } else if round {
@@ -182,7 +182,7 @@ fn radius_for(r: Rect, round: bool) -> f32 {
 }
 
 /// The list a switch opens from its ›: Wi-Fi's networks, Bluetooth's devices, the VPN page.
-fn more_of(t: &Toggle) -> Option<(Page, &'static str)> {
+pub(crate) fn more_of(t: &Toggle) -> Option<(Page, &'static str)> {
     match t.act {
         Act::Wifi(_) => Some((Page::Wifi, t!("quick-networks"))),
         Act::Bluetooth(_) => Some((Page::Bluetooth, t!("quick-devices"))),
@@ -192,7 +192,7 @@ fn more_of(t: &Toggle) -> Option<(Page, &'static str)> {
 }
 
 /// Opens what a › stands for: a page of the card (Pills), else the popup it has of its own.
-fn open_more(ui: &egui::Ui, m: &Model, page: Page, at_x: f32, in_card: bool, acts: &mut Vec<Act>) {
+pub(crate) fn open_more(ui: &egui::Ui, m: &Model, page: Page, at_x: f32, in_card: bool, acts: &mut Vec<Act>) {
     match page {
         Page::Main => acts.extend([Act::Close, Act::SettingsPage("VPN")]),
         p if in_card => open_page(ui.ctx(), p),
@@ -203,7 +203,7 @@ fn open_more(ui: &egui::Ui, m: &Model, page: Page, at_x: f32, in_card: bool, act
 }
 
 /// A small › button at `r` on a surface; true when clicked.
-fn chevron_button(ui: &mut egui::Ui, r: Rect, id: &str, tip: &str, ink: Ink) -> bool {
+pub(crate) fn chevron_button(ui: &mut egui::Ui, r: Rect, id: &str, tip: &str, ink: Ink) -> bool {
     let resp = ui.interact(r, egui::Id::unique(("quick-alt-more", id)), Sense::click()).role(Role::Button, tip);
     if resp.hovered() {
         ui.painter().rect_filled(r, if rivet_look::theme::beige_drawn() { 0.0 } else { r_sm() as f32 }, mix(ink.under, ink.text, 0.12));
@@ -251,7 +251,7 @@ fn wide_switch(ui: &mut egui::Ui, m: &Model, r: Rect, t: &Toggle, round: bool, t
 
 /// The value a slider is dragged to (or stepped to with the arrow keys while it has the focus),
 /// and what it shows now.
-fn drag_value(resp: &Response, which: u8, value: u32, drag: &mut Option<(u8, u32)>, left: f32, width: f32) -> (u32, Option<u32>) {
+pub(crate) fn drag_value(resp: &Response, which: u8, value: u32, drag: &mut Option<(u8, u32)>, left: f32, width: f32) -> (u32, Option<u32>) {
     let mut out = None;
     if resp.is_pointer_button_down_on()
         && let Some(p) = resp.interact_pointer_pos()
@@ -274,7 +274,7 @@ fn drag_value(resp: &Response, which: u8, value: u32, drag: &mut Option<(u8, u32
     (shown, out)
 }
 
-fn slider_role(resp: Response, which: u8, value: u32) -> Response {
+pub(crate) fn slider_role(resp: Response, which: u8, value: u32) -> Response {
     let resp = resp.role(Role::Slider, if which == 0 { t!("quick-volume") } else { t!("quick-brightness") });
     resp.ctx.accesskit_node_builder(resp.id, |n| {
         n.set_numeric_value(value as f64);
@@ -288,7 +288,7 @@ fn slider_role(resp: Response, which: u8, value: u32) -> Response {
 /// A thick slider that fills up to its value, with its symbol inside at the left (a click
 /// there mutes, for the volume) and the value at the right.
 #[allow(clippy::too_many_arguments)]
-fn fat_slider(ui: &mut egui::Ui, r: Rect, which: u8, value: u32, muted: bool, round: bool, drag: &mut Option<(u8, u32)>, tone: Color32, draw: &dyn Fn(&egui::Painter, Pos2, Color32), acts: &mut Vec<Act>) -> Option<u32> {
+pub(crate) fn fat_slider(ui: &mut egui::Ui, r: Rect, which: u8, value: u32, muted: bool, round: bool, drag: &mut Option<(u8, u32)>, tone: Color32, draw: &dyn Fn(&egui::Painter, Pos2, Color32), acts: &mut Vec<Act>) -> Option<u32> {
     let v = ui.visuals().clone();
     let beige = rivet_look::theme::beige_drawn();
     let retro = rivet_look::style::retro(ui.ctx());
@@ -345,7 +345,7 @@ fn fat_slider(ui: &mut egui::Ui, r: Rect, which: u8, value: u32, muted: bool, ro
 /// What's playing: the cover (or a play symbol on a tile), the title over who it's by, and
 /// previous, play or pause and next. `round`: a round cover and buttons, for Pills.
 #[allow(clippy::too_many_arguments)]
-fn media_card(ui: &mut egui::Ui, r: Rect, md: &crate::sys::Media, m: &Model, kit: &mut Kit, round: bool, with_bar: bool, acts: &mut Vec<Act>) {
+pub(crate) fn media_card(ui: &mut egui::Ui, r: Rect, md: &crate::sys::Media, m: &Model, kit: &mut Kit, round: bool, with_bar: bool, acts: &mut Vec<Act>) {
     let v = ui.visuals().clone();
     let tone = kit.tone(m.s, Slot::Dot);
     let radius = radius_for(r, round && r.height() < 80.0);
@@ -396,7 +396,7 @@ fn media_card(ui: &mut egui::Ui, r: Rect, md: &crate::sys::Media, m: &Model, kit
 }
 
 /// A name wrapped to two lines at most, each line centred on where it's painted.
-fn centred(p: &egui::Painter, text: &str, font: FontId, color: Color32, max_w: f32) -> std::sync::Arc<egui::Galley> {
+pub(crate) fn centred(p: &egui::Painter, text: &str, font: FontId, color: Color32, max_w: f32) -> std::sync::Arc<egui::Galley> {
     let mut job = egui::text::LayoutJob::single_section(text.to_string(), egui::TextFormat { font_id: font, color, ..Default::default() });
     job.wrap = egui::text::TextWrapping { max_width: max_w.max(10.0), max_rows: 2, break_anywhere: false, overflow_character: Some('…') };
     job.halign = egui::Align::Center;
