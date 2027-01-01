@@ -259,7 +259,7 @@ fn volume_face(ui: &mut egui::Ui, r: Rect, m: &Model, tone: Color32) {
     let cy = r.center().y;
     glyph::speaker(&p, Pos2::new(r.left() + 26.0, cy), muted, v.strong_text_color());
     let track = Rect::from_min_max(Pos2::new(r.left() + 48.0, cy - 3.0), Pos2::new(r.right() - 58.0, cy + 3.0));
-    p.rect_filled(track, 3.0, mix(v.panel_fill, Color32::WHITE, 0.16));
+    p.rect_filled(track, rivet_look::theme::r_xs(), mix(v.panel_fill, Color32::WHITE, 0.16));
     p.rect_filled(Rect::from_min_size(track.min, Vec2::new(track.width() * vol.min(100) as f32 / 100.0, track.height())), 3.0, tone);
     p.text(Pos2::new(r.right() - 22.0, cy), Align2::RIGHT_CENTER, format!("{vol}"), FontId::monospace(14.0), v.strong_text_color());
 }
@@ -276,7 +276,7 @@ fn island_open(ui: &mut egui::Ui, area: Rect, drag: &mut Option<(u8, u32)>, m: &
         match kit.cover(ui.ctx(), &md.art) {
             Some(c) => crate::bar::rounded_image(&p, &c.tex, cr, 14.0, Color32::WHITE),
             None => {
-                p.rect_filled(cr, 14.0, mix(v.panel_fill, accent, 0.3));
+                p.rect_filled(cr, rivet_look::theme::r_md(), mix(v.panel_fill, accent, 0.3));
                 glyph::play(&p, cr.center(), !md.playing, accent);
             }
         }
@@ -290,7 +290,7 @@ fn island_open(ui: &mut egui::Ui, area: Rect, drag: &mut Option<(u8, u32)>, m: &
         p.galley(Pos2::new(x, row.top() + 29.0), g, v.weak_text_color());
         let (at, len) = m.status.media_pos;
         let track = Rect::from_min_size(Pos2::new(x, row.bottom() - 8.0), Vec2::new(row.right() - x, 3.0));
-        p.rect_filled(track, 1.5, mix(v.panel_fill, Color32::WHITE, 0.16));
+        p.rect_filled(track, rivet_look::theme::r_xs(), mix(v.panel_fill, Color32::WHITE, 0.16));
         let f = if len > 0 { (at as f32 / len as f32).clamp(0.0, 1.0) } else { 0.0 };
         p.rect_filled(Rect::from_min_size(track.min, Vec2::new(track.width() * f, 3.0)), 1.5, Color32::WHITE);
         for (k, (cmd, tip)) in [("previous", t!("quick-previous")), ("play-pause", if md.playing { t!("quick-pause") } else { t!("quick-play") }), ("next", t!("quick-next"))].into_iter().enumerate() {
@@ -882,7 +882,7 @@ fn desk(ui: &mut egui::Ui, full: Rect, t: f32, drag: &mut Option<(u8, u32)>, m: 
     let toy = Toy::new(ui, m, kit);
     let p = ui.painter().clone();
     let fade = t.clamp(0.0, 1.0);
-    p.rect_filled(full, 0.0, Color32::from_black_alpha(((if toy.glass { 70.0 } else { 120.0 }) * fade) as u8));
+    p.rect_filled(full, 0.0, Color32::from_black_alpha(((if toy.glass { 70.0 } else { 120.0 }) * fade) as u8)); // check-app: allow (the whole screen's shade has no corners)
     let top = crate::panels::room(&m.s.panels, m.output, crate::config::Edge::Top);
     let mat = Rect::from_min_size(Pos2::new(full.center().x - MAT.x / 2.0, (full.top() + top + 26.0 + (1.0 - t) * 40.0).max(full.top() + 8.0)), MAT);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(full));
@@ -931,7 +931,7 @@ fn radio(ui: &mut egui::Ui, toy: &Toy, r: Rect, drag: &mut Option<(u8, u32)>, m:
     toy.block(&p, &v, r, 24.0, body);
     // The grille.
     let g = Rect::from_min_max(Pos2::new(r.left() + 24.0, r.top() + 28.0), Pos2::new(r.left() + 168.0, r.bottom() - 28.0));
-    p.rect_filled(g, 12.0, mix(body, Color32::BLACK, 0.12));
+    p.rect_filled(g, 12.0, mix(body, Color32::BLACK, 0.12)); // check-app: allow (a radio's grille)
     let mut y = g.top() + 10.0;
     while y < g.bottom() - 6.0 {
         let mut x = g.left() + 10.0;
@@ -947,7 +947,7 @@ fn radio(ui: &mut egui::Ui, toy: &Toy, r: Rect, drag: &mut Option<(u8, u32)>, m:
     let outs = &m.extra.audio.outputs;
     let cur = outs.iter().position(|d| d.default).unwrap_or(0);
     let wresp = ui.interact(win, egui::Id::unique("desk-tune"), Sense::click()).role(Role::Button, t!("quick-outputs"));
-    p.rect_filled(win, 8.0, mix(COUNTER, toy.accent, 0.08));
+    p.rect_filled(win, 8.0, mix(COUNTER, toy.accent, 0.08)); // check-app: allow (a radio's window)
     let figure = mix(toy.accent, Color32::WHITE, 0.45);
     for k in 0..=20 {
         let x = win.left() + 10.0 + (win.width() - 20.0) * k as f32 / 20.0;
@@ -1046,7 +1046,7 @@ fn cassette(ui: &mut egui::Ui, toy: &Toy, r: Rect, m: &Model, kit: &mut Kit, act
     }
     // The label, with a stripe in the tone, the title and who it's by in pen.
     let label = Rect::from_min_max(Pos2::new(r.left() + 24.0, r.top() + 18.0), Pos2::new(r.right() - 24.0, r.top() + 134.0));
-    p.rect_filled(label, 4.0, PAPER);
+    p.rect_filled(label, 4.0, PAPER); // check-app: allow (a paper label)
     p.rect_filled(Rect::from_min_size(label.min + Vec2::new(0.0, 50.0), Vec2::new(label.width(), 6.0)), 0.0, toy.second);
     let title = if md.title.is_empty() { t!("quick-playing").to_string() } else { md.title.clone() };
     let g = one_line(&p, &title, ui_font(15.0), DARK_INK, label.width() - 50.0);
@@ -1055,7 +1055,7 @@ fn cassette(ui: &mut egui::Ui, toy: &Toy, r: Rect, m: &Model, kit: &mut Kit, act
     p.text(Pos2::new(label.left() + 15.0, label.top() + 18.0), Align2::CENTER_CENTER, "A", ui_font(11.0), PAPER);
     // The window with its reels.
     let win = Rect::from_center_size(Pos2::new(label.center().x, label.top() + 88.0), Vec2::new(176.0, 46.0));
-    p.rect_filled(win, 24.0, mix(SHELL, Color32::BLACK, 0.3));
+    p.rect_filled(win, 24.0, mix(SHELL, Color32::BLACK, 0.3)); // check-app: allow (a cassette's window)
     let (at_s, len) = m.status.media_pos;
     let f = if len > 0 { (at_s as f32 / len as f32).clamp(0.0, 1.0) } else { 0.0 };
     let turn = if md.playing && !shot() {
@@ -1204,14 +1204,14 @@ fn blind(ui: &mut egui::Ui, toy: &Toy, r: Rect, drag: &mut Option<(u8, u32)>, m:
     let cover = glass.height() * (1.0 - shown.min(100) as f32 / 100.0);
     let sheet = Rect::from_min_size(glass.min, Vec2::new(glass.width(), cover.max(6.0)));
     let cloth = if toy.beige { rivet_look::beige::of(&v).highlight } else { mix(PAPER, toy.second, 0.12) };
-    p.rect_filled(sheet, 0.0, cloth);
+    p.rect_filled(sheet, 0.0, cloth); // check-app: allow (a roller blind)
     let mut y = sheet.top() + 7.0;
     while y < sheet.bottom() - 2.0 {
         p.line_segment([Pos2::new(sheet.left(), y), Pos2::new(sheet.right(), y)], Stroke::new(1.0, mix(cloth, Color32::BLACK, 0.12)));
         y += 7.0;
     }
     let rail = Rect::from_min_size(Pos2::new(glass.left() - 4.0, sheet.bottom() - 3.0), Vec2::new(glass.width() + 8.0, 6.0));
-    p.rect_filled(rail, 3.0, mix(cloth, Color32::BLACK, 0.35));
+    p.rect_filled(rail, 3.0, mix(cloth, Color32::BLACK, 0.35)); // check-app: allow (a roller blind's rail)
     p.circle_stroke(Pos2::new(glass.center().x, rail.bottom() + 8.0), 6.0, Stroke::new(2.5, mix(cloth, Color32::BLACK, 0.45)));
     focus_ring(ui, &resp, glass, 2.0, toy.accent);
     resp.on_hover_cursor(egui::CursorIcon::ResizeVertical);
@@ -1250,7 +1250,7 @@ fn switch_panel(ui: &mut egui::Ui, toy: &Toy, r: Rect, m: &Model, acts: &mut Vec
         if toy.beige {
             rivet_look::beige::paint_filled(&p, sr, rivet_look::beige::of(&v).face, rivet_look::beige::Bevel::Sunken, &rivet_look::beige::of(&v));
         } else {
-            p.rect_filled(sr, 8.0, well);
+            p.rect_filled(sr, 8.0, well); // check-app: allow (a flip switch's plate)
         }
         let dir = if tg.on { -1.0 } else { 1.0 };
         let tip = Pos2::new(cx, sr.center().y + dir * 20.0);
@@ -1335,7 +1335,7 @@ fn meter(ui: &mut egui::Ui, toy: &Toy, r: Rect, m: &Model) {
     let body = toy.body(toy.fourth, &v);
     toy.block(&p, &v, r, 12.0, body);
     let face = Rect::from_min_max(r.min + Vec2::splat(14.0), Pos2::new(r.right() - 14.0, r.top() + 118.0));
-    p.rect_filled(face, 6.0, PAPER);
+    p.rect_filled(face, 6.0, PAPER); // check-app: allow (a meter's face)
     let pivot = Pos2::new(face.center().x, face.bottom() + 18.0);
     let rad = 96.0;
     let ang = |f: f32| (-48.0 + 96.0 * f).to_radians() - PI / 2.0;
@@ -1376,12 +1376,12 @@ fn red_button(ui: &mut egui::Ui, toy: &Toy, r: Rect, m: &Model, acts: &mut Vec<A
     let note = Rect::from_min_size(Pos2::new(r.left() + 4.0, r.top() + 116.0), Vec2::new(r.width() - 8.0, 96.0));
     let nresp = ui.interact(note, egui::Id::unique("desk-settings"), Sense::click()).role(Role::Button, t!("quick-settings"));
     if toy.retro {
-        p.rect_filled(note.translate(Vec2::splat(4.0)), 0.0, toy.ink);
+        p.rect_filled(note.translate(Vec2::splat(4.0)), 0.0, toy.ink); // check-app: allow (a sticky note is square)
     } else {
         p.add(Shape::Rect(egui::epaint::RectShape::filled(note.translate(Vec2::new(2.0, 5.0)), 0.0, Color32::from_black_alpha(70)).with_blur_width(8.0)));
     }
     let paper = if nresp.hovered() { mix(NOTE, Color32::WHITE, 0.2) } else { NOTE };
-    p.rect_filled(note, 0.0, paper);
+    p.rect_filled(note, 0.0, paper); // check-app: allow (a sticky note is square)
     p.add(Shape::convex_polygon(vec![note.right_bottom() - Vec2::new(20.0, 0.0), note.right_bottom() - Vec2::new(0.0, 20.0), note.right_bottom() - Vec2::new(20.0, 20.0)], mix(paper, Color32::BLACK, 0.18), Stroke::NONE));
     p.rect_filled(Rect::from_min_size(note.min + Vec2::new(note.width() / 2.0 - 22.0, -6.0), Vec2::new(44.0, 14.0)), 0.0, Color32::from_white_alpha(120));
     glyph::gear(&p, Pos2::new(note.center().x, note.top() + 34.0), DARK_INK);
@@ -1757,7 +1757,7 @@ fn preview(p: &egui::Painter, v: &egui::Visuals, r: Rect, what: Preview, slide: 
         Preview::None => {}
         Preview::Level(a, b) => {
             let track = Rect::from_min_max(Pos2::new(r.left(), r.center().y - 3.0), Pos2::new(r.right() - 44.0, r.center().y + 3.0));
-            p.rect_filled(track, 3.0, mix(ink.under, v.text_color(), 0.14));
+            p.rect_filled(track, 3.0, mix(ink.under, v.text_color(), 0.14)); // check-app: allow (a level's track, as a switch's)
             let (lo, hi) = (a.min(b) as f32 / 100.0, a.max(b) as f32 / 100.0);
             p.rect_filled(Rect::from_min_size(track.min, Vec2::new(track.width() * lo, track.height())), 3.0, slide);
             p.rect_filled(Rect::from_min_max(Pos2::new(track.left() + track.width() * lo, track.top()), Pos2::new(track.left() + track.width() * hi, track.bottom())), 0.0, if b > a { slide.gamma_multiply(0.45) } else { mix(ink.under, slide, 0.25) });
@@ -1769,7 +1769,7 @@ fn preview(p: &egui::Painter, v: &egui::Visuals, r: Rect, what: Preview, slide: 
         Preview::Switch(on) => {
             let sw = Rect::from_min_size(Pos2::new(r.right() - 34.0, r.center().y - 9.0), Vec2::new(34.0, 18.0));
             let fill = if on { accent } else { mix(ink.under, v.text_color(), 0.2) };
-            p.rect_filled(sw, 9.0, fill);
+            p.rect_filled(sw, 9.0, fill); // check-app: allow (a switch is round)
             let kx = if on { sw.right() - 9.0 } else { sw.left() + 9.0 };
             p.circle_filled(Pos2::new(kx, sw.center().y), 6.5, if on { rivet_look::theme::on(accent) } else { v.panel_fill });
         }
