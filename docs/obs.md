@@ -113,10 +113,13 @@ flowchart LR
   S -->|downloads PKG.tar, unpacks it| B[OBS builds for each distribution and signs]
 ```
 
-- After an app's release, `utilities/rivet-dev fedora-spec APP` and `utilities/rivet-dev
-  deb-source APP`, in one pull request. The OBS packages workflow (`obs.yml`) makes the sources
-  of the packages it changes and of the quick ones, builds the quick ones offline in Debian 13,
-  Ubuntu 24.04 and Tumbleweed and installs them.
+- When an app's release goes live, the OBS packages workflow (`obs.yml`) writes its spec and
+  Debian folder again from the tag and sends the package to OBS, as below; the Fedora packages
+  workflow commits the same two files to main. To write them yourself (after changing the
+  scripts, say), run `utilities/rivet-dev fedora-spec APP` and `utilities/rivet-dev deb-source
+  APP` and open a pull request: the workflow makes the sources of the packages it changes and of
+  the quick ones, builds the quick ones offline in Debian 13, Ubuntu 24.04 and Tumbleweed and
+  installs them.
 - Once it's merged, the workflow makes each changed package's sources, packs them as `PKG.tar` on
   the rolling `obs` release, and asks OBS to run that package's `_service`
   (`packaging/obs/_service`), which downloads the tar and unpacks it. OBS then builds it for every
@@ -126,18 +129,17 @@ flowchart LR
 
 ### Setting up OBS
 
-`packaging/obs/setup.sh` does it through OBS's API with the account's login, kept in a curl config
-only you can read:
+`packaging/obs/setup.sh` does it through OBS's API, from a whole checkout of this repository (it
+reads `packaging/debian` too), with the account's password in `OBS_PASSWORD`:
 
 ```sh
-umask 077
-printf 'user = "%s:%s"\n' ulinaaron 'PASSWORD' > /tmp/obs.curlrc
-OBS_CURLRC=/tmp/obs.curlrc sh packaging/obs/setup.sh meta packages
-OBS_CURLRC=/tmp/obs.curlrc sh packaging/obs/setup.sh token | gh secret set OBS_TOKEN -R rivetsoft/apps
-rm /tmp/obs.curlrc
+OBS_PASSWORD=… sh packaging/obs/setup.sh
 ```
 
-`meta` sets the project's repositories from `packaging/obs/_meta`, `packages` adds a package with
-its `_service` for each folder in `packaging/debian` that OBS doesn't have yet, and `token`
-prints a new runservice token. A new app's package needs `packages` once more, after its folder
-is merged; then Run workflow sends it.
+It sets the project's repositories from `packaging/obs/_meta` and its config from `_config`, adds
+a package with its `_service` for each folder in `packaging/debian` that OBS doesn't have yet, and
+makes a runservice token, which it puts in the `OBS_TOKEN` secret with `gh`. Each step can run
+again, and the password is used for nothing else: nothing after it needs it. A new app's
+package needs `sh packaging/obs/setup.sh packages` once, after its folder is merged; then Run
+workflow sends it. Until the first run of the OBS workflow puts the tars on the `obs` release,
+each package's service fails to find its tar.

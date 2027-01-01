@@ -9,6 +9,5 @@ usr/share/icons/hicolor/48x48/apps/rivet-files.png
 usr/share/icons/hicolor/512x512/apps/rivet-files.png
 usr/share/icons/hicolor/64x64/apps/rivet-files.png
 usr/share/icons/hicolor/scalable/apps/rivet-files.svg
-usr/share/rivet-shell
 usr/share/xdg-desktop-portal/portals/rivet.portal
 usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.rivet.service

@@ -82,18 +82,23 @@ as COPR does.
 
 The specs for the apps are written by `utilities/rivet-dev fedora-spec` from
 `utilities/lib/fedora.sh`, each app's `[package.metadata.rivet]` (its words and `system-deps`)
-and its last release tag: change them there, not by hand. After an app's release:
+and its last release tag: change them there, not by hand. When an app's release goes live, the
+Fedora packages workflow writes its spec again, commits it to main and asks COPR to build it.
+To write one yourself (after changing `fedora.sh`, say), run this and open a pull request with
+the result:
 
 ```sh
 utilities/rivet-dev fedora-spec notes
 ```
 
-and `utilities/rivet-dev deb-source notes` for the Debian and Ubuntu packages, and open a pull
-request with the result. The same specs build the openSUSE Tumbleweed packages on OBS, with
-what differs there behind `%if 0%{?suse_version}` ([obs.md](obs.md)). The Fedora packages workflow (`fedora.yml`) parses
-every spec, builds the source RPMs of the ones that changed and installs the quick ones in a
-clean Fedora; once merged, it asks COPR to build each package whose folder changed. An app with
-no release yet gets a spec at its next version, which waits for that tag.
+On a pull request, the Fedora packages workflow (`fedora.yml`) parses every spec, builds the
+source RPMs of the ones that changed and installs the quick ones in a clean Fedora; once merged,
+it asks COPR to build each package whose folder changed. An app with no release yet gets a spec
+at its next version, which waits for that tag.
+
+The same specs build the openSUSE Tumbleweed packages on OBS, with what differs there behind
+`%if 0%{?suse_version}`, and `packaging/debian` the Debian and Ubuntu ones: `utilities/rivet-dev
+deb-source notes` writes an app's folder there ([obs.md](obs.md)).
 
 `rivetsoft-desktop` and `rivet-wallpapers` are written by hand, from the files in
 `packaging/arch`. `utilities/rivet-dev fedora-check` fails when `rivetsoft-desktop` doesn't
@@ -107,3 +112,27 @@ this repository: COPR runs `.copr/Makefile` with the spec's path, which runs
 `utilities/rivet-dev fedora-srpm`. The workflow starts those builds with the `COPR_CONFIG`
 secret, a COPR API token's `~/.config/copr` file, and first adds any package COPR doesn't have
 yet and puts back the settings of the ones it does, so a new folder needs nothing done in COPR.
+
+Each COPR build puts the time it was made in the package's release (`0.17.0-1.202701010428.fc45`,
+from `FEDORA_STAMP` in `.copr/Makefile`), so a rebuild of the same version is newer to dnf and
+reaches the computers that have it. On the 2nd of each month the workflow builds every package
+again, against Fedora's newest libraries, so an app that hasn't had a release for a while still
+matches them.
+
+#### A new Fedora release
+
+COPR builds for every chroot the project has. When Fedora branches its next release from Rawhide
+(Fedora 46 in February, released in spring), COPR makes its chroots. A project that builds for
+Rawhide with "Follow Fedora branching" on in its Settings gets them turned on, with its Rawhide
+builds copied into them. Then:
+
+1. In the project's Settings on COPR, check that `fedora-46-x86_64` and `fedora-46-aarch64` are
+   ticked, and tick them if not. From the command line, name every chroot the project keeps:
+   `copr-cli modify ulinaaron/rivetsoft --chroot fedora-45-x86_64 --chroot fedora-45-aarch64 --chroot fedora-46-x86_64 --chroot fedora-46-aarch64 --chroot fedora-rawhide-x86_64 --chroot fedora-rawhide-aarch64`.
+2. Run the Fedora packages workflow with `all`, so each package is built in the new chroots from
+   its own spec rather than copied from Rawhide.
+3. Once it's out, move the pull request check to it: `container: registry.fedoraproject.org/fedora:46`
+   in `fedora.yml`, and the `mock -r` example above.
+
+A release that reaches its end of life needs nothing: COPR stops building for its chroots and
+says so by email before it removes them.

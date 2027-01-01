@@ -81,8 +81,6 @@ install -Dpm755 %{_target_dir}/release/rivet-files %{buildroot}%{_bindir}/rivet-
 install -Dpm644 apps/rivet-files/data/rivet-files.desktop %{buildroot}%{_datadir}/applications/rivet-files.desktop
 mkdir -p %{buildroot}%{_datadir}/icons
 cp -a apps/rivet-files/data/icons/hicolor %{buildroot}%{_datadir}/icons/
-mkdir -p %{buildroot}%{_datadir}/rivet-shell/plugins
-cp -a apps/rivet-files/data/plugins/. %{buildroot}%{_datadir}/rivet-shell/plugins/
 install -Dpm644 apps/rivet-files/data/rivet.portal %{buildroot}%{_datadir}/xdg-desktop-portal/portals/rivet.portal
 install -Dpm644 apps/rivet-files/data/org.freedesktop.impl.portal.desktop.rivet.service %{buildroot}%{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.rivet.service
 %files
@@ -99,7 +97,6 @@ install -Dpm644 apps/rivet-files/data/org.freedesktop.impl.portal.desktop.rivet.
 %{_datadir}/icons/hicolor/512x512/apps/rivet-files.png
 %{_datadir}/icons/hicolor/64x64/apps/rivet-files.png
 %{_datadir}/icons/hicolor/scalable/apps/rivet-files.svg
-%{_datadir}/rivet-shell
 %{_datadir}/xdg-desktop-portal/portals/rivet.portal
 %{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.rivet.service
 

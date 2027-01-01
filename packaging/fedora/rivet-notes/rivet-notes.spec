@@ -77,15 +77,12 @@ cargo build --frozen --offline --release -j %{_smp_build_ncpus} -p rivet-notes
 install -Dpm755 %{_target_dir}/release/rivet-notes %{buildroot}%{_bindir}/rivet-notes
 install -Dpm644 apps/rivet-notes/data/rivet-notes.desktop %{buildroot}%{_datadir}/applications/rivet-notes.desktop
 install -Dpm644 apps/rivet-notes/data/rivet-notes-modern.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/rivet-notes.svg
-mkdir -p %{buildroot}%{_datadir}/rivet-shell/plugins
-cp -a apps/rivet-notes/data/plugins/. %{buildroot}%{_datadir}/rivet-shell/plugins/
 %files
 %license LICENSE-MIT LICENSE-APACHE
 %doc apps/rivet-notes/README.md apps/rivet-notes/CHANGELOG.md
 %{_bindir}/rivet-notes
 %{_datadir}/applications/rivet-notes.desktop
 %{_datadir}/icons/hicolor/scalable/apps/rivet-notes.svg
-%{_datadir}/rivet-shell
 
 
 %changelog

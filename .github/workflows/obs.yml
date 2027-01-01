@@ -10,7 +10,10 @@ name: OBS packages
 #   installs them there.
 # - A push to main that changes a package's folder in packaging/debian or packaging/fedora makes
 #   that package's sources, puts PKG.tar on the obs release and asks OBS to run the package's
-#   _service, which makes OBS build it; Run workflow does the ones named, or all. Asking OBS
+#   _service, which makes OBS build it; Run workflow does the ones named, or all. A release going
+#   live does the same for its app, with its spec and Debian folder written again from the tag
+#   as the Fedora workflow writes them (which commits them to main; a push with the workflow's
+#   own token starts no workflow, so this one doesn't wait for it). Asking OBS
 #   takes the OBS_TOKEN secret, a runservice token (packaging/obs/setup.sh token); without it
 #   the tars are uploaded and OBS isn't asked.
 on:
@@ -31,6 +34,8 @@ on:
     paths:
       - "packaging/debian/**"
       - "packaging/fedora/**"
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       packages:
@@ -151,7 +156,10 @@ jobs:
 
   publish:
     name: Send to OBS
-    if: github.event_name != 'pull_request'
+    # Not for the nightly edge builds' releases or the rolling ones.
+    if: >-
+      github.event_name != 'pull_request' &&
+      !(github.event_name == 'release' && (endsWith(github.event.release.tag_name, '-edge') || contains(fromJSON('["catalog", "arch", "obs"]'), github.event.release.tag_name)))
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
@@ -159,7 +167,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          ref: ${{ github.event_name == 'release' && 'main' || '' }}
+          fetch-depth: ${{ github.event_name == 'release' && 0 || 2 }}
 
       - name: Make the sources, put them on the obs release and ask OBS to build
         shell: bash
@@ -168,9 +177,16 @@ jobs:
           OBS_TOKEN: ${{ secrets.OBS_TOKEN }}
           EVENT: ${{ github.event_name }}
           PACKAGES: ${{ inputs.packages }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
           set -eu
-          if [ "$EVENT" = push ]; then
+          if [ "$EVENT" = release ]; then
+            # A tag is its package's name and -vVERSION; Rivet Files' are plain vVERSION.
+            case "$TAG" in v[0-9]*) list=rivet-files ;; *) list=${TAG%-v[0-9]*} ;; esac
+            [ -d "packaging/debian/$list" ] || { echo "$TAG has no OBS package."; exit 0; }
+            sh utilities/lib/fedora.sh spec "$list"
+            sh utilities/lib/debian.sh source "$list"
+          elif [ "$EVENT" = push ]; then
             list=$(git diff --name-only HEAD~1 HEAD -- packaging/debian packaging/fedora | cut -d/ -f3 | sort -u)
           elif [ "$PACKAGES" = all ]; then
             list=$(ls packaging/debian)

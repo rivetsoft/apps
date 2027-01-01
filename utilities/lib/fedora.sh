@@ -246,7 +246,8 @@ cp -a $APP/data/icons/hicolor %{buildroot}%{_datadir}/icons/"
         [ -f "$src/$icon" ] || icon=$APP/data/$DIST_NAME.svg
         put 644 "$icon" "%{_datadir}/icons/hicolor/scalable/apps/$DIST_NAME.svg"
     fi
-    if [ -d "$src/$APP/data/plugins" ]; then
+    # Rivet Shell's plugins, where the shell looks. Rivet Files' are built into it.
+    if [ "$APP_ID" = shell ] && [ -d "$src/$APP/data/plugins" ]; then
         INSTALL="$INSTALL
 mkdir -p %{buildroot}%{_datadir}/rivet-shell/plugins
 cp -a $APP/data/plugins/. %{buildroot}%{_datadir}/rivet-shell/plugins/"
@@ -530,6 +531,12 @@ srpm() {
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     mkdir -p "$work/SOURCES"
+    # COPR's builds (.copr/Makefile) add when they were made to the release, 1.202701311200, so
+    # each build, a rebuild of the same version included, is newer to dnf than the last.
+    if [ -n "${FEDORA_STAMP:-}" ]; then
+        sed "s/^\(Release: *[0-9][0-9]*\)%{?dist}/\1.$FEDORA_STAMP%{?dist}/" "$spec" > "$work/$(basename "$spec")"
+        spec=$work/$(basename "$spec")
+    fi
     for f in "$here"/*; do [ "$(basename "$f")" = sources ] || cp -p "$f" "$work/SOURCES/"; done
     for d in $(sed -n 's/^# rivet-files: //p' "$spec"); do cp -p "$ROOT/$d"/* "$work/SOURCES/"; done
     name=$(rpmspec -q --srpm --qf '%{name}' "$spec")
@@ -568,7 +575,7 @@ cmd=${1:-}
 case "$cmd" in
     spec)
         . utilities/lib/apps.sh
-        git fetch -q --tags origin 2>/dev/null || echo "Couldn't fetch tags from GitHub; using the ones here." >&2
+        git fetch -q --force --tags origin 2>/dev/null || echo "Couldn't fetch tags from GitHub; using the ones here." >&2
         if [ $# -eq 0 ] || [ "$1" = all ]; then
             set --
             for a in $ALL_APPS; do

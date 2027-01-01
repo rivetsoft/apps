@@ -262,9 +262,10 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
   install -Dm644 \"\$icon\" \"\$pkgdir/usr/share/icons/hicolor/scalable/apps/$DIST_NAME.svg\""
     [ "$APP_ID" = files ] && icons="  mkdir -p \"\$pkgdir/usr/share/icons\"
   cp -a $APP/data/icons/hicolor \"\$pkgdir/usr/share/icons/\""
-    # Plugins that come with the program (Rivet Shell), where the shell looks.
+    # Plugins that come with the program (Rivet Shell), where the shell looks. Rivet Files' are
+    # built into it.
     plugins=
-    if [ "$has_plugins" -gt 0 ]; then
+    if [ "$APP_ID" = shell ] && [ "$has_plugins" -gt 0 ]; then
         plugins="  mkdir -p \"\$pkgdir/usr/share/rivet-shell/plugins\"
   cp -a $APP/data/plugins/. \"\$pkgdir/usr/share/rivet-shell/plugins/\""
     fi

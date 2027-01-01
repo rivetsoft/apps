@@ -46,6 +46,7 @@ config() {
 }
 
 packages() {
+    [ -d "$ROOT/packaging/debian" ] || { echo "No packaging/debian beside packaging/obs: run this from a whole checkout of rivetsoft/apps." >&2; exit 1; }
     have=$(api "$API/source/$PROJECT" | sed -n 's/.*<entry name="\([^"]*\)".*/\1/p')
     for d in "$ROOT"/packaging/debian/*/; do
         n=$(basename "$d")

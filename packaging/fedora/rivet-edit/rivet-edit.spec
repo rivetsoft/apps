@@ -72,15 +72,12 @@ cargo build --frozen --offline --release -j %{_smp_build_ncpus} -p rivet-edit
 install -Dpm755 %{_target_dir}/release/rivet-edit %{buildroot}%{_bindir}/rivet-edit
 install -Dpm644 apps/rivet-edit/data/rivet-edit.desktop %{buildroot}%{_datadir}/applications/rivet-edit.desktop
 install -Dpm644 apps/rivet-edit/data/rivet-edit-modern.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/rivet-edit.svg
-mkdir -p %{buildroot}%{_datadir}/rivet-shell/plugins
-cp -a apps/rivet-edit/data/plugins/. %{buildroot}%{_datadir}/rivet-shell/plugins/
 %files
 %license LICENSE-MIT LICENSE-APACHE
 %doc apps/rivet-edit/README.md apps/rivet-edit/CHANGELOG.md
 %{_bindir}/rivet-edit
 %{_datadir}/applications/rivet-edit.desktop
 %{_datadir}/icons/hicolor/scalable/apps/rivet-edit.svg
-%{_datadir}/rivet-shell
 
 
 %changelog
