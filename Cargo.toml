@@ -61,7 +61,7 @@ opt-level = 3
 
 # What the release downloads (archive, AppImage) are built with, through
 # utilities/lib/portable-build.sh: 13–20% smaller binaries for about 30% more build time.
-# Builds from source (cargo build --release, rivet-dev install, AUR, Flatpak) keep release.
+# Builds from source (cargo build --release, rivet-dev install, AUR) keep release.
 [profile.dist]
 inherits = "release"
 lto = "fat"

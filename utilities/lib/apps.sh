@@ -7,7 +7,7 @@
 # sets APP_ID, APP (its folder), PKG (the cargo package), BIN (the program), TITLE,
 # TAG_PREFIX (release tags are "$TAG_PREFIX$VERSION"), DIST_NAME (archive names, and the name of
 # its desktop file and icon in data/) and DESKTOP (the desktop file the archive and AppImage carry).
-# Rivet Files keeps plain vX.Y.Z tags so its downloads, Flatpak and AUR packages carry on.
+# Rivet Files keeps plain vX.Y.Z tags so its downloads and AUR packages carry on.
 # Rivet Manager reads the same names from the catalog of apps (docs/catalog.md, made from each
 # app's Cargo.toml by `rivet catalog`), and a test checks that it lists every app here: change
 # both together.

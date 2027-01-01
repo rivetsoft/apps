@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build the release binary linked for an old glibc, regardless of the host, with the dist profile
-# (Cargo.toml): fat LTO, one codegen unit. Builds from source (install-app.sh, AUR, Flatpak) keep the
+# (Cargo.toml): fat LTO, one codegen unit. Builds from source (install-app.sh, AUR) keep the
 # faster-building release profile.
 #
 # Host linkers bind atan2f/acosf to whatever libm they have. On glibc 2.43 that

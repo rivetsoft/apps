@@ -10,8 +10,6 @@ One job builds the portable release tarball and the AppImage (glibc 2.31, same a
 | --- | --- | --- |
 | Install | Ubuntu 22.04, Ubuntu 24.04, Debian 12, Fedora latest, Arch latest | The runtime packages below, `install.sh`, `rivet-files --version` and `--help`, a GUI open under Xvfb that stays up for 10 seconds and writes a screenshot, `install.sh --uninstall` removes the binary, desktop entry and icons, then the same launch through the AppImage (`--appimage-extract-and-run` when FUSE is missing) |
 | X11 and Wayland | Ubuntu 24.04 | Xvfb with `WAYLAND_DISPLAY` unset, then Sway with `WLR_BACKENDS=headless` and a grim screenshot. `WINIT_UNIX_BACKEND` is set too; winit 0.30.13 actually chooses from `WAYLAND_DISPLAY` and `DISPLAY` |
-| Flatpak sockets | the runner | The manifest contains `--socket=wayland` and `--socket=fallback-x11` |
-| Flatpak under Xvfb | only if you check the box | Builds the Flatpak and opens it under Xvfb. Left off by default because it compiles inside the SDK |
 
 Screenshots are uploaded as workflow artifacts.
 
@@ -29,9 +27,9 @@ The lists live in `utilities/lib/distro-launch.sh`, which is what CI runs.
 
 ## Run it on GitHub
 
-Actions → **Distro launch** → **Run workflow**. Leave the boxes checked for a full run, or clear a distro to skip it. **Also build the Flatpak and open it under Xvfb** is off unless you turn it on.
+Actions → **Distro launch** → **Run workflow**. Leave the boxes checked for a full run, or clear a distro to skip it.
 
-From the command line, defaults are the full distro set and both display servers, without the Flatpak GUI:
+From the command line, defaults are the full distro set and both display servers:
 
 ```sh
 gh workflow run distro-launch.yml --ref main

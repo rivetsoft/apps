@@ -50,7 +50,7 @@ and names the crate behind each part of an app's window.
 
 - [README](../apps/rivet-files/README.md): features, install, shortcuts, performance and developer notes
 - [Changelog](../apps/rivet-files/CHANGELOG.md)
-- [Packaging](../apps/rivet-files/packaging/README.md): Flatpak, AppImage and the AUR recipes
+- [Packaging](../apps/rivet-files/packaging/README.md): AppImage and the AUR recipes
 
 ## Rivet FTP (alpha)
 

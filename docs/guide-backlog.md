@@ -634,14 +634,6 @@ mode, and the Keyboard page lists them all.
 
 ## Rivet Files
 
-### Sidebar: Host system files (Flatpak)
-
-Location: `apps/rivet-files/src/app/chrome.rs`, the tooltip on "Host system files".
-
-- In the Flatpak, File System at the top of the sidebar is the Flatpak's own copy of the
-  system: its /usr, /bin and /etc. Host system files is the computer's own /usr, /bin and
-  /etc, through /run/host.
-
 ### Preferences: terminal mode's icons
 
 Location: `apps/rivet-files/src/app/dialogs.rs`, the hint under the monospace font.

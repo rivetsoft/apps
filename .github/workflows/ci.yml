@@ -5,10 +5,6 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
-  # Published releases: only Rivet Files' (tags v*) run here, for its Flatpak (below). Every
-  # other app's release tag would start a full run of every job for nothing.
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -44,11 +40,6 @@ jobs:
       - name: Keep the target folder between runs
         if: runner.environment != 'github-hosted'
         run: echo "CARGO_TARGET_DIR=$HOME/cargo-target/apps" >> "$GITHUB_ENV"
-
-      # The Flatpak builds offline from cargo-sources.json, and its own check runs only on pull
-      # requests, so a crate added to Cargo.lock without it is caught here on every push.
-      - name: Flatpak crate list matches Cargo.lock
-        run: python3 utilities/lib/flatpak-sources-sync.py --check
 
       # Release notes are made from each app's changes/ fragments (utilities/lib/changes.sh).
       - name: Changelog fragments
@@ -150,7 +141,7 @@ jobs:
         if: github.event_name != 'pull_request'
         run: '"${CARGO_TARGET_DIR:-target}/release/rivet-files" --bench "$GITHUB_WORKSPACE" /usr/share/icons'
 
-  # What changed, so the jobs that build one app or the Flatpak run only when something
+  # What changed, so the jobs that build one app run only when something
   # they're built from did: the app's folder, every crate it uses all the way down and the
   # workspace's Cargo.toml and Cargo.lock (app_paths in utilities/lib/apps.sh), and this workflow.
   # A portable release is also built with the rivet command and utilities/, so a change to either
@@ -160,12 +151,10 @@ jobs:
   # waits for it, so it shouldn't wait in GitHub's queue.
   changes:
     name: What changed?
-    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ${{ (vars.FAST_RUNNER != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON(vars.FAST_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       softcore: ${{ steps.diff.outputs.softcore }}
-      files: ${{ steps.diff.outputs.files }}
       portable: ${{ steps.diff.outputs.portable }}
       freebsd: ${{ steps.diff.outputs.freebsd }}
     steps:
@@ -197,7 +186,6 @@ jobs:
           say() { echo "$1=$2" | tee -a "$GITHUB_OUTPUT"; }
           say softcore "$(changed softcore utilities/lib/freebsd-sysroot.sh)"
           [ "$PULL_REQUEST" = true ] || base=
-          say files "$(changed files)"
           app_select rivetctl
           ctl=$(app_paths)
           app_select gaugectl
@@ -438,53 +426,3 @@ jobs:
           "$bin" --help | grep -q -- '--bench'
           "$bin" --bench "$GITHUB_WORKSPACE"
           APPIMAGE_EXTRACT_AND_RUN=1 dist/Rivet_Files-*.AppImage --help | grep -q -- '--export-icons'
-
-  # Builds the Flatpak from this checkout. On a published GitHub release, the
-  # bundle is attached next to the AppImage and the tarball.
-  flatpak:
-    name: Flatpak
-    # The Flatpak is Rivet Files': not built for other apps' releases, nor for pull requests that
-    # don't change what Files is built from.
-    needs: changes
-    if: (github.event_name == 'pull_request' && needs.changes.outputs.files == 'true') || github.event_name == 'workflow_dispatch' || (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v'))
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-48
-      options: --privileged
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.release.tag_name || github.sha }}
-
-      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
-        with:
-          bundle: rivet-files.flatpak
-          manifest-path: apps/rivet-files/packaging/flatpak/io.github.rivetsoft.rivet-files.yml
-          cache-key: flatpak-26.08
-          # Download the metainfo screenshots into the repo and rewrite their
-          # URLs to dl.flathub.org/media, which is what the linter checks for.
-          mirror-screenshots-url: https://dl.flathub.org/media
-
-      - name: Lint the manifest and the build
-        run: |
-          set -eu
-          # The linter Flathub runs today. The one in this container's image is older and still
-          # fails a file manager for filesystem=host, which Flathub now reviews as a permission.
-          flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install -y --noninteractive flathub org.flatpak.Builder
-          lint() { flatpak run --filesystem="$PWD" --command=flatpak-builder-lint org.flatpak.Builder "$@"; }
-          dir=apps/rivet-files/packaging/flatpak
-          lint manifest "$dir/io.github.rivetsoft.rivet-files.yml"
-          lint appstream "$dir/io.github.rivetsoft.rivet-files.metainfo.xml"
-          lint builddir flatpak_app
-          lint repo repo
-
-      - name: Attach the bundle to the GitHub release
-        if: github.event_name == 'release'
-        uses: softprops/action-gh-release@v2
-        with:
-          files: rivet-files.flatpak
-          tag_name: ${{ github.event.release.tag_name }}

@@ -63,7 +63,7 @@ or icon, so add every new app to both.
 
 Releases carry a FreeBSD build beside the Linux ones: `<dist>-<version>-x86_64-freebsd.tar.gz`
 and its `.sha256`, the names Rivet Manager and rivetctl on FreeBSD look for. It's the archive
-alone (no AppImage or Flatpak), with the same `install.sh`, built on FreeBSD 15 with nothing
+alone (no AppImage), with the same `install.sh`, built on FreeBSD 15 with nothing
 bundled: Rivet Reader and Rivet Cinema use FreeBSD's `pdfium` and `mpv` packages.
 
 The Release workflow's `freebsd` job makes it after the draft, in a FreeBSD VM
@@ -174,7 +174,7 @@ the per-person install and the AppImage check. Editing greetd's settings stays w
    releases as `apps.sh` says. Then it starts the website's rebuild
    (`gh workflow run deploy.yml -R rivetsoft/rivetsoft.github.io`). The website also rebuilds
    every hour. Publishing as a person, rather than by the workflow, is what starts the Arch repository
-   workflow and Rivet Files' AUR-recipe and Flatpak workflows, which only run when a release is
+   workflow and Rivet Files' AUR-recipe workflow, which only run when a release is
    published.
 
 Rivet Manager offers the update at its next check (at sign-in and every few hours, or Check for
@@ -231,7 +231,7 @@ touching your branch (it works in a throwaway worktree), and `--publish` puts th
 `rivet-notes-edge`.
 
 Edge tags have no `-v` in them, which keeps them out of everything that reads releases by
-`PREFIX` + version: the Release workflow, the AUR and Flatpak workflows, the website, and
+`PREFIX` + version: the Release workflow, the AUR workflow, the website, and
 Rivet Welcome 0.4.0 and older (which never offer an edge build). Later versions look for
 `DIST-edge` by name, take the version from the archive's name, and tell edge builds apart by
 commit. When someone goes back from Edge to Stable or Alpha, the release replaces the

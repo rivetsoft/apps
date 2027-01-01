@@ -12,7 +12,7 @@ app, or `--workspace` for everything.
 
 | App | Program | What it is |
 | --- | --- | --- |
-| `apps/rivet-files` | `rivet-files` | The file manager. The stable one, with AppImage, Flatpak and AUR packaging. Can be the other apps' Open and Save window. |
+| `apps/rivet-files` | `rivet-files` | The file manager. The stable one, with AppImage and AUR packaging. Can be the other apps' Open and Save window. |
 | `apps/rivet-shell` | `rivet-shell` | The desktop for Wayland compositors with layer-shell (Softcore, niri, Hyprland, Sway, mango): panels, dock, launcher, quick settings, notifications, lock screen, widgets, wallpaper. Alpha, released as pre-releases. |
 | `apps/softcore` | `softcore` | The compositor, on Smithay: windows in columns on a strip that scrolls, workspaces, tabs, an overview, floating windows, screen sharing (PipeWire and its own portal), Xwayland, `softcore msg`, sandboxed clients (wp-security-context-v1: a new privileged global takes `sandbox::trusted` as its filter and goes in `sandbox::PRIVILEGED`, which a test holds to), freezing apps out of sight (`src/freeze.rs`), the session's windows kept in XDG state and put back after a login (`src/session.rs`, `session_restore`; the apps it starts get `RIVET_SESSION_RESTORE`, and `tests/session_restore.rs` restarts a headless Softcore to check it). It runs the session, with XDG autostart (systemd's generator through `softcore-session.target`, or Softcore itself without systemd), starts Rivet Shell (`spawn=rivet-shell`) and binds its default keys to `rivet-shell msg`, and `softcore --greeter` hosts Rivet Greeter. The login screen lists the desktop as Rivetsoft (`rivetsoft.desktop` and `rivetsoft-session` in `packaging/arch/rivet-desktop`, which Rivet Manager writes through `rivet_install::session`): Softcore with `XDG_CURRENT_DESKTOP=Rivetsoft:softcore`, names it keeps for its children (`src/desktop.rs`); Softcore on its own is listed as Softcore only by its own install (`softcore install --system`, the `softcore-session` package). Its settings file's format is its own crate, `apps/softcore/crates/softcore-settings`. Moved here from rivetsoft/softcore with its history (December 2026). Needs the compositor's system libraries, so CI checks it in a job of its own, and type checks it for FreeBSD from Linux against FreeBSD's packages (`utilities/lib/freebsd-sysroot.sh`). On FreeBSD, screen sharing (the pipewire crate doesn't build there; `src/cast_none.rs` refuses) and freezing are Linux-only. Released as pre-releases, tags `softcore-vX.Y.Z`, archive only, with a FreeBSD archive too, which Manager and rivetctl install there without the login-screen entry (`rivet_install::session::supported`). |
 | `apps/rivet-edit` | `rivet-edit` | The code editor. |
@@ -300,8 +300,7 @@ and clang for bindgen), so the workspace job leaves it out with `--exclude`, and
 builds, tests and lints it whenever `apps/softcore`, a crate it uses, `Cargo.toml` or
 `Cargo.lock` changes (`app_paths` in `utilities/lib/apps.sh`). Without those libraries, add
 `--exclude softcore --exclude softcore-settings` to `--workspace` commands. Smithay is a git
-dependency pinned to a commit, so a change to its pin also updates the Flatpak's offline list
-by hand (`utilities/lib/flatpak-sources-sync.py` says how).
+dependency pinned to a commit.
 
 `cargo clippy` and `cargo check` do not rebuild the binary. Run `cargo build` before taking a
 screenshot, or the picture shows the old code.

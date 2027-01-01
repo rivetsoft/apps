@@ -68,7 +68,7 @@ of any of them. ✅ done · 🟡 partly · ⬜ not yet.
 | Menu bar, shortcuts, keyboard control | ✅ | |
 | Encrypted vaults (client-side encryption) | ⬜ | Large; later |
 | Share links, CDN/cloud settings | ⬜ | Only for cloud protocols |
-| Packaging: Flatpak, AUR, AppImage, launcher entry | ⬜ | |
+| Packaging: AUR, AppImage, launcher entry | ⬜ | |
 
 ## Suggested order for what's left
 

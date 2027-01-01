@@ -95,7 +95,7 @@ class Main(unittest.TestCase):
 
     def test_every_summary_field_is_found(self):
         whats = {p.what for p in rc.places(SRC)}
-        for what in ("Cargo description", ".desktop Comment", "AppStream summary", "pkgdesc", "--help banner", "README lead", "export"):
+        for what in ("Cargo description", ".desktop Comment", "pkgdesc", "--help banner", "README lead", "export"):
             self.assertIn(what, whats)
         self.assertTrue(any(w.endswith("catalog line") for w in whats))
         self.assertTrue(any(w.endswith("'s row") for w in whats))

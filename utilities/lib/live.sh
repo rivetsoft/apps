@@ -8,7 +8,7 @@
 #
 # Rivet Files' release becomes the repository's latest; the others never do. Apps that aren't
 # STABLE in apps.sh are pre-releases, which Rivet Manager badges "Alpha". Publishing as a person
-# (not the workflow) is what starts the AUR and Flatpak workflows for Rivet Files.
+# (not the workflow) is what starts the AUR workflow for Rivet Files.
 set -e
 cd "$(dirname "$0")/../.."
 . ./utilities/lib/apps.sh

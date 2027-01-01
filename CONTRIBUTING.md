@@ -27,7 +27,7 @@ target/debug/rivet-notes --screenshot out.png            # see the change, with 
 
 `check-app` also runs in CI, for every app. It points out an app's own colors, radii or fonts where the shared crates have one, and words that break [the copy rules](.claude/skills/rivet-copy/SKILL.md). [docs/testing.md](docs/testing.md) covers the launch tests on stock distributions.
 
-CI builds, tests and lints the whole workspace with `--locked`, so commit `Cargo.lock` with any dependency change, and run `utilities/rivet-dev flatpak-sources` when it gains a crate.
+CI builds, tests and lints the whole workspace with `--locked`, so commit `Cargo.lock` with any dependency change.
 
 ## Softcore
 

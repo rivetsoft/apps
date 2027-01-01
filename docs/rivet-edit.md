@@ -16,8 +16,7 @@ comments, functions, types, punctuation. Other files use the shared highlighter.
 layout is cached until the text, colors or font change, and files over 1.5 MB are shown plain.
 
 Adding a language: its grammar crate in `apps/rivet-edit/Cargo.toml`, a `Lang` in `syntax.rs`
-(file endings, grammar, query), then `utilities/rivet-dev flatpak-sources` (the Flatpak build
-fetches the whole lockfile offline).
+(file endings, grammar, query).
 
 ## Folding and Expand Selection
 

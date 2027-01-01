@@ -67,7 +67,7 @@ reads (show hidden, picker filter) removes both dependencies.
 ## Suggested order
 
 1. ✅ **Workspace, no behavior change.** Rivet stays at the top of the repository, which is
-   also the workspace root, so Flatpak, AUR, AppImage, CI and the release scripts work
+   also the workspace root, so AUR, AppImage, CI and the release scripts work
    unchanged. Shared code goes in `crates/` and the other apps in `apps/`. CI builds, tests and
    lints the whole workspace.
 2. Move the leaf crates:
@@ -115,14 +115,14 @@ tag (`v0.7.0` for Rivet Files as today, `rivet-ftp-v0.1.0`, `rivet-notes-v0.1.0`
 `utilities/rivet-dev` takes the app after the command (`bump notes`, `release ftp`,
 `install notes`; Rivet Files is the default) and `apps` shows each one's version and last
 release. FTP and Notes go out as GitHub pre-releases with a portable tarball, so the repository's
-"latest release" (and its badge) stays Rivet Files', and the Flatpak and AUR workflows only act
+"latest release" (and its badge) stays Rivet Files', and the AUR workflow only acts
 on `v…` tags.
 
 If Rivet FTP later needs its own GitHub page for marketing, the shared crates can move to a
 third repository. Each app would then point at a tagged version of it, with nothing else
 changing, because the crates already have their own manifests and no ties to either app.
 
-The release tooling (`utilities/rivet-dev`: bump, AppImage, Flatpak, AUR, glibc check) and the
+The release tooling (`utilities/rivet-dev`: bump, AppImage, AUR, glibc check) and the
 CI workflow can be reused with only the app name changed.
 
 ## Preferences on one layout (December 2026)

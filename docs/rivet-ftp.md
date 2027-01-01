@@ -103,5 +103,5 @@ All of these are also in the menus, and in Help → Keyboard Shortcuts.
    [shared crates](shared-crates.md)), sorting by column, and upload progress.
 6. ✅ FTP and FTPS, with passwords kept in the keyring.
 7. Resuming, retrying and pausing transfers; reconnecting after a drop; folder compare and sync.
-8. A launcher entry, packaging (Flatpak, AUR, AppImage) and releases, tagged
+8. A launcher entry, packaging (AUR, AppImage) and releases, tagged
    `rivet-ftp-vX.Y.Z` so they stay separate from Rivet's.
