@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec color from utilities/lib/fedora.sh: change it there.
-%global tag rivet-color-v0.5.1
-%global top apps-rivet-color-v0.5.1
+%global tag rivet-color-v0.5.2
+%global top apps-rivet-color-v0.5.2
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,7 +8,7 @@
 %global _target_dir target
 
 Name:           rivet-color
-Version:        0.5.1
+Version:        0.5.2
 Release:        1%{?dist}
 Summary:        Pick colors from the screen and keep them in palettes, from Rivetsoft
 License:        MIT OR Apache-2.0
@@ -68,5 +68,5 @@ install -Dpm644 apps/rivet-color/data/rivet-color-modern.svg %{buildroot}%{_data
 
 
 %changelog
-* Thu Dec 24 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.5.1-1
-- rivet-color-v0.5.1 (apps/rivet-color/CHANGELOG.md)
+* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.5.2-1
+- rivet-color-v0.5.2 (apps/rivet-color/CHANGELOG.md)

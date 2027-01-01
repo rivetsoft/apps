@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec terminal from utilities/lib/fedora.sh: change it there.
-%global tag rivet-terminal-v0.6.1
-%global top apps-rivet-terminal-v0.6.1
+%global tag rivet-terminal-v0.7.0
+%global top apps-rivet-terminal-v0.7.0
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,7 +8,7 @@
 %global _target_dir target
 
 Name:           rivet-terminal
-Version:        0.6.1
+Version:        0.7.0
 Release:        1%{?dist}
 Summary:        A terminal with tabs and split panes, in your desktop's colors, from Rivetsoft
 License:        MIT OR Apache-2.0
@@ -64,5 +64,5 @@ install -Dpm644 apps/rivet-terminal/data/rivet-terminal-modern.svg %{buildroot}%
 
 
 %changelog
-* Thu Dec 24 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.6.1-1
-- rivet-terminal-v0.6.1 (apps/rivet-terminal/CHANGELOG.md)
+* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.7.0-1
+- rivet-terminal-v0.7.0 (apps/rivet-terminal/CHANGELOG.md)

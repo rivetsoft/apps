@@ -82,16 +82,19 @@ as COPR does.
 
 The specs for the apps are written by `utilities/rivet-dev fedora-spec` from
 `utilities/lib/fedora.sh`, each app's `[package.metadata.rivet]` (its words and `system-deps`)
-and its last release tag: change them there, not by hand. After an app's release:
+and its last release tag: change them there, not by hand. When an app's release goes live, the
+Fedora packages workflow writes its spec again, commits it to main and asks COPR to build it.
+To write one yourself (after changing `fedora.sh`, say), run this and open a pull request with
+the result:
 
 ```sh
 utilities/rivet-dev fedora-spec notes
 ```
 
-and open a pull request with the result. The Fedora packages workflow (`fedora.yml`) parses
-every spec, builds the source RPMs of the ones that changed and installs the quick ones in a
-clean Fedora; once merged, it asks COPR to build each package whose folder changed. An app with
-no release yet gets a spec at its next version, which waits for that tag.
+On a pull request, the Fedora packages workflow (`fedora.yml`) parses every spec, builds the
+source RPMs of the ones that changed and installs the quick ones in a clean Fedora; once merged,
+it asks COPR to build each package whose folder changed. An app with no release yet gets a spec
+at its next version, which waits for that tag.
 
 `rivetsoft-desktop` and `rivet-wallpapers` are written by hand, from the files in
 `packaging/arch`. `utilities/rivet-dev fedora-check` fails when `rivetsoft-desktop` doesn't

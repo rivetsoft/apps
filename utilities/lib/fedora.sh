@@ -187,7 +187,8 @@ cp -a $APP/data/icons/hicolor %{buildroot}%{_datadir}/icons/"
         [ -f "$src/$icon" ] || icon=$APP/data/$DIST_NAME.svg
         put 644 "$icon" "%{_datadir}/icons/hicolor/scalable/apps/$DIST_NAME.svg"
     fi
-    if [ -d "$src/$APP/data/plugins" ]; then
+    # Rivet Shell's plugins, where the shell looks. Rivet Files' are built into it.
+    if [ "$APP_ID" = shell ] && [ -d "$src/$APP/data/plugins" ]; then
         INSTALL="$INSTALL
 mkdir -p %{buildroot}%{_datadir}/rivet-shell/plugins
 cp -a $APP/data/plugins/. %{buildroot}%{_datadir}/rivet-shell/plugins/"
@@ -486,7 +487,7 @@ cmd=${1:-}
 case "$cmd" in
     spec)
         . utilities/lib/apps.sh
-        git fetch -q --tags origin 2>/dev/null || echo "Couldn't fetch tags from GitHub; using the ones here." >&2
+        git fetch -q --force --tags origin 2>/dev/null || echo "Couldn't fetch tags from GitHub; using the ones here." >&2
         if [ $# -eq 0 ] || [ "$1" = all ]; then
             set --
             for a in $ALL_APPS; do

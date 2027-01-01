@@ -43,7 +43,7 @@ apps = ["files", "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore"
 name = "fedora"
 after = "publish"
 what = "builds it on COPR, the Fedora repository rivetsoft-desktop comes from"
-by = "rivet fedora-spec APP in a pull request; merging it starts the COPR build (docs/fedora.md)"
+by = "the Fedora packages workflow, which writes its spec on main and starts the COPR build (docs/fedora.md)"
 workflow = "fedora.yml"
 # The apps with a spec in packaging/fedora.
 apps = ["files", "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore", "vice", "calendar", "color", "fetch", "reader", "longshot", "cinema", "greeter", "lockbox", "manager", "rivetctl", "cli"]
