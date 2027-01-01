@@ -66,7 +66,7 @@ Requires:       hicolor-icon-theme
 %endif
 
 %description
-Installs and updates Rivet Shell and the apps, checks each download against its published
+Installs and updates Rivetsoft's apps, checks each download against its published
 sha256, and tells you from the tray when there's something new. No password needed.
 
 %prep

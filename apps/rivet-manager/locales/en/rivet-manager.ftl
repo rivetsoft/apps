@@ -93,6 +93,8 @@ utility-cursors = Modern, Retro, Glass and Beige cursor themes for any desktop
 # $query is what was typed in the search box.
 apps-no-match = No apps match “{ $query }”
 apps-none-installed = Nothing installed yet. Pick an app under All.
+# Under the list of apps: where Softcore and Rivet Shell come from now.
+apps-desktop-elsewhere = For Softcore and Rivet Shell, use the Rivetsoft desktop's packages, Rivet Mixtape or rivetctl.
 
 ## An app's card: its "…" menu.
 

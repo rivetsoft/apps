@@ -68,6 +68,7 @@ utility-icons = 让应用图标换上统一的底板，颜色跟随你的桌面
 utility-cursors = 适用于任何桌面的 Modern、Retro、Glass 和 Beige 光标主题
 apps-no-match = 没有与“{ $query }”匹配的应用
 apps-none-installed = 尚未安装任何应用。请在“全部”中选择一个。
+apps-desktop-elsewhere = Softcore 和 Rivet Shell 请通过 Rivetsoft 桌面的软件包、Rivet Mixtape 或 rivetctl 获取。
 
 ## An app's card: its "…" menu.
 

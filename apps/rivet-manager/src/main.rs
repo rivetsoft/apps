@@ -153,6 +153,18 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     Ok(entry)
 }
 
+/// What Rivet Manager lists: the apps, with Rivet Shell and Softcore only where it installed
+/// them itself, to update or remove. The desktop comes from its packages, Rivet Mixtape or rivetctl.
+fn rows(list: &[releases::Release], channel: settings::Channel) -> Vec<state::Row> {
+    let mut rows = state::rows(list, channel);
+    rows.retain(listed);
+    rows
+}
+
+fn listed(r: &state::Row) -> bool {
+    !matches!(r.entry.kind, catalog::Kind::Shell | catalog::Kind::Compositor) || r.installed.as_ref().is_some_and(|i| i.ours)
+}
+
 /// The list, from GitHub (or the last one, when GitHub can't be reached).
 fn releases_now() -> Vec<releases::Release> {
     match releases::check() {
@@ -166,7 +178,7 @@ fn releases_now() -> Vec<releases::Release> {
 
 fn cli_list() -> ExitCode {
     let list = releases_now();
-    for r in state::rows(&list, settings::Settings::load().channel) {
+    for r in rows(&list, settings::Settings::load().channel) {
         let have = match &r.installed {
             Some(i) => {
                 let v = i
@@ -214,7 +226,7 @@ fn cli_check() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let rows = state::rows(&list, settings::Settings::load().channel);
+    let rows = rows(&list, settings::Settings::load().channel);
     if let Some(note) = rivet_install::feed::update_note() {
         println!("{note}.");
     }
@@ -239,7 +251,7 @@ fn cli_check() -> ExitCode {
 /// Install (or update) these apps, or every update when `names` is empty.
 fn cli_install(names: &[String]) -> ExitCode {
     let list = releases_now();
-    let rows = state::rows(&list, settings::Settings::load().channel);
+    let rows = rows(&list, settings::Settings::load().channel);
     let todo: Vec<&state::Row> = if names.is_empty() {
         state::updates(&rows)
     } else {
@@ -248,6 +260,10 @@ fn cli_install(names: &[String]) -> ExitCode {
             let n = n.to_lowercase();
             match rows.iter().find(|r| r.entry.named(&n)) {
                 Some(r) => out.push(r),
+                None if catalog::known().iter().any(|e| e.named(&n) && matches!(e.kind, catalog::Kind::Shell | catalog::Kind::Compositor)) => {
+                    eprintln!("rivet-manager: {}", t!("apps-desktop-elsewhere"));
+                    return ExitCode::FAILURE;
+                }
                 None => {
                     eprintln!("{}", t!("cli-no-app", name = n));
                     return ExitCode::FAILURE;

@@ -47,7 +47,7 @@ i18n = true
 # rivet copy sync (docs/copy.md).
 [package.metadata.rivet.copy]
 headline = "Easy app management… with an app!"
-line = "Installs and updates Rivet Shell and the apps, checks each download against its published sha256, and tells you from the tray when there's something new. No password needed."
+line = "Installs and updates Rivetsoft's apps, checks each download against its published sha256, and tells you from the tray when there's something new. No password needed."
 short = "Install and update Rivetsoft's apps, with a tray icon for what's new"
 promo = "Easy app management… with an app!"
 
