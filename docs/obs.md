@@ -49,7 +49,7 @@ sudo systemctl enable --force greetd.service
 greetd runs the login screen as `_greetd` on Debian and Ubuntu and as `greeter` on openSUSE, and
 each package's settings already say so.
 
-Debian and Ubuntu have no package of xwayland-satellite, which Softcore runs X11 programs with,
+Debian and Ubuntu don't package xwayland-satellite, which Softcore runs X11 programs with,
 so programs that only speak X11 don't open in Softcore there until it's installed another way.
 openSUSE has it, and `rivetsoft-desktop` recommends it there.
 
@@ -123,7 +123,8 @@ flowchart LR
 - Once it's merged, the workflow makes each changed package's sources, packs them as `PKG.tar` on
   the rolling `obs` release, and asks OBS to run that package's `_service`
   (`packaging/obs/_service`), which downloads the tar and unpacks it. OBS then builds it for every
-  repository, and rebuilds what depends on it. Run workflow sends the packages named, or all.
+  repository, and rebuilds what depends on it. Running the workflow by hand sends the packages you
+  name, or all of them.
 - Asking OBS takes the `OBS_TOKEN` secret: a runservice token, which can only make OBS run a
   package's service. It can't change a package's files, settings or the project.
 
@@ -138,8 +139,8 @@ OBS_PASSWORD=… sh packaging/obs/setup.sh
 
 It sets the project's repositories from `packaging/obs/_meta` and its config from `_config`, adds
 a package with its `_service` for each folder in `packaging/debian` that OBS doesn't have yet, and
-makes a runservice token, which it puts in the `OBS_TOKEN` secret with `gh`. Each step can run
-again, and the password is used for nothing else: nothing after it needs it. A new app's
-package needs `sh packaging/obs/setup.sh packages` once, after its folder is merged; then Run
-workflow sends it. Until the first run of the OBS workflow puts the tars on the `obs` release,
+makes a runservice token, which it puts in the `OBS_TOKEN` secret with `gh`. Each step is safe to
+run again. Only this script uses the password; nothing after it needs it. A new app's package
+needs `sh packaging/obs/setup.sh packages` once, after its folder is merged; then running the
+workflow by hand sends it. Until the first run of the OBS workflow puts the tars on the `obs` release,
 each package's service fails to find its tar.

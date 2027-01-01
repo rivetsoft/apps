@@ -97,8 +97,8 @@ it asks COPR to build each package whose folder changed. An app with no release 
 at its next version, which waits for that tag.
 
 The same specs build the openSUSE Tumbleweed packages on OBS, with what differs there behind
-`%if 0%{?suse_version}`, and `packaging/debian` the Debian and Ubuntu ones: `utilities/rivet-dev
-deb-source notes` writes an app's folder there ([obs.md](obs.md)).
+`%if 0%{?suse_version}`. The Debian and Ubuntu packages are built from `packaging/debian`, where
+`utilities/rivet-dev deb-source notes` writes an app's folder ([obs.md](obs.md)).
 
 `rivetsoft-desktop` and `rivet-wallpapers` are written by hand, from the files in
 `packaging/arch`. `utilities/rivet-dev fedora-check` fails when `rivetsoft-desktop` doesn't
