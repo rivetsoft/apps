@@ -62,6 +62,10 @@ Requires:       tar
 Requires:       unzip
 Requires:       zip
 %endif
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+Requires:       hicolor-icon-theme
+%endif
 
 %description
 Open an archive and walk through it folder by folder. Take out all of it or only what you

@@ -35,6 +35,10 @@ Requires:       coreutils
 Suggests:       git-core
 Suggests:       rust
 Suggests:       cargo
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+Requires:       hicolor-icon-theme
+%endif
 
 %description
 Install, update, remove and build Rivetsoft's apps in a full-screen list, or one command at

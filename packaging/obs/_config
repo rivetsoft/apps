@@ -3,5 +3,6 @@
 # rpmlint's openSUSE checks hold PAM modules and world-writable tmpfiles lines to openSUSE's
 # security review, which is for the distribution's own packages: Rivet Lockbox's PAM module and
 # Rivet Greeter's /var/lib/rivet-greeter (1777, as on Arch and Fedora) would fail every build.
-BuildIgnore: rpmlint-mini
+# "!" takes it out of the Support list openSUSE:Tumbleweed's config puts it in.
+Support: !rpmlint-mini
 %endif

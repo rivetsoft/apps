@@ -346,6 +346,7 @@ Softcore's entry on the login screen, for Softcore on its own. The Rivetsoft des
 %files session
 %license LICENSE-MIT LICENSE-APACHE
 %{_bindir}/softcore-session
+%dir %{_datadir}/wayland-sessions
 %{_datadir}/wayland-sessions/softcore.desktop"
         INSTALL="$INSTALL
 sed '/^# Written by /d' $APP/data/softcore-session > softcore-session.sh
@@ -437,6 +438,17 @@ write_spec() {
         lines_suse Requires $(printf '%s\n' $REQS | awk '!seen[$0]++')
         [ -z "$RECS" ] || lines_suse Recommends $RECS
         [ -z "$SUGS" ] || lines_suse Suggests $SUGS
+        # openSUSE's build checks that every folder a package installs into is owned by a
+        # package in the build root: the hicolor and D-Bus ones are, by these.
+        own=
+        case "$FILES" in *"/icons/hicolor/"*) own="$own hicolor-icon-theme" ;; esac
+        case "$FILES" in *"/dbus-1/services/"*) own="$own dbus-1-common" ;; esac
+        if [ -n "$own" ]; then
+            echo "%if 0%{?suse_version}"
+            lines BuildRequires $own
+            lines Requires $own
+            echo "%endif"
+        fi
         [ -z "$CONFLICTS" ] || lines Conflicts $CONFLICTS
         [ -z "$PROVIDES" ] || lines Provides $PROVIDES
         echo
@@ -459,6 +471,13 @@ write_spec() {
         echo "%license LICENSE-MIT LICENSE-APACHE"
         echo "%doc $APP/README.md $APP/CHANGELOG.md$DOCS"
         printf '%s\n' "$FILES" | sed '/^$/d'
+        # The portal folders, which no package in openSUSE's build root owns.
+        case "$FILES" in *"/xdg-desktop-portal/"*)
+            echo "%if 0%{?suse_version}"
+            echo "%dir %{_datadir}/xdg-desktop-portal"
+            case "$FILES" in *"/xdg-desktop-portal/portals/"*) echo "%dir %{_datadir}/xdg-desktop-portal/portals" ;; esac
+            echo "%endif" ;;
+        esac
         printf '%s\n' "$sub"
         echo
         echo "%changelog"

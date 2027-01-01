@@ -61,6 +61,12 @@ Suggests:       udisks2
 Suggests:       ffmpeg-free
 Suggests:       udisks2
 %endif
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+BuildRequires:  dbus-1-common
+Requires:       hicolor-icon-theme
+Requires:       dbus-1-common
+%endif
 Conflicts:      rivet-files-bin
 
 %description
@@ -99,6 +105,10 @@ install -Dpm644 apps/rivet-files/data/org.freedesktop.impl.portal.desktop.rivet.
 %{_datadir}/icons/hicolor/scalable/apps/rivet-files.svg
 %{_datadir}/xdg-desktop-portal/portals/rivet.portal
 %{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.rivet.service
+%if 0%{?suse_version}
+%dir %{_datadir}/xdg-desktop-portal
+%dir %{_datadir}/xdg-desktop-portal/portals
+%endif
 
 
 %changelog

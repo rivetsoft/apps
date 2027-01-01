@@ -57,6 +57,10 @@ Requires:       mesa-libEGL
 Suggests:       grim
 Suggests:       slurp
 Suggests:       wl-clipboard
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+Requires:       hicolor-icon-theme
+%endif
 
 %description
 Pick a color from anywhere on the screen with a loupe and it's copied, in hex, RGB, HSL or

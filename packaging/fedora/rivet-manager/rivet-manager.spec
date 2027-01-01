@@ -60,6 +60,10 @@ Requires:       curl
 Requires:       tar
 Requires:       coreutils
 %endif
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+Requires:       hicolor-icon-theme
+%endif
 
 %description
 Installs and updates Rivet Shell and the apps, checks each download against its published

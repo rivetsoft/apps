@@ -56,6 +56,9 @@ done
 
 %files
 %license LICENSE-MIT LICENSE-APACHE
+%dir %{_datadir}/backgrounds
+%dir %{_datadir}/gnome-background-properties
+%dir %{_datadir}/wallpapers
 %{_datadir}/backgrounds/rivet
 %{_datadir}/gnome-background-properties/rivet.xml
 %{_datadir}/wallpapers/Rivet-Dusk

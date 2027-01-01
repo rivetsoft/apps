@@ -41,6 +41,10 @@ Suggests:       curl
 Suggests:       squashfs-tools
 Suggests:       gh
 %endif
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+Requires:       hicolor-icon-theme
+%endif
 
 %description
 The rivet command: make, run, check, picture, bundle and release Rivetsoft apps

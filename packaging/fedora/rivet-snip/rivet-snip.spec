@@ -56,6 +56,10 @@ Requires:       mesa-libEGL
 %endif
 Suggests:       grim
 Suggests:       wl-clipboard
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+Requires:       hicolor-icon-theme
+%endif
 
 %description
 Clip a screenshot, then crop it and add arrows, boxes, text and numbered steps. Blur

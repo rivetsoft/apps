@@ -54,6 +54,10 @@ Requires:       libglvnd-egl
 Requires:       libglvnd-glx
 Requires:       mesa-libEGL
 %endif
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+Requires:       hicolor-icon-theme
+%endif
 
 %description
 Tabs and split panes in six layouts. Drag a pane or a tab to another window and what's

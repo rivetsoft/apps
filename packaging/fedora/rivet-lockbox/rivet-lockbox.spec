@@ -32,6 +32,12 @@ Requires:       dbus
 Requires:       pam
 %endif
 Suggests:       xdg-desktop-portal
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+BuildRequires:  dbus-1-common
+Requires:       hicolor-icon-theme
+Requires:       dbus-1-common
+%endif
 Provides:       org.freedesktop.secrets
 
 %description
@@ -67,6 +73,10 @@ install -Dpm644 apps/rivet-lockbox/data/rivet-lockbox.portal %{buildroot}%{_data
 %{_userunitdir}/softcore-session.target.wants/rivet-lockbox.service
 %{_datadir}/dbus-1/services/org.rivetsoft.Lockbox1.service
 %{_datadir}/xdg-desktop-portal/portals/rivet-lockbox.portal
+%if 0%{?suse_version}
+%dir %{_datadir}/xdg-desktop-portal
+%dir %{_datadir}/xdg-desktop-portal/portals
+%endif
 
 
 %changelog

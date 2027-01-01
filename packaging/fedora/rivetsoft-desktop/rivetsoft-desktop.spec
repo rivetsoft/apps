@@ -110,6 +110,7 @@ install -Dpm644 greetd.toml -t %{buildroot}%{_datadir}/rivetsoft-desktop
 %files
 %license LICENSE-MIT LICENSE-APACHE
 %{_bindir}/rivetsoft-session
+%dir %{_datadir}/wayland-sessions
 %{_datadir}/wayland-sessions/rivetsoft.desktop
 %{_datadir}/applications/rivetsoft-mimeapps.list
 %config(noreplace) %{_sysconfdir}/xdg/xdg-terminals.list

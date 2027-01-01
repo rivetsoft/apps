@@ -58,6 +58,10 @@ Requires:       libglvnd-egl
 Requires:       libglvnd-glx
 Requires:       mesa-libEGL
 %endif
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+Requires:       hicolor-icon-theme
+%endif
 
 %description
 Every PDF and comic opens on the page you left it at. One long scroll or a page at a time,

@@ -10,16 +10,19 @@
     <arch>x86_64</arch>
     <arch>aarch64</arch>
   </repository>
-  <!-- Ubuntu with universe and the -updates pockets, where rustc-1.97 and cargo-1.97 are.
+  <!-- Ubuntu with universe and the -updates pockets of main and universe (rustc-1.97 and
+       cargo-1.97 are in universe's, and what they depend on was updated in main's).
        The backports pockets stay out, for the same reason as Debian's. -->
   <repository name="xUbuntu_24.04">
     <path project="Ubuntu:24.04" repository="universe-update"/>
+    <path project="Ubuntu:24.04" repository="update"/>
     <path project="Ubuntu:24.04" repository="universe"/>
     <arch>x86_64</arch>
     <arch>aarch64</arch>
   </repository>
   <repository name="xUbuntu_26.04">
     <path project="Ubuntu:26.04" repository="universe-update"/>
+    <path project="Ubuntu:26.04" repository="update"/>
     <path project="Ubuntu:26.04" repository="universe"/>
     <arch>x86_64</arch>
     <arch>aarch64</arch>

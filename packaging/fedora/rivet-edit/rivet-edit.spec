@@ -54,6 +54,10 @@ Requires:       libglvnd-egl
 Requires:       libglvnd-glx
 Requires:       mesa-libEGL
 %endif
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+Requires:       hicolor-icon-theme
+%endif
 
 %description
 Open a folder or one file and start typing: VS Code's keys or Vim's, syntax colors,
