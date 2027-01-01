@@ -138,9 +138,10 @@ OBS_PASSWORD=… sh packaging/obs/setup.sh
 ```
 
 It sets the project's repositories from `packaging/obs/_meta` and its config from `_config`, adds
-a package with its `_service` for each folder in `packaging/debian` that OBS doesn't have yet, and
-makes a runservice token, which it puts in the `OBS_TOKEN` secret with `gh`. Each step is safe to
+a package for each folder in `packaging/debian`, puts its `_service` there when OBS's copy differs
+from `packaging/obs/_service`, and makes a runservice token, which it puts in the `OBS_TOKEN` secret with `gh`. Each step is safe to
 run again. Only this script uses the password; nothing after it needs it. A new app's package
-needs `sh packaging/obs/setup.sh packages` once, after its folder is merged; then running the
+needs `sh packaging/obs/setup.sh packages` once, after its folder is merged, and so does a change
+to `packaging/obs/_service`; then running the
 workflow by hand sends it. Until the first run of the OBS workflow puts the tars on the `obs` release,
 each package's service fails to find its tar.
