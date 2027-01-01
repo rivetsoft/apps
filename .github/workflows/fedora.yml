@@ -112,7 +112,7 @@ jobs:
         with:
           fetch-depth: 2
 
-      - name: Ask COPR to build
+      - name: Set up the packages and ask COPR to build
         shell: bash
         env:
           COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
@@ -133,7 +133,19 @@ jobs:
           fi
           pipx install copr-cli
           mkdir -p ~/.config
-          printf '%s\n' "$COPR_CONFIG" > ~/.config/copr
+          (umask 077; printf '%s\n' "$COPR_CONFIG" > ~/.config/copr)
+          # Every folder is a package in COPR, built by "make srpm" from main (docs/fedora.md):
+          # added when it's missing, its settings put back when it's there.
+          have=$(copr-cli list-package-names "$COPR_PROJECT")
+          for n in $(ls packaging/fedora); do
+            verb=add-package-scm
+            printf '%s\n' "$have" | grep -qx "$n" && verb=edit-package-scm
+            copr-cli "$verb" "$COPR_PROJECT" --name "$n" --method make_srpm \
+              --clone-url "https://github.com/$GITHUB_REPOSITORY.git" --commit main \
+              --spec "packaging/fedora/$n/$n.spec" > /dev/null
+          done
+          # rivetsoft-desktop needs the others, so it goes last.
+          list="$(printf '%s\n' $list | grep -vx rivetsoft-desktop || true) $(printf '%s\n' $list | grep -x rivetsoft-desktop || true)"
           for n in $list; do
             [ -f "packaging/fedora/$n/$n.spec" ] || { echo "No packaging/fedora/$n/$n.spec."; continue; }
             if grep -q "isn't out yet" "packaging/fedora/$n/$n.spec"; then echo "$n waits for its first release."; continue; fi
