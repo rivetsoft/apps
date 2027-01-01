@@ -88,7 +88,9 @@ and its last release tag: change them there, not by hand. After an app's release
 utilities/rivet-dev fedora-spec notes
 ```
 
-and open a pull request with the result. The Fedora packages workflow (`fedora.yml`) parses
+and `utilities/rivet-dev deb-source notes` for the Debian and Ubuntu packages, and open a pull
+request with the result. The same specs build the openSUSE Tumbleweed packages on OBS, with
+what differs there behind `%if 0%{?suse_version}` ([obs.md](obs.md)). The Fedora packages workflow (`fedora.yml`) parses
 every spec, builds the source RPMs of the ones that changed and installs the quick ones in a
 clean Fedora; once merged, it asks COPR to build each package whose folder changed. An app with
 no release yet gets a spec at its next version, which waits for that tag.

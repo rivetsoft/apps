@@ -187,7 +187,7 @@ jobs:
             if grep -q "isn't out yet" "packaging/fedora/$n/$n.spec" 2>/dev/null; then echo "$n waits for its first release."; continue; fi
             echo "::group::$n"
             sh utilities/lib/obs.sh source "$n" "dist/obs/$n"
-            (cd "dist/obs/$n" && tar -cf "../../tars/$n.tar" -- *)
+            (cd "dist/obs/$n" && tar --owner=0 --group=0 --numeric-owner -cf "../../tars/$n.tar" -- *)
             gh release upload obs --clobber "dist/tars/$n.tar"
             rm -rf "dist/obs/$n" "dist/tars/$n.tar"
             echo "::endgroup::"
