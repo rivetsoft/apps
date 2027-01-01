@@ -67,6 +67,10 @@ Requires:       greetd
 Suggests:       cage
 Suggests:       softcore
 Suggests:       sway
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+Requires:       hicolor-icon-theme
+%endif
 
 %description
 The login screen in the wallpaper and colors you chose last, with Rivet Shell's lock screen

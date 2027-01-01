@@ -56,6 +56,10 @@ Requires:       libglvnd-glx
 Requires:       mesa-libEGL
 Requires:       mpv-libs
 %endif
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+Requires:       hicolor-icon-theme
+%endif
 
 %description
 A queue of files, folders and playlists, a preview as you move along the seek bar, audio

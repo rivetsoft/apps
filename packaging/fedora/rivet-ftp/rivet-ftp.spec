@@ -56,6 +56,10 @@ Requires:       libglvnd-glx
 Requires:       mesa-libEGL
 Requires:       openssh-clients
 %endif
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+Requires:       hicolor-icon-theme
+%endif
 
 %description
 This computer on one side, the server on the other, and a transfer queue underneath. SFTP,

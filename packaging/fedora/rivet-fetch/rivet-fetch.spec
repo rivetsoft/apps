@@ -26,6 +26,10 @@ BuildRequires:  pkgconfig
 %else
 Requires:       hicolor-icon-theme
 %endif
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+Requires:       hicolor-icon-theme
+%endif
 
 %description
 Your OS, kernel, uptime, packages, shell, CPU, GPU and memory in the terminal, beside Rivet

@@ -65,6 +65,10 @@ Suggests:       libjxl
 Suggests:       ImageMagick
 Suggests:       ffmpeg-free
 %endif
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+Requires:       hicolor-icon-theme
+%endif
 
 %description
 Open one picture, then arrow through the whole folder. Zoom with the wheel, a pinch or a

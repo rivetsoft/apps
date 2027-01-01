@@ -63,6 +63,12 @@ Suggests:       NetworkManager
 Suggests:       bluez
 Suggests:       power-profiles-daemon
 Suggests:       polkit
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+BuildRequires:  dbus-1-common
+Requires:       hicolor-icon-theme
+Requires:       dbus-1-common
+%endif
 
 %description
 A panel, dock, launcher, quick settings, notifications, widgets and a lock screen, all in
@@ -95,6 +101,10 @@ install -Dpm755 %{_target_dir}/release/rivet-icons %{buildroot}%{_bindir}/rivet-
 %{_datadir}/rivet-shell
 %{_datadir}/xdg-desktop-portal/portals/rivet-shell.portal
 %{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.rivetshell.service
+%if 0%{?suse_version}
+%dir %{_datadir}/xdg-desktop-portal
+%dir %{_datadir}/xdg-desktop-portal/portals
+%endif
 
 %package -n rivet-icons
 Summary:        Rivetsoft's dynamic icons: your apps on matching tiles, in your desktop's colors, for any desktop

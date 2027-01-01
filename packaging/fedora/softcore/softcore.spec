@@ -50,6 +50,10 @@ Suggests:       xwayland-satellite
 Suggests:       xdg-desktop-portal
 Suggests:       rivet-files
 Suggests:       rivet-cursors
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+Requires:       hicolor-icon-theme
+%endif
 
 %description
 Windows sit in columns on a strip that runs off both sides of the screen, and you scroll
@@ -85,6 +89,10 @@ install -Dpm755 %{_target_dir}/release/rivet-cursors %{buildroot}%{_bindir}/rive
 %{_userunitdir}/softcore-session.target
 %{_datadir}/xdg-desktop-portal/portals/softcore.portal
 %{_datadir}/xdg-desktop-portal/softcore-portals.conf
+%if 0%{?suse_version}
+%dir %{_datadir}/xdg-desktop-portal
+%dir %{_datadir}/xdg-desktop-portal/portals
+%endif
 
 %package session
 Summary:        Softcore on the login screen, for Softcore on its own (rivetsoft-desktop lists Rivetsoft)
@@ -98,6 +106,7 @@ Softcore's entry on the login screen, for Softcore on its own. The Rivetsoft des
 %files session
 %license LICENSE-MIT LICENSE-APACHE
 %{_bindir}/softcore-session
+%dir %{_datadir}/wayland-sessions
 %{_datadir}/wayland-sessions/softcore.desktop
 
 %package -n rivet-cursors

@@ -56,6 +56,10 @@ Requires:       libglvnd-glx
 Requires:       mesa-libEGL
 Requires:       curl
 %endif
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+Requires:       hicolor-icon-theme
+%endif
 
 %description
 Day, week, month or a list, with events that repeat. Google, Microsoft and CalDAV accounts

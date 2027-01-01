@@ -59,6 +59,10 @@ Suggests:       myspell-en_US
 %else
 Suggests:       hunspell-en-US
 %endif
+%if 0%{?suse_version}
+BuildRequires:  hicolor-icon-theme
+Requires:       hicolor-icon-theme
+%endif
 
 %description
 Markdown notes in plain folders any other app can open. Live editing, links both ways,
