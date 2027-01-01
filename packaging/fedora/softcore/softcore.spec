@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec softcore from utilities/lib/fedora.sh: change it there.
-%global tag softcore-v0.10.0
-%global top apps-softcore-v0.10.0
+%global tag softcore-v0.11.0
+%global top apps-softcore-v0.11.0
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,14 +8,14 @@
 %global _target_dir target
 
 Name:           softcore
-Version:        0.10.0
+Version:        0.11.0
 Release:        1%{?dist}
 Summary:        A scrolling compositor: windows in columns on a strip you scroll through
 License:        MIT OR Apache-2.0
 URL:            https://github.com/rivetsoft/apps
-Source0:        https://github.com/rivetsoft/apps/archive/refs/tags/%{tag}.tar.gz#/%{name}-%{version}.tar.gz
+Source0:        https://github.com/rivetsoft/apps/archive/refs/tags/%{tag}.tar.gz#/%{name}_%{version}.orig.tar.gz
 # Every crate it builds with, from cargo vendor: fedora-srpm makes it (docs/fedora.md).
-Source1:        %{name}-%{version}-vendor.tar.xz
+Source1:        %{name}_%{version}.orig-vendor.tar.xz
 ExclusiveArch:  x86_64 aarch64
 
 BuildRequires:  cargo >= 1.95
@@ -34,10 +34,16 @@ BuildRequires:  pkgconfig(libpipewire-0.3)
 BuildRequires:  pkgconfig(libdisplay-info)
 BuildRequires:  clang-devel
 BuildRequires:  systemd-rpm-macros
+%if 0%{?suse_version}
+Requires:       fontconfig
+Requires:       libEGL_mesa.so.0()(64bit)
+Requires:       Mesa-dri
+%else
 Requires:       hicolor-icon-theme
 Requires:       fontconfig
 Requires:       mesa-libEGL
 Requires:       mesa-dri-drivers
+%endif
 Suggests:       rivet-shell
 Suggests:       pipewire
 Suggests:       xwayland-satellite
@@ -53,7 +59,7 @@ windows, and an overview for when you lose track of them all.
 %prep
 %autosetup -n %{top} -a 1
 mkdir -p .cargo
-cat vendor-config.toml >> .cargo/config.toml
+cat vendor/.vendor-config.toml >> .cargo/config.toml
 
 %build
 export CARGO_HOME=$PWD/.cargo-home
@@ -109,5 +115,5 @@ hyprcursor), and the rivet-cursors program that draws them.
 %{_datadir}/icons/Rivet-*
 
 %changelog
-* Fri Dec 25 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.10.0-1
-- softcore-v0.10.0 (apps/softcore/CHANGELOG.md)
+* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.11.0-1
+- softcore-v0.11.0 (apps/softcore/CHANGELOG.md)

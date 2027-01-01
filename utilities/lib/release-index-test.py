@@ -42,6 +42,7 @@ class Index(unittest.TestCase):
             release("rivet-notes-v0.1.0", names=()),
             release("catalog", names=("catalog.json", "releases.json")),
             release("arch"),
+            release("obs", names=("softcore.tar",)),
             release("v0.15.0"),
         ]
         tags = [r["tag_name"] for r in ri.index(releases, NOW)["releases"]]

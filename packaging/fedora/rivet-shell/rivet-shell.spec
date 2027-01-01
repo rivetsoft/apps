@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec shell from utilities/lib/fedora.sh: change it there.
-%global tag rivet-shell-v0.14.0
-%global top apps-rivet-shell-v0.14.0
+%global tag rivet-shell-v0.15.0
+%global top apps-rivet-shell-v0.15.0
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,14 +8,14 @@
 %global _target_dir target
 
 Name:           rivet-shell
-Version:        0.14.0
+Version:        0.15.0
 Release:        1%{?dist}
 Summary:        A panel, dock, launcher, widgets and wallpaper for Wayland desktops
 License:        MIT OR Apache-2.0
 URL:            https://github.com/rivetsoft/apps
-Source0:        https://github.com/rivetsoft/apps/archive/refs/tags/%{tag}.tar.gz#/%{name}-%{version}.tar.gz
+Source0:        https://github.com/rivetsoft/apps/archive/refs/tags/%{tag}.tar.gz#/%{name}_%{version}.orig.tar.gz
 # Every crate it builds with, from cargo vendor: fedora-srpm makes it (docs/fedora.md).
-Source1:        %{name}-%{version}-vendor.tar.xz
+Source1:        %{name}_%{version}.orig-vendor.tar.xz
 ExclusiveArch:  x86_64 aarch64
 
 BuildRequires:  cargo >= 1.95
@@ -24,6 +24,22 @@ BuildRequires:  gcc
 BuildRequires:  pkgconfig
 BuildRequires:  pkgconfig(xkbcommon)
 BuildRequires:  pam-devel
+%if 0%{?suse_version}
+Requires:       fontconfig
+Requires:       libwayland-client.so.0()(64bit)
+Requires:       libwayland-cursor.so.0()(64bit)
+Requires:       libwayland-egl.so.1()(64bit)
+Requires:       libxkbcommon.so.0()(64bit)
+Requires:       libxkbcommon-x11.so.0()(64bit)
+Requires:       libxcb.so.1()(64bit)
+Requires:       libX11.so.6()(64bit)
+Requires:       libXcursor.so.1()(64bit)
+Requires:       libXi.so.6()(64bit)
+Requires:       libXrandr.so.2()(64bit)
+Requires:       libEGL.so.1()(64bit)
+Requires:       libGLX.so.0()(64bit)
+Requires:       libEGL_mesa.so.0()(64bit)
+%else
 Requires:       hicolor-icon-theme
 Requires:       fontconfig
 Requires:       libwayland-client
@@ -39,6 +55,7 @@ Requires:       libXrandr
 Requires:       libglvnd-egl
 Requires:       libglvnd-glx
 Requires:       mesa-libEGL
+%endif
 Suggests:       matugen
 Suggests:       wl-clipboard
 Suggests:       playerctl
@@ -54,7 +71,7 @@ colors made from your wallpaper. Runs on Softcore, niri, Hyprland or Sway.
 %prep
 %autosetup -n %{top} -a 1
 mkdir -p .cargo
-cat vendor-config.toml >> .cargo/config.toml
+cat vendor/.vendor-config.toml >> .cargo/config.toml
 
 %build
 export CARGO_HOME=$PWD/.cargo-home
@@ -66,6 +83,8 @@ install -Dpm644 apps/rivet-shell/data/rivet-shell-settings.desktop %{buildroot}%
 install -Dpm644 apps/rivet-shell/data/rivet-shell-modern.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/rivet-shell.svg
 mkdir -p %{buildroot}%{_datadir}/rivet-shell/plugins
 cp -a apps/rivet-shell/data/plugins/. %{buildroot}%{_datadir}/rivet-shell/plugins/
+install -Dpm644 apps/rivet-shell/data/rivet-shell.portal %{buildroot}%{_datadir}/xdg-desktop-portal/portals/rivet-shell.portal
+install -Dpm644 apps/rivet-shell/data/org.freedesktop.impl.portal.desktop.rivetshell.service %{buildroot}%{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.rivetshell.service
 install -Dpm755 %{_target_dir}/release/rivet-icons %{buildroot}%{_bindir}/rivet-icons
 %files
 %license LICENSE-MIT LICENSE-APACHE
@@ -74,6 +93,8 @@ install -Dpm755 %{_target_dir}/release/rivet-icons %{buildroot}%{_bindir}/rivet-
 %{_datadir}/applications/rivet-shell-settings.desktop
 %{_datadir}/icons/hicolor/scalable/apps/rivet-shell.svg
 %{_datadir}/rivet-shell
+%{_datadir}/xdg-desktop-portal/portals/rivet-shell.portal
+%{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.rivetshell.service
 
 %package -n rivet-icons
 Summary:        Rivetsoft's dynamic icons: your apps on matching tiles, in your desktop's colors, for any desktop
@@ -90,5 +111,5 @@ the program alone.
 %{_bindir}/rivet-icons
 
 %changelog
-* Fri Dec 25 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.14.0-1
-- rivet-shell-v0.14.0 (apps/rivet-shell/CHANGELOG.md)
+* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.15.0-1
+- rivet-shell-v0.15.0 (apps/rivet-shell/CHANGELOG.md)

@@ -1,0 +1,8 @@
+usr/bin/rivet-lockbox
+usr/share/icons/hicolor/scalable/apps/rivet-lockbox.svg
+usr/lib/*/security/pam_rivet_lockbox.so
+usr/lib/systemd/user/rivet-lockbox.service
+usr/lib/systemd/user/softcore-session.target.wants/rivet-lockbox.service
+usr/share/dbus-1/services/org.rivetsoft.Lockbox1.service
+usr/share/xdg-desktop-portal/portals/rivet-lockbox.portal
+usr/share/pam-configs/rivet-lockbox

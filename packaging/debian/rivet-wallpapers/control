@@ -1,0 +1,16 @@
+Source: rivet-wallpapers
+Section: x11
+Priority: optional
+Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+Rules-Requires-Root: no
+Build-Depends: debhelper-compat (= 13), librsvg2-bin
+Standards-Version: 4.7.0
+Homepage: https://github.com/rivetsoft/apps
+
+Package: rivet-wallpapers
+Architecture: all
+Depends: ${misc:Depends}
+Description: Rivetsoft's wallpapers: a retro dusk, with and without Rivet
+ Rivetsoft's wallpapers: a retro dusk, with and without Rivet, for Rivet Shell,
+ Rivet Greeter, GNOME, Cinnamon and KDE Plasma. Dusk is the one Rivet Shell and
+ Rivet Greeter show until another is chosen.

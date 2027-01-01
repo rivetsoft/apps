@@ -1,0 +1,12 @@
+Name: Rivet Lockbox: unlock the login keyring with the login password
+Default: yes
+Priority: 0
+Auth-Type: Additional
+Auth:
+	optional	pam_rivet_lockbox.so
+Session-Type: Additional
+Session:
+	optional	pam_rivet_lockbox.so
+Password-Type: Additional
+Password:
+	optional	pam_rivet_lockbox.so

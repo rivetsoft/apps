@@ -1,0 +1,7 @@
+# The project's config on OBS (packaging/obs/setup.sh; docs/obs.md).
+%if "%_repository" == "openSUSE_Tumbleweed"
+# rpmlint's openSUSE checks hold PAM modules and world-writable tmpfiles lines to openSUSE's
+# security review, which is for the distribution's own packages: Rivet Lockbox's PAM module and
+# Rivet Greeter's /var/lib/rivet-greeter (1777, as on Arch and Fedora) would fail every build.
+BuildIgnore: rpmlint-mini
+%endif

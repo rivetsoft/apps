@@ -1,0 +1,16 @@
+Source: rivet-lockbox
+Section: utils
+Priority: optional
+Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+Rules-Requires-Root: no
+Build-Depends: debhelper-compat (= 13), cargo-1.97 | cargo-web (>= 1.95) | cargo (>= 1.95), rustc-1.97 | rustc-web (>= 1.95) | rustc (>= 1.95), pkgconf | pkg-config, libpam0g-dev
+Standards-Version: 4.7.0
+Homepage: https://github.com/rivetsoft/apps
+
+Package: rivet-lockbox
+Architecture: amd64 arm64
+Depends: ${shlibs:Depends}, ${misc:Depends}, dbus, libpam-runtime
+Suggests: xdg-desktop-portal
+Description: A keyring for passwords and keys, encrypted on disk, from Rivetsoft
+ Keeps the passwords your apps save, encrypted on disk, unlocked when you log
+ in and locked before the computer sleeps.

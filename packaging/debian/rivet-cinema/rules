@@ -1,0 +1,46 @@
+#!/usr/bin/make -f
+# Written by utilities/rivet-dev deb-source cinema from utilities/lib/debian.sh: change it there.
+include /usr/share/dpkg/architecture.mk
+include /usr/share/dpkg/pkg-info.mk
+DEB_REVISION := $(lastword $(subst -, ,$(DEB_VERSION)))
+# GCC's LTO objects would reach the C code rustc links, which can't read them.
+export DEB_BUILD_MAINT_OPTIONS = optimize=-lto
+export CARGO_HOME := $(CURDIR)/debian/cargo-home
+# Ubuntu's versioned Rust (rustc-1.NN, in /usr/lib/rust-1.NN/bin), the newest there;
+# Debian's rustc-web is on PATH already.
+RUST_BIN := $(lastword $(sort $(wildcard /usr/lib/rust-1.*/bin)))
+ifneq ($(RUST_BIN),)
+export PATH := $(RUST_BIN):$(PATH)
+endif
+JOBS := $(patsubst parallel=%,%,$(filter parallel=%,$(DEB_BUILD_OPTIONS)))
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	mkdir -p .cargo
+	cat vendor/.vendor-config.toml > .cargo/config.toml
+
+override_dh_auto_build:
+	rustc --version
+	cargo build --frozen --offline --release $(if $(JOBS),-j $(JOBS)) -p rivet-cinema
+
+override_dh_auto_test:
+
+override_dh_auto_install:
+	sh debian/install.sh $(CURDIR)/debian/tmp $(DEB_HOST_MULTIARCH)
+
+# Nothing is turned on for every account: Softcore's session starts the units it wants.
+override_dh_installsystemduser:
+
+override_dh_dwz:
+
+override_dh_strip:
+	dh_strip --no-automatic-dbgsym
+
+override_dh_auto_clean:
+	rm -rf target .cargo pdfium debian/cargo-home
+
+# The crates' files are in their checksums, *.orig ones too, which dh_clean would remove.
+override_dh_clean:
+	dh_clean -X./vendor/

@@ -1,0 +1,15 @@
+Source: rivet-fetch
+Section: utils
+Priority: optional
+Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+Rules-Requires-Root: no
+Build-Depends: debhelper-compat (= 13), cargo-1.97 | cargo-web (>= 1.95) | cargo (>= 1.95), rustc-1.97 | rustc-web (>= 1.95) | rustc (>= 1.95), pkgconf | pkg-config
+Standards-Version: 4.7.0
+Homepage: https://github.com/rivetsoft/apps
+
+Package: rivet-fetch
+Architecture: amd64 arm64
+Depends: ${shlibs:Depends}, ${misc:Depends}, hicolor-icon-theme
+Description: This computer at a glance in the terminal, beside Rivet the mascot
+ Your OS, kernel, uptime, packages, shell, CPU, GPU and memory in the
+ terminal, beside Rivet the mascot, in your desktop's accent.

@@ -1,0 +1,19 @@
+#!/usr/bin/make -f
+# Rivet's wallpapers, drawn in docs/mascot/wallpaper.py, as packaging/fedora/rivet-wallpapers
+# installs them. Written by hand: add a changelog entry with a higher version when a picture
+# changes, or OBS keeps the package it has.
+B := debian/rivet-wallpapers
+DIR := /usr/share/backgrounds/rivet
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	for p in dusk rivet-dusk; do rsvg-convert -w 3840 -h 2160 $$p.svg -o $$p.png; done
+
+override_dh_auto_install:
+	install -Dpm644 dusk.png rivet-dusk.png -t $(B)$(DIR)
+	sh debian/lists.sh $(B) $(DIR)
+
+override_dh_auto_clean:
+	rm -f dusk.png rivet-dusk.png

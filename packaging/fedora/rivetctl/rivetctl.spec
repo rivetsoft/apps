@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec rivetctl from utilities/lib/fedora.sh: change it there.
-%global tag rivetctl-v0.9.0
-%global top apps-rivetctl-v0.9.0
+%global tag rivetctl-v0.10.0
+%global top apps-rivetctl-v0.10.0
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,24 +8,30 @@
 %global _target_dir target
 
 Name:           rivetctl
-Version:        0.9.0
+Version:        0.10.0
 Release:        1%{?dist}
 Summary:        Install, update and build Rivetsoft's apps from the terminal
 License:        MIT OR Apache-2.0
 URL:            https://github.com/rivetsoft/apps
-Source0:        https://github.com/rivetsoft/apps/archive/refs/tags/%{tag}.tar.gz#/%{name}-%{version}.tar.gz
+Source0:        https://github.com/rivetsoft/apps/archive/refs/tags/%{tag}.tar.gz#/%{name}_%{version}.orig.tar.gz
 # Every crate it builds with, from cargo vendor: fedora-srpm makes it (docs/fedora.md).
-Source1:        %{name}-%{version}-vendor.tar.xz
+Source1:        %{name}_%{version}.orig-vendor.tar.xz
 ExclusiveArch:  x86_64 aarch64
 
 BuildRequires:  cargo >= 1.95
 BuildRequires:  rust >= 1.95
 BuildRequires:  gcc
 BuildRequires:  pkgconfig
+%if 0%{?suse_version}
+Requires:       curl
+Requires:       tar
+Requires:       coreutils
+%else
 Requires:       hicolor-icon-theme
 Requires:       curl
 Requires:       tar
 Requires:       coreutils
+%endif
 Suggests:       git-core
 Suggests:       rust
 Suggests:       cargo
@@ -38,7 +44,7 @@ changes until it confirms.
 %prep
 %autosetup -n %{top} -a 1
 mkdir -p .cargo
-cat vendor-config.toml >> .cargo/config.toml
+cat vendor/.vendor-config.toml >> .cargo/config.toml
 
 %build
 export CARGO_HOME=$PWD/.cargo-home
@@ -55,5 +61,5 @@ install -Dpm644 apps/rivetctl/data/rivetctl-modern.svg %{buildroot}%{_datadir}/i
 
 
 %changelog
-* Fri Dec 25 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.9.0-1
-- rivetctl-v0.9.0 (apps/rivetctl/CHANGELOG.md)
+* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.10.0-1
+- rivetctl-v0.10.0 (apps/rivetctl/CHANGELOG.md)

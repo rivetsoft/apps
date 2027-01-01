@@ -1,0 +1,8 @@
+#!/bin/sh
+# Written by utilities/rivet-dev deb-source greeter from utilities/lib/debian.sh: change it there.
+# The folder rivet-greeter --setup makes, for greetd's account (_greetd).
+set -e
+if [ "$1" = configure ] && command -v systemd-tmpfiles >/dev/null; then
+    systemd-tmpfiles --create rivet-greeter.conf || true
+fi
+#DEBHELPER#
