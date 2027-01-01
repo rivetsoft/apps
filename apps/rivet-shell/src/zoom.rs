@@ -27,18 +27,18 @@ pub fn hyprland_level(now: f64, what: &str) -> Option<f64> {
 /// request", so only "ok" counts as done.
 fn hyprland_set(to: f64, mut ctl: impl FnMut(&[&str]) -> Result<String, String>) -> Result<(), String> {
     let mut said = ctl(&["eval", &format!("hl.config({{ cursor = {{ zoom_factor = {to} }} }})")])?;
-    if said == "unknown request" || said.starts_with("eval is only supported") {
+    if crate::sys::hypr_eval_refused(&said) {
         said = ctl(&["keyword", "cursor:zoom_factor", &to.to_string()])?;
     }
     if said == "ok" { Ok(()) } else { Err(refused(&said)) }
 }
 
 fn refused(said: &str) -> String {
-    format!("Hyprland refused the zoom: {}", if said.is_empty() { "hyprctl said nothing" } else { said })
+    format!("Hyprland refused the zoom: {}", if said.is_empty() { "hyprctl gave no answer" } else { said })
 }
 
 fn hyprctl(args: &[&str]) -> Result<String, String> {
-    let out = std::process::Command::new("hyprctl").args(args).stdin(std::process::Stdio::null()).output().map_err(|e| format!("hyprctl didn't run: {e}"))?;
+    let out = std::process::Command::new("hyprctl").args(args).stdin(std::process::Stdio::null()).output().map_err(|e| format!("Couldn't run hyprctl: {e}"))?;
     let said = if out.stdout.is_empty() { out.stderr } else { out.stdout };
     Ok(String::from_utf8_lossy(&said).trim().to_string())
 }
