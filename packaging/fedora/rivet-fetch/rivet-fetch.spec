@@ -13,16 +13,19 @@ Release:        1%{?dist}
 Summary:        This computer at a glance in the terminal, beside Rivet the mascot
 License:        MIT OR Apache-2.0
 URL:            https://github.com/rivetsoft/apps
-Source0:        https://github.com/rivetsoft/apps/archive/refs/tags/%{tag}.tar.gz#/%{name}-%{version}.tar.gz
+Source0:        https://github.com/rivetsoft/apps/archive/refs/tags/%{tag}.tar.gz#/%{name}_%{version}.orig.tar.gz
 # Every crate it builds with, from cargo vendor: fedora-srpm makes it (docs/fedora.md).
-Source1:        %{name}-%{version}-vendor.tar.xz
+Source1:        %{name}_%{version}.orig-vendor.tar.xz
 ExclusiveArch:  x86_64 aarch64
 
 BuildRequires:  cargo >= 1.95
 BuildRequires:  rust >= 1.95
 BuildRequires:  gcc
 BuildRequires:  pkgconfig
+%if 0%{?suse_version}
+%else
 Requires:       hicolor-icon-theme
+%endif
 
 %description
 Your OS, kernel, uptime, packages, shell, CPU, GPU and memory in the terminal, beside Rivet
@@ -31,7 +34,7 @@ the mascot, in your desktop's accent.
 %prep
 %autosetup -n %{top} -a 1
 mkdir -p .cargo
-cat vendor-config.toml >> .cargo/config.toml
+cat vendor/.vendor-config.toml >> .cargo/config.toml
 
 %build
 export CARGO_HOME=$PWD/.cargo-home

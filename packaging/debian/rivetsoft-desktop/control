@@ -1,0 +1,31 @@
+Source: rivetsoft-desktop
+Section: x11
+Priority: optional
+Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+Rules-Requires-Root: no
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Homepage: https://github.com/rivetsoft/apps
+
+Package: rivetsoft-desktop
+Architecture: all
+Provides: rivet-desktop
+Depends: ${misc:Depends},
+# The desktop.
+ softcore, rivet-shell, rivet-greeter, greetd, rivet-wallpapers,
+# Saved passwords: the Secret Service, unlocked at login (docs/keyring.md).
+ rivet-lockbox,
+# The apps.
+ rivet-files, rivet-notes, rivet-edit, rivet-terminal, rivet-ftp, rivet-snip,
+ rivet-vice, rivet-calendar, rivet-color, rivet-fetch, rivet-longshot,
+ rivet-reader, rivet-cinema, rivet-manager, rivetctl, rivet-cli,
+# Rivetsoft's interface font, and the portal apps open files, share screens and
+# ask through. Its backends are Softcore's, Rivet Shell's and Rivet Files'.
+ fonts-noto-core, xdg-desktop-portal
+Recommends: pipewire, wireplumber, network-manager, bluez, power-profiles-daemon,
+ polkitd, wl-clipboard, playerctl, fonts-noto-color-emoji
+Suggests: grim, slurp, ffmpeg, udisks2, libheif1, cage
+Description: The Rivetsoft desktop: Softcore, Rivet Shell, Rivet Greeter and Rivetsoft's apps
+ The Rivetsoft desktop in one package: Softcore, Rivet Shell, Rivet Greeter,
+ Rivet Lockbox and Rivetsoft's apps, and the Rivetsoft session for the login
+ screen.

@@ -1,0 +1,32 @@
+Source: softcore
+Section: x11
+Priority: optional
+Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+Rules-Requires-Root: no
+Build-Depends: debhelper-compat (= 13), cargo-1.97 | cargo-web (>= 1.95) | cargo (>= 1.95), rustc-1.97 | rustc-web (>= 1.95) | rustc (>= 1.95), pkgconf | pkg-config, libseat-dev, libinput-dev, libudev-dev, libgbm-dev, libdrm-dev, libxkbcommon-dev, libegl-dev, libwayland-dev, libpipewire-0.3-dev, libdisplay-info-dev, libclang-dev, clang
+Standards-Version: 4.7.0
+Homepage: https://github.com/rivetsoft/apps
+
+Package: softcore
+Architecture: amd64 arm64
+Depends: ${shlibs:Depends}, ${misc:Depends}, hicolor-icon-theme, fontconfig, libegl1, libegl-mesa0, libgl1-mesa-dri
+Suggests: rivet-shell, pipewire, xdg-desktop-portal, rivet-files
+Description: A scrolling compositor: windows in columns on a strip you scroll through
+ Windows sit in columns on a strip that runs off both sides of the screen, and
+ you scroll through them, side to side or up and down. Workspaces for each
+ display, tabs, floating windows, and an overview for when you lose track of
+ them all.
+
+Package: softcore-session
+Architecture: all
+Depends: ${misc:Depends}, softcore (>= ${source:Version})
+Description: Softcore on the login screen, for Softcore on its own (rivetsoft-desktop lists Rivetsoft)
+ Softcore's entry on the login screen, for Softcore on its own. The Rivetsoft
+ desktop (rivetsoft-desktop) lists Rivetsoft there instead.
+
+Package: rivet-cursors
+Architecture: amd64 arm64
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Rivetsoft's Modern, Retro, Glass and Aged Beige cursor themes for any desktop (Xcursor and hyprcursor)
+ Rivetsoft's Modern, Retro, Glass and Aged Beige cursor themes for any desktop
+ (Xcursor and hyprcursor), and the rivet-cursors program that draws them.

@@ -9,8 +9,9 @@ name: Fedora packages
 #   RPMs offline and installs them in a clean Fedora.
 # - A push to main that changes a package's folder asks COPR to build that package; Run workflow
 #   asks for the ones named, or all.
-# - A release going live (rivet release live) writes that app's spec again, commits it to main and
-#   asks COPR to build it, so Fedora doesn't trail the releases.
+# - A release going live (rivet release live) writes that app's spec again, and its Debian folder
+#   (packaging/debian, docs/obs.md), commits them to main and asks COPR to build it, so Fedora
+#   doesn't trail the releases. The OBS workflow writes the same two for OBS.
 # - Once a month COPR builds every package again, against Fedora's newest libraries, in case one
 #   of them changed under a package that hasn't had a release since.
 # Building needs the COPR_CONFIG secret (a COPR API token's ~/.config/copr file); without it the
@@ -139,14 +140,18 @@ jobs:
           [ -d "packaging/fedora/$n" ] || { echo "$TAG has no Fedora package."; exit 0; }
           sh utilities/lib/fedora.sh spec "$n"
           git add "packaging/fedora/$n"
+          if [ -d "packaging/debian/$n" ]; then
+            sh utilities/lib/debian.sh source "$n"
+            git add "packaging/debian/$n"
+          fi
           if git diff --cached --quiet; then
-            echo "packaging/fedora/$n already matches $TAG."
+            echo "packaging/fedora/$n and packaging/debian/$n already match $TAG."
             exit 0
           fi
           echo "CHANGED=$n" >> "$GITHUB_ENV"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -q -m "fedora: $n from $TAG"
+          git commit -q -m "packaging: $n from $TAG"
           # Other releases' runs push beside this one.
           for try in 1 2 3 4 5; do
             git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0

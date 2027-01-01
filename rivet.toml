@@ -49,6 +49,15 @@ workflow = "fedora.yml"
 apps = ["files", "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore", "vice", "calendar", "color", "fetch", "reader", "longshot", "cinema", "greeter", "lockbox", "manager", "rivetctl", "cli"]
 
 [[target]]
+name = "obs"
+after = "publish"
+what = "builds it on the openSUSE Build Service for Debian 13, Ubuntu 24.04 and 26.04, and openSUSE Tumbleweed"
+by = "rivet fedora-spec APP and rivet deb-source APP in one pull request; merging it sends it to OBS (docs/obs.md)"
+workflow = "obs.yml"
+# The apps with a folder in packaging/debian.
+apps = ["files", "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore", "vice", "calendar", "color", "fetch", "reader", "longshot", "cinema", "greeter", "lockbox", "manager", "rivetctl", "cli"]
+
+[[target]]
 name = "aur"
 after = "publish"
 what = "updates the rivet-files AUR recipe"

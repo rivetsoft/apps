@@ -162,7 +162,7 @@ fn release_targets_pick_their_apps() {
     assert!(!names("softcore").contains(&"edge"), "Softcore gets no edge builds");
     assert_eq!(names("mail"), Vec::<&str>::new(), "a held app gets nothing");
     for id in ["reader", "longshot", "cinema"] {
-        assert_eq!(names(id), vec!["website", "manager", "arch", "fedora", "edge"], "{id}: released, with Arch and Fedora packages");
+        assert_eq!(names(id), vec!["website", "manager", "arch", "fedora", "obs", "edge"], "{id}: released, with Arch, Fedora and OBS packages");
     }
 }
 

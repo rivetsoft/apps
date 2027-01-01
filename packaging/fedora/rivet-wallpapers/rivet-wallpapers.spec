@@ -12,7 +12,11 @@ Source1:        rivet-dusk.svg
 Source2:        LICENSE-MIT
 Source3:        LICENSE-APACHE
 BuildArch:      noarch
+%if 0%{?suse_version}
+BuildRequires:  rsvg-convert
+%else
 BuildRequires:  librsvg2-tools
+%endif
 
 %description
 Rivetsoft's wallpapers: a retro dusk, with and without Rivet, for Rivet Shell, Rivet Greeter,

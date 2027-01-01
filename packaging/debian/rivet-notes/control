@@ -1,0 +1,16 @@
+Source: rivet-notes
+Section: x11
+Priority: optional
+Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+Rules-Requires-Root: no
+Build-Depends: debhelper-compat (= 13), cargo-1.97 | cargo-web (>= 1.95) | cargo (>= 1.95), rustc-1.97 | rustc-web (>= 1.95) | rustc (>= 1.95), pkgconf | pkg-config
+Standards-Version: 4.7.0
+Homepage: https://github.com/rivetsoft/apps
+
+Package: rivet-notes
+Architecture: amd64 arm64
+Depends: ${shlibs:Depends}, ${misc:Depends}, hicolor-icon-theme, fontconfig, libwayland-client0, libwayland-cursor0, libwayland-egl1, libxkbcommon0, libxkbcommon-x11-0, libxcb1, libx11-6, libxcursor1, libxi6, libxrandr2, libegl1, libglx0, libegl-mesa0
+Suggests: hunspell-en-us
+Description: Markdown notes in plain folders, with links, tags and todos, from Rivetsoft
+ Markdown notes in plain folders any other app can open. Live editing, links
+ both ways, tags, daily notes and a todos list or board.

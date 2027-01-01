@@ -13,15 +13,31 @@ Release:        1%{?dist}
 Summary:        Look through the pictures in a folder, from Rivetsoft
 License:        MIT OR Apache-2.0
 URL:            https://github.com/rivetsoft/apps
-Source0:        https://github.com/rivetsoft/apps/archive/refs/tags/%{tag}.tar.gz#/%{name}-%{version}.tar.gz
+Source0:        https://github.com/rivetsoft/apps/archive/refs/tags/%{tag}.tar.gz#/%{name}_%{version}.orig.tar.gz
 # Every crate it builds with, from cargo vendor: fedora-srpm makes it (docs/fedora.md).
-Source1:        %{name}-%{version}-vendor.tar.xz
+Source1:        %{name}_%{version}.orig-vendor.tar.xz
 ExclusiveArch:  x86_64 aarch64
 
 BuildRequires:  cargo >= 1.95
 BuildRequires:  rust >= 1.95
 BuildRequires:  gcc
 BuildRequires:  pkgconfig
+%if 0%{?suse_version}
+Requires:       fontconfig
+Requires:       libwayland-client.so.0()(64bit)
+Requires:       libwayland-cursor.so.0()(64bit)
+Requires:       libwayland-egl.so.1()(64bit)
+Requires:       libxkbcommon.so.0()(64bit)
+Requires:       libxkbcommon-x11.so.0()(64bit)
+Requires:       libxcb.so.1()(64bit)
+Requires:       libX11.so.6()(64bit)
+Requires:       libXcursor.so.1()(64bit)
+Requires:       libXi.so.6()(64bit)
+Requires:       libXrandr.so.2()(64bit)
+Requires:       libEGL.so.1()(64bit)
+Requires:       libGLX.so.0()(64bit)
+Requires:       libEGL_mesa.so.0()(64bit)
+%else
 Requires:       hicolor-icon-theme
 Requires:       fontconfig
 Requires:       libwayland-client
@@ -37,10 +53,18 @@ Requires:       libXrandr
 Requires:       libglvnd-egl
 Requires:       libglvnd-glx
 Requires:       mesa-libEGL
+%endif
+%if 0%{?suse_version}
+Suggests:       libheif1
+Suggests:       libjxl-tools
+Suggests:       ImageMagick
+Suggests:       ffmpeg
+%else
 Suggests:       libheif
 Suggests:       libjxl
 Suggests:       ImageMagick
 Suggests:       ffmpeg-free
+%endif
 
 %description
 Open one picture, then arrow through the whole folder. Zoom with the wheel, a pinch or a
@@ -49,7 +73,7 @@ double-click, turn a JPEG without losing a pixel, and play slideshows.
 %prep
 %autosetup -n %{top} -a 1
 mkdir -p .cargo
-cat vendor-config.toml >> .cargo/config.toml
+cat vendor/.vendor-config.toml >> .cargo/config.toml
 
 %build
 export CARGO_HOME=$PWD/.cargo-home

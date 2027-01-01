@@ -64,7 +64,7 @@ class Selection(unittest.TestCase):
         self.assertEqual(doomed(releases), ["rivet-notes-v0.4.0", "rivet-notes-v0.3.0"])
 
     def test_what_isnt_an_apps_release_is_never_touched(self):
-        others = [release(t) for t in ("catalog", "arch", "rivet-notes-edge", "rivet-welcome-v0.1.0", "something-v1.0.0")]
+        others = [release(t) for t in ("catalog", "arch", "obs", "rivet-notes-edge", "rivet-welcome-v0.1.0", "something-v1.0.0")]
         known = {**NOTES, "manager": {"title": "Rivet Manager", "prefix": "rivet-manager-v"}, "files": {"title": "Rivet Files", "prefix": "v"}}
         welcome = [release(f"rivet-welcome-v0.{v}.0") for v in range(1, 10)]
         self.assertEqual(doomed(others + welcome, known), [])

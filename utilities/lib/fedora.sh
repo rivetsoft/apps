@@ -1,5 +1,7 @@
 #!/bin/sh
-# Fedora packages for the released apps, built on COPR (docs/fedora.md).
+# Fedora packages for the released apps, built on COPR (docs/fedora.md). The same specs build
+# the openSUSE Tumbleweed packages on OBS (docs/obs.md): what differs there is behind
+# %if 0%{?suse_version}, and utilities/lib/debian.sh reads the plan below for Debian and Ubuntu.
 #
 #   utilities/rivet-dev fedora-spec [APP… | all]   packaging/fedora/<dist>/<dist>.spec at the app's last release
 #   utilities/rivet-dev fedora-srpm SPEC [OUTDIR]   the source RPM for one spec, with every crate it needs
@@ -8,7 +10,9 @@
 # Each spec builds the program from GitHub's source archive of the app's release tag, whose
 # sha256 is in the `sources` file beside it. COPR builds offline, so fedora-srpm puts the crates
 # in the source RPM too: it fetches the archive, checks it against `sources`, runs cargo vendor
-# on it and packs the result as the spec's second source. COPR runs fedora-srpm itself, through
+# on it and packs the result as the spec's second source. Both are named as Debian names a
+# source package's tarballs (NAME_VERSION.orig.tar.gz, NAME_VERSION.orig-vendor.tar.xz), so the
+# OBS package for an app carries one copy that its spec and its .dsc share. COPR runs fedora-srpm itself, through
 # .copr/Makefile, so nothing vendored is kept in the repository.
 #
 # The specs are written from the table below, the names in apps.sh and each app's
@@ -30,6 +34,55 @@ EXTRAS="rivet-wallpapers rivetsoft-desktop"
 # The windowing libraries every app with a window loads at run time (winit, glutin), so RPM's
 # own scan of the program's links doesn't find them.
 WINDOW_REQS="hicolor-icon-theme fontconfig libwayland-client libwayland-cursor libwayland-egl libxkbcommon libxkbcommon-x11 libxcb libX11 libXcursor libXi libXrandr libglvnd-egl libglvnd-glx mesa-libEGL"
+
+# openSUSE's name for a package Fedora names in Requires, where the two differ: a library
+# loaded at run time by its soname, as RPM names what a program links (rpmlint refuses a library
+# package by name), and nothing for hicolor-icon-theme (a branding package there).
+suse_name() {
+    case "$1" in
+        hicolor-icon-theme) ;;
+        libwayland-client) echo "libwayland-client.so.0()(64bit)" ;;
+        libwayland-cursor) echo "libwayland-cursor.so.0()(64bit)" ;;
+        libwayland-egl) echo "libwayland-egl.so.1()(64bit)" ;;
+        libxkbcommon) echo "libxkbcommon.so.0()(64bit)" ;;
+        libxkbcommon-x11) echo "libxkbcommon-x11.so.0()(64bit)" ;;
+        libxcb) echo "libxcb.so.1()(64bit)" ;;
+        libX11) echo "libX11.so.6()(64bit)" ;;
+        libXcursor) echo "libXcursor.so.1()(64bit)" ;;
+        libXi) echo "libXi.so.6()(64bit)" ;;
+        libXrandr) echo "libXrandr.so.2()(64bit)" ;;
+        libglvnd-egl) echo "libEGL.so.1()(64bit)" ;;
+        libglvnd-glx) echo "libGLX.so.0()(64bit)" ;;
+        mesa-libEGL) echo "libEGL_mesa.so.0()(64bit)" ;;
+        mesa-dri-drivers) echo Mesa-dri ;;
+        mpv-libs) echo "libmpv.so.2()(64bit)" ;;
+        pipewire-utils) echo pipewire-tools ;;
+        dbus) echo dbus-1 ;;
+        ffmpeg-free) echo ffmpeg ;;
+        hunspell-en-US) echo myspell-en_US ;;
+        libheif) echo libheif1 ;;
+        libjxl) echo libjxl-tools ;;
+        squashfs-tools) echo squashfs ;;
+        *) echo "$1" ;;
+    esac
+}
+
+# Words as spec lines, with openSUSE's names behind %if when any differ.
+lines_suse() {
+    field=$1
+    shift
+    suse=
+    for w in "$@"; do suse="$suse $(suse_name "$w")"; done
+    if [ "$(echo $suse)" = "$*" ]; then
+        lines "$field" "$@"
+    else
+        echo "%if 0%{?suse_version}"
+        [ -z "$(echo $suse)" ] || lines "$field" $suse
+        echo "%else"
+        lines "$field" "$@"
+        echo "%endif"
+    fi
+}
 
 # What a key in an app's system-deps needs to build (BR) or to run (R) on Fedora, from
 # rivet doctor's table (apps/rivet-cli/src/doctor.rs). Linked libraries are found by RPM itself.
@@ -127,13 +180,19 @@ install -Dpm$1 $2 %{buildroot}$3"
 $3"
 }
 
-write_spec() {
+# What an app's packages are, at its last release tag: the version, the tree at the tag in $src
+# (a temporary folder, $tmp), what it builds and runs with, and its %install lines and %files,
+# with the second packages a tag makes in $sub. write_spec writes the spec from it, and
+# utilities/lib/debian.sh the Debian packaging. PLAN_SKIP is set when there's nothing to package.
+plan_app() {
+    PLAN_SKIP=
     app_select "$1"
     refuse_held
     app_meta
     tag=$(last_tag)
     if [ -z "$tag" ] && [ -n "$OLD_NAME" ]; then
-        echo "$TITLE has no release under its new name yet: no spec."
+        echo "$TITLE has no release under its new name yet: no package."
+        PLAN_SKIP=1
         return 0
     fi
     pending=
@@ -214,11 +273,11 @@ cp -a $APP/data/plugins/. %{buildroot}%{_datadir}/rivet-shell/plugins/"
             fi ;;
         greeter)
             # The folder `rivet-greeter --setup` makes, for greetd's account, which is greetd on
-            # Fedora (Arch's is greeter).
+            # Fedora and greeter on openSUSE, as on Arch (%{greeter_user}, set in the spec).
             INSTALL="$INSTALL
 install -dm755 %{buildroot}%{_tmpfilesdir}
 echo 'd /var/lib/rivet-greeter 1777 root root -' > %{buildroot}%{_tmpfilesdir}/rivet-greeter.conf
-echo 'd /var/lib/rivet-greeter/.chosen 0755 greetd greetd -' >> %{buildroot}%{_tmpfilesdir}/rivet-greeter.conf"
+echo 'd /var/lib/rivet-greeter/.chosen 0755 %{greeter_user} %{greeter_user} -' >> %{buildroot}%{_tmpfilesdir}/rivet-greeter.conf"
             FILES="$FILES
 %{_tmpfilesdir}/rivet-greeter.conf"
             pre="
@@ -251,8 +310,8 @@ ln -s ../rivet-lockbox.service %{buildroot}%{_userunitdir}/softcore-session.targ
         [ -n "$pb" ] && [ -n "$px" ] && [ -n "$pa" ] || { echo "Couldn't read PDFium's build and sums from utilities/lib/pdfium.sh." >&2; return 1; }
         extra_src="
 # PDFium, the pinned build utilities/lib/pdfium.sh fetches (checked against \`sources\`).
-Source2:        https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/$pb/pdfium-linux-x64.tgz#/pdfium-$pb-x64.tgz
-Source3:        https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/$pb/pdfium-linux-arm64.tgz#/pdfium-$pb-arm64.tgz"
+Source2:        https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/$pb/pdfium-linux-x64.tgz#/%{name}_%{version}.orig-pdfium-x64.tar.gz
+Source3:        https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/$pb/pdfium-linux-arm64.tgz#/%{name}_%{version}.orig-pdfium-arm64.tar.gz"
         extra_prep="
 mkdir -p pdfium
 %ifarch x86_64
@@ -268,8 +327,8 @@ install -pm644 pdfium/licenses/* %{buildroot}%{_licensedir}/%{name}/pdfium/"
         FILES="$FILES
 /usr/lib/$BIN
 %{_licensedir}/%{name}/pdfium"
-        pdfium_sums="SHA256 (pdfium-$pb-x64.tgz) = $px
-SHA256 (pdfium-$pb-arm64.tgz) = $pa"
+        pdfium_sums="SHA256 (${DIST_NAME}_$ver.orig-pdfium-x64.tar.gz) = $px
+SHA256 (${DIST_NAME}_$ver.orig-pdfium-arm64.tar.gz) = $pa"
     fi
     # The second packages a tag makes: Softcore's login screen entry and Rivet's cursors, Rivet
     # Shell's dynamic icons, as on Arch (utilities/lib/arch.sh).
@@ -335,6 +394,11 @@ the program alone.
         INSTALL="$INSTALL
 install -Dpm755 %{_target_dir}/release/rivet-icons %{buildroot}%{_bindir}/rivet-icons"
     fi
+}
+
+write_spec() {
+    plan_app "$1"
+    [ -z "$PLAN_SKIP" ] || return 0
     dir=$OUT/$DIST_NAME
     mkdir -p "$dir"
     desc=$(printf '%s\n' "$LINE" | fold -s -w 92 | sed 's/ *$//')
@@ -348,13 +412,21 @@ install -Dpm755 %{_target_dir}/release/rivet-icons %{buildroot}%{_bindir}/rivet-
         echo "# C code in crates is linked by rustc, which can't read GCC's LTO objects."
         echo "%global _lto_cflags %{nil}"
         echo "%global _target_dir target"
+        if [ "$APP_ID" = greeter ]; then
+            echo "# greetd's account: greetd on Fedora, greeter on openSUSE (and Arch)."
+            echo "%if 0%{?suse_version}"
+            echo "%global greeter_user greeter"
+            echo "%else"
+            echo "%global greeter_user greetd"
+            echo "%endif"
+        fi
         [ "$BUNDLE" != pdfium ] || echo "%global __provides_exclude_from ^/usr/lib/$BIN/.*\$"
         echo
         printf '%-16s%s\n' Name: "$DIST_NAME" Version: "$ver" Release: '1%{?dist}' Summary: "$DESC"
         printf '%-16s%s\n' License: "MIT OR Apache-2.0" URL: "https://github.com/rivetsoft/apps"
-        printf '%-16s%s\n' Source0: 'https://github.com/rivetsoft/apps/archive/refs/tags/%{tag}.tar.gz#/%{name}-%{version}.tar.gz'
+        printf '%-16s%s\n' Source0: 'https://github.com/rivetsoft/apps/archive/refs/tags/%{tag}.tar.gz#/%{name}_%{version}.orig.tar.gz'
         echo "# Every crate it builds with, from cargo vendor: fedora-srpm makes it (docs/fedora.md)."
-        printf '%-16s%s\n' Source1: '%{name}-%{version}-vendor.tar.xz'
+        printf '%-16s%s\n' Source1: '%{name}_%{version}.orig-vendor.tar.xz'
         [ -z "$extra_src" ] || printf '%s\n' "${extra_src#?}"
         printf '%-16s%s\n' ExclusiveArch: "x86_64 aarch64"
         echo
@@ -362,9 +434,9 @@ install -Dpm755 %{_target_dir}/release/rivet-icons %{buildroot}%{_bindir}/rivet-
         [ "$APP_ID" != greeter ] || lines BuildRequires systemd-rpm-macros
         [ "$APP_ID" != lockbox ] || lines BuildRequires systemd-rpm-macros
         [ "$APP_ID" != softcore ] || lines BuildRequires systemd-rpm-macros
-        lines Requires $(printf '%s\n' $REQS | awk '!seen[$0]++')
-        [ -z "$RECS" ] || lines Recommends $RECS
-        [ -z "$SUGS" ] || lines Suggests $SUGS
+        lines_suse Requires $(printf '%s\n' $REQS | awk '!seen[$0]++')
+        [ -z "$RECS" ] || lines_suse Recommends $RECS
+        [ -z "$SUGS" ] || lines_suse Suggests $SUGS
         [ -z "$CONFLICTS" ] || lines Conflicts $CONFLICTS
         [ -z "$PROVIDES" ] || lines Provides $PROVIDES
         echo
@@ -374,7 +446,7 @@ install -Dpm755 %{_target_dir}/release/rivet-icons %{buildroot}%{_bindir}/rivet-
         echo "%prep"
         echo "%autosetup -n %{top} -a 1"
         echo "mkdir -p .cargo"
-        echo "cat vendor-config.toml >> .cargo/config.toml$extra_prep"
+        echo "cat vendor/.vendor-config.toml >> .cargo/config.toml$extra_prep"
         echo
         echo "%build"
         echo "export CARGO_HOME=\$PWD/.cargo-home"
@@ -399,7 +471,7 @@ install -Dpm755 %{_target_dir}/release/rivet-icons %{buildroot}%{_bindir}/rivet-
         echo "- $tag ($APP/CHANGELOG.md)"
     } > "$dir/$DIST_NAME.spec"
     {
-        [ -z "$sum" ] || echo "SHA256 ($DIST_NAME-$ver.tar.gz) = $sum"
+        [ -z "$sum" ] || echo "SHA256 (${DIST_NAME}_$ver.orig.tar.gz) = $sum"
         [ -z "${pdfium_sums:-}" ] || echo "$pdfium_sums"
     } > "$dir/sources"
     [ -s "$dir/sources" ] || rm -f "$dir/sources"
@@ -431,6 +503,21 @@ check_desktop() {
     [ -z "$bad" ]
 }
 
+# vendor ARCHIVE OUT: every crate the tree in ARCHIVE builds with, from cargo vendor, as one
+# tarball holding vendor/, with the lines .cargo/config.toml needs to use it in
+# vendor/.vendor-config.toml (cargo passes over dot files there). Packed the same way each time.
+vendor() {
+    command -v cargo >/dev/null || { echo "Vendoring the crates needs cargo." >&2; exit 1; }
+    echo "Vendoring the crates…"
+    vw=$(mktemp -d)
+    tar -C "$vw" -xzf "$1"
+    vtop=$(ls "$vw")
+    (cd "$vw/$vtop" && cargo vendor --locked --versioned-dirs vendor > vendor-config.toml)
+    sed -n '/^\[source/,$p' "$vw/$vtop/vendor-config.toml" > "$vw/$vtop/vendor/.vendor-config.toml"
+    tar -C "$vw/$vtop" --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - vendor | xz -T0 --block-size=32MiB -6 > "$2"
+    rm -rf "$vw"
+}
+
 # The source RPM for one spec: its sources fetched and checked, the crates vendored, the files
 # beside it (and any folder a "# rivet-files:" line names) copied, then rpmbuild -bs.
 srpm() {
@@ -458,7 +545,7 @@ srpm() {
     rpmspec -P "$spec" | sed -n 's/^Source[0-9]*: *\(https:[^ ]*\)$/\1/p' | while read -r url; do
         file=${url##*/}
         case "$url" in *'#/'*) file=${url##*#/} url=${url%%#/*} ;; esac
-        if [ "$file" = "$name-$ver.tar.gz" ] && [ -n "${FEDORA_FROM:-}" ]; then
+        if [ "$file" = "${name}_$ver.orig.tar.gz" ] && [ -n "${FEDORA_FROM:-}" ]; then
             top=$(sed -n 's/^%global top //p' "$spec")
             if [ -f "$FEDORA_FROM" ]; then
                 cp "$FEDORA_FROM" "$work/SOURCES/$file"
@@ -475,19 +562,14 @@ srpm() {
         echo "$want  $work/SOURCES/$file" | sha256sum -c --quiet - || { echo "$file isn't what $here/sources says." >&2; exit 1; }
     done
     # The crates, when the spec builds with cargo.
-    if grep -q '^Source1: *%{name}-%{version}-vendor.tar.xz' "$spec"; then
-        command -v cargo >/dev/null || { echo "fedora-srpm needs cargo to vendor the crates." >&2; exit 1; }
-        echo "Vendoring the crates…"
-        mkdir "$work/src"
-        tar -C "$work/src" -xzf "$work/SOURCES/$name-$ver.tar.gz"
-        top=$(ls "$work/src")
-        (cd "$work/src/$top" && cargo vendor --locked --versioned-dirs vendor > vendor-config.toml)
-        sed -i -n '/^\[source/,$p' "$work/src/$top/vendor-config.toml"
-        tar -C "$work/src/$top" -cf - vendor vendor-config.toml | xz -T0 -6 > "$work/SOURCES/$name-$ver-vendor.tar.xz"
+    if grep -q '^Source1: *%{name}_%{version}.orig-vendor.tar.xz' "$spec"; then
+        vendor "$work/SOURCES/${name}_$ver.orig.tar.gz" "$work/SOURCES/${name}_$ver.orig-vendor.tar.xz"
     fi
     rpmbuild -bs --define "_sourcedir $work/SOURCES" --define "_srcrpmdir $outdir" --define "_topdir $work" "$spec"
 }
 
+# Sourced by utilities/lib/debian.sh and obs.sh for the functions above.
+[ -z "${RIVET_PACKAGING_LIB:-}" ] || return 0
 cmd=${1:-}
 [ $# -gt 0 ] && shift
 case "$cmd" in

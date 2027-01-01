@@ -27,7 +27,7 @@ KEEP_MONTHS = 6
 # Rivet Welcome updates itself into Rivet Manager through these.
 BRIDGE_PREFIX = "rivet-welcome-v"
 # Rolling releases that are no app's versions: never touched.
-ROLLING = {"catalog", "arch"}
+ROLLING = {"catalog", "arch", "obs"}
 PRUNED_MARK = "_This release is out of date, so its downloads were removed."
 YANKED_MARK = "**Don't use this release:"
 

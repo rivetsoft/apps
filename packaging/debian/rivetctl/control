@@ -1,0 +1,17 @@
+Source: rivetctl
+Section: admin
+Priority: optional
+Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+Rules-Requires-Root: no
+Build-Depends: debhelper-compat (= 13), cargo-1.97 | cargo-web (>= 1.95) | cargo (>= 1.95), rustc-1.97 | rustc-web (>= 1.95) | rustc (>= 1.95), pkgconf | pkg-config
+Standards-Version: 4.7.0
+Homepage: https://github.com/rivetsoft/apps
+
+Package: rivetctl
+Architecture: amd64 arm64
+Depends: ${shlibs:Depends}, ${misc:Depends}, hicolor-icon-theme, curl, tar, coreutils
+Suggests: git, rustc, cargo
+Description: Install, update and build Rivetsoft's apps from the terminal
+ Install, update, remove and build Rivetsoft's apps in a full-screen list, or
+ one command at a time for scripts. An AI assistant can do the same through
+ rivetctl mcp, and nothing changes until it confirms.

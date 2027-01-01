@@ -1,0 +1,15 @@
+Source: rivet-vice
+Section: x11
+Priority: optional
+Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
+Rules-Requires-Root: no
+Build-Depends: debhelper-compat (= 13), cargo-1.97 | cargo-web (>= 1.95) | cargo (>= 1.95), rustc-1.97 | rustc-web (>= 1.95) | rustc (>= 1.95), pkgconf | pkg-config
+Standards-Version: 4.7.0
+Homepage: https://github.com/rivetsoft/apps
+
+Package: rivet-vice
+Architecture: amd64 arm64
+Depends: ${shlibs:Depends}, ${misc:Depends}, hicolor-icon-theme, fontconfig, libwayland-client0, libwayland-cursor0, libwayland-egl1, libxkbcommon0, libxkbcommon-x11-0, libxcb1, libx11-6, libxcursor1, libxi6, libxrandr2, libegl1, libglx0, libegl-mesa0, libarchive-tools, tar, unzip, zip
+Description: Open archives, extract from them and make new ones, from Rivetsoft
+ Open an archive and walk through it folder by folder. Take out all of it or
+ only what you picked, and make new ones: zip, tar and 7z.

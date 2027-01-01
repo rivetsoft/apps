@@ -1,0 +1,23 @@
+#!/usr/bin/make -f
+# The whole Rivetsoft desktop in one package, as packaging/arch/rivet-desktop is on Arch and
+# packaging/fedora/rivetsoft-desktop on Fedora. Written by hand: utilities/rivet-dev deb-check
+# checks its Depends against utilities/lib/apps.sh, so when an app is released for the first
+# time or held, change the list and add a changelog entry with a higher version.
+
+%:
+	dh $@
+
+# greetd runs its login screen as the _greetd account on Debian and Ubuntu (greeter on Arch).
+override_dh_auto_build:
+	sed -e 's/^user = "greeter"$$/user = "_greetd"/' -e 's#(docs/arch.md)#(docs/obs.md)#' greetd.toml > debian/greetd.toml
+	grep -q '^user = "_greetd"$$' debian/greetd.toml
+
+override_dh_auto_install:
+	install -Dpm644 rivetsoft.desktop -t debian/rivetsoft-desktop/usr/share/wayland-sessions
+	install -Dpm755 rivetsoft-session -t debian/rivetsoft-desktop/usr/bin
+	install -Dpm644 rivetsoft-mimeapps.list -t debian/rivetsoft-desktop/usr/share/applications
+	install -Dpm644 xdg-terminals.list -t debian/rivetsoft-desktop/etc/xdg
+	install -Dpm644 debian/greetd.toml -t debian/rivetsoft-desktop/usr/share/rivetsoft-desktop
+
+override_dh_auto_clean:
+	rm -f debian/greetd.toml

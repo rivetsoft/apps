@@ -1,0 +1,5 @@
+usr/bin/softcore
+usr/share/icons/hicolor/scalable/apps/softcore.svg
+usr/lib/systemd/user/softcore-session.target
+usr/share/xdg-desktop-portal/portals/softcore.portal
+usr/share/xdg-desktop-portal/softcore-portals.conf

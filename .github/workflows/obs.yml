@@ -1,0 +1,225 @@
+name: OBS packages
+
+# The Rivetsoft packages for Debian 13, Ubuntu 24.04 and 26.04 and openSUSE Tumbleweed, built on
+# the openSUSE Build Service (docs/obs.md). Each OBS package's _service fetches PKG.tar from the
+# rolling "obs" release and unpacks it (packaging/obs/_service); this workflow makes those tars.
+#
+# - A pull request that touches the packaging checks rivetsoft-desktop against the released
+#   apps, makes the OBS sources of the packages it changes and of the cheap ones, and builds the
+#   cheap ones from them offline, as OBS would, in Debian 13, Ubuntu 24.04 and Tumbleweed, then
+#   installs them there.
+# - A push to main that changes a package's folder in packaging/debian or packaging/fedora makes
+#   that package's sources, puts PKG.tar on the obs release and asks OBS to run the package's
+#   _service, which makes OBS build it; Run workflow does the ones named, or all. A release going
+#   live does the same for its app, with its spec and Debian folder written again from the tag
+#   as the Fedora workflow writes them (which commits them to main; a push with the workflow's
+#   own token starts no workflow, so this one doesn't wait for it). Asking OBS
+#   takes the OBS_TOKEN secret, a runservice token (packaging/obs/setup.sh token); without it
+#   the tars are uploaded and OBS isn't asked.
+on:
+  pull_request:
+    paths:
+      - "packaging/debian/**"
+      - "packaging/fedora/**"
+      - "packaging/obs/**"
+      - "packaging/arch/rivet-desktop/**"
+      - "packaging/arch/rivet-wallpapers/**"
+      - "utilities/lib/debian.sh"
+      - "utilities/lib/obs.sh"
+      - "utilities/lib/fedora.sh"
+      - "utilities/lib/apps.sh"
+      - ".github/workflows/obs.yml"
+  push:
+    branches: [main]
+    paths:
+      - "packaging/debian/**"
+      - "packaging/fedora/**"
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: "Packages for OBS to build, separated by spaces (softcore rivet-shell), or all"
+        required: true
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: obs-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The OBS project (docs/obs.md), from a repository variable so it can move without a change here.
+  OBS_PROJECT: ${{ vars.OBS_PROJECT || 'home:ulinaaron:rivetsoft' }}
+
+jobs:
+  sources:
+    name: Make the OBS sources
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      packages: ${{ steps.make.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: rivetsoft-desktop depends on every released app
+        run: sh utilities/lib/debian.sh check && sh utilities/lib/fedora.sh check
+
+      - name: Make the sources of the changed packages and the cheap ones
+        id: make
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          git fetch -q --depth=1 origin "$BASE" || true
+          changed=$(git diff --name-only "$BASE" HEAD -- packaging/debian packaging/fedora | cut -d/ -f3 | sort -u)
+          list=
+          for n in $changed rivet-fetch rivet-wallpapers rivetsoft-desktop; do
+            [ -d "packaging/debian/$n" ] || continue
+            case " $list " in *" $n "*) continue ;; esac
+            if grep -q "isn't out yet" "packaging/fedora/$n/$n.spec" 2>/dev/null; then echo "$n waits for its first release."; continue; fi
+            echo "::group::$n"
+            sh utilities/lib/obs.sh source "$n" "dist/obs/$n"
+            echo "::endgroup::"
+            list="$list $n"
+            # Only the quick ones are built below; the others' sources are checked and dropped.
+            case "$n" in rivet-fetch | rivet-wallpapers | rivetsoft-desktop) ;; *) rm -rf "dist/obs/$n" ;; esac
+          done
+          echo "packages=$list" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obs-sources
+          path: dist/obs
+          retention-days: 3
+
+  build:
+    name: Build and install on ${{ matrix.image }}
+    needs: sources
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:13", "ubuntu:24.04", "opensuse/tumbleweed"]
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: obs-sources
+          path: src
+
+      - name: Build rivet-fetch, rivet-wallpapers and rivetsoft-desktop offline, as OBS does
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p out
+          if command -v zypper >/dev/null; then
+            zypper -n in --no-recommends rpm-build tar xz gzip
+            for n in rivet-fetch rivet-wallpapers rivetsoft-desktop; do
+              br=$(rpmspec -q --buildrequires "src/$n/$n.spec" | sed 's/ //g')
+              [ -z "$br" ] || zypper -n in --no-recommends $br
+              rpmbuild -bb --define "_sourcedir $PWD/src/$n" --define "_rpmdir $PWD/out" "src/$n/$n.spec"
+            done
+          else
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -q
+            apt-get install -y -q --no-install-recommends dpkg-dev devscripts equivs
+            mkdir -p build
+            for n in rivet-fetch rivet-wallpapers rivetsoft-desktop; do
+              dpkg-source -x src/$n/*.dsc build/$n
+              (cd build/$n && mk-build-deps -i -r -t "apt-get -y -q --no-install-recommends" debian/control && dpkg-buildpackage -us -uc -b)
+            done
+            mv build/*.deb out/
+          fi
+          find out -type f
+
+      - name: Install them in the same system and check the files
+        shell: bash
+        run: |
+          set -eu
+          if command -v zypper >/dev/null; then
+            zypper -n --no-gpg-checks in --no-recommends out/*/rivet-fetch-*.rpm out/*/rivet-wallpapers-*.rpm
+            rpm -qlp out/noarch/rivetsoft-desktop-*.rpm | grep -x /usr/share/wayland-sessions/rivetsoft.desktop
+          else
+            apt-get install -y -q ./out/rivet-fetch_*.deb ./out/rivet-wallpapers_*.deb
+            dpkg-deb -c out/rivetsoft-desktop_*.deb | grep -q ' ./usr/share/wayland-sessions/rivetsoft.desktop$'
+            dpkg-deb -I out/rivetsoft-desktop_*.deb | grep -q 'Provides: rivet-desktop'
+            dpkg-deb --fsys-tarfile out/rivetsoft-desktop_*.deb | tar -xOf - ./usr/share/rivetsoft-desktop/greetd.toml | grep -x 'user = "_greetd"'
+          fi
+          rivetfetch --version
+          test -f /usr/share/backgrounds/rivet/dusk.png
+
+  publish:
+    name: Send to OBS
+    # Not for the nightly edge builds' releases or the rolling ones.
+    if: >-
+      github.event_name != 'pull_request' &&
+      !(github.event_name == 'release' && (endsWith(github.event.release.tag_name, '-edge') || contains(fromJSON('["catalog", "arch", "obs"]'), github.event.release.tag_name)))
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && 'main' || '' }}
+          fetch-depth: ${{ github.event_name == 'release' && 0 || 2 }}
+
+      - name: Make the sources, put them on the obs release and ask OBS to build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OBS_TOKEN: ${{ secrets.OBS_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          PACKAGES: ${{ inputs.packages }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -eu
+          if [ "$EVENT" = release ]; then
+            # A tag is its package's name and -vVERSION; Rivet Files' are plain vVERSION.
+            case "$TAG" in v[0-9]*) list=rivet-files ;; *) list=${TAG%-v[0-9]*} ;; esac
+            [ -d "packaging/debian/$list" ] || { echo "$TAG has no OBS package."; exit 0; }
+            sh utilities/lib/fedora.sh spec "$list"
+            sh utilities/lib/debian.sh source "$list"
+          elif [ "$EVENT" = push ]; then
+            list=$(git diff --name-only HEAD~1 HEAD -- packaging/debian packaging/fedora | cut -d/ -f3 | sort -u)
+          elif [ "$PACKAGES" = all ]; then
+            list=$(ls packaging/debian)
+          else
+            list=$PACKAGES
+          fi
+          if ! gh release view obs >/dev/null 2>&1; then
+            gh release create obs --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Sources for the openSUSE Build Service" \
+              --notes "What OBS builds the Debian, Ubuntu and openSUSE packages from, one tar per package (docs/obs.md). Not for downloading: add the repository instead."
+          fi
+          mkdir -p dist/obs dist/tars
+          sent=
+          for n in $list; do
+            [ -d "packaging/debian/$n" ] || { echo "No packaging/debian/$n."; continue; }
+            if grep -q "isn't out yet" "packaging/fedora/$n/$n.spec" 2>/dev/null; then echo "$n waits for its first release."; continue; fi
+            echo "::group::$n"
+            sh utilities/lib/obs.sh source "$n" "dist/obs/$n"
+            (cd "dist/obs/$n" && tar --owner=0 --group=0 --numeric-owner -cf "../../tars/$n.tar" -- *)
+            gh release upload obs --clobber "dist/tars/$n.tar"
+            rm -rf "dist/obs/$n" "dist/tars/$n.tar"
+            echo "::endgroup::"
+            sent="$sent $n"
+          done
+          if [ -z "$OBS_TOKEN" ]; then
+            echo "::warning::The OBS_TOKEN secret isn't set, so OBS wasn't asked to build$sent (docs/obs.md)."
+            exit 0
+          fi
+          for n in $sent; do
+            curl -fsS --proto '=https' -X POST -H "Authorization: Token $OBS_TOKEN" \
+              "https://api.opensuse.org/trigger/runservice?project=$OBS_PROJECT&package=$n" > /dev/null ||
+              { echo "::error::OBS wouldn't run $n's service: is the package there (packaging/obs/setup.sh packages)?"; exit 1; }
+            echo "OBS is fetching $n."
+          done

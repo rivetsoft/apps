@@ -1,0 +1,6 @@
+usr/bin/rivet-shell
+usr/share/applications/rivet-shell-settings.desktop
+usr/share/icons/hicolor/scalable/apps/rivet-shell.svg
+usr/share/rivet-shell
+usr/share/xdg-desktop-portal/portals/rivet-shell.portal
+usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.rivetshell.service

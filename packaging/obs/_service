@@ -1,0 +1,14 @@
+<!-- Each package's _service on OBS, with PKG for its name (packaging/obs/setup.sh puts it there;
+     docs/obs.md). It fetches what utilities/rivet-dev obs-source made for the package, packed as
+     PKG.tar on the "obs" release, and unpacks it: the spec, the .dsc and the tarballs they share.
+     The OBS workflow (.github/workflows/obs.yml) uploads the tar and asks OBS to run this. -->
+<services>
+  <service name="download_url">
+    <param name="url">https://github.com/rivetsoft/apps/releases/download/obs/PKG.tar</param>
+    <param name="filename">PKG.tar</param>
+  </service>
+  <service name="extract_file">
+    <param name="archive">PKG.tar</param>
+    <param name="files">*</param>
+  </service>
+</services>

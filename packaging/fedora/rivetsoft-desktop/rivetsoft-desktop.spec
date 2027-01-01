@@ -61,15 +61,23 @@ Recommends:     power-profiles-daemon
 Recommends:     polkit
 Recommends:     wl-clipboard
 Recommends:     playerctl
-Recommends:     google-noto-color-emoji-fonts
-Suggests:       matugen
 Suggests:       grim
 Suggests:       slurp
-Suggests:       ffmpeg-free
 Suggests:       udisks2
+Suggests:       cage
+# openSUSE Tumbleweed's names for the rest (docs/obs.md).
+%if 0%{?suse_version}
+Recommends:     google-noto-coloremoji-fonts
+Suggests:       ffmpeg
+Suggests:       libheif1
+Suggests:       libjxl-tools
+%else
+Recommends:     google-noto-color-emoji-fonts
+Suggests:       matugen
+Suggests:       ffmpeg-free
 Suggests:       libheif
 Suggests:       libjxl
-Suggests:       cage
+%endif
 
 %description
 The Rivetsoft desktop in one package: Softcore, Rivet Shell, Rivet Greeter, Rivet Lockbox and
@@ -78,9 +86,14 @@ Rivetsoft's apps, and the Rivetsoft session for the login screen.
 %prep
 %setup -q -c -T
 cp -p %{SOURCE0} %{SOURCE1} %{SOURCE2} %{SOURCE3} %{SOURCE4} %{SOURCE5} %{SOURCE6} .
-# greetd runs its login screen as the greetd account on Fedora (greeter on Arch).
+# greetd runs its login screen as the greetd account on Fedora; openSUSE's is greeter, as Arch's.
+%if 0%{?suse_version}
+sed -i -e 's#(docs/arch.md)#(docs/obs.md)#' greetd.toml
+grep -q '^user = "greeter"$' greetd.toml
+%else
 sed -i -e 's/^user = "greeter"$/user = "greetd"/' -e 's#(docs/arch.md)#(docs/fedora.md)#' greetd.toml
 grep -q '^user = "greetd"$' greetd.toml
+%endif
 
 %install
 # The Rivetsoft session: its entry on the login screen, and the launcher that starts Softcore

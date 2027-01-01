@@ -73,6 +73,12 @@ Releasing
   fedora-srpm SPEC [OUTDIR]        The source RPM for one spec, with its crates vendored so COPR
                                    builds it offline (docs/fedora.md)
   fedora-check                     rivetsoft-desktop's spec requires every released app
+  deb-source [APP…|all]            Point packaging/debian/APP (a debian/ folder) at the app's
+                                   last release tag, from the same plan as its Fedora spec
+  deb-check                        rivetsoft-desktop's Debian package depends on every released
+                                   app, and each folder builds its Fedora spec's release
+  obs-source PKG [OUTDIR]          Everything OBS builds PKG from: the spec, the .dsc and their
+                                   tarballs, with its crates vendored (docs/obs.md)
   edge APP [--publish]             An edge build of this commit in dist/edge/, versioned
                                    X.Y.Z-edge.DAY.gCOMMIT (--publish: into the app's rolling
                                    pre-release, DIST-edge, for Rivet Manager's Edge channel)
@@ -184,6 +190,9 @@ case "$cmd" in
     fedora-spec)   exec sh "$LIB/fedora.sh" spec ${RIVET_APP:-} "$@" ;;
     fedora-srpm)   exec sh "$LIB/fedora.sh" srpm "$@" ;;
     fedora-check)  exec sh "$LIB/fedora.sh" check "$@" ;;
+    deb-source)    exec sh "$LIB/debian.sh" source ${RIVET_APP:-} "$@" ;;
+    deb-check)     exec sh "$LIB/debian.sh" check "$@" ;;
+    obs-source)    exec sh "$LIB/obs.sh" source "$@" ;;
     appimage)      exec sh "$LIB/appimage.sh" "$@" ;;
     portable)      exec sh "$LIB/portable-build.sh" "$@" ;;
     portable-bin)  exec sh "$LIB/portable-bin.sh" "$@" ;;
