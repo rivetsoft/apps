@@ -766,6 +766,8 @@ quick-play = Play
 quick-next = Next
 quick-up-days = Up { $days } d { $hours } h
 quick-up-hours = Up { $hours } h { $minutes } min
+quick-back = Back
+quick-outputs = Sound outputs
 
 ## Wi-Fi and Bluetooth radios
 

@@ -675,6 +675,8 @@ quick-play = 播放
 quick-next = 下一首
 quick-up-days = 已运行 { $days } 天 { $hours } 小时
 quick-up-hours = 已运行 { $hours } 小时 { $minutes } 分钟
+quick-back = 返回
+quick-outputs = 声音输出
 
 ## Wi-Fi and Bluetooth radios
 

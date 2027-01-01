@@ -675,6 +675,8 @@ quick-play = 再生
 quick-next = 次へ
 quick-up-days = 稼働時間: { $days }日{ $hours }時間
 quick-up-hours = 稼働時間: { $hours }時間{ $minutes }分
+quick-back = 戻る
+quick-outputs = サウンド出力
 
 ## Wi-Fi and Bluetooth radios
 

@@ -722,6 +722,8 @@ quick-play = Lecture
 quick-next = Suivant
 quick-up-days = Allumé depuis { $days } j { $hours } h
 quick-up-hours = Allumé depuis { $hours } h { $minutes } min
+quick-back = Retour
+quick-outputs = Sorties audio
 
 ## Wi-Fi and Bluetooth radios
 
