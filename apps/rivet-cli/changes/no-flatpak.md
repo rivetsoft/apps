@@ -1,0 +1,1 @@
+- `rivet bundle` no longer makes a Flatpak, and `flatpak-sources` is gone: Rivetsoft doesn't ship Flatpaks anymore.
