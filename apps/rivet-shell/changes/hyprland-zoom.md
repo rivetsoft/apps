@@ -1,1 +1,0 @@
-- Zoom works on Hyprland 0.57 and later: `rivet-shell msg zoom` did nothing there. If Hyprland refuses the zoom, the command now says so.

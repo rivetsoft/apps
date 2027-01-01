@@ -1,1 +1,0 @@
-- Releases no longer come with a Flatpak. If you installed one, it still works but won't get updates: switch to the AppImage, the archive, or the Arch or Fedora package. Your settings, bookmarks and Trash stay where they are.

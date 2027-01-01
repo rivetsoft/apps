@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0
+
+- **Plays nice with dnf, apt and pacman.** rivetctl asks rpm, dpkg or pacman which apps your system's packages installed, and leaves those to them. On the Stable channel it stops updating its own copy when that copy sits in front of a package's, and says how to remove it. On Alpha or Edge, `rivetctl install` puts that channel's newer version in front of the package's. `list --json` names the package.
+
 ## 0.10.0
 
 - `rivetctl build gaugectl` installs it: its version wasn't read, so the build was taken for one that doesn't start and removed again.

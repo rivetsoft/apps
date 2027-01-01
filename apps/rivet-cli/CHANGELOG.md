@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- `rivet bundle` no longer makes a Flatpak, and `flatpak-sources` is gone: Rivetsoft doesn't ship Flatpaks anymore.
+- New `fedora-spec`, `fedora-srpm`, `fedora-check`, `deb-source`, `deb-check` and `obs-source` commands, for building the Fedora, Debian, Ubuntu and openSUSE packages.
+
 ## 0.3.1
 
 - `rivet catalog` and `rivet check` fail when Rivet Manager's or rivetctl's own `min-client` names itself, which no older copy could ever update to.
