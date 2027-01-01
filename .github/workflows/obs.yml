@@ -123,7 +123,8 @@ jobs:
           if command -v zypper >/dev/null; then
             zypper -n in --no-recommends rpm-build tar xz gzip
             for n in rivet-fetch rivet-wallpapers rivetsoft-desktop; do
-              zypper -n in --no-recommends $(rpmspec -q --buildrequires "src/$n/$n.spec" | sed 's/ //g')
+              br=$(rpmspec -q --buildrequires "src/$n/$n.spec" | sed 's/ //g')
+              [ -z "$br" ] || zypper -n in --no-recommends $br
               rpmbuild -bb --define "_sourcedir $PWD/src/$n" --define "_rpmdir $PWD/out" "src/$n/$n.spec"
             done
           else
