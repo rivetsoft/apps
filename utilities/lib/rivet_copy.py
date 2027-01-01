@@ -11,7 +11,7 @@ The source: each app's [package.metadata.rivet.copy] in its Cargo.toml (headline
 promo, pending), and [copy] in rivet.toml (the home page's words, the call to action and the
 rules). docs/copy.md has the design. What each field becomes:
 
-  short     Cargo description, the .desktop Comment, the AppStream summary, the Arch and AUR
+  short     Cargo description, the .desktop Comment, the Arch and AUR
             pkgdesc (with rivet.toml's package-suffix when it fits), Rivet Manager's catalog
             line and the --help banner
   headline  README lead (bold), the main README's table, the site's card and page lead
@@ -141,10 +141,6 @@ def rust_str(s):
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def xml_text(s):
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-
-
 def sh_quote(s):
     if "'" not in s:
         return f"'{s}'"
@@ -218,8 +214,6 @@ def places(src, only=None):
         out.append(regex_place(os.path.join(a.dir, "Cargo.toml"), "Cargo description", r'^\[package\]\n(?:(?!\[)[^\n]*\n)*?description = ("[^\n]*")$', toml_str(short)))
         if a.desktop and OWN_COMMENT.get(a.id, True):
             out.append(regex_place(os.path.join(a.dir, "data", a.desktop), ".desktop Comment", r"^Comment=(.*)$", short.rstrip(".")))
-        for meta in glob.glob(os.path.join(a.dir, "packaging", "**", "*.metainfo.xml"), recursive=True):
-            out.append(regex_place(meta, "AppStream summary", r"<summary>(.*?)</summary>", xml_text(short.rstrip("."))))
         package = package_desc(src.rules, short)
         pkgbuilds = glob.glob(os.path.join(ROOT, "packaging", "arch", a.dist, "PKGBUILD"))
         pkgbuilds += glob.glob(os.path.join(a.dir, "packaging", "aur", "*", "PKGBUILD"))
