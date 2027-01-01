@@ -1,5 +1,4 @@
 # Written by utilities/rivet-dev fedora-spec lockbox from utilities/lib/fedora.sh: change it there.
-# rivet-lockbox-v0.1.0 isn't out yet: fedora-srpm needs it published, or FEDORA_FROM=REF.
 %global tag rivet-lockbox-v0.1.0
 %global top apps-rivet-lockbox-v0.1.0
 # Built with the workspace's release profile, which has no debug info to split out.

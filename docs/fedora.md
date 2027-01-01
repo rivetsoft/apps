@@ -103,4 +103,5 @@ The COPR project (`ulinaaron/rivetsoft`, or the one in the `COPR_PROJECT` reposi
 has one package per folder in `packaging/fedora`, each built with the "make srpm" method from
 this repository: COPR runs `.copr/Makefile` with the spec's path, which runs
 `utilities/rivet-dev fedora-srpm`. The workflow starts those builds with the `COPR_CONFIG`
-secret, a COPR API token's `~/.config/copr` file.
+secret, a COPR API token's `~/.config/copr` file, and first adds any package COPR doesn't have
+yet and puts back the settings of the ones it does, so a new folder needs nothing done in COPR.
