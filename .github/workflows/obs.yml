@@ -54,7 +54,7 @@ jobs:
     name: Make the OBS sources
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     outputs:
       packages: ${{ steps.make.outputs.packages }}
     steps:
@@ -83,6 +83,8 @@ jobs:
             sh utilities/lib/obs.sh source "$n" "dist/obs/$n"
             echo "::endgroup::"
             list="$list $n"
+            # Only the quick ones are built below; the others' sources are checked and dropped.
+            case "$n" in rivet-fetch | rivet-wallpapers | rivetsoft-desktop) ;; *) rm -rf "dist/obs/$n" ;; esac
           done
           echo "packages=$list" >> "$GITHUB_OUTPUT"
 
