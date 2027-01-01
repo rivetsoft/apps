@@ -5,8 +5,8 @@
 #
 #   meta       the project's repositories, from _meta
 #   config     the project's config, from _config
-#   packages   one package per folder in packaging/debian, each with _service (PKG its name);
-#              a package OBS has already keeps its sources
+#   packages   one package per folder in packaging/debian, each with _service (PKG its name),
+#              which is put there again when it differs; the package's other sources stay
 #   token      a runservice token for the OBS workflow, put in the OBS_TOKEN secret of
 #              rivetsoft/apps with gh; passed over when that secret and a token made by this
 #              script are both there already
@@ -53,12 +53,13 @@ packages() {
         title=$(sed -n 's/^Description: //p' "$d/control" | head -n 1 | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')
         printf '<package name="%s" project="%s">\n  <title>%s</title>\n  <description>Built from github.com/rivetsoft/apps (docs/obs.md).</description>\n</package>\n' "$n" "$PROJECT" "$title" |
             api -X PUT -T - "$API/source/$PROJECT/$n/_meta" > /dev/null
-        if printf '%s\n' "$have" | grep -qx "$n" && api "$API/source/$PROJECT/$n" | grep -q '<entry name="_service"'; then
+        want=$(sed "s/PKG/$n/g" "$HERE/_service")
+        if printf '%s\n' "$have" | grep -qx "$n" && [ "$(api "$API/source/$PROJECT/$n/_service" 2>/dev/null)" = "$want" ]; then
             echo "$n: there already"
             continue
         fi
-        sed "s/PKG/$n/g" "$HERE/_service" | api -X PUT -T - "$API/source/$PROJECT/$n/_service?comment=Fetch+the+sources+from+the+obs+release" > /dev/null
-        echo "$n: added"
+        printf '%s\n' "$want" | api -X PUT -T - "$API/source/$PROJECT/$n/_service?comment=Fetch+the+sources+from+the+obs+release" > /dev/null
+        echo "$n: _service set"
     done
 }
 
