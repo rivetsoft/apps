@@ -1,1 +1,0 @@
-- New `fedora-spec`, `fedora-srpm`, `fedora-check`, `deb-source`, `deb-check` and `obs-source` commands, for building the Fedora, Debian, Ubuntu and openSUSE packages.
