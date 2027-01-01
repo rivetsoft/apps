@@ -57,14 +57,6 @@ workflow = "aur-bump.yml"
 apps = ["files"]
 
 [[target]]
-name = "flatpak"
-after = "publish"
-what = "builds the Flatpak and attaches it to the release"
-by = "CI's Flatpak job"
-workflow = "ci.yml"
-apps = ["files"]
-
-[[target]]
 name = "edge"
 after = "nightly"
 what = "builds main into the app's rolling edge pre-release, for the Edge channel"

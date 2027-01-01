@@ -1,7 +1,7 @@
 //! Bundles, per platform. Only Linux is built so far; macOS and Windows are named so an app's
 //! metadata can say them, and are refused until they're written. Everything that belongs to a
-//! Linux host (Zig and the glibc a program is linked for, squashfs for AppImages, Arch and
-//! Flatpak packaging) stays in [linux].
+//! Linux host (Zig and the glibc a program is linked for, squashfs for AppImages, Arch
+//! packaging) stays in [linux].
 
 use std::process::ExitCode;
 
@@ -11,7 +11,7 @@ use crate::project::{Platform, Project, Workspace};
 /// The bundles each platform has.
 pub fn formats(p: Platform) -> &'static [&'static str] {
     match p {
-        Platform::Linux => &["appimage", "binary", "tarball", "image", "flatpak", "arch"],
+        Platform::Linux => &["appimage", "binary", "tarball", "image", "arch"],
         Platform::Macos => &["app", "dmg"],
         Platform::Windows => &["msi", "zip"],
     }
@@ -84,7 +84,6 @@ pub mod linux {
             }
             ("image", _) => return Err(format!("only a server bundles to a container image, and {} is a {} program", m.name, m.kind.word())),
             ("tarball", _) => return Err(format!("the release archive is made from a tag, with its notes: rivet release build {} (rivet release {} --dry-run shows the steps)", m.id, m.id)),
-            ("flatpak", _) => return Err("the Flatpak is Rivet Files' only, built by CI's Flatpak job from apps/rivet-files/packaging/flatpak".into()),
             ("arch", _) => vec![format!("Build packaging/arch/{}'s PKGBUILD into the rivet pacman repository in dist/arch (rivet arch-repo; needs makepkg)", r.dist)],
             (f, _) => return Err(format!("no {f} bundle on Linux")),
         };

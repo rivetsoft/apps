@@ -78,7 +78,7 @@ rustc-wrapper = "sccache"`), not in the repository's.
 Release downloads (the archive Rivet Manager installs, and the AppImage) are built with the
 `dist` profile (fat LTO, one codegen unit: 13–20% smaller, about 30% longer to build) by
 `utilities/rivet-dev release` and `appimage`. Builds from source (`cargo build --release`,
-`utilities/rivet-dev install`, the Arch packages and the Flatpak) keep the faster release profile.
+`utilities/rivet-dev install`, the Arch packages) keep the faster release profile.
 
 ## Checking a change
 
@@ -129,7 +129,7 @@ the `rivet` command's ([cli.md](cli.md)); `utilities/rivet-dev bump notes` and t
 it, and what to do when something goes wrong.
 
 Release programs are linked with Zig against glibc 2.31, so they run on older systems such as
-Ubuntu 22.04 and Debian 12. Rivet Files' packaging (AppImage, Flatpak, AUR recipes) is described in
+Ubuntu 22.04 and Debian 12. Rivet Files' packaging (AppImage, AUR recipes) is described in
 [its packaging notes](../apps/rivet-files/packaging/README.md).
 
 ## Repository layout
@@ -137,7 +137,7 @@ Ubuntu 22.04 and Debian 12. Rivet Files' packaging (AppImage, Flatpak, AUR recip
 | Folder | What it is |
 | --- | --- |
 | `apps/rivet-shell` | Rivet Shell: the panel, dock, launcher, quick settings, widgets and wallpaper, and its Settings window |
-| `apps/rivet-files` | Rivet Files, with its packaging (Flatpak, AUR) |
+| `apps/rivet-files` | Rivet Files, with its packaging (AUR) |
 | `apps/rivet-ftp` | Rivet FTP |
 | `apps/rivet-notes` | Rivet Notes |
 | `apps/rivet-edit` | Rivet Edit |

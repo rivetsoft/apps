@@ -189,9 +189,6 @@ Every Rivet Files release is on the [releases page](https://rivetsoft.org/releas
 - **Archive** — unpack `rivet-files-*-linux.tar.gz` and run `./install.sh`
   (add `--default` to make Rivet your default file manager). Same glibc baseline as the AppImage.
   Install the libraries below if the desktop does not already have them.
-- **Flatpak** — each release carries a `.flatpak` bundle. It is not on Flathub yet; the manifest and the steps are in [packaging/README.md](packaging/README.md).
-  The app id is `io.github.rivetsoft.rivet-files`. Bundles up to 0.10.0 used `io.github.ulinaaron.rivet-files`; [moving from the old id](packaging/README.md#moving-from-the-old-id) takes two commands and no copying.
-  Inside the sandbox, home, other disks, Trash and `~/.config` theme files are the real ones. Host `/usr` and `/etc` are under **Host system files** (`/run/host`).
 - **From source** — `utilities/rivet-dev install` (builds a release and adds Rivet to your app launcher)
 
 ### Libraries the window needs

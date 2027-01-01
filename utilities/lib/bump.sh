@@ -74,14 +74,7 @@ else
     mv "$APP/CHANGELOG.md.new" "$APP/CHANGELOG.md"
 fi
 
-# App metadata (software centers show these): add this release at the top of <releases>.
-META=$APP/packaging/flatpak/io.github.rivetsoft.rivet-files.metainfo.xml
-if [ -f "$META" ] && ! grep -q "<release version=\"$NEW\"" "$META"; then
-    sed -i "0,/<releases>/s//<releases>\n    <release version=\"$NEW\" date=\"$(date +%Y-%m-%d)\"\/>/" "$META"
-fi
-
 git add "$APP/Cargo.toml" Cargo.lock "$APP/CHANGELOG.md"
-[ -f "$META" ] && git add "$META"
 if [ "$APP_ID" = files ]; then
     git commit -q -m "Release $NEW"
 else

@@ -157,13 +157,13 @@ bundles, and everything that belongs to one host stays in that platform's part o
 
 | Platform | Bundles | Built so far |
 | --- | --- | --- |
-| `linux` | `appimage`, `binary`, `tarball`, `image`, `flatpak`, `arch` | yes: Zig linking for glibc 2.31, squashfs for AppImages, Arch packaging and signing |
+| `linux` | `appimage`, `binary`, `tarball`, `image`, `arch` | yes: Zig linking for glibc 2.31, squashfs for AppImages, Arch packaging and signing |
 | `macos` | `app`, `dmg` | no: rivet says these aren't built yet |
 | `windows` | `msi`, `zip` | no: the same |
 
 On Linux, `appimage` and `binary` are built here; `image` builds a server's Dockerfile with podman
 or docker; `arch` runs `arch-repo` (it needs makepkg); `tarball` is made with a release, from a
-tag (`rivet release build`); `flatpak` is Rivet Files' and built by CI. A release target is for one
+tag (`rivet release build`). A release target is for one
 platform too (`platform`, Linux when not said), and reaches only apps released there.
 
 ## The workspace: `rivet.toml`
@@ -193,7 +193,7 @@ apps = ["files", "notes", "…"]        # only these; or except = [...]
 
 The targets are this repository's **internal release targets**: what happens after an app's
 GitHub release, and only here. Ours are the website's rebuild, Rivet Manager's catalog and
-channels, the Arch repository and its signing, Rivet Files' AUR recipe and Flatpak, and the
+channels, the Arch repository and its signing, Rivet Files' AUR recipe, and the
 nightly edge builds. They run as they always have (`rivet release live`, and the GitHub workflows a
 published release starts); `rivet.toml` names them so `rivet release APP --dry-run` and `rivet
 release targets` can say what will happen. A held app gets none, and one on edge while held gets
@@ -210,7 +210,7 @@ flowchart LR
     T -- "Rivetsoft's workspace" --> WEB["website rebuild"]
     T -- "Rivetsoft's workspace" --> MAN["Rivet Manager catalog<br/>and channels"]
     T -- "Rivetsoft's workspace" --> ARCH["Arch repository<br/>signed packages"]
-    T -- "Rivet Files only" --> AUR["AUR recipe, Flatpak"]
+    T -- "Rivet Files only" --> AUR["AUR recipe"]
     T -- "an outside project:<br/>none" --> END["done: their own<br/>GitHub release"]
     N["every night"] --> EDGE["edge builds<br/>for the Edge channel"]
 ```

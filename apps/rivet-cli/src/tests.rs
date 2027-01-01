@@ -155,7 +155,7 @@ fn release_targets_pick_their_apps() {
         let p = ws.app(Some(id)).unwrap();
         targets.iter().filter(|t| t.applies(p)).map(|t| t.name.as_str()).collect()
     };
-    assert!(names("files").contains(&"aur") && names("files").contains(&"flatpak"));
+    assert!(names("files").contains(&"aur"));
     assert!(!names("notes").contains(&"aur"));
     assert!(names("notes").contains(&"arch") && names("notes").contains(&"website"));
     assert!(names("softcore").contains(&"arch") && names("greeter").contains(&"arch"), "Softcore and Rivet Greeter have Arch packages");

@@ -29,10 +29,6 @@ on:
         description: X11 (Xvfb) and Wayland (Sway headless)
         type: boolean
         default: true
-      flatpak_launch:
-        description: Also build the Flatpak and open it under Xvfb
-        type: boolean
-        default: false
   push:
     tags: ["v*"]
 
@@ -210,63 +206,3 @@ jobs:
           name: screenshot-x11-wayland
           path: shots/
           if-no-files-found: error
-
-  flatpak-sockets:
-    name: Flatpak display sockets
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Manifest allows Wayland and X11
-        run: |
-          set -eu
-          manifest=apps/rivet-files/packaging/flatpak/io.github.rivetsoft.rivet-files.yml
-          grep -qx '  - --socket=wayland' "$manifest"
-          grep -qx '  - --socket=fallback-x11' "$manifest"
-
-  flatpak-launch:
-    name: Flatpak under Xvfb
-    if: inputs.flatpak_launch
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-48
-      options: --privileged
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
-        with:
-          bundle: rivet-files.flatpak
-          manifest-path: apps/rivet-files/packaging/flatpak/io.github.rivetsoft.rivet-files.yml
-          cache-key: flatpak-26.08
-
-      - name: Open the Flatpak under Xvfb
-        run: |
-          set -eu
-          flatpak install -y --noninteractive rivet-files.flatpak
-          if command -v dnf >/dev/null; then
-            dnf install -y xorg-x11-server-Xvfb mesa-dri-drivers mesa-libGL mesa-libEGL
-          elif command -v apt-get >/dev/null; then
-            apt-get update
-            apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libgl1 libegl1
-          fi
-          mkdir -p shots
-          work=$(mktemp -d)
-          cat >"$work/run-flatpak" <<'EOF'
-          #!/bin/sh
-          exec flatpak run --filesystem=host \
-            --unset-env=WAYLAND_DISPLAY --unset-env=WAYLAND_SOCKET \
-            --env=LIBGL_ALWAYS_SOFTWARE=1 --env=GALLIUM_DRIVER=llvmpipe \
-            io.github.rivetsoft.rivet-files "$@"
-          EOF
-          chmod +x "$work/run-flatpak" utilities/lib/distro-launch.sh
-          utilities/lib/distro-launch.sh x11 "$work/run-flatpak" shots
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: screenshot-flatpak
-          path: shots/
-          if-no-files-found: warn

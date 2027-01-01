@@ -98,7 +98,7 @@ impl Installed {
     }
 }
 
-/// The app as a Flatpak (Rivet Files is on Flathub as io.github.rivetsoft.rivet-files). Its
+/// The app as a Flatpak, such as Rivet Files from the bundle its releases once carried. Its
 /// program isn't on PATH under the app's name, so it's looked for where Flatpak exports it.
 fn flatpak(e: &Entry) -> Option<PathBuf> {
     let id = format!("io.github.rivetsoft.{}", e.dist);

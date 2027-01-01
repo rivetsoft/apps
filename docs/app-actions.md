@@ -162,9 +162,7 @@ AI setting; the confirmation dialog's answer; running arbitrary programs, except
 permission: anything in the sign-in can pretend to be anything else, which is why the dialog
 matters and why there's no allow-list by program name.
 
-**Under Flatpak.** Rivet Files' Flatpak would ask to own its name on the session bus
-(`--own-name=io.github.rivetsoft.RivetFiles`). A caller in another sandbox needs
-`--talk-name` for it, which the person grants per app.
+
 
 ## Where to start
 
