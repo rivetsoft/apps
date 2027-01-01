@@ -1,1 +1,1 @@
-- Settings: the sidebar's Rivet group, with Burrow Bubble, Import / Export, Plugins and Softcore, is now called Rivetsoft.
+- Settings: the sidebar's Rivet group is now called Rivetsoft.
