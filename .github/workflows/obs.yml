@@ -201,20 +201,26 @@ jobs:
               --notes "What OBS builds the Debian, Ubuntu and openSUSE packages from, one tar per package (docs/obs.md). Not for downloading: add the repository instead."
           fi
           mkdir -p dist/obs dist/tars
-          sent=
+          sent= failed=
           for n in $list; do
             [ -d "packaging/debian/$n" ] || { echo "No packaging/debian/$n."; continue; }
             if grep -q "isn't out yet" "packaging/fedora/$n/$n.spec" 2>/dev/null; then echo "$n waits for its first release."; continue; fi
             echo "::group::$n"
             sh utilities/lib/obs.sh source "$n" "dist/obs/$n"
             (cd "dist/obs/$n" && tar --owner=0 --group=0 --numeric-owner -cf "../../tars/$n.tar" -- *)
-            gh release upload obs --clobber "dist/tars/$n.tar"
+            ok=
+            for wait in 10 30 60; do
+              gh release upload obs --clobber "dist/tars/$n.tar" && { ok=1; break; }
+              echo "Upload of $n failed; trying again in ${wait}s."
+              sleep "$wait"
+            done
             rm -rf "dist/obs/$n" "dist/tars/$n.tar"
             echo "::endgroup::"
-            sent="$sent $n"
+            if [ -n "$ok" ]; then sent="$sent $n"; else failed="$failed $n"; echo "::error::$n.tar wouldn't upload to the obs release."; fi
           done
           if [ -z "$OBS_TOKEN" ]; then
             echo "::warning::The OBS_TOKEN secret isn't set, so OBS wasn't asked to build$sent (docs/obs.md)."
+            [ -z "$failed" ] || { echo "::error::Not uploaded:$failed."; exit 1; }
             exit 0
           fi
           for n in $sent; do
@@ -223,3 +229,4 @@ jobs:
               { echo "::error::OBS wouldn't run $n's service: is the package there (packaging/obs/setup.sh packages)?"; exit 1; }
             echo "OBS is fetching $n."
           done
+          [ -z "$failed" ] || { echo "::error::Not uploaded:$failed. Run the workflow again for them."; exit 1; }
