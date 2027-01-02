@@ -51,7 +51,7 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 }
 
 pub fn load_format() -> Format {
-    rivet_xdg::settings::Settings::load(crate::settings::PROGRAM).get("format").and_then(Format::from_id).unwrap_or(Format::Hex)
+    rivet_xdg::settings::Settings::load(crate::settings::Settings::PROGRAM).get("format").and_then(Format::from_id).unwrap_or(Format::Hex)
 }
 
 /// Set the format, keeping the rest of the settings file as it is.
@@ -59,9 +59,9 @@ pub fn save_format(f: Format) {
     if NO_SAVE.load(Ordering::Relaxed) {
         return;
     }
-    let mut file = rivet_xdg::settings::Settings::load(crate::settings::PROGRAM);
+    let mut file = rivet_xdg::settings::Settings::load(crate::settings::Settings::PROGRAM);
     file.set("format", f.id());
-    let _ = file.save(crate::settings::PROGRAM);
+    let _ = file.save(crate::settings::Settings::PROGRAM);
 }
 
 pub fn load_history() -> Vec<Rgb> {

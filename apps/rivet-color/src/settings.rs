@@ -2,65 +2,28 @@
 //! `rivet_xdg::settings`, so keys this version doesn't know are written back as they were.
 //! Checks (screenshot runs) never save.
 
-use std::sync::atomic::Ordering;
-
 use rivet_look::live::Appearance;
 
 use crate::store::NO_SAVE;
 
-pub const PROGRAM: &str = "rivet-color";
-
 /// Pink, the accent before one could be picked.
 const ACCENT: [u8; 3] = [0xd5, 0x3f, 0x8c];
 
-#[derive(Clone, Debug)]
+/// Saving reads the file again first, so the format written meanwhile (Copy as, or the panel) is
+/// kept.
+#[derive(Clone, Debug, rivet_app::Settings)]
+#[settings(program = "rivet-color", words, reload, hold = NO_SAVE)]
 pub struct Settings {
+    #[look(accent = ACCENT)]
     pub look: Appearance,
+    #[menubar]
     pub show_menubar: bool,
     /// Each action's keys, the person's changes kept as `keys.ID=` lines.
+    #[keys(crate::keys::ALL)]
     pub keys: rivet_look::keys::Keymap,
     /// The file as it was read, so keys this version doesn't know are written back unchanged.
-    file: rivet_xdg::settings::Settings,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Settings::from_file(rivet_xdg::settings::Settings::default())
-    }
-}
-
-impl Settings {
-    pub fn load() -> Settings {
-        Settings::from_file(rivet_xdg::settings::Settings::load(PROGRAM))
-    }
-
-    fn from_file(file: rivet_xdg::settings::Settings) -> Settings {
-        let mut look = Appearance::load(&file);
-        if file.get("accent").is_none() {
-            look.accent = ACCENT;
-        }
-        Settings { look, show_menubar: rivet_menu::bar::shown(file.get(rivet_menu::bar::KEY), PROGRAM), keys: rivet_look::keys::Keymap::load(crate::keys::ALL, &file), file }
-    }
-
-    fn store(&mut self) {
-        self.look.store(&mut self.file);
-        if self.file.get(rivet_menu::bar::KEY).is_some() || self.show_menubar != rivet_menu::bar::default_for(PROGRAM) {
-            self.file.set(rivet_menu::bar::KEY, self.show_menubar);
-        }
-        self.keys.store(&mut self.file);
-    }
-
-    /// Save, read again first so the format written meanwhile (Copy as, or the panel) is kept.
-    pub fn save(&mut self) {
-        if NO_SAVE.load(Ordering::Relaxed) {
-            return;
-        }
-        self.file = rivet_xdg::settings::Settings::load(PROGRAM);
-        self.store();
-        if let Err(e) = self.file.save(PROGRAM) {
-            eprintln!("{PROGRAM}: {}", crate::t!("error-settings", error = e.to_string()));
-        }
-    }
+    #[file]
+    file: rivet_app::settings::File,
 }
 
 #[cfg(test)]

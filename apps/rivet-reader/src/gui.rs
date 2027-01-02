@@ -495,7 +495,7 @@ impl DocsApp {
             }
             self.continuous = p.continuous;
             self.rot = p.rotation;
-            if let Some(s) = Side::from_key(&p.sidebar) {
+            if let Some(s) = Side::parse(&p.sidebar) {
                 self.sidebar = s;
             }
         }
@@ -543,7 +543,7 @@ impl DocsApp {
             return;
         }
         let (size, modified) = places::stamp(&d.path);
-        places::remember(Place { path: d.path.clone(), size, modified, page: self.current, zoom: self.zoom.text(), continuous: self.continuous, rotation: self.rot, sidebar: self.sidebar.key().into(), opened: 0 });
+        places::remember(Place { path: d.path.clone(), size, modified, page: self.current, zoom: self.zoom.text(), continuous: self.continuous, rotation: self.rot, sidebar: self.sidebar.name().into(), opened: 0 });
         self.moved = None;
     }
 
