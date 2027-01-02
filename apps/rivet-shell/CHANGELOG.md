@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.1
+
+- Settings: the sidebar's Rivet group is now called Rivetsoft.
+- Zoom works on Hyprland 0.57 and later: `rivet-shell msg zoom` did nothing there. If Hyprland refuses the zoom, the command now says so.
+
 ## 0.15.0
 
 - **Input sources on the panel.** The new Input Source item shows what the keyboard types with: fcitx5's or IBus's input method (拼, あ, 한), or the keyboard layout on Softcore. Click for the next one, right-click for the one before. It hides while there is only one.

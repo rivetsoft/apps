@@ -1,8 +1,8 @@
 //! The Settings window's sidebar: the pages in groups, each with a symbol drawn in the accent
 //! colour (in the text's colour on the chosen page), and the line under a page's title.
 
-use rivet_i18n::t;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use rivet_look::icons::IconTheme;
 use rivet_look::ink::{self, Halftone, Sticker};
@@ -20,7 +20,7 @@ pub(super) const GROUPS: &[(&str, &[Page])] = &[
     ("Input", &[Page::Keyboard, Page::Mouse, Page::Touchpad, Page::PenTouch]),
     ("Connections", &[Page::Network, Page::Bluetooth, Page::Vpn]),
     ("System", &[Page::Displays, Page::Sound, Page::Printers, Page::Accessibility, Page::DateTime, Page::Region, Page::DefaultApps, Page::Privacy, Page::Startup, Page::Idle, Page::LoginScreen, Page::Updates]),
-    ("Rivet", &[Page::BurrowBubble, Page::Profiles, Page::Plugins, Page::Softcore]),
+    ("Rivetsoft", &[Page::BurrowBubble, Page::Profiles, Page::Plugins, Page::Softcore]),
     ("", &[Page::About]),
 ];
 
@@ -72,9 +72,9 @@ pub(super) fn group(page: Page) -> &'static str {
     GROUPS.iter().find(|(_, pages)| pages.contains(&page)).map(|(name, _)| words(name)).unwrap_or("")
 }
 
-/// A group's heading in the person's language (`nav-SLUG`); Rivet's stays as it is.
+/// A group's heading in the person's language (`nav-SLUG`); Rivetsoft's stays as it is.
 fn words(name: &'static str) -> &'static str {
-    if name.is_empty() || name == "Rivet" { name } else { crate::word(&format!("nav-{}", rivet_i18n::slug(name)), name) }
+    if name.is_empty() || name == "Rivetsoft" { name } else { crate::word(&format!("nav-{}", rivet_i18n::slug(name)), name) }
 }
 
 /// The cards a page drew in a frame, and where, for the sidebar to name them under the page in
@@ -355,7 +355,17 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
         let focused = ui.memory(|m| m.focused());
         let dir = ui.input_mut(|i| {
             let k = |i: &mut egui::InputState, key| i.consume_key(egui::Modifiers::NONE, key);
-            if k(i, egui::Key::ArrowLeft) { Some(Vec2::new(-1.0, 0.0)) } else if k(i, egui::Key::ArrowRight) { Some(Vec2::new(1.0, 0.0)) } else if k(i, egui::Key::ArrowUp) { Some(Vec2::new(0.0, -1.0)) } else if k(i, egui::Key::ArrowDown) { Some(Vec2::new(0.0, 1.0)) } else { None }
+            if k(i, egui::Key::ArrowLeft) {
+                Some(Vec2::new(-1.0, 0.0))
+            } else if k(i, egui::Key::ArrowRight) {
+                Some(Vec2::new(1.0, 0.0))
+            } else if k(i, egui::Key::ArrowUp) {
+                Some(Vec2::new(0.0, -1.0))
+            } else if k(i, egui::Key::ArrowDown) {
+                Some(Vec2::new(0.0, 1.0))
+            } else {
+                None
+            }
         });
         match (focused.and_then(|f| tiles.iter().find(|t| t.2 == f)), dir) {
             (Some(&(_, from, _)), Some(d)) => {

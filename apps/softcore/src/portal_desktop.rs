@@ -224,10 +224,15 @@ impl GlobalShortcuts {
                 return (2, Dict::new());
             }
         };
-        let bound: Vec<(String, String, String)> = answer.as_array().into_iter().flatten().map(|s| {
-            let id = s["id"].as_str().unwrap_or_default().to_string();
-            (id.clone(), what.get(&id).cloned().unwrap_or_default(), s["trigger"].as_str().unwrap_or_default().to_string())
-        }).collect();
+        let bound: Vec<(String, String, String)> = answer
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|s| {
+                let id = s["id"].as_str().unwrap_or_default().to_string();
+                (id.clone(), what.get(&id).cloned().unwrap_or_default(), s["trigger"].as_str().unwrap_or_default().to_string())
+            })
+            .collect();
         let Ok(listening) = connection.try_clone() else { return (2, Dict::new()) };
         let (bus, session) = (bus.clone(), session_handle.to_string());
         std::thread::spawn(move || relay(listening, bus, session));

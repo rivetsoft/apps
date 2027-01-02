@@ -35,8 +35,8 @@ use crate::state::{self, Row};
 mod building;
 mod closing;
 mod cloud;
-mod plugins;
 mod intro;
+mod plugins;
 mod system;
 
 /// What a key, a menu row or Quick Actions can ask for.
@@ -485,7 +485,7 @@ impl ManagerApp {
                     unsafe { std::env::set_var(k, v) };
                 }
             }
-            app.rows = state::rows(&list, channel);
+            app.rows = crate::rows(&list, channel);
             app.releases = list;
             app.loaded = true;
             app.checked = Some(SystemTime::now() - std::time::Duration::from_secs(180));
@@ -540,7 +540,7 @@ impl ManagerApp {
         let (tx, rx) = channel();
         let (list, ctx, channel) = (self.releases.clone(), self.ctx.clone(), self.s.channel);
         std::thread::spawn(move || {
-            let _ = tx.send(state::rows(&list, channel));
+            let _ = tx.send(crate::rows(&list, channel));
             ctx.request_repaint();
         });
         self.rows_rx = Some(rx);
@@ -1068,7 +1068,8 @@ impl ManagerApp {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let tip = t!("apps-check-tip", keys = self.s.keys.shown(&keys::CHECK));
-                if toolbar::icon_button(ui, rivet_look::glyphs::Glyph::Refresh, "↻", &tip, !self.checking, false, false, Vec2::new(30.0, 28.0)).clicked() { // check-app: allow
+                if toolbar::icon_button(ui, rivet_look::glyphs::Glyph::Refresh, "↻", &tip, !self.checking, false, false, Vec2::new(30.0, 28.0)).clicked() {
+                    // check-app: allow
                     self.check(true);
                 }
                 if n_updates > 0 && primary(ui, t!("apps-update-all")) {
@@ -1114,8 +1115,8 @@ impl ManagerApp {
             if !keep || !words.iter().all(|w| text.contains(w.as_str())) {
                 continue;
             }
-            // Rivet Shell and the compositor it runs on are a pair, kept together above the
-            // apps whatever their state. The utilities keep to their own group below them.
+            // Rivet Shell and the compositor it runs on, when Rivet Manager installed them, are a
+            // pair kept together above the apps. The utilities keep to their own group below them.
             let g = if r.entry.utility {
                 4
             } else if matches!(r.entry.kind, Kind::Shell | Kind::Compositor) {
@@ -1172,6 +1173,10 @@ impl ManagerApp {
                     });
                     ui.add_space(gap - ui.spacing().item_spacing.y);
                 }
+            }
+            if filter == Filter::All && words.is_empty() {
+                ui.add_space(4.0);
+                ui.label(RichText::new(t!("apps-desktop-elsewhere")).color(ui.visuals().weak_text_color()));
             }
         });
         for a in acts {

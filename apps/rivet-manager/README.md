@@ -1,7 +1,7 @@
 # <img src="data/rivet-manager.svg" width="40" alt=""> Rivet Manager
 
 <!-- copy:lead -->
-**Easy app management… with an app!** Installs and updates Rivet Shell and the apps, checks each download against its published sha256, and tells you from the tray when there's something new. No password needed.
+**Easy app management… with an app!** Installs and updates Rivetsoft's apps, checks each download against its published sha256, and tells you from the tray when there's something new. No password needed.
 <!-- /copy:lead -->
 
 It's optional: every app can still be installed by hand from its release archive. **Stable**
@@ -13,7 +13,7 @@ keeps its settings, the versions you kept and the tray; `rivet-welcome` still st
 
 ![Rivet Manager with two updates ready](../../docs/screenshots/welcome-wide.png)
 
-- **Every app in one place.** Every released Rivetsoft app, Rivet Manager itself and Softcore, each
+- **Every app in one place.** Every released Rivetsoft app and Rivet Manager itself, each
   with what's installed, what's out, and Install, Update, Open or Remove. An app
   released after this version (a tag like `rivet-something-v0.1.0` with a Linux archive) shows
   up too, so nothing waits for Rivet Manager to learn its name.
@@ -29,19 +29,13 @@ keeps its settings, the versions you kept and the tray; `rivet-welcome` still st
   checks it against the `.sha256` published with it, and runs the `install.sh` inside: the
   program goes in `~/.local/bin` and the app in your launcher. No password. Removing takes the
   program and its launcher entry and icon; settings and documents stay.
-- **Softcore too.** Softcore, the compositor, is listed beside Rivet Shell under Desktop and
-  comes from its releases here, checked against its `.sha256` the same way. Its
-  program goes in `~/.local/bin`, and then it goes on the login screen, the one step that asks
-  for your password (pkexec): Rivet Manager writes `/usr/share/wayland-sessions/softcore.desktop`
-  and a small `/usr/local/bin/softcore-session` that starts the Softcore of whoever signs in, so
-  GDM, SDDM, LightDM, greetd and Rivet Greeter all list it and updates never need the password
-  again. When no password window can open, it gives the `sudo` command to run instead.
-  An entry that starts `/usr/local/bin/softcore` itself (from installing by hand before the
-  launcher) is moved aside to `softcore.desktop.before-rivet` and replaced, so the session
-  runs the Softcore Rivet Manager updates; the program there stays, and Doctor says when the
-  session runs a copy other than the installed one.
-  Removing Softcore takes both files away, with the same password, unless a Softcore
-  installed for everyone is still there for the launcher to start.
+- **The desktop comes another way.** Softcore and Rivet Shell aren't offered as new installs:
+  the Rivetsoft desktop comes from its packages ([rivet] on Arch, Fedora COPR, OBS) or Rivet
+  Mixtape, and `rivetctl install softcore rivet-shell` still installs them for your user. A
+  Softcore or Rivet Shell that Rivet Manager installed before stays listed under Desktop, where
+  it keeps updating and can be removed; removing Softcore takes its login screen entry away too
+  (the one step that asks for your password, pkexec), unless a Softcore installed for everyone
+  is still there for it to start.
 - **Stable, alpha or edge.** Settings → Versions decides what's offered. Stable: an app's
   stable releases, or its alpha versions while it has no stable release yet. Alpha: every
   release, alpha versions included. Edge: a build of each app's newest code from `main`, made

@@ -11,6 +11,6 @@ Package: rivet-manager
 Architecture: amd64 arm64
 Depends: ${shlibs:Depends}, ${misc:Depends}, hicolor-icon-theme, fontconfig, libwayland-client0, libwayland-cursor0, libwayland-egl1, libxkbcommon0, libxkbcommon-x11-0, libxcb1, libx11-6, libxcursor1, libxi6, libxrandr2, libegl1, libglx0, libegl-mesa0, curl, tar, coreutils
 Description: Install and update Rivetsoft's apps, with a tray icon for what's new
- Installs and updates Rivet Shell and the apps, checks each download against
- its published sha256, and tells you from the tray when there's something new.
- No password needed.
+ Installs and updates Rivetsoft's apps, checks each download against its
+ published sha256, and tells you from the tray when there's something new. No
+ password needed.

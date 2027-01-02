@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec greeter from utilities/lib/fedora.sh: change it there.
-%global tag rivet-greeter-v0.5.0
-%global top apps-rivet-greeter-v0.5.0
+%global tag rivet-greeter-v0.5.1
+%global top apps-rivet-greeter-v0.5.1
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -14,7 +14,7 @@
 %endif
 
 Name:           rivet-greeter
-Version:        0.5.0
+Version:        0.5.1
 Release:        1%{?dist}
 Summary:        A login screen in the wallpaper and colors you chose last, from Rivetsoft
 License:        MIT OR Apache-2.0
@@ -103,5 +103,5 @@ echo 'd /var/lib/rivet-greeter/.chosen 0755 %{greeter_user} %{greeter_user} -' >
 
 
 %changelog
-* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.5.0-1
-- rivet-greeter-v0.5.0 (apps/rivet-greeter/CHANGELOG.md)
+* Fri Jan 01 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.5.1-1
+- rivet-greeter-v0.5.1 (apps/rivet-greeter/CHANGELOG.md)

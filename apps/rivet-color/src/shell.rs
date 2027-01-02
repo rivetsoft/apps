@@ -69,11 +69,7 @@ fn status(history: &[Rgb], palettes: &[store::Palette], format: Format, show_cod
 fn copy(c: Rgb, format: Format) -> Value {
     let text = c.format(format);
     store::remember(c);
-    if crate::pick::copy(&text) {
-        json!({"notify": {"summary": t!("notice-copied", code = text.as_str())}})
-    } else {
-        json!({"notify": {"summary": t!("shell-cant-copy", code = text.as_str()), "body": t!("shell-install-clipboard")}})
-    }
+    if crate::pick::copy(&text) { json!({"notify": {"summary": t!("notice-copied", code = text.as_str())}}) } else { json!({"notify": {"summary": t!("shell-cant-copy", code = text.as_str()), "body": t!("shell-install-clipboard")}}) }
 }
 
 fn open_window(color: Option<Rgb>) {

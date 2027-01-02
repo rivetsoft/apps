@@ -138,11 +138,7 @@ pub fn shown_date(e: &Entry) -> String {
     };
     let now = chrono::Local::now();
     let (day, month) = (dt.day().to_string(), dt.month().to_string());
-    if (now - dt).num_days() < 180 && dt <= now + chrono::Duration::days(1) {
-        t!("date-recent", day = day, month = month, time = rivet_i18n::fmt::time(&dt))
-    } else {
-        t!("date-old", day = day, month = month, year = dt.year().to_string())
-    }
+    if (now - dt).num_days() < 180 && dt <= now + chrono::Duration::days(1) { t!("date-recent", day = day, month = month, time = rivet_i18n::fmt::time(&dt)) } else { t!("date-old", day = day, month = month, year = dt.year().to_string()) }
 }
 
 /// One line of `ls -la` from sftp, e.g.
@@ -172,17 +168,7 @@ pub fn parse_ls_line(line: &str, dir: &str) -> Option<Entry> {
     }
     let is_dir = perms.starts_with('d');
     let mtime = ls_time(fields[5], fields[6], fields[7]).unwrap_or(0);
-    Some(Entry {
-        name,
-        is_dir,
-        is_link: perms.starts_with('l'),
-        size: if is_dir { 0 } else { size },
-        modified: format!("{} {:>2} {:>5}", fields[5], fields[6], fields[7]),
-        mtime,
-        mode: mode_from(perms),
-        owner: fields[2].to_string(),
-        group: fields[3].to_string(),
-    })
+    Some(Entry { name, is_dir, is_link: perms.starts_with('l'), size: if is_dir { 0 } else { size }, modified: format!("{} {:>2} {:>5}", fields[5], fields[6], fields[7]), mtime, mode: mode_from(perms), owner: fields[2].to_string(), group: fields[3].to_string() })
 }
 
 /// "rwxr-xr--" (after the type letter) → 0o754, with setuid/setgid/sticky.
@@ -208,12 +194,14 @@ pub fn mode_from(perms: &str) -> u32 {
 fn name_from(file: &str, id: u32) -> String {
     std::fs::read_to_string(file)
         .ok()
-        .and_then(|t| t.lines().find_map(|l| {
-            let mut f = l.split(':');
-            let name = f.next()?;
-            f.next();
-            (f.next()?.parse::<u32>().ok()? == id).then(|| name.to_string())
-        }))
+        .and_then(|t| {
+            t.lines().find_map(|l| {
+                let mut f = l.split(':');
+                let name = f.next()?;
+                f.next();
+                (f.next()?.parse::<u32>().ok()? == id).then(|| name.to_string())
+            })
+        })
         .unwrap_or_else(|| id.to_string())
 }
 
@@ -283,11 +271,7 @@ mod tests {
 
     #[test]
     fn natural_order_and_sizes() {
-        let mut v: Vec<Entry> = ["file10", "File2", "dir"]
-            .iter()
-            .enumerate()
-            .map(|(i, n)| Entry { name: n.to_string(), is_dir: *n == "dir", size: i as u64, mtime: 10 - i as i64, ..Default::default() })
-            .collect();
+        let mut v: Vec<Entry> = ["file10", "File2", "dir"].iter().enumerate().map(|(i, n)| Entry { name: n.to_string(), is_dir: *n == "dir", size: i as u64, mtime: 10 - i as i64, ..Default::default() }).collect();
         sort_by(&mut v, Sort::default());
         assert_eq!(v.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["dir", "File2", "file10"]);
         sort_by(&mut v, Sort { col: SortCol::Size, desc: true });

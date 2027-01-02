@@ -71,6 +71,7 @@ utility-icons = Tus apps en baldosas de iconos a juego, con los colores de tu es
 utility-cursors = Temas de cursor Modern, Retro, Glass y Beige para cualquier escritorio
 apps-no-match = Ninguna app coincide con «{ $query }»
 apps-none-installed = Aún no hay nada instalado. Elige una app en Todas.
+apps-desktop-elsewhere = Para Softcore y Rivet Shell, usa los paquetes del escritorio Rivetsoft, Rivet Mixtape o rivetctl.
 
 ## An app's card: its "…" menu.
 

@@ -6,10 +6,10 @@
 use eframe::egui::{self, Align, Event, Key, Layout, Sense, Vec2};
 
 use super::{Action, Chord, Keymap, Refusal, group_words, softcore};
-use rivet_i18n::t;
 use crate::a11y::{Access, Role};
 use crate::palette::mix;
 use crate::theme::r_xs;
+use rivet_i18n::t;
 
 /// A row that can't be changed, on the card of its group.
 #[derive(Clone, Copy, Debug)]

@@ -53,28 +53,7 @@ mod tests {
     #[test]
     fn help_lists_every_option() {
         let help = usage();
-        for flag in [
-            "-h",
-            "--help",
-            "-V",
-            "--version",
-            "--home",
-            "--view",
-            "--tree",
-            "--hide-menubar",
-            "--decorations",
-            "--no-decorations",
-            "--csd",
-            "--screenshot",
-            "--measure",
-            "--bench",
-            "--export-icons",
-            "--install-desktop-entry",
-            "--file-picker",
-            "--portal",
-            "--pick",
-            "rivet-files mcp",
-        ] {
+        for flag in ["-h", "--help", "-V", "--version", "--home", "--view", "--tree", "--hide-menubar", "--decorations", "--no-decorations", "--csd", "--screenshot", "--measure", "--bench", "--export-icons", "--install-desktop-entry", "--file-picker", "--portal", "--pick", "rivet-files mcp"] {
             assert!(help.contains(flag), "help omits {flag}");
         }
         assert!(help.contains("default 15"));
@@ -86,26 +65,7 @@ mod tests {
         let readme = include_str!("../README.md");
         assert!(readme.contains("The file manager your friends will want."), "tagline has a double space or changed");
         assert!(!readme.contains("The  file"));
-        for flag in [
-            "--help",
-            "--version",
-            "--home",
-            "--view",
-            "--tree",
-            "--hide-menubar",
-            "--decorations",
-            "--no-decorations",
-            "--csd",
-            "--screenshot",
-            "--measure",
-            "--bench",
-            "--export-icons",
-            "--install-desktop-entry",
-            "--file-picker",
-            "--portal",
-            "--pick",
-            "rivet-files mcp",
-        ] {
+        for flag in ["--help", "--version", "--home", "--view", "--tree", "--hide-menubar", "--decorations", "--no-decorations", "--csd", "--screenshot", "--measure", "--bench", "--export-icons", "--install-desktop-entry", "--file-picker", "--portal", "--pick", "rivet-files mcp"] {
             assert!(readme.contains(flag), "README omits {flag}");
         }
         assert!(readme.contains("libxkbcommon-x11-0"));

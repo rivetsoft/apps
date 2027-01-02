@@ -51,9 +51,7 @@ fn connector_dir(connector: &str) -> Option<PathBuf> {
     if connector.is_empty() {
         return None;
     }
-    std::fs::read_dir("/sys/class/drm").ok()?.flatten().map(|e| e.path()).find(|p| {
-        p.file_name().and_then(|n| n.to_str()).and_then(|n| n.split_once('-')).is_some_and(|(card, c)| card.starts_with("card") && c == connector)
-    })
+    std::fs::read_dir("/sys/class/drm").ok()?.flatten().map(|e| e.path()).find(|p| p.file_name().and_then(|n| n.to_str()).and_then(|n| n.split_once('-')).is_some_and(|(card, c)| card.starts_with("card") && c == connector))
 }
 
 /// The monitor name descriptor (tag 0xFC) of an EDID block.

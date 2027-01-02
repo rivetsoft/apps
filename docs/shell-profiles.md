@@ -1,7 +1,7 @@
 # Rivet Shell setups
 
 A saved setup is a named snapshot of how Rivet Shell is set up, to back up or to use on another computer. (It was called a profile until Profile became the page with your picture; the file and its format keep that name.)
-Rivet Shell's Settings has an Import / Export page, in the Rivet group:
+Rivet Shell's Settings has an Import / Export page, in the Rivetsoft group:
 
 - **Export…** writes the setup to one file (`NAME.rivet-profile`), and **Import…** opens one.
   No server needed.

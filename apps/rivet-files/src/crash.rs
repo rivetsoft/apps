@@ -1,8 +1,8 @@
 //! Crash reports, kept on this computer only (`rivet_xdg::crash` writes them, with personal
 //! details taken out; `rivet_look::crash` shows one once on the next start).
 
-pub use rivet_xdg::crash::{NO_WRITE, Report};
 use rivet_xdg::crash::App;
+pub use rivet_xdg::crash::{NO_WRITE, Report};
 
 pub const APP: App = App { name: "Rivet Files", id: "files", state: "rivet-files", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 

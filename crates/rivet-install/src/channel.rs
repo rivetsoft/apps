@@ -77,18 +77,12 @@ pub fn from_settings(text: &str) -> Channel {
             _ => {}
         }
     }
-    channel.unwrap_or(if old_pre {
-        Channel::Pre
-    } else {
-        Channel::Stable
-    })
+    channel.unwrap_or(if old_pre { Channel::Pre } else { Channel::Stable })
 }
 
 /// The channel every app follows unless it has a per-app channel.
 pub fn default() -> Channel {
-    std::fs::read_to_string(settings_path())
-        .map(|t| from_settings(&t))
-        .unwrap_or_default()
+    std::fs::read_to_string(settings_path()).map(|t| from_settings(&t)).unwrap_or_default()
 }
 
 pub fn own_path() -> PathBuf {
@@ -96,11 +90,7 @@ pub fn own_path() -> PathBuf {
 }
 
 fn parse_own(text: &str) -> HashMap<String, Channel> {
-    text.lines()
-        .filter_map(|l| l.split_once('='))
-        .filter_map(|(k, v)| Some((k.trim().to_string(), Channel::parse(v)?)))
-        .filter(|(k, _)| !k.is_empty())
-        .collect()
+    text.lines().filter_map(|l| l.split_once('=')).filter_map(|(k, v)| Some((k.trim().to_string(), Channel::parse(v)?))).filter(|(k, _)| !k.is_empty()).collect()
 }
 
 /// The apps that have a channel of their own. Checks (`RIVET_WELCOME_INSTALLED`) have none, so
@@ -109,9 +99,7 @@ pub fn own() -> HashMap<String, Channel> {
     if std::env::var_os("RIVET_WELCOME_INSTALLED").is_some() {
         return HashMap::new();
     }
-    std::fs::read_to_string(own_path())
-        .map(|t| parse_own(&t))
-        .unwrap_or_default()
+    std::fs::read_to_string(own_path()).map(|t| parse_own(&t)).unwrap_or_default()
 }
 
 /// Give an app a per-app channel, or (None) let it follow the one for every app again.
@@ -123,21 +111,16 @@ pub fn set_own(id: &str, c: Option<Channel>) -> Result<(), String> {
     };
     let mut ids: Vec<&String> = all.keys().collect();
     ids.sort();
-    let text: String = ids
-        .into_iter()
-        .map(|k| format!("{k}={}\n", all[k].key()))
-        .collect();
+    let text: String = ids.into_iter().map(|k| format!("{k}={}\n", all[k].key())).collect();
     let p = own_path();
     if let Some(d) = p.parent() {
         std::fs::create_dir_all(d).map_err(|e| rivet_i18n::t!("error-make-folder", path = d.display().to_string(), error = e.to_string()))?;
     }
     let tmp = p.with_extension(format!("part-{}", std::process::id()));
-    std::fs::write(&tmp, text)
-        .and_then(|()| std::fs::rename(&tmp, &p))
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            rivet_i18n::t!("error-write", path = p.display().to_string(), error = e.to_string())
-        })
+    std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, &p)).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        rivet_i18n::t!("error-write", path = p.display().to_string(), error = e.to_string())
+    })
 }
 
 #[cfg(test)]
@@ -153,10 +136,7 @@ mod tests {
         }
         assert_eq!(from_settings("prereleases=true"), Channel::Pre);
         assert_eq!(from_settings("prereleases=false"), Channel::Stable);
-        assert_eq!(
-            from_settings("channel=edge\nprereleases=false"),
-            Channel::Edge
-        );
+        assert_eq!(from_settings("channel=edge\nprereleases=false"), Channel::Edge);
         assert_eq!(from_settings("theme=dark"), Channel::Stable);
         assert_eq!(Channel::parse("latest"), None);
     }

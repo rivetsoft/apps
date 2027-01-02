@@ -2021,7 +2021,18 @@ impl Settings {
             self.dock_hide.name(),
             self.panels.len(),
         );
-        t.push_str(&format!("wall_transition={}\nwall_transition_ms={}\nmatugen_screen={}\nmatugen_contrast={}\npalette={}\nicon_theme={}\nsurface_dark={}\nsurface_light={}\nsurface_tint={}\n", self.wall_transition.name(), self.wall_transition_ms, one(&self.matugen_screen), self.matugen_contrast, one(&self.palette), one(&self.icon_theme), rgb_text(self.surface_dark), rgb_text(self.surface_light), self.surface_tint));
+        t.push_str(&format!(
+            "wall_transition={}\nwall_transition_ms={}\nmatugen_screen={}\nmatugen_contrast={}\npalette={}\nicon_theme={}\nsurface_dark={}\nsurface_light={}\nsurface_tint={}\n",
+            self.wall_transition.name(),
+            self.wall_transition_ms,
+            one(&self.matugen_screen),
+            self.matugen_contrast,
+            one(&self.palette),
+            one(&self.icon_theme),
+            rgb_text(self.surface_dark),
+            rgb_text(self.surface_light),
+            self.surface_tint
+        ));
         for (name, pic) in &self.wallpaper_screens {
             t.push_str(&format!("wallpaper.{}={}\n", one(name), one(pic)));
         }
@@ -2058,7 +2069,17 @@ impl Settings {
             "comp_on={}\ncomp_gaps_in={}\ncomp_gaps_out={}\ncomp_border={}\ncomp_radius={}\ncomp_accent_borders={}\ncomp_inactive_opacity={}\ncomp_shadows={}\n",
             self.comp_on, self.comp_gaps_in, self.comp_gaps_out, self.comp_border, self.comp_radius, self.comp_accent_borders, self.comp_inactive_opacity, self.comp_shadows
         ));
-        t.push_str(&format!("browser_colors={}\nbrowser_accent={}\nbrowser_darker={}\nbrowser_accent_shade={}\nthemed_apps={}\nqt_colors={}\nquick_vpn={}\nzerotier_networks={}\n", self.browser_colors, self.browser_accent, self.browser_darker, self.browser_accent_shade, self.themed_apps.join(","), self.qt_colors, self.quick_vpn.replace('\n', ""), self.zerotier_networks.iter().map(|(id, name)| format!("{id}:{}", name.replace(['|', '\n'], " "))).collect::<Vec<_>>().join("|")));
+        t.push_str(&format!(
+            "browser_colors={}\nbrowser_accent={}\nbrowser_darker={}\nbrowser_accent_shade={}\nthemed_apps={}\nqt_colors={}\nquick_vpn={}\nzerotier_networks={}\n",
+            self.browser_colors,
+            self.browser_accent,
+            self.browser_darker,
+            self.browser_accent_shade,
+            self.themed_apps.join(","),
+            self.qt_colors,
+            self.quick_vpn.replace('\n', ""),
+            self.zerotier_networks.iter().map(|(id, name)| format!("{id}:{}", name.replace(['|', '\n'], " "))).collect::<Vec<_>>().join("|")
+        ));
         t.push_str(&format!(
             "idle_on={}\nidle_dim={}\nidle_lock={}\nidle_screen_off={}\nidle_suspend={}\nidle_media={}\nlock_on_sleep={}\nlock_cmd={}\nlock_blur={}\nlock_power={}\nlock_modern={}\nlock_retro={}\nlock_date={}\nlock_user={}\nlock_battery={}\nlock_media={}\nlock_dim={}\nlock_note={}\n",
             self.idle_on,
@@ -2098,7 +2119,15 @@ impl Settings {
         ));
         t.push_str(&format!(
             "media_text={}\nmedia_width={}\nmedia_art={}\nmedia_controls={}\nmedia_viz={}\nmedia_click_plays={}\nmedia_wheel={}\nmedia_hide_paused={}\nmedia_progress={}\n",
-            self.media_text.name(), self.media_width, self.media_art, self.media_controls, self.media_viz, self.media_click_plays, self.media_wheel.name(), self.media_hide_paused, self.media_progress
+            self.media_text.name(),
+            self.media_width,
+            self.media_art,
+            self.media_controls,
+            self.media_viz,
+            self.media_click_plays,
+            self.media_wheel.name(),
+            self.media_hide_paused,
+            self.media_progress
         ));
         t.push_str(&format!("dock_places={}\nblur={}\n", self.dock_places, self.blur));
         t.push_str(&format!("settings_view={}\n", if self.settings_simple { "simple" } else { "advanced" }));
@@ -2106,7 +2135,19 @@ impl Settings {
         t.push_str(&format!("border_panels={}\nborder_popups={}\nborder_windows={}\n", self.border_panels, self.border_popups, self.border_windows));
         t.push_str(&format!("bar_light={}\nbar_sweep={}\npopup_motion={}\npopup_spring={}\n", self.bar_light, self.bar_sweep, self.popup_motion.name(), self.popup_spring.name()));
         t.push_str(&format!("launch_rows={}\nlaunch_cols={}\n", self.launch_rows, self.launch_cols));
-        t.push_str(&format!("launch_view={}\nlaunch_place={}\nlaunch_size={}\nlaunch_icon={}\nlaunch_calc={}\nlaunch_dim={}\nlaunch_favorites={}\nlaunch_favorite_apps={}\nlaunch_hidden_apps={}\nlaunch_source={}\n", self.launch_view.name(), self.launch_place.name(), self.launch_size.name(), self.launch_icon, self.launch_calc, self.launch_dim, self.launch_favorites, self.launch_favorite_apps.join(","), self.launch_hidden_apps.join(","), self.launch_source));
+        t.push_str(&format!(
+            "launch_view={}\nlaunch_place={}\nlaunch_size={}\nlaunch_icon={}\nlaunch_calc={}\nlaunch_dim={}\nlaunch_favorites={}\nlaunch_favorite_apps={}\nlaunch_hidden_apps={}\nlaunch_source={}\n",
+            self.launch_view.name(),
+            self.launch_place.name(),
+            self.launch_size.name(),
+            self.launch_icon,
+            self.launch_calc,
+            self.launch_dim,
+            self.launch_favorites,
+            self.launch_favorite_apps.join(","),
+            self.launch_hidden_apps.join(","),
+            self.launch_source
+        ));
         let folders = |v: &[String]| v.iter().map(|d| d.replace(['\t', '\n'], " ")).collect::<Vec<_>>().join("\t");
         t.push_str(&format!("find_files={}\nfind_folders={}\nfind_excluded={}\n", self.find_files, folders(&self.find_folders), folders(&self.find_excluded)));
         t.push_str(&format!("plugins={}\n", self.plugins.join(",")));
@@ -2364,7 +2405,37 @@ mod tests {
 
     #[test]
     fn round_trips() {
-        let mut s = Settings { wallpaper: "/p/a b.jpg".into(), dock_hide: DockHide::Smart, dock_places: false, blur: false, border_panels: true, border_popups: false, border_windows: false, bar_light: true, bar_sweep: true, popup_motion: PopupMotion::Unfold, popup_spring: SpringStrength::Bouncy, widget_side: Side::Right, color_mode: Mode::Light, ws_style: WsStyle::Dots, ws_names: false, ws_hide_empty: true, ws_scroll: false, ai_providers: vec!["claude".into()], ai_bar: "codex".into(), ai_left: true, ai_pins: vec!["claude:5-hour".into(), "claude:Weekly · Fable".into()], ai_hermes: false, vol_show: Show::Icon, vol_scroll: false, bright_show: Show::Text, bright_scroll: false, batt_show: Show::Icon, batt_hide_full: true, ..Settings::default() };
+        let mut s = Settings {
+            wallpaper: "/p/a b.jpg".into(),
+            dock_hide: DockHide::Smart,
+            dock_places: false,
+            blur: false,
+            border_panels: true,
+            border_popups: false,
+            border_windows: false,
+            bar_light: true,
+            bar_sweep: true,
+            popup_motion: PopupMotion::Unfold,
+            popup_spring: SpringStrength::Bouncy,
+            widget_side: Side::Right,
+            color_mode: Mode::Light,
+            ws_style: WsStyle::Dots,
+            ws_names: false,
+            ws_hide_empty: true,
+            ws_scroll: false,
+            ai_providers: vec!["claude".into()],
+            ai_bar: "codex".into(),
+            ai_left: true,
+            ai_pins: vec!["claude:5-hour".into(), "claude:Weekly · Fable".into()],
+            ai_hermes: false,
+            vol_show: Show::Icon,
+            vol_scroll: false,
+            bright_show: Show::Text,
+            bright_scroll: false,
+            batt_show: Show::Icon,
+            batt_hide_full: true,
+            ..Settings::default()
+        };
         s.dock_apps = vec!["a".into(), "b.desktop".into()];
         s.widgets = vec![Placed { at: Some((0.25, 0.5)), ..Placed::new(WidgetKind::System, Board::Desktop) }, Placed { output: "DP-2".into(), at: Some((1.0, 0.0)), size: Some((0.25, 0.5)), ..Placed::new(WidgetKind::Weather, Board::Hud) }];
         (s.hud_corner, s.hud_grid, s.desktop_grid) = (Corner::BottomRight, false, true);
@@ -2407,7 +2478,25 @@ mod tests {
 
     #[test]
     fn comp_round_trips() {
-        let s = Settings { comp_on: true, comp_gaps_in: 3, comp_gaps_out: 20, comp_border: 0, comp_radius: 14, comp_accent_borders: false, comp_inactive_opacity: 0.85, comp_shadows: false, browser_colors: true, browser_accent: true, browser_darker: 40, browser_accent_shade: -25, themed_apps: vec!["kitty".into(), "zed".into()], qt_colors: false, quick_vpn: "zerotier:8056c2e21c000001".into(), zerotier_networks: vec![("8056c2e21c000001".into(), "home: lab".into()), ("1d71939404000002".into(), String::new())], ..Settings::default() };
+        let s = Settings {
+            comp_on: true,
+            comp_gaps_in: 3,
+            comp_gaps_out: 20,
+            comp_border: 0,
+            comp_radius: 14,
+            comp_accent_borders: false,
+            comp_inactive_opacity: 0.85,
+            comp_shadows: false,
+            browser_colors: true,
+            browser_accent: true,
+            browser_darker: 40,
+            browser_accent_shade: -25,
+            themed_apps: vec!["kitty".into(), "zed".into()],
+            qt_colors: false,
+            quick_vpn: "zerotier:8056c2e21c000001".into(),
+            zerotier_networks: vec![("8056c2e21c000001".into(), "home: lab".into()), ("1d71939404000002".into(), String::new())],
+            ..Settings::default()
+        };
         let mut t = Settings::default();
         t.parse(&s.text());
         assert_eq!(s, t);
@@ -2427,7 +2516,66 @@ mod tests {
 
     #[test]
     fn idle_round_trips() {
-        let s = Settings { idle_on: false, idle_dim: 0, idle_lock: 120, idle_screen_off: 900, idle_suspend: 1800, idle_media: false, lock_on_sleep: false, lock_cmd: "swaylock -f".into(), lock_blur: false, lock_power: false, lock_modern: rivet_lockscreen::Layout::Sidebar, lock_retro: rivet_lockscreen::Layout::Poster, lock_date: false, lock_user: false, lock_battery: false, lock_media: false, lock_dim: 70, lock_note: "Call 555 0100 if found".into(), osd_keys: false, osd_place: OsdPlace::Top, osd_size: LaunchSize::Large, osd_secs: 2.5, osd_color: Some(crate::style::Role::Tertiary), note_place: NotePlace::BottomLeft, note_width: LaunchSize::Large, note_secs: 12, note_max: 2, note_look: crate::style::Style { radius: Some(4.0), opacity: Some(0.8), ..Default::default() }, ask_passwords: false, media_text: MediaText::ArtistTitle, media_width: 300, media_art: false, media_controls: true, media_viz: true, media_click_plays: true, media_wheel: MediaWheel::Seek, media_hide_paused: true, media_progress: false, plugins: vec!["disk".into()], plugin_set: vec![("notes".into(), "vault".into(), "/home/me/My Notes".into())], hooks: vec![("lock".into(), "playerctl pause".into()), ("wallpaper".into(), "echo $RIVET_PATH >> /tmp/w".into())], softcore_colors: vec![("border_active".into(), "accent".into()), ("border_active_to".into(), "tertiary".into())], launch_view: LaunchView::List, launch_place: LaunchPlace::Panel, launch_size: LaunchSize::Large, launch_icon: 56, launch_rows: 7, launch_cols: 5, launch_calc: false, launch_dim: false, launch_favorites: true, launch_favorite_apps: vec!["firefox".into(), "rivet-files".into()], launch_hidden_apps: vec!["htop".into(), "org.gnome.Calculator".into()], launch_source: false, find_files: false, find_folders: vec!["/home/me/Projects".into(), "/mnt/big disk/Papers".into()], find_excluded: vec!["/home/me/Documents/Old".into()], ..Settings::default() };
+        let s = Settings {
+            idle_on: false,
+            idle_dim: 0,
+            idle_lock: 120,
+            idle_screen_off: 900,
+            idle_suspend: 1800,
+            idle_media: false,
+            lock_on_sleep: false,
+            lock_cmd: "swaylock -f".into(),
+            lock_blur: false,
+            lock_power: false,
+            lock_modern: rivet_lockscreen::Layout::Sidebar,
+            lock_retro: rivet_lockscreen::Layout::Poster,
+            lock_date: false,
+            lock_user: false,
+            lock_battery: false,
+            lock_media: false,
+            lock_dim: 70,
+            lock_note: "Call 555 0100 if found".into(),
+            osd_keys: false,
+            osd_place: OsdPlace::Top,
+            osd_size: LaunchSize::Large,
+            osd_secs: 2.5,
+            osd_color: Some(crate::style::Role::Tertiary),
+            note_place: NotePlace::BottomLeft,
+            note_width: LaunchSize::Large,
+            note_secs: 12,
+            note_max: 2,
+            note_look: crate::style::Style { radius: Some(4.0), opacity: Some(0.8), ..Default::default() },
+            ask_passwords: false,
+            media_text: MediaText::ArtistTitle,
+            media_width: 300,
+            media_art: false,
+            media_controls: true,
+            media_viz: true,
+            media_click_plays: true,
+            media_wheel: MediaWheel::Seek,
+            media_hide_paused: true,
+            media_progress: false,
+            plugins: vec!["disk".into()],
+            plugin_set: vec![("notes".into(), "vault".into(), "/home/me/My Notes".into())],
+            hooks: vec![("lock".into(), "playerctl pause".into()), ("wallpaper".into(), "echo $RIVET_PATH >> /tmp/w".into())],
+            softcore_colors: vec![("border_active".into(), "accent".into()), ("border_active_to".into(), "tertiary".into())],
+            launch_view: LaunchView::List,
+            launch_place: LaunchPlace::Panel,
+            launch_size: LaunchSize::Large,
+            launch_icon: 56,
+            launch_rows: 7,
+            launch_cols: 5,
+            launch_calc: false,
+            launch_dim: false,
+            launch_favorites: true,
+            launch_favorite_apps: vec!["firefox".into(), "rivet-files".into()],
+            launch_hidden_apps: vec!["htop".into(), "org.gnome.Calculator".into()],
+            launch_source: false,
+            find_files: false,
+            find_folders: vec!["/home/me/Projects".into(), "/mnt/big disk/Papers".into()],
+            find_excluded: vec!["/home/me/Documents/Old".into()],
+            ..Settings::default()
+        };
         let mut t = Settings::default();
         t.parse(&s.text());
         assert_eq!(s, t);

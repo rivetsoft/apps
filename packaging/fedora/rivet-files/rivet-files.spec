@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec files from utilities/lib/fedora.sh: change it there.
-%global tag v0.17.0
-%global top apps-0.17.0
+%global tag v0.17.1
+%global top apps-0.17.1
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,7 +8,7 @@
 %global _target_dir target
 
 Name:           rivet-files
-Version:        0.17.0
+Version:        0.17.1
 Release:        1%{?dist}
 Summary:        The file manager your friends will want, from Rivetsoft
 License:        MIT OR Apache-2.0
@@ -112,5 +112,5 @@ install -Dpm644 apps/rivet-files/data/org.freedesktop.impl.portal.desktop.rivet.
 
 
 %changelog
-* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.17.0-1
-- v0.17.0 (apps/rivet-files/CHANGELOG.md)
+* Fri Jan 01 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.17.1-1
+- v0.17.1 (apps/rivet-files/CHANGELOG.md)

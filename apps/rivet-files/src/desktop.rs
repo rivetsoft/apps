@@ -111,18 +111,8 @@ pub fn set_default_file_manager() -> Result<(), String> {
     if !is_installed() {
         install()?;
     }
-    let ok = Command::new("xdg-mime")
-        .args(["default", DESKTOP_ID, "inode/directory"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
-    if ok || write_mimeapps_default() {
-        Ok(())
-    } else {
-        Err(t!("desktop-error-default").into())
-    }
+    let ok = Command::new("xdg-mime").args(["default", DESKTOP_ID, "inode/directory"]).stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
+    if ok || write_mimeapps_default() { Ok(()) } else { Err(t!("desktop-error-default").into()) }
 }
 
 /// Fallback when xdg-mime is missing: edit ~/.config/mimeapps.list directly.
@@ -172,10 +162,7 @@ pub enum LinkSpot {
 impl LinkSpot {
     pub fn path(self) -> PathBuf {
         match self {
-            LinkSpot::User => std::env::var_os("XDG_BIN_HOME")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| places::home().join(".local/bin"))
-                .join("rivet-files"),
+            LinkSpot::User => std::env::var_os("XDG_BIN_HOME").map(PathBuf::from).unwrap_or_else(|| places::home().join(".local/bin")).join("rivet-files"),
             LinkSpot::System => PathBuf::from("/usr/bin/rivet-files"),
         }
     }
@@ -199,9 +186,10 @@ fn this_build() -> Option<PathBuf> {
     // when this program really runs from that mount (not when another AppImage app launched us).
     let appdir = std::env::var_os("APPDIR").map(PathBuf::from).map(|d| std::fs::canonicalize(&d).unwrap_or(d));
     if let (Some(a), Some(dir)) = (std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|p| p.is_file()), appdir)
-        && exe.starts_with(&dir) {
-            return Some(a);
-        }
+        && exe.starts_with(&dir)
+    {
+        return Some(a);
+    }
     Some(exe)
 }
 
@@ -242,20 +230,8 @@ pub fn link_command_here(spot: LinkSpot) -> Result<String, String> {
         }
         LinkSpot::System => {
             // pkexec asks for the administrator password with the desktop's own dialog.
-            let ok = Command::new("pkexec")
-                .args(["ln", "-sfn"])
-                .arg(&exe)
-                .arg(&dest)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .map(|s| s.success())
-                .unwrap_or(false);
-            if ok {
-                Ok(t!("desktop-linked-everyone", path = dest.display().to_string()))
-            } else {
-                Err(t!("desktop-error-password-command", command = link_command(spot)))
-            }
+            let ok = Command::new("pkexec").args(["ln", "-sfn"]).arg(&exe).arg(&dest).stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
+            if ok { Ok(t!("desktop-linked-everyone", path = dest.display().to_string())) } else { Err(t!("desktop-error-password-command", command = link_command(spot))) }
         }
     }
 }
@@ -330,15 +306,7 @@ mod tests {
         assert!(t.contains("Exec=\"/home/me/My Apps/rivet-files\" %U"));
         assert!(t.contains("Comment=The file manager your friends will want"));
         assert!(!t.contains("organise"));
-        let app = crate::launch::DesktopApp {
-            id: "x".into(),
-            name: "x".into(),
-            exec: "\"/home/me/My Apps/rivet-files\" %U".into(),
-            icon: String::new(),
-            mimes: vec![],
-            categories: vec![],
-            terminal: false,
-        };
+        let app = crate::launch::DesktopApp { id: "x".into(), name: "x".into(), exec: "\"/home/me/My Apps/rivet-files\" %U".into(), icon: String::new(), mimes: vec![], categories: vec![], terminal: false };
         assert_eq!(crate::launch::exec_args(&app, &[std::path::PathBuf::from("/tmp")]), vec!["/home/me/My Apps/rivet-files".to_string(), "/tmp".to_string()]);
     }
 }

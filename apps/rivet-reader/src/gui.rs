@@ -543,17 +543,7 @@ impl DocsApp {
             return;
         }
         let (size, modified) = places::stamp(&d.path);
-        places::remember(Place {
-            path: d.path.clone(),
-            size,
-            modified,
-            page: self.current,
-            zoom: self.zoom.text(),
-            continuous: self.continuous,
-            rotation: self.rot,
-            sidebar: self.sidebar.key().into(),
-            opened: 0,
-        });
+        places::remember(Place { path: d.path.clone(), size, modified, page: self.current, zoom: self.zoom.text(), continuous: self.continuous, rotation: self.rot, sidebar: self.sidebar.key().into(), opened: 0 });
         self.moved = None;
     }
 
@@ -1218,39 +1208,39 @@ impl DocsApp {
         let mut go = None;
         let mut wanted = Vec::new();
         ui.scope_builder(a11y::area(Role::ListBox, t!("side-pages")), |ui| {
-        area.show_rows(ui, row_h, n, |ui, range| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            for p in range {
-                let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h), Sense::CLICK);
-                let resp = resp.role(Role::ListBoxOption, t!("page-number", page = p + 1)).selected(p == self.current);
-                let size = sizes[p];
-                let [w, h] = view::turned(size, rot);
-                let fit = (THUMB_BOX.x / w.max(1.0)).min(THUMB_BOX.y / h.max(1.0));
-                let tr = Rect::from_center_size(Pos2::new(r.center().x, r.top() + 6.0 + THUMB_BOX.y / 2.0), Vec2::new(w * fit, h * fit));
-                let on = p == self.current;
-                // The current page sits on the selected tile, as a selected row does.
-                let cell = Rect::from_center_size(Pos2::new(r.center().x, r.center().y), Vec2::new(THUMB_BOX.x + 20.0, row_h - 4.0));
-                let ink = list::paint(ui.painter(), cell, &v, v.panel_fill, on, resp.hovered(), None);
-                let painter = ui.painter();
-                painter.rect_filled(tr, r_xs(), paper);
-                let (uw, uh) = ((size[0] * fit * ppp).round().max(1.0) as u32, (size[1] * fit * ppp).round().max(1.0) as u32);
-                match self.thumbs.get(&p) {
-                    Some(t) => {
-                        paint_page(painter, &t.tex, tr, rot, [0.0, 0.0, 1.0, 1.0]);
-                        if (t.w, t.h) != (uw, uh) {
-                            wanted.push((p, uw, uh));
+            area.show_rows(ui, row_h, n, |ui, range| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for p in range {
+                    let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h), Sense::CLICK);
+                    let resp = resp.role(Role::ListBoxOption, t!("page-number", page = p + 1)).selected(p == self.current);
+                    let size = sizes[p];
+                    let [w, h] = view::turned(size, rot);
+                    let fit = (THUMB_BOX.x / w.max(1.0)).min(THUMB_BOX.y / h.max(1.0));
+                    let tr = Rect::from_center_size(Pos2::new(r.center().x, r.top() + 6.0 + THUMB_BOX.y / 2.0), Vec2::new(w * fit, h * fit));
+                    let on = p == self.current;
+                    // The current page sits on the selected tile, as a selected row does.
+                    let cell = Rect::from_center_size(Pos2::new(r.center().x, r.center().y), Vec2::new(THUMB_BOX.x + 20.0, row_h - 4.0));
+                    let ink = list::paint(ui.painter(), cell, &v, v.panel_fill, on, resp.hovered(), None);
+                    let painter = ui.painter();
+                    painter.rect_filled(tr, r_xs(), paper);
+                    let (uw, uh) = ((size[0] * fit * ppp).round().max(1.0) as u32, (size[1] * fit * ppp).round().max(1.0) as u32);
+                    match self.thumbs.get(&p) {
+                        Some(t) => {
+                            paint_page(painter, &t.tex, tr, rot, [0.0, 0.0, 1.0, 1.0]);
+                            if (t.w, t.h) != (uw, uh) {
+                                wanted.push((p, uw, uh));
+                            }
                         }
+                        None => wanted.push((p, uw, uh)),
                     }
-                    None => wanted.push((p, uw, uh)),
+                    let edge = if retro { Stroke::new(1.5, retro_line(&v)) } else { Stroke::new(1.0, palette::mix(v.panel_fill, v.text_color(), 0.15)) };
+                    painter.rect_stroke(tr, r_xs(), edge, egui::StrokeKind::Outside);
+                    painter.text(Pos2::new(r.center().x, tr.bottom() + 12.0), Align2::CENTER_CENTER, (p + 1).to_string(), ui_font(12.0), if on { ink.text } else { ink.weak });
+                    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        go = Some(p);
+                    }
                 }
-                let edge = if retro { Stroke::new(1.5, retro_line(&v)) } else { Stroke::new(1.0, palette::mix(v.panel_fill, v.text_color(), 0.15)) };
-                painter.rect_stroke(tr, r_xs(), edge, egui::StrokeKind::Outside);
-                painter.text(Pos2::new(r.center().x, tr.bottom() + 12.0), Align2::CENTER_CENTER, (p + 1).to_string(), ui_font(12.0), if on { ink.text } else { ink.weak });
-                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    go = Some(p);
-                }
-            }
-        });
+            });
         });
         let dark = if kind == Kind::Pdf { self.dark_pages } else { None };
         for (p, w, h) in wanted {
@@ -1278,43 +1268,43 @@ impl DocsApp {
         let mut toggle = None;
         let mut go = None;
         ui.scope_builder(a11y::area(Role::Tree, t!("side-outline")), |ui| {
-        egui::ScrollArea::vertical().id_salt("docs-outline").auto_shrink([false, false]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            for row in &rows {
-                let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), list::ROW), Sense::click());
-                let resp = resp.role(Role::TreeItem, &row.title);
-                let resp = if row.parent { resp.expanded(self.outline_open.contains(&row.path)) } else { resp };
-                // The current section, or the entry it is folded away under.
-                let on = here.as_ref().is_some_and(|h| *h == row.path || (h.starts_with(&row.path) && !self.outline_open.contains(&row.path)));
-                let ink = list::paint(ui.painter(), r, &v, v.panel_fill, on, resp.hovered(), None);
-                let x = r.left() + 6.0 + row.depth as f32 * list::INDENT;
-                if row.parent {
-                    list::paint_disclosure(ui.painter(), Pos2::new(x + 5.0, r.center().y), self.outline_open.contains(&row.path), ink.weak);
-                }
-                // A long title ends in an ellipsis, with the whole of it on hover.
-                let room = r.right() - (x + 16.0) - 4.0;
-                let g = widgets::one_line(ui.painter(), &row.title, ui_font(13.0), ink.text, room);
-                let text_at = Pos2::new(x + 16.0, r.center().y - g.size().y / 2.0);
-                let cut = g.elided;
-                ui.painter().galley(text_at, g, ink.text);
-                let resp = if cut { resp.on_hover_text(&row.title) } else { resp };
-                if resp.clicked() {
-                    let by_keyboard = resp.interact_pointer_pos().is_none();
-                    let on_arrow = resp.interact_pointer_pos().is_some_and(|p| p.x < x + 14.0);
-                    if row.parent && (on_arrow || row.page.is_none() || by_keyboard) {
+            egui::ScrollArea::vertical().id_salt("docs-outline").auto_shrink([false, false]).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for row in &rows {
+                    let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), list::ROW), Sense::click());
+                    let resp = resp.role(Role::TreeItem, &row.title);
+                    let resp = if row.parent { resp.expanded(self.outline_open.contains(&row.path)) } else { resp };
+                    // The current section, or the entry it is folded away under.
+                    let on = here.as_ref().is_some_and(|h| *h == row.path || (h.starts_with(&row.path) && !self.outline_open.contains(&row.path)));
+                    let ink = list::paint(ui.painter(), r, &v, v.panel_fill, on, resp.hovered(), None);
+                    let x = r.left() + 6.0 + row.depth as f32 * list::INDENT;
+                    if row.parent {
+                        list::paint_disclosure(ui.painter(), Pos2::new(x + 5.0, r.center().y), self.outline_open.contains(&row.path), ink.weak);
+                    }
+                    // A long title ends in an ellipsis, with the whole of it on hover.
+                    let room = r.right() - (x + 16.0) - 4.0;
+                    let g = widgets::one_line(ui.painter(), &row.title, ui_font(13.0), ink.text, room);
+                    let text_at = Pos2::new(x + 16.0, r.center().y - g.size().y / 2.0);
+                    let cut = g.elided;
+                    ui.painter().galley(text_at, g, ink.text);
+                    let resp = if cut { resp.on_hover_text(&row.title) } else { resp };
+                    if resp.clicked() {
+                        let by_keyboard = resp.interact_pointer_pos().is_none();
+                        let on_arrow = resp.interact_pointer_pos().is_some_and(|p| p.x < x + 14.0);
+                        if row.parent && (on_arrow || row.page.is_none() || by_keyboard) {
+                            toggle = Some(row.path.clone());
+                        }
+                        if !(row.parent && on_arrow)
+                            && let Some(p) = row.page
+                        {
+                            go = Some(p);
+                        }
+                    }
+                    if resp.double_clicked() && row.parent {
                         toggle = Some(row.path.clone());
                     }
-                    if !(row.parent && on_arrow)
-                        && let Some(p) = row.page
-                    {
-                        go = Some(p);
-                    }
                 }
-                if resp.double_clicked() && row.parent {
-                    toggle = Some(row.path.clone());
-                }
-            }
-        });
+            });
         });
         if let Some(t) = toggle
             && !self.outline_open.remove(&t)
@@ -1621,7 +1611,9 @@ impl DocsApp {
             self.selecting = false;
         }
         // While selecting, the view scrolls when the pointer goes past its top or bottom.
-        if self.selecting && let Some(q) = resp.interact_pointer_pos() {
+        if self.selecting
+            && let Some(q) = resp.interact_pointer_pos()
+        {
             if q.y > rect.bottom() - 20.0 {
                 self.scroll.y += 12.0;
             } else if q.y < rect.top() + 20.0 {
@@ -1827,10 +1819,13 @@ impl DocsApp {
             ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
         }
         ranked.truncate(200);
-        let rows: Vec<QuickRow> = ranked.iter().map(|r| match &r.1 {
-            QuickRow::Command { group, label, keys, state } => QuickRow::Command { group: group.clone(), label: label.clone(), keys: keys.clone(), state: *state },
-            QuickRow::Item { name, sub, .. } => QuickRow::Item { icon: None, name: name.clone(), sub: sub.clone() },
-        }).collect();
+        let rows: Vec<QuickRow> = ranked
+            .iter()
+            .map(|r| match &r.1 {
+                QuickRow::Command { group, label, keys, state } => QuickRow::Command { group: group.clone(), label: label.clone(), keys: keys.clone(), state: *state },
+                QuickRow::Item { name, sub, .. } => QuickRow::Item { icon: None, name: name.clone(), sub: sub.clone() },
+            })
+            .collect();
         let text = QuickText { hint: t!("quick-hint"), empty: t!("quick-empty"), legend: t!("quick-legend"), none: "" };
         match panel.show(ctx, "docs-quick", &rows, &text, None) {
             Some(QuickEvent::Pick(i)) => {

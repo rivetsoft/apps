@@ -58,15 +58,7 @@ impl RequestObject {
 
 #[zbus::interface(name = "org.freedesktop.impl.portal.FileChooser")]
 impl Chooser {
-    async fn open_file(
-        &self,
-        #[zbus(connection)] conn: &zbus::Connection,
-        handle: OwnedObjectPath,
-        app_id: String,
-        parent_window: String,
-        title: String,
-        options: Options,
-    ) -> (u32, Results) {
+    async fn open_file(&self, #[zbus(connection)] conn: &zbus::Connection, handle: OwnedObjectPath, app_id: String, parent_window: String, title: String, options: Options) -> (u32, Results) {
         let _ = parent_window;
         let mut r = request(Mode::Open, title, &options);
         r.app = app_id;
@@ -75,15 +67,7 @@ impl Chooser {
         self.serve(conn, handle, r).await
     }
 
-    async fn save_file(
-        &self,
-        #[zbus(connection)] conn: &zbus::Connection,
-        handle: OwnedObjectPath,
-        app_id: String,
-        parent_window: String,
-        title: String,
-        options: Options,
-    ) -> (u32, Results) {
+    async fn save_file(&self, #[zbus(connection)] conn: &zbus::Connection, handle: OwnedObjectPath, app_id: String, parent_window: String, title: String, options: Options) -> (u32, Results) {
         let _ = parent_window;
         let mut r = request(Mode::Save, title, &options);
         r.app = app_id;
@@ -97,24 +81,11 @@ impl Chooser {
         self.serve(conn, handle, r).await
     }
 
-    async fn save_files(
-        &self,
-        #[zbus(connection)] conn: &zbus::Connection,
-        handle: OwnedObjectPath,
-        app_id: String,
-        parent_window: String,
-        title: String,
-        options: Options,
-    ) -> (u32, Results) {
+    async fn save_files(&self, #[zbus(connection)] conn: &zbus::Connection, handle: OwnedObjectPath, app_id: String, parent_window: String, title: String, options: Options) -> (u32, Results) {
         let _ = parent_window;
         let mut r = request(Mode::SaveFiles, title, &options);
         r.app = app_id;
-        r.files = get::<Vec<Vec<u8>>>(&options, "files")
-            .unwrap_or_default()
-            .into_iter()
-            .map(|b| String::from_utf8_lossy(b.strip_suffix(&[0]).unwrap_or(&b)).replace('/', "_"))
-            .filter(|n| !n.is_empty())
-            .collect();
+        r.files = get::<Vec<Vec<u8>>>(&options, "files").unwrap_or_default().into_iter().map(|b| String::from_utf8_lossy(b.strip_suffix(&[0]).unwrap_or(&b)).replace('/', "_")).filter(|n| !n.is_empty()).collect();
         self.serve(conn, handle, r).await
     }
 
@@ -241,15 +212,7 @@ fn request(mode: Mode, title: String, o: &Options) -> Request {
     // The app's preferred type, matched to the list by name.
     let current: Option<(String, Vec<(u32, String)>)> = get(o, "current_filter");
     let current_filter = current.and_then(|(name, _)| filters.iter().position(|f| f.name == name));
-    Request {
-        mode,
-        title: title.chars().take(256).collect(),
-        accept: get::<String>(o, "accept_label").unwrap_or_default().replace('_', ""),
-        folder: bytes_path(o, "current_folder"),
-        filters,
-        current_filter,
-        ..Default::default()
-    }
+    Request { mode, title: title.chars().take(256).collect(), accept: get::<String>(o, "accept_label").unwrap_or_default().replace('_', ""), folder: bytes_path(o, "current_folder"), filters, current_filter, ..Default::default() }
 }
 
 /// The answer in the portal's terms: `uris`, and the type that was chosen.
@@ -281,11 +244,7 @@ fn results(r: &Request, a: &Answer) -> Results {
 /// Serve requests until idle for a while.
 pub fn run() -> Result<(), String> {
     let shared = Shared::default();
-    let conn = zbus::blocking::connection::Builder::session()
-        .and_then(|b| b.name(BUS_NAME))
-        .and_then(|b| b.serve_at(OBJECT_PATH, Chooser { shared: shared.clone() }))
-        .and_then(|b| b.build())
-        .map_err(|e| format!("Could not start the file picker service: {e}"))?;
+    let conn = zbus::blocking::connection::Builder::session().and_then(|b| b.name(BUS_NAME)).and_then(|b| b.serve_at(OBJECT_PATH, Chooser { shared: shared.clone() })).and_then(|b| b.build()).map_err(|e| format!("Could not start the file picker service: {e}"))?;
     *shared.last_used.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
     let me = conn.unique_name().map(|n| n.to_string());
     loop {
@@ -296,10 +255,7 @@ pub fn run() -> Result<(), String> {
             return Ok(());
         }
         // A newer copy took over the name (the bus started it after an update): leave to it.
-        let owner = zbus::blocking::fdo::DBusProxy::new(&conn)
-            .ok()
-            .and_then(|p| p.get_name_owner(BUS_NAME.try_into().ok()?).ok())
-            .map(|o| o.to_string());
+        let owner = zbus::blocking::fdo::DBusProxy::new(&conn).ok().and_then(|p| p.get_name_owner(BUS_NAME.try_into().ok()?).ok()).map(|o| o.to_string());
         if !busy && owner.is_some() && owner != me {
             return Ok(());
         }

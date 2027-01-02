@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0
+
+- **Plays nice with dnf, apt and pacman.** Rivet Manager asks rpm, dpkg or pacman which apps your system's packages installed, and leaves those to them. When its own copy of an app sits in front of a package's on the Stable channel, it stops updating that copy and says to remove it. On Alpha or Edge, which the packages don't carry, it offers that channel's newer version beside the package.
+- **Just the apps.** Rivet Manager no longer offers Softcore and Rivet Shell as new installs: the Rivetsoft desktop comes from its packages or Rivet Mixtape, and rivetctl still installs both for your user. A Softcore or Rivet Shell that Rivet Manager installed before stays under Desktop, where it keeps updating and can be removed.
+
 ## 0.12.0
 
 - The style choice in Settings wraps onto a second row in a narrow window instead of being cut off.

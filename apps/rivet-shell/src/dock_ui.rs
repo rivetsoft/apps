@@ -1,8 +1,8 @@
 //! The dock as a panel item: the same pinned apps (and open ones) as the dock, smaller, in a
 //! row in the panel. Pinning, unpinning and moving from either one changes both.
 
-use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_look::a11y::{Access, Role};
 use rivet_look::palette::mix;
 use rivet_xdg::launch::DesktopApp;
 
@@ -17,10 +17,13 @@ const SEP: f32 = 9.0;
 pub type Icons = Vec<(DesktopApp, bool, Option<egui::TextureHandle>)>;
 
 pub fn icons(kit: &mut Kit, ctx: &egui::Context, m: &Model) -> Icons {
-    dock_items(m.s, m.apps, &m.status.running).into_iter().map(|(a, pinned)| {
-        let t = kit.app_icon(ctx, &a, ICON);
-        (a, pinned, t)
-    }).collect()
+    dock_items(m.s, m.apps, &m.status.running)
+        .into_iter()
+        .map(|(a, pinned)| {
+            let t = kit.app_icon(ctx, &a, ICON);
+            (a, pinned, t)
+        })
+        .collect()
 }
 
 fn split(items: &Icons) -> bool {

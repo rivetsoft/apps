@@ -607,7 +607,13 @@ impl ColorApp {
         ui.horizontal(|ui| {
             heading(ui, t!("heading-palettes"), 2);
             ui.add_space(6.0);
-            let title = if self.chosen < n { self.palettes[self.chosen].name.clone() } else if !desktop.is_empty() { t!("palette-desktop").into() } else { t!("palette-none").into() };
+            let title = if self.chosen < n {
+                self.palettes[self.chosen].name.clone()
+            } else if !desktop.is_empty() {
+                t!("palette-desktop").into()
+            } else {
+                t!("palette-none").into()
+            };
             let before = self.chosen;
             let combo = widgets::choice(ui, "palette", title, 180.0, SMALL, |ui| {
                 for (i, p) in self.palettes.iter().enumerate() {

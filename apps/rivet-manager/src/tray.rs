@@ -19,9 +19,9 @@ use zbus::zvariant::Value;
 use rivet_i18n::t;
 
 use crate::settings::Settings;
-use rivet_install::build::{self, Cancel};
 use crate::state::{self, Row};
 use crate::{local, releases};
+use rivet_install::build::{self, Cancel};
 
 /// Only one tray at a time.
 pub const BUS_NAME: &str = "io.github.ulinaaron.RivetManager.Tray";
@@ -256,7 +256,7 @@ pub fn run() -> ExitCode {
     // What's in the cache already, first (the check may take a while, or fail).
     if let Some((list, _)) = releases::load_cached() {
         let tx = tx.clone();
-        std::thread::spawn(move || tx.send(Cmd::Rows(state::rows(&list, Settings::load().channel))));
+        std::thread::spawn(move || tx.send(Cmd::Rows(crate::rows(&list, Settings::load().channel))));
     }
     loop {
         let wait = next_check.saturating_duration_since(Instant::now()).min(Duration::from_secs(3));
@@ -346,7 +346,7 @@ pub fn run() -> ExitCode {
                 let r = releases::check();
                 let ok = r.as_ref().map(|_| ()).map_err(Clone::clone);
                 if let Ok(list) = r {
-                    let _ = tx.send(Cmd::Rows(state::rows(&list, Settings::load().channel)));
+                    let _ = tx.send(Cmd::Rows(crate::rows(&list, Settings::load().channel)));
                 }
                 let _ = tx.send(Cmd::Checked(ok));
             });
@@ -394,7 +394,7 @@ pub fn run() -> ExitCode {
                 seen = now;
                 if let Some((list, _)) = releases::load_cached() {
                     let tx = tx.clone();
-                    std::thread::spawn(move || tx.send(Cmd::Rows(state::rows(&list, Settings::load().channel))));
+                    std::thread::spawn(move || tx.send(Cmd::Rows(crate::rows(&list, Settings::load().channel))));
                 }
             }
         }

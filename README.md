@@ -69,8 +69,8 @@ From the easiest way to the most hands-on:
 1. **Rivet Manager.** Download Rivet Manager's AppImage from its
    [latest release](https://rivetsoft.org/releases/?app=welcome), make it executable and run it, then install
    the apps you want from its list. They go in `~/.local/bin` and your launcher, with no
-   password, and Rivet Manager tells you when there are updates. Install Softcore and Rivet Shell
-   there and your login screen lists the desktop as Rivetsoft. Steps on the site:
+   password, and Rivet Manager tells you when there are updates. rivetctl, its terminal twin, also
+   installs Softcore and Rivet Shell, which your login screen then lists as Rivetsoft. Steps on the site:
    [Install](https://rivetsoft.org/docs/getting-started/install/).
 2. **Arch Linux.** Every released app is a package in Rivetsoft's signed pacman repository, updated
    with the rest of your system. Add it as [Rivetsoft on Arch Linux](docs/arch.md) shows, then

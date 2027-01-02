@@ -289,7 +289,12 @@ pub fn chosen(list: &[Vpn], key: &str) -> Option<(String, String, bool)> {
 pub fn demo() -> Vpns {
     let vpn = |kind, id: &str, name: &str, on, detail: &str| Vpn { kind, id: id.into(), name: name.into(), on, switch: true, detail: detail.into() };
     Vpns {
-        list: vec![vpn(Kind::Network, "1", t!("vpn-office"), false, "WireGuard"), vpn(Kind::Network, "2", t!("vpn-travel"), false, "VPN"), vpn(Kind::Tailscale, "", "Tailscale", true, t!("vpn-connected-example-com-100-64-0-12")), vpn(Kind::ZeroTier, "8056c2e21c000001", "home-lab", true, t!("vpn-connected-10-147-20-5"))],
+        list: vec![
+            vpn(Kind::Network, "1", t!("vpn-office"), false, "WireGuard"),
+            vpn(Kind::Network, "2", t!("vpn-travel"), false, "VPN"),
+            vpn(Kind::Tailscale, "", "Tailscale", true, t!("vpn-connected-example-com-100-64-0-12")),
+            vpn(Kind::ZeroTier, "8056c2e21c000001", "home-lab", true, t!("vpn-connected-10-147-20-5")),
+        ],
         zerotier: true,
         network: true,
         openvpn: true,
@@ -304,7 +309,9 @@ mod tests {
 
     #[test]
     fn network_connections() {
-        let l = network_from("Home:1:802-11-wireless:yes:/etc/NetworkManager/system-connections/Home.nmconnection\nOffice\\: east:2:wireguard:no:/etc/NetworkManager/system-connections/Office.nmconnection\nwg0:3:wireguard:yes:/run/NetworkManager/system-connections/wg0.nmconnection\nTravel:4:vpn:yes:/etc/NetworkManager/system-connections/Travel.nmconnection\ntailscale0:5:tun:yes:/run/NetworkManager/system-connections/tailscale0.nmconnection");
+        let l = network_from(
+            "Home:1:802-11-wireless:yes:/etc/NetworkManager/system-connections/Home.nmconnection\nOffice\\: east:2:wireguard:no:/etc/NetworkManager/system-connections/Office.nmconnection\nwg0:3:wireguard:yes:/run/NetworkManager/system-connections/wg0.nmconnection\nTravel:4:vpn:yes:/etc/NetworkManager/system-connections/Travel.nmconnection\ntailscale0:5:tun:yes:/run/NetworkManager/system-connections/tailscale0.nmconnection",
+        );
         assert_eq!(l.iter().map(|v| (v.name.as_str(), v.on, v.switch)).collect::<Vec<_>>(), [("Office: east", false, true), ("wg0", true, false), ("Travel", true, true)]);
         assert_eq!(l[0].key(), "nm:2");
         assert_eq!(l[2].detail, "Connected · VPN");
@@ -312,8 +319,10 @@ mod tests {
 
     #[test]
     fn tailscale_status() {
-        let (v, out, exits) = tailscale_from(r#"{"BackendState":"Running","TailscaleIPs":["100.64.0.12","fd7a::1"],"CurrentTailnet":{"Name":"example.com"},
-            "Peer":{"a":{"HostName":"zed","TailscaleIPs":["100.64.0.3"],"ExitNodeOption":true,"ExitNode":true},"b":{"HostName":"laptop","TailscaleIPs":["100.64.0.4"],"ExitNodeOption":false},"c":{"HostName":"Home","TailscaleIPs":["100.64.0.2"],"ExitNodeOption":true,"ExitNode":false}}}"#)
+        let (v, out, exits) = tailscale_from(
+            r#"{"BackendState":"Running","TailscaleIPs":["100.64.0.12","fd7a::1"],"CurrentTailnet":{"Name":"example.com"},
+            "Peer":{"a":{"HostName":"zed","TailscaleIPs":["100.64.0.3"],"ExitNodeOption":true,"ExitNode":true},"b":{"HostName":"laptop","TailscaleIPs":["100.64.0.4"],"ExitNodeOption":false},"c":{"HostName":"Home","TailscaleIPs":["100.64.0.2"],"ExitNodeOption":true,"ExitNode":false}}}"#,
+        )
         .unwrap();
         assert!(v.on && v.switch && !out);
         assert_eq!(v.detail, "Connected · example.com · 100.64.0.12");

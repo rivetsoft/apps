@@ -68,6 +68,7 @@ utility-icons = アプリをそろいのアイコンタイルに。色はデス�
 utility-cursors = どのデスクトップでも使える Modern、Retro、Glass、Beige のカーソルテーマ
 apps-no-match = 「{ $query }」に一致するアプリはありません
 apps-none-installed = まだ何もインストールされていません。「すべて」からアプリを選んでください。
+apps-desktop-elsewhere = Softcore と Rivet Shell は、Rivetsoft デスクトップのパッケージ、Rivet Mixtape、または rivetctl で入手できます。
 
 ## An app's card: its "…" menu.
 

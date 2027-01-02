@@ -18,52 +18,52 @@ use crate::config::{Board, DockHide, Placed, Settings, Side, Transition, WidgetK
 use crate::ui::find_app;
 
 mod access_page;
+mod appearance;
+mod browser_colors;
 mod burrow_page;
+mod colors;
+mod connect;
+mod controls;
+mod cursor_pick;
+mod datetime_page;
+mod default_apps;
+mod desktop_page;
 mod displays;
+mod dynamic_icons;
+mod font_pick;
+mod icon_pick;
+mod idle_lock;
+mod inputs;
 mod item_opts;
 mod launcher;
+mod login_page;
+mod look_opts;
 mod nav;
 mod net_more;
 mod night;
-mod controls;
-mod datetime_page;
-mod region_page;
-mod remote;
-mod search_menu;
-mod appearance;
-mod title_bars;
-mod cursor_pick;
-mod default_apps;
-mod desktop_page;
-mod look_opts;
-mod font_pick;
-mod wallpaper;
-mod idle_lock;
-mod colors;
-mod connect;
-mod sound;
-mod user_page;
-mod vpn_page;
-mod icon_pick;
-mod inputs;
-mod dynamic_icons;
-mod browser_colors;
-mod themed_apps;
-mod palette_pick;
-mod printers_page;
-mod privacy_page;
 mod notes_preview;
+mod palette_pick;
 mod panel_editor;
 mod passwords_page;
 mod plugins;
 mod presets;
+mod printers_page;
+mod privacy_page;
 mod profiles_page;
+mod region_page;
+mod remote;
 mod search;
+mod search_menu;
 mod shortcuts;
 mod softcore_page;
+mod sound;
 mod startup_page;
-mod login_page;
+mod themed_apps;
+mod title_bars;
 mod updates_page;
+mod user_page;
+mod vpn_page;
+mod wallpaper;
 mod weather_opts;
 mod window_look;
 
@@ -141,7 +141,45 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 37] = [Page::User, Page::Accounts, Page::Passwords, Page::BurrowBubble, Page::Profiles, Page::Wallpaper, Page::Appearance, Page::Applications, Page::Network, Page::Bluetooth, Page::Vpn, Page::Sound, Page::Printers, Page::Panel, Page::Dock, Page::Widgets, Page::Desktop, Page::Launcher, Page::Notifications, Page::Clipboard, Page::DefaultApps, Page::Privacy, Page::Startup, Page::LoginScreen, Page::Updates, Page::Displays, Page::Keyboard, Page::Mouse, Page::Touchpad, Page::PenTouch, Page::Accessibility, Page::DateTime, Page::Region, Page::Idle, Page::Plugins, Page::Softcore, Page::About];
+    const ALL: [Page; 37] = [
+        Page::User,
+        Page::Accounts,
+        Page::Passwords,
+        Page::BurrowBubble,
+        Page::Profiles,
+        Page::Wallpaper,
+        Page::Appearance,
+        Page::Applications,
+        Page::Network,
+        Page::Bluetooth,
+        Page::Vpn,
+        Page::Sound,
+        Page::Printers,
+        Page::Panel,
+        Page::Dock,
+        Page::Widgets,
+        Page::Desktop,
+        Page::Launcher,
+        Page::Notifications,
+        Page::Clipboard,
+        Page::DefaultApps,
+        Page::Privacy,
+        Page::Startup,
+        Page::LoginScreen,
+        Page::Updates,
+        Page::Displays,
+        Page::Keyboard,
+        Page::Mouse,
+        Page::Touchpad,
+        Page::PenTouch,
+        Page::Accessibility,
+        Page::DateTime,
+        Page::Region,
+        Page::Idle,
+        Page::Plugins,
+        Page::Softcore,
+        Page::About,
+    ];
     /// The pages in the sidebar's order, as shown there.
     fn in_order() -> Vec<Page> {
         nav::GROUPS.iter().flat_map(|(_, pages)| pages.iter().copied()).filter(|p| p.shown()).collect()
@@ -156,7 +194,17 @@ impl Page {
             HAS.get_or_init(|| {
                 let shot = std::env::args().any(|a| a == "--screenshot");
                 let there = |cmd: &str| shot || crate::browser::on_path(cmd).is_some();
-                [there("nmcli"), there("bluetoothctl") && (shot || std::fs::read_dir("/sys/class/bluetooth").is_ok_and(|mut d| d.next().is_some())), there("pactl"), shot || crate::vpn::any_installed(), shot || crate::region::available(), shot || crate::keyring::installed(), shot || startup_page::available(), shot || crate::login_screen::program().is_some(), shot || crate::updates::manager().is_some()]
+                [
+                    there("nmcli"),
+                    there("bluetoothctl") && (shot || std::fs::read_dir("/sys/class/bluetooth").is_ok_and(|mut d| d.next().is_some())),
+                    there("pactl"),
+                    shot || crate::vpn::any_installed(),
+                    shot || crate::region::available(),
+                    shot || crate::keyring::installed(),
+                    shot || startup_page::available(),
+                    shot || crate::login_screen::program().is_some(),
+                    shot || crate::updates::manager().is_some(),
+                ]
             })[i]
         };
         match self {
@@ -363,7 +411,13 @@ impl SettingsApp {
             // RIVET_SHELL_FONTS=base:panel:launcher sets the three fonts (a part left empty follows).
             if let Ok(f) = std::env::var("RIVET_SHELL_FONTS") {
                 let mut it = f.split(':').map(str::to_string);
-                (s.font, s.launcher_font) = (it.next().unwrap_or_default(), { let p = it.next().unwrap_or_default(); if let Some(first) = s.panels.first_mut() { first.font = p; } it.next().unwrap_or_default() });
+                (s.font, s.launcher_font) = (it.next().unwrap_or_default(), {
+                    let p = it.next().unwrap_or_default();
+                    if let Some(first) = s.panels.first_mut() {
+                        first.font = p;
+                    }
+                    it.next().unwrap_or_default()
+                });
             }
             // RIVET_SHELL_SIZE=48:10: the first panel's thickness, and the room between its items.
             if let (Some((a, b)), Some(p)) = (std::env::var("RIVET_SHELL_SIZE").ok().and_then(|v| v.split_once(':').map(|(a, b)| (a.parse().ok(), b.parse().ok()))), s.panels.first_mut()) {
@@ -575,7 +629,13 @@ impl SettingsApp {
 
     fn app_texture(&mut self, ctx: &egui::Context, a: &DesktopApp, px: f32) -> Option<egui::TextureHandle> {
         let size = (px * ctx.pixels_per_point()).round() as u32;
-        let own = if a.icon.starts_with('/') { self.icons.texture_from_path(ctx, std::path::Path::new(&a.icon), size) } else if a.icon.is_empty() { None } else { self.icons.texture(ctx, &[a.icon.as_str()], size) };
+        let own = if a.icon.starts_with('/') {
+            self.icons.texture_from_path(ctx, std::path::Path::new(&a.icon), size)
+        } else if a.icon.is_empty() {
+            None
+        } else {
+            self.icons.texture(ctx, &[a.icon.as_str()], size)
+        };
         own.or_else(|| self.icons.texture(ctx, &["application-x-executable"], size))
     }
 }
@@ -779,11 +839,14 @@ impl eframe::App for SettingsApp {
         self.keys(&ctx, overview);
         let overview = self.home && self.search.trim().is_empty();
         // Networks, devices and sound are read only while their page shows.
-        self.conn.tend(&ctx, match self.page {
-            Page::Network if !overview => crate::radio::WIFI,
-            Page::Bluetooth if !overview => crate::radio::BT,
-            _ => crate::radio::NONE,
-        });
+        self.conn.tend(
+            &ctx,
+            match self.page {
+                Page::Network if !overview => crate::radio::WIFI,
+                Page::Bluetooth if !overview => crate::radio::BT,
+                _ => crate::radio::NONE,
+            },
+        );
         self.sound.tend(&ctx, self.page == Page::Sound && !overview);
         if overview {
             self.search_chosen = None;
@@ -848,7 +911,16 @@ impl eframe::App for SettingsApp {
             let spy = nav::sections(&ctx, self.page, self.section_pin.as_ref().map(|(_, t)| t.as_str()));
             let mut sub = None;
             let sections = spy.as_ref().map(|s| prefs::Sections { names: &s.names, on: s.on, picked: &mut sub });
-            let side = prefs::Side { top: Some(prefs::Tab::new(t!("settings-all-settings"), back.as_ref())), query: Some(&mut query), hint: Some(t!("settings-search-settings")), search_id: Some(search::FIELD), results: Some(&mut results), scroll, corner: Some((VIEW_W * rivet_look::fonts::scale(), &mut view)), sections };
+            let side = prefs::Side {
+                top: Some(prefs::Tab::new(t!("settings-all-settings"), back.as_ref())),
+                query: Some(&mut query),
+                hint: Some(t!("settings-search-settings")),
+                search_id: Some(search::FIELD),
+                results: Some(&mut results),
+                scroll,
+                corner: Some((VIEW_W * rivet_look::fonts::scale(), &mut view)),
+                sections,
+            };
             let mut picked = None;
             let page_now = self.page;
             egui::CentralPanel::default().frame(egui::Frame::NONE.fill(v.panel_fill)).show(ui, |ui| {
@@ -1049,13 +1121,16 @@ impl SettingsApp {
                 ui.end_row();
             });
             ui.add_space(6.0);
-            hint(ui, match self.s.wall_transition {
-                Transition::None => t!("settings-the-new-picture-replaces-the-old-at-once"),
-                Transition::Fade => t!("settings-the-new-picture-fades-in-over-the-old"),
-                Transition::Wipe => t!("settings-a-soft-edge-sweeps-across-left-to-right"),
-                Transition::Slide => t!("settings-the-new-picture-comes-in-from-the-right-pushing"),
-                Transition::Grow => t!("settings-the-new-picture-opens-from-the-middle-in-a-circl"),
-            });
+            hint(
+                ui,
+                match self.s.wall_transition {
+                    Transition::None => t!("settings-the-new-picture-replaces-the-old-at-once"),
+                    Transition::Fade => t!("settings-the-new-picture-fades-in-over-the-old"),
+                    Transition::Wipe => t!("settings-a-soft-edge-sweeps-across-left-to-right"),
+                    Transition::Slide => t!("settings-the-new-picture-comes-in-from-the-right-pushing"),
+                    Transition::Grow => t!("settings-the-new-picture-opens-from-the-middle-in-a-circl"),
+                },
+            );
         });
     }
 
@@ -1089,7 +1164,10 @@ impl SettingsApp {
                 panel_editor::segmented(ui, &mut style, &rivet_look::style::Style::ALL.map(|s| (s, s.label())));
                 // Screenshots never save; a live window writes the desktop's look file, which
                 // every Rivet app is watching.
-                if style != was && live && let Err(e) = rivet_look::style::set_desktop(style) {
+                if style != was
+                    && live
+                    && let Err(e) = rivet_look::style::set_desktop(style)
+                {
                     self.note = Some(t!("settings-couldnt-save-the-style", e = e.to_string()));
                     self.note_from = "";
                 }
@@ -1099,9 +1177,12 @@ impl SettingsApp {
                     let mut strength = rivet_look::style::strength();
                     let was = strength;
                     panel_editor::segmented(ui, &mut strength, &rivet_look::style::Strength::ALL.map(|s| (s, s.label())));
-                    if strength != was && live && let Err(e) = rivet_look::style::set_strength(strength) {
+                    if strength != was
+                        && live
+                        && let Err(e) = rivet_look::style::set_strength(strength)
+                    {
                         self.note = Some(t!("settings-couldnt-save-the-style", e = e.to_string()));
-                    self.note_from = "";
+                        self.note_from = "";
                     }
                     ui.end_row();
                 }
@@ -1132,7 +1213,7 @@ impl SettingsApp {
                         && let Err(e) = rivet_look::glass::set_desktop(g)
                     {
                         self.note = Some(t!("settings-couldnt-save-the-style", e = e.to_string()));
-                    self.note_from = "";
+                        self.note_from = "";
                     }
                 } else {
                     rivet_look::glass::adjustments(ui, live, true);
@@ -1140,10 +1221,13 @@ impl SettingsApp {
             } else if rivet_look::style::desktop() == rivet_look::style::Style::Beige {
                 hint(ui, t!("settings-warm-beige-with-beveled-buttons-and-title-bars"));
             } else if rivet_look::style::desktop() == rivet_look::style::Style::Retro {
-                hint(ui, match rivet_look::style::strength() {
-                    rivet_look::style::Strength::Calm => t!("settings-retro-draws-the-shell-and-every-rivet-app-with-q"),
-                    rivet_look::style::Strength::Loud => t!("settings-retro-draws-the-shell-and-every-rivet-app-with-i"),
-                });
+                hint(
+                    ui,
+                    match rivet_look::style::strength() {
+                        rivet_look::style::Strength::Calm => t!("settings-retro-draws-the-shell-and-every-rivet-app-with-q"),
+                        rivet_look::style::Strength::Loud => t!("settings-retro-draws-the-shell-and-every-rivet-app-with-i"),
+                    },
+                );
             }
             ui.add_space(10.0);
             let mut glow = rivet_look::style::glow();
@@ -1173,16 +1257,24 @@ impl SettingsApp {
             let colors = crate::style::Roles::new(&self.look, &self.s);
             let rows = [
                 (t!("settings-accent"), colors.primary, if self.s.color_use == 0 { t!("settings-everything-highlighted") } else { t!("settings-everything-else-highlighted") }),
-                (t!("settings-secondary"), colors.secondary, match self.s.color_use {
-                    0 => "",
-                    1 => t!("settings-switches-and-quick-settings-that-are-on-the-memo"),
-                    _ => t!("settings-switches-and-quick-settings-that-are-on-the-memo-2"),
-                }),
-                (t!("settings-tertiary"), colors.tertiary, match self.s.color_use {
-                    0 => "",
-                    1 => t!("settings-notifications-the-battery-bar"),
-                    _ => t!("settings-notifications-the-battery-bar-running-app-dots-n"),
-                }),
+                (
+                    t!("settings-secondary"),
+                    colors.secondary,
+                    match self.s.color_use {
+                        0 => "",
+                        1 => t!("settings-switches-and-quick-settings-that-are-on-the-memo"),
+                        _ => t!("settings-switches-and-quick-settings-that-are-on-the-memo-2"),
+                    },
+                ),
+                (
+                    t!("settings-tertiary"),
+                    colors.tertiary,
+                    match self.s.color_use {
+                        0 => "",
+                        1 => t!("settings-notifications-the-battery-bar"),
+                        _ => t!("settings-notifications-the-battery-bar-running-app-dots-n"),
+                    },
+                ),
             ];
             let (text, weak) = (ui.visuals().text_color(), ui.visuals().weak_text_color());
             for (name, color, on) in rows {
@@ -1327,11 +1419,16 @@ impl SettingsApp {
                     ui.label(t!("settings-where"));
                     let places = [(NotePlace::ByPanel, t!("settings-by-the-panel")), (NotePlace::TopLeft, t!("settings-top-left")), (NotePlace::TopRight, t!("settings-top-right")), (NotePlace::BottomLeft, t!("settings-bottom-left")), (NotePlace::BottomRight, t!("settings-bottom-right"))];
                     let shown = places.iter().find(|(p, _)| *p == s.note_place).map_or("", |(_, l)| l);
-                    egui::ComboBox::from_id_salt("shell-note-place").selected_text(shown).width(200.0).show_ui(ui, |ui| {
-                        for (p, l) in places {
-                            ui.selectable_value(&mut s.note_place, p, l);
-                        }
-                    }).response.accessible_name(t!("settings-where"));
+                    egui::ComboBox::from_id_salt("shell-note-place")
+                        .selected_text(shown)
+                        .width(200.0)
+                        .show_ui(ui, |ui| {
+                            for (p, l) in places {
+                                ui.selectable_value(&mut s.note_place, p, l);
+                            }
+                        })
+                        .response
+                        .accessible_name(t!("settings-where"));
                     ui.end_row();
                     ui.label(t!("settings-width"));
                     panel_editor::segmented(ui, &mut s.note_width, &[(LaunchSize::Small, t!("settings-narrow")), (LaunchSize::Medium, t!("settings-medium")), (LaunchSize::Large, t!("settings-wide"))]);
@@ -1391,16 +1488,16 @@ impl SettingsApp {
         // people who set up their own compositor (Advanced only).
         let simple = self.s.settings_simple;
         let mut rows = vec![
-                ("rivet-shell msg launcher", t!("settings-the-launcher")),
-                ("rivet-shell msg control-center", t!("settings-quick-settings")),
-                ("rivet-shell msg volume up | down | mute", t!("settings-volume")),
-                ("rivet-shell msg brightness up | down", t!("settings-brightness")),
-                ("rivet-shell msg media play-pause | next | previous", t!("settings-music-and-video")),
-                ("rivet-shell msg dnd", t!("settings-do-not-disturb")),
-                ("rivet-shell msg clipboard", t!("settings-the-clipboard-history")),
-                ("rivet-shell msg wallpaper random | next | previous", t!("settings-another-wallpaper")),
-                ("rivet-shell msg power", t!("settings-the-power-menu")),
-                ("rivet-shell msg lock", t!("settings-lock-the-screen")),
+            ("rivet-shell msg launcher", t!("settings-the-launcher")),
+            ("rivet-shell msg control-center", t!("settings-quick-settings")),
+            ("rivet-shell msg volume up | down | mute", t!("settings-volume")),
+            ("rivet-shell msg brightness up | down", t!("settings-brightness")),
+            ("rivet-shell msg media play-pause | next | previous", t!("settings-music-and-video")),
+            ("rivet-shell msg dnd", t!("settings-do-not-disturb")),
+            ("rivet-shell msg clipboard", t!("settings-the-clipboard-history")),
+            ("rivet-shell msg wallpaper random | next | previous", t!("settings-another-wallpaper")),
+            ("rivet-shell msg power", t!("settings-the-power-menu")),
+            ("rivet-shell msg lock", t!("settings-lock-the-screen")),
         ];
         // Keys are given to one command each, so Softcore's rows are one each too.
         if shortcuts::editable() {
@@ -1471,7 +1568,14 @@ impl SettingsApp {
         let icons: Vec<Option<egui::TextureHandle>> = pinned.iter().map(|(_, a)| a.as_ref().and_then(|a| self.app_texture(&ctx, a, 24.0))).collect();
         let mut op: Option<(usize, i32)> = None;
         let mut add: Option<String> = None;
-        let candidates: Vec<(String, String)> = self.apps.iter().filter(|a| !self.s.dock_apps.iter().any(|d| find_app(&self.apps, d).is_some_and(|x| x.id == a.id))).filter(|a| self.add_filter.is_empty() || a.name.to_lowercase().contains(&self.add_filter.to_lowercase())).take(200).map(|a| (a.id.trim_end_matches(".desktop").to_string(), a.name.clone())).collect();
+        let candidates: Vec<(String, String)> = self
+            .apps
+            .iter()
+            .filter(|a| !self.s.dock_apps.iter().any(|d| find_app(&self.apps, d).is_some_and(|x| x.id == a.id)))
+            .filter(|a| self.add_filter.is_empty() || a.name.to_lowercase().contains(&self.add_filter.to_lowercase()))
+            .take(200)
+            .map(|a| (a.id.trim_end_matches(".desktop").to_string(), a.name.clone()))
+            .collect();
         // A pinned Rivet app that isn't installed can be had from Rivet Manager, when that is.
         let shot = self.shot.is_some();
         let manager = shot || crate::browser::on_path("rivet-manager").is_some();
@@ -1750,11 +1854,30 @@ mod i18n_words {
             }
         };
         for (group, _) in nav::GROUPS {
-            if *group != "Rivet" {
+            if *group != "Rivetsoft" {
                 want("nav", group);
             }
         }
-        let lists: &[&[&str]] = &[&presets::PANEL_LOOKS, &presets::PANEL_COLORS, &presets::OUTLINES, &presets::WINDOWS, &presets::COLOR_STYLES, &presets::SURFACES, &presets::GLASSES, &presets::PANEL_SIZES, &presets::LENGTHS, &presets::TIMINGS, &presets::LOCK_SHOWS, &presets::LOCK_WALLS, &presets::WALL_SPEEDS, &presets::DOCK_SIZES, &presets::LAUNCH_SIZES, &presets::NOTE_STAYS, &presets::ACCENT_SHADES, &presets::WINDOW_SHADES];
+        let lists: &[&[&str]] = &[
+            &presets::PANEL_LOOKS,
+            &presets::PANEL_COLORS,
+            &presets::OUTLINES,
+            &presets::WINDOWS,
+            &presets::COLOR_STYLES,
+            &presets::SURFACES,
+            &presets::GLASSES,
+            &presets::PANEL_SIZES,
+            &presets::LENGTHS,
+            &presets::TIMINGS,
+            &presets::LOCK_SHOWS,
+            &presets::LOCK_WALLS,
+            &presets::WALL_SPEEDS,
+            &presets::DOCK_SIZES,
+            &presets::LAUNCH_SIZES,
+            &presets::NOTE_STAYS,
+            &presets::ACCENT_SHADES,
+            &presets::WINDOW_SHADES,
+        ];
         for choice in lists.iter().flat_map(|l| l.iter()) {
             want("preset", choice);
         }

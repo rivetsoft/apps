@@ -14,19 +14,13 @@ pub fn path() -> PathBuf {
 }
 
 fn parse(text: &str) -> HashMap<String, Version> {
-    text.lines()
-        .filter_map(|l| l.split_once('='))
-        .filter_map(|(k, v)| Some((k.trim().to_string(), Version::parse(v)?)))
-        .filter(|(k, _)| !k.is_empty())
-        .collect()
+    text.lines().filter_map(|l| l.split_once('=')).filter_map(|(k, v)| Some((k.trim().to_string(), Version::parse(v)?))).filter(|(k, _)| !k.is_empty()).collect()
 }
 
 fn text(all: &HashMap<String, Version>) -> String {
     let mut ids: Vec<&String> = all.keys().collect();
     ids.sort();
-    ids.into_iter()
-        .map(|k| format!("{k}={}\n", all[k]))
-        .collect()
+    ids.into_iter().map(|k| format!("{k}={}\n", all[k])).collect()
 }
 
 /// Every app kept at a version, by id. Checks (`RIVET_WELCOME_INSTALLED`) read
@@ -34,15 +28,9 @@ fn text(all: &HashMap<String, Version>) -> String {
 /// this computer.
 pub fn all() -> HashMap<String, Version> {
     if std::env::var_os("RIVET_WELCOME_INSTALLED").is_some() {
-        return parse(
-            &std::env::var("RIVET_WELCOME_PINS")
-                .unwrap_or_default()
-                .replace(',', "\n"),
-        );
+        return parse(&std::env::var("RIVET_WELCOME_PINS").unwrap_or_default().replace(',', "\n"));
     }
-    std::fs::read_to_string(path())
-        .map(|t| parse(&t))
-        .unwrap_or_default()
+    std::fs::read_to_string(path()).map(|t| parse(&t)).unwrap_or_default()
 }
 
 /// Keep the app at `v`, or (None) let it update again. Taken under the app's lock, so it can't
@@ -66,28 +54,19 @@ fn write(id: &str, v: Option<&Version>) -> Result<(), String> {
     let p = path();
     let dir = p.parent().map(PathBuf::from).unwrap_or_default();
     std::fs::create_dir_all(&dir).map_err(|e| rivet_i18n::t!("error-make-folder", path = dir.display().to_string(), error = e.to_string()))?;
-    let guard = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(dir.join(".pins.lock"))
-        .map_err(|e| rivet_i18n::t!("error-pin-lock", path = p.display().to_string(), error = e.to_string()))?;
+    let guard = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(".pins.lock")).map_err(|e| rivet_i18n::t!("error-pin-lock", path = p.display().to_string(), error = e.to_string()))?;
     // SAFETY: flock on a file descriptor this File owns; it lets go when the File is dropped.
     unsafe { libc::flock(guard.as_raw_fd(), libc::LOCK_EX) };
-    let mut all = std::fs::read_to_string(&p)
-        .map(|t| parse(&t))
-        .unwrap_or_default();
+    let mut all = std::fs::read_to_string(&p).map(|t| parse(&t)).unwrap_or_default();
     match v {
         Some(v) => all.insert(id.to_string(), v.clone()),
         None => all.remove(id),
     };
     let tmp = p.with_extension(format!("part-{}", std::process::id()));
-    std::fs::write(&tmp, text(&all))
-        .and_then(|()| std::fs::rename(&tmp, &p))
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            rivet_i18n::t!("error-write", path = p.display().to_string(), error = e.to_string())
-        })
+    std::fs::write(&tmp, text(&all)).and_then(|()| std::fs::rename(&tmp, &p)).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        rivet_i18n::t!("error-write", path = p.display().to_string(), error = e.to_string())
+    })
 }
 
 #[cfg(test)]

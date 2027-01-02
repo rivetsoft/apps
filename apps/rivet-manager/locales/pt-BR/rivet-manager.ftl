@@ -71,6 +71,7 @@ utility-icons = Seus apps em blocos de ícones combinando, nas cores da sua áre
 utility-cursors = Temas de cursor Modern, Retro, Glass e Beige para qualquer área de trabalho
 apps-no-match = Nenhum app corresponde a “{ $query }”
 apps-none-installed = Nada instalado ainda. Escolha um app em Todos.
+apps-desktop-elsewhere = Para o Softcore e o Rivet Shell, use os pacotes do desktop Rivetsoft, o Rivet Mixtape ou o rivetctl.
 
 ## An app's card: its "…" menu.
 

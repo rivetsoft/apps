@@ -5,14 +5,14 @@ use std::time::Duration;
 
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::damage::OutputDamageTracker;
+use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
+use smithay::backend::renderer::element::surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree};
 use smithay::backend::renderer::element::texture::TextureRenderElement;
 use smithay::backend::renderer::element::utils::{CropRenderElement, RescaleRenderElement};
 use smithay::backend::renderer::element::{Id, Kind};
-use smithay::backend::renderer::{Bind, Offscreen, Renderer, Texture};
-use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
-use smithay::backend::renderer::element::surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree};
 use smithay::backend::renderer::gles::element::PixelShaderElement;
 use smithay::backend::renderer::gles::{GlesPixelProgram, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType};
+use smithay::backend::renderer::{Bind, Offscreen, Renderer, Texture};
 use smithay::desktop::utils::send_frames_surface_tree;
 use smithay::desktop::{PopupManager, layer_map_for_output};
 use smithay::input::pointer::{CursorImageStatus, CursorImageSurfaceData};
@@ -564,14 +564,7 @@ impl Deco {
         }
         let m = key.size + key.offset.abs();
         let area = Rect::new(key.rect.x - m, key.rect.y - m, key.rect.w + 2 * m, key.rect.h + 2 * m);
-        let uniforms = vec![
-            Uniform::new("u_margin", m as f32),
-            Uniform::new("u_reach", key.size as f32),
-            Uniform::new("u_offset", key.offset as f32),
-            Uniform::new("u_radius", key.radius as f32),
-            Uniform::new("u_color", rgb(key.color, key.opacity)),
-            Uniform::new("u_alpha", key.alpha),
-        ];
+        let uniforms = vec![Uniform::new("u_margin", m as f32), Uniform::new("u_reach", key.size as f32), Uniform::new("u_offset", key.offset as f32), Uniform::new("u_radius", key.radius as f32), Uniform::new("u_color", rgb(key.color, key.opacity)), Uniform::new("u_alpha", key.alpha)];
         let (elems, k) = self.shadow.get_or_insert_with(|| (Vec::new(), key));
         *k = key;
         pieces(elems, &shaders.shadow, area, inside(key.rect, key.radius), uniforms)

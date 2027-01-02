@@ -9,11 +9,11 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Datelike, Local, NaiveDate};
 use eframe::egui::{self, Align2, Color32, FontId, Galley, Key, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_look::fonts;
 use rivet_look::icons::IconTheme;
 use rivet_look::live::LiveLook;
 use rivet_look::palette::mix;
 use rivet_look::theme::{r_lg, r_md, r_sm};
-use rivet_look::fonts;
 use rivet_xdg::launch::DesktopApp;
 
 use crate::config::{Edge, Settings};
@@ -86,65 +86,117 @@ pub fn dock_size(s: &Settings, items: &[(DesktopApp, bool)]) -> (Vec2, f32) {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum PopupKind {
-    Launcher { query: String, sel: usize },
+    Launcher {
+        query: String,
+        sel: usize,
+    },
     /// The month shown (from this one), and the day picked to list its events (None: today).
-    Calendar { month: i32, day: Option<NaiveDate> },
+    Calendar {
+        month: i32,
+        day: Option<NaiveDate>,
+    },
     /// The power menu. `confirm`: the action being asked about. In the dialog, `sel` is where
     /// the keyboard is (a row, or Cancel then the action while asking), and `since` when the
     /// countdown to `confirm` began.
-    Power { confirm: Option<Power>, sel: usize, since: Option<std::time::Instant> },
+    Power {
+        confirm: Option<Power>,
+        sel: usize,
+        since: Option<std::time::Instant>,
+    },
     /// Quick settings, sliders, what's playing and the notifications (`drag`: a slider held).
-    Control { drag: Option<(u8, u32)> },
+    Control {
+        drag: Option<(u8, u32)>,
+    },
     /// The HUD: widgets over everything (`edit`: being arranged; `query`: what's been typed to
     /// narrow its apps; `pick`: the app chosen with the arrow keys; `card`: the widget the
     /// keyboard is on, by its place in the list; `opened`: when, to fade in from).
-    Hud { edit: bool, query: String, pick: Option<usize>, card: Option<usize>, opened: Option<std::time::Instant> },
+    Hud {
+        edit: bool,
+        query: String,
+        pick: Option<usize>,
+        card: Option<usize>,
+        opened: Option<std::time::Instant>,
+    },
     /// The desktop's widgets being arranged, over the windows.
     WidgetEdit,
     /// Right-click on a dock icon.
-    DockMenu { app: String, pinned: bool },
+    DockMenu {
+        app: String,
+        pinned: bool,
+    },
     /// The newest downloads, from the dock's Downloads.
     Downloads,
     /// The Trash's menu on the dock (`confirm`: asking before emptying it).
-    TrashMenu { confirm: bool },
+    TrashMenu {
+        confirm: bool,
+    },
     /// Wi-Fi networks (`ask`: the network a password is being typed for, and the password).
-    Network { ask: Option<(String, String)> },
+    Network {
+        ask: Option<(String, String)>,
+    },
     /// Bluetooth devices.
     Bluetooth,
     /// AI plans' usage.
     Ai,
     /// Softcore's layout, title bars, gaps and display (`drag`: the gaps being dragged).
-    Softcore { drag: Option<u32> },
+    Softcore {
+        drag: Option<u32>,
+    },
     /// The weather: now, the next hours and the week.
     Weather,
     /// The notification history (and later perhaps more beside it).
     Notifications,
     /// The clipboard history (`sel`: the copy chosen with the arrow keys).
-    Clipboard { sel: Option<usize> },
+    Clipboard {
+        sel: Option<usize>,
+    },
     /// The battery: its charge, time left and health, devices' batteries, the power mode.
     Battery,
     /// Sound devices and apps (`drag`: a volume being dragged).
-    Sound { drag: Option<(u64, u32)> },
+    Sound {
+        drag: Option<(u64, u32)>,
+    },
     /// A plugin's menu.
-    Plugin { id: String },
+    Plugin {
+        id: String,
+    },
     /// A plugin's own popup (API 2), and what it keeps while open.
-    PluginView { id: String, st: Box<crate::plugin_view::State> },
+    PluginView {
+        id: String,
+        st: Box<crate::plugin_view::State>,
+    },
     /// A tray icon's menu: its item, and the submenus opened (outermost first).
-    TrayMenu { key: String, path: Vec<i32> },
+    TrayMenu {
+        key: String,
+        path: Vec<i32>,
+    },
     /// The player: what's playing, with its cover and controls.
     Media,
     /// The wallpaper chooser, from its panel item.
     Wallpaper,
     /// The overview, from the clock: the dashboard or a tab, the calendar's month and day, a
     /// quick settings slider held, and whether the dashboard is being arranged.
-    Overview { tab: crate::overview::Tab, month: i32, day: Option<NaiveDate>, drag: Option<(u8, u32)>, edit: bool },
+    Overview {
+        tab: crate::overview::Tab,
+        month: i32,
+        day: Option<NaiveDate>,
+        drag: Option<(u8, u32)>,
+        edit: bool,
+    },
     /// The password dialog, when an app needs an administrator's say-so: what's typed, and
     /// the try it was typed for.
-    Auth { typed: String, round: u64 },
+    Auth {
+        typed: String,
+        round: u64,
+    },
     /// A menu of the app menu item (`appmenu_ui`: the Rivet menu, one of the focused app's, or
     /// the ones that didn't fit), the submenus opened (outermost first), and the row chosen with
     /// the arrow keys.
-    AppMenu { menu: i32, path: Vec<i32>, sel: Option<usize> },
+    AppMenu {
+        menu: i32,
+        path: Vec<i32>,
+        sel: Option<usize>,
+    },
     /// About This Computer, from the Rivet menu.
     About,
 }
@@ -597,7 +649,19 @@ impl Kit {
     }
 
     pub fn new(live: bool) -> Kit {
-        Kit { look: LiveLook::new().without_watcher(), icons: IconTheme::new(&rivet_look::icons::detect_system_theme()), icon_key: String::new(), tray_tex: Default::default(), clip_tex: Default::default(), face: Face::Base, live, avatar: None, covers: Default::default(), wallpapers: None, recolor: Recolor::default() }
+        Kit {
+            look: LiveLook::new().without_watcher(),
+            icons: IconTheme::new(&rivet_look::icons::detect_system_theme()),
+            icon_key: String::new(),
+            tray_tex: Default::default(),
+            clip_tex: Default::default(),
+            face: Face::Base,
+            live,
+            avatar: None,
+            covers: Default::default(),
+            wallpapers: None,
+            recolor: Recolor::default(),
+        }
     }
 
     /// The person's picture (as on the lock screen), read the first time it's asked for.
@@ -1358,11 +1422,14 @@ pub fn dock(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit) {
             DockSlot::Trash => "@trash".into(),
         };
         let can_move = matches!(slot, DockSlot::App(_, true)) && pins.len() > 1;
-        let resp = ui.interact(r.expand(2.0), egui::Id::unique(("dock", &id)), if can_move { Sense::click_and_drag() } else { Sense::click() }).role(Role::Button, match slot {
-            DockSlot::App(a, _) => a.name.clone(),
-            DockSlot::Downloads => t!("ui-downloads").into(),
-            DockSlot::Trash => t!("ui-trash").into(),
-        });
+        let resp = ui.interact(r.expand(2.0), egui::Id::unique(("dock", &id)), if can_move { Sense::click_and_drag() } else { Sense::click() }).role(
+            Role::Button,
+            match slot {
+                DockSlot::App(a, _) => a.name.clone(),
+                DockSlot::Downloads => t!("ui-downloads").into(),
+                DockSlot::Trash => t!("ui-trash").into(),
+            },
+        );
         if can_move && resp.drag_started() {
             // Where it was pressed, not where the pointer had got to when it counted as a drag.
             let grab = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()).map_or(0.0, |p| p.x - r.center().x);
@@ -1778,7 +1845,13 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
             }
         }
     };
-    let side = if beside || pop.from.is_some() { edge } else if rect.center().y > full.center().y { Edge::Bottom } else { Edge::Top };
+    let side = if beside || pop.from.is_some() {
+        edge
+    } else if rect.center().y > full.center().y {
+        Edge::Bottom
+    } else {
+        Edge::Top
+    };
     pop.card = Some((rect, side));
     // Outside the card: close.
     let back = ui.interact(full, egui::Id::unique("popup-back"), Sense::CLICK).role(Role::Button, t!("ui-close"));

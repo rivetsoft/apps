@@ -859,7 +859,9 @@ pub fn percent_decode(s: &str) -> String {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && let Some(v) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok()) {
+        if b[i] == b'%'
+            && let Some(v) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
             out.push(v);
             i += 3;
         } else {
@@ -939,10 +941,7 @@ fn network() -> Net {
             continue;
         }
         if p.join("wireless").exists() {
-            let ssid = output("nmcli", &["-t", "-f", "active,ssid", "dev", "wifi"])
-                .and_then(|t| t.lines().find_map(|l| l.strip_prefix("yes:").map(String::from)))
-                .or_else(|| output("iwgetid", &["-r"]).map(|s| s.trim().to_string()))
-                .unwrap_or_default();
+            let ssid = output("nmcli", &["-t", "-f", "active,ssid", "dev", "wifi"]).and_then(|t| t.lines().find_map(|l| l.strip_prefix("yes:").map(String::from))).or_else(|| output("iwgetid", &["-r"]).map(|s| s.trim().to_string())).unwrap_or_default();
             return Net::Wifi(ssid);
         }
         wired = true;
@@ -1009,55 +1008,54 @@ fn lua_quote(s: &str) -> String {
     o
 }
 
-/// Hyprland 0.55 evaluates `hyprctl dispatch`'s argument as Lua (`hl.dsp.…`).
-/// 0.54 and earlier take the old words (`dispatch workspace 2`). 0.57 dropped
-/// hyprland.conf, so every session on it is on the Lua side. Reading
-/// (`hyprctl -j workspaces`) is the same on both.
+/// Whether `hyprctl eval` was turned away because this Hyprland doesn't run a Lua config:
+/// 0.55 and later with a conf config say so, and before 0.55 there is no `eval`.
+pub(crate) fn hypr_eval_refused(said: &str) -> bool {
+    let said = said.trim();
+    said == "unknown request" || said.starts_with("eval is only supported")
+}
+
+/// Whether the running Hyprland has a Lua config, from its answer to a harmless `eval`. A Lua
+/// config takes `hyprctl dispatch`'s argument as Lua (`hl.dsp.…`); a conf config, on any
+/// version, takes the old words (`dispatch workspace 2`). Reading (`hyprctl -j workspaces`)
+/// is the same on both. `None` when Hyprland didn't answer.
+fn hypr_lua_from(said: Option<&str>) -> Option<bool> {
+    let said = said?.trim();
+    if said.is_empty() { None } else { Some(!hypr_eval_refused(said)) }
+}
+
+/// Asked once per Hyprland; until it answers, Lua, as 0.57 and later only run that.
 fn hypr_lua() -> bool {
     static LUA: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *LUA.get_or_init(|| {
-        let text = output("hyprctl", &["version"]).or_else(|| output("Hyprland", &["--version"])).unwrap_or_default();
-        hypr_version_is_lua(&text)
-    })
-}
-
-fn hypr_version_is_lua(text: &str) -> bool {
-    let Some((major, minor)) = text.split(|c: char| !(c.is_ascii_digit() || c == '.')).find_map(|w| {
-        let mut p = w.split('.');
-        let major = p.next()?.parse::<u32>().ok()?;
-        let minor = p.next()?.parse::<u32>().ok()?;
-        let _patch = p.next()?.parse::<u32>().ok()?;
-        p.next().is_none().then_some((major, minor))
-    }) else {
-        return false;
-    };
-    major > 0 || minor >= 55
-}
-
-/// `dispatch` in the words this Hyprland accepts. `legacy` is the old argument
-/// list (`workspace`, `2`); `expr` is the Lua dispatcher call, without
-/// `hl.dispatch` around it (`hyprctl dispatch` adds that).
-fn hypr_dispatch(legacy: &[&str], expr: &str) {
-    if hypr_lua() {
-        spawn("hyprctl", &["dispatch", expr]);
-    } else {
-        let mut args = Vec::with_capacity(1 + legacy.len());
-        args.push("dispatch");
-        args.extend_from_slice(legacy);
-        spawn("hyprctl", &args);
+    if let Some(lua) = LUA.get() {
+        return *lua;
     }
+    match hypr_lua_from(output("hyprctl", &["eval", "return true"]).as_deref()) {
+        Some(lua) => *LUA.get_or_init(|| lua),
+        None => true,
+    }
+}
+
+/// `dispatch`'s arguments in the words this Hyprland accepts. `legacy` is the old argument
+/// list (`workspace`, `2`); `expr` is the Lua dispatcher call, without `hl.dispatch`
+/// around it (`hyprctl dispatch` adds that).
+fn hypr_dispatch_args<'a>(lua: bool, legacy: &[&'a str], expr: &'a str) -> Vec<&'a str> {
+    let mut args = vec!["dispatch"];
+    if lua {
+        args.push(expr);
+    } else {
+        args.extend_from_slice(legacy);
+    }
+    args
+}
+
+fn hypr_dispatch(legacy: &[&str], expr: &str) {
+    spawn("hyprctl", &hypr_dispatch_args(hypr_lua(), legacy, expr));
 }
 
 /// The same, waiting for it, so a close can be told apart from a refused one.
 fn hypr_dispatch_wait(legacy: &[&str], expr: &str) -> Option<String> {
-    if hypr_lua() {
-        output("hyprctl", &["dispatch", expr])
-    } else {
-        let mut args = Vec::with_capacity(1 + legacy.len());
-        args.push("dispatch");
-        args.extend_from_slice(legacy);
-        output("hyprctl", &args)
-    }
+    output("hyprctl", &hypr_dispatch_args(hypr_lua(), legacy, expr))
 }
 
 /// Turn Hyprland's screens off or on. 0.55 and later: `hl.dsp.dpms`.
@@ -1195,7 +1193,6 @@ pub fn set_bluetooth(on: bool) {
     spawn("timeout", &["5", "bluetoothctl", "power", if on { "on" } else { "off" }]);
 }
 
-
 /// Text to the clipboard (wl-copy).
 pub fn copy(text: &str) {
     use std::io::Write;
@@ -1210,7 +1207,6 @@ pub fn copy(text: &str) {
 pub fn has(cmd: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(cmd).is_file()))
 }
-
 
 /// Watch the keyboards' Caps Lock and Num Lock lights (/sys/class/leds, readable by anyone, so
 /// it works whichever window has the keyboard): `f(caps, on)` when one changes.
@@ -1268,9 +1264,9 @@ pub fn uptime() -> u64 {
 
 // FreeBSD's battery, network and backlight: crate::freebsd.
 #[cfg(target_os = "freebsd")]
-pub use crate::freebsd::{change_brightness, set_brightness};
-#[cfg(target_os = "freebsd")]
 use crate::freebsd::{brightness, network};
+#[cfg(target_os = "freebsd")]
+pub use crate::freebsd::{change_brightness, set_brightness};
 
 /// Whether the power menu offers this here. Everything on Linux; on FreeBSD what this person
 /// may do (crate::freebsd::offers).
@@ -1335,15 +1331,18 @@ mod tests {
     }
 
     #[test]
-    fn hyprland_055_speaks_lua() {
-        assert!(hypr_version_is_lua("Hyprland 0.57.2 built from branch v0.57.2 at commit 11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947 clean"));
-        assert!(hypr_version_is_lua("Hyprland 0.55.0 built from branch v0.55.0"));
-        assert!(hypr_version_is_lua("Hyprland 1.0.0 built from branch v1.0.0"));
-        assert!(!hypr_version_is_lua("Hyprland 0.54.2 built from branch v0.54.2"));
-        assert!(!hypr_version_is_lua("Hyprland 0.45.2 built from branch v0.45.2"));
-        // A later library version must not decide it. The first x.y.z is Hyprland's.
-        assert!(!hypr_version_is_lua("Hyprland 0.49.0 built against Hyprgraphics 0.55.1"));
-        assert!(!hypr_version_is_lua(""));
+    fn hyprland_dispatch_follows_the_config_not_the_version() {
+        // A Lua config (0.55 and later) answers a harmless eval.
+        assert_eq!(hypr_lua_from(Some("ok")), Some(true));
+        assert_eq!(hypr_lua_from(Some("ok\n")), Some(true));
+        // 0.55 and 0.56 with hyprland.conf refuse it; before 0.55 there is no eval.
+        assert_eq!(hypr_lua_from(Some("eval is only supported with the lua config manager")), Some(false));
+        assert_eq!(hypr_lua_from(Some("unknown request\n")), Some(false));
+        // No answer decides nothing, so it's asked again.
+        assert_eq!(hypr_lua_from(None), None);
+        assert_eq!(hypr_lua_from(Some("")), None);
+        assert_eq!(hypr_dispatch_args(true, &["workspace", "2"], "hl.dsp.focus({ workspace = \"2\" })"), ["dispatch", "hl.dsp.focus({ workspace = \"2\" })"]);
+        assert_eq!(hypr_dispatch_args(false, &["workspace", "2"], "hl.dsp.focus({ workspace = \"2\" })"), ["dispatch", "workspace", "2"]);
         assert_eq!(lua_quote("address:0xabc"), "\"address:0xabc\"");
         assert_eq!(lua_quote("a\"b\\c"), "\"a\\\"b\\\\c\"");
     }

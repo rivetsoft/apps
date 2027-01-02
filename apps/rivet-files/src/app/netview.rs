@@ -2,15 +2,15 @@
 //! connected shares, and "Connect to Server…". All slow work (finding servers,
 //! listing shares, connecting) runs on background threads.
 
-use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Color32, Id, Key, Pos2, Rect, Sense, Vec2};
+use rivet_look::a11y::{Access, Role};
 use std::path::PathBuf;
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::{Receiver, channel};
 
-use super::{paint_tex, Action, RivetApp, r_md, r_sm};
+use super::{Action, RivetApp, paint_tex, r_md, r_sm};
 use crate::model::Location;
-use rivet_i18n::t;
 use crate::network::{self, Login, MountError, NetPlace};
+use rivet_i18n::t;
 
 /// What a finished background job hands back.
 pub(super) enum NetResult {
@@ -108,12 +108,13 @@ impl RivetApp {
     /// Collect finished background work.
     pub(super) fn net_poll(&mut self) {
         if let Some(rx) = &self.net_scan_rx
-            && let Ok(NetResult::Found(list)) = rx.try_recv() {
-                self.net.servers = list;
-                self.net.scanned = true;
-                self.net.scanning = false;
-                self.net_scan_rx = None;
-            }
+            && let Ok(NetResult::Found(list)) = rx.try_recv()
+        {
+            self.net.servers = list;
+            self.net.scanned = true;
+            self.net.scanning = false;
+            self.net_scan_rx = None;
+        }
         let Some(rx) = &self.net.rx else { return };
         let Ok(res) = rx.try_recv() else { return };
         self.net.rx = None;
@@ -128,25 +129,13 @@ impl RivetApp {
             }
             NetResult::Mounted(_, Err(e)) => self.net.error = Some(e),
             NetResult::NeedsLogin(place, _shares) => {
-                self.connect_ask = Some(ConnectAsk {
-                    address: place.uri.clone(),
-                    login: Login { user: std::env::var("USER").unwrap_or_default(), ..Default::default() },
-                    for_place: Some((place, _shares)),
-                    error: None,
-                    focus: true,
-                });
+                self.connect_ask = Some(ConnectAsk { address: place.uri.clone(), login: Login { user: std::env::var("USER").unwrap_or_default(), ..Default::default() }, for_place: Some((place, _shares)), error: None, focus: true });
             }
         }
     }
 
     pub(super) fn open_connect_dialog(&mut self) {
-        self.connect_ask = Some(ConnectAsk {
-            address: String::new(),
-            login: Login { user: std::env::var("USER").unwrap_or_default(), ..Default::default() },
-            for_place: None,
-            error: None,
-            focus: true,
-        });
+        self.connect_ask = Some(ConnectAsk { address: String::new(), login: Login { user: std::env::var("USER").unwrap_or_default(), ..Default::default() }, for_place: None, error: None, focus: true });
     }
 
     /// The Network page shown in place of the file view.
@@ -241,7 +230,7 @@ impl RivetApp {
                 ui.horizontal_wrapped(|ui| {
                     if shares.is_empty() {
                         ui.add_space(14.0);
-                    ui.label(egui::RichText::new(t!("net-no-shares")).color(weak));
+                        ui.label(egui::RichText::new(t!("net-no-shares")).color(weak));
                     }
                     for s in &shares {
                         if tile(ui, &share_icon, &s.name, t!("net-shared-folder"), Id::unique(&s.uri)).on_hover_text(&s.uri).clicked() {
@@ -255,7 +244,7 @@ impl RivetApp {
                     if self.net.servers.is_empty() {
                         let msg = if self.net.scanning { t!("net-looking") } else { t!("net-none-found") };
                         ui.add_space(14.0);
-                    ui.label(egui::RichText::new(msg).color(weak));
+                        ui.label(egui::RichText::new(msg).color(weak));
                     }
                     for s in self.net.servers.clone() {
                         let kind = match s.scheme() {
@@ -337,14 +326,7 @@ impl RivetApp {
             };
             ui.label(egui::RichText::new(title).heading());
             ui.add_space(4.0);
-            ui.label(
-                egui::RichText::new(if ask.for_place.is_some() {
-                    t!("net-needs-login")
-                } else {
-                    t!("net-address-example")
-                })
-                .color(v.weak_text_color()),
-            );
+            ui.label(egui::RichText::new(if ask.for_place.is_some() { t!("net-needs-login") } else { t!("net-address-example") }).color(v.weak_text_color()));
             ui.add_space(12.0);
             let field_bg = crate::palette::mix(v.window_fill, v.text_color(), 0.06);
             let field = |ui: &mut egui::Ui, label: &str, text: &mut String, password: bool, enabled: bool, focus: bool| {
