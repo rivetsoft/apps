@@ -1,20 +1,23 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
-# Written by utilities/rivet-dev arch-pkgbuild rivetctl from utilities/lib/arch.sh: change it there.
-pkgname=rivetctl
-pkgver=0.11.0
+# Written by utilities/rivet-dev arch-pkgbuild tui from utilities/lib/arch.sh: change it there.
+pkgname=rivet-tui
+pkgver=0.12.0
 pkgrel=1
-pkgdesc="Install, update and build Rivetsoft's apps from the terminal"
+pkgdesc="Rivet Manager in the terminal: install, update and build Rivetsoft's apps"
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')
 depends=('libgcc' 'glibc' 'hicolor-icon-theme' 'curl' 'tar' 'coreutils')
 makedepends=('cargo')
 optdepends=('git: build apps from source' 'rust: build apps from source')
+conflicts=('rivetctl')
+replaces=('rivetctl')
+provides=('rivetctl')
 options=('!lto')
-_tag=rivetctl-v0.11.0
-_dir=apps-rivetctl-v0.11.0
+_tag=rivet-tui-v0.12.0
+_dir=apps-rivet-tui-v0.12.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('4e9c89132431e3d0caf55614d8054b5d0dd8089888eff68a3258b226c37f2dc5')
+sha256sums=('f2e89e605f20eaa70a3c296ce7f44f48c0ba60fe77304a8652f534893cee36f5')
 
 prepare() {
   cd "$_dir"
@@ -30,17 +33,18 @@ build() {
   export RUSTUP_TOOLCHAIN=stable
   # arch-repo shares one target folder between the packages; on its own, each builds in its own.
   export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}"
-  cargo build --frozen --release -p rivetctl
+  cargo build --frozen --release -p rivet-tui
 }
 
 package() {
   cd "$_dir"
-  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivetctl" "$pkgdir/usr/bin/rivetctl"
+  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-tui" "$pkgdir/usr/bin/rivet-tui"
   # A program for the terminal, so no launcher entry.
-  icon=apps/rivetctl/data/rivetctl-modern.svg
-  [ -f "$icon" ] || icon=apps/rivetctl/data/rivetctl.svg
-  install -Dm644 "$icon" "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivetctl.svg"
+  icon=apps/rivet-tui/data/rivet-tui-modern.svg
+  [ -f "$icon" ] || icon=apps/rivet-tui/data/rivet-tui.svg
+  install -Dm644 "$icon" "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-tui.svg"
 
-  install -Dm644 apps/rivetctl/README.md apps/rivetctl/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
+  ln -s rivet-tui "$pkgdir/usr/bin/rivetctl"
+  install -Dm644 apps/rivet-tui/README.md apps/rivet-tui/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
 }

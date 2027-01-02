@@ -196,12 +196,15 @@ jobs:
           # Every folder is a package in COPR, built by "make srpm" from main (docs/fedora.md):
           # added when it's missing, its settings put back when it's there.
           have=$(copr-cli list-package-names "$COPR_PROJECT")
-          for n in $(ls packaging/fedora); do
-            verb=add-package-scm
-            printf '%s\n' "$have" | grep -qx "$n" && verb=edit-package-scm
-            copr-cli "$verb" "$COPR_PROJECT" --name "$n" --method make_srpm \
+          package() {
+            copr-cli "$1" "$COPR_PROJECT" --name "$2" --method make_srpm \
               --clone-url "https://github.com/$GITHUB_REPOSITORY.git" --commit main \
-              --spec "packaging/fedora/$n/$n.spec" > /dev/null
+              --spec "packaging/fedora/$2/$2.spec" > /dev/null
+          }
+          for n in $(ls packaging/fedora); do
+            # Another release's run can add a new package between the list and here.
+            printf '%s\n' "$have" | grep -qx "$n" || package add-package-scm "$n" || echo "$n wasn't added: changing its settings instead."
+            package edit-package-scm "$n"
           done
           # rivetsoft-desktop needs the others, so it goes last.
           list="$(printf '%s\n' $list | grep -vx rivetsoft-desktop || true) $(printf '%s\n' $list | grep -x rivetsoft-desktop || true)"
