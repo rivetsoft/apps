@@ -88,6 +88,14 @@ pub fn run(ws: &Workspace, cmd: &str, args: &[String]) -> Result<()> {
     if status.success() { Ok(()) } else { Err(format!("{cmd} {} failed", args.join(" "))) }
 }
 
+/// What a command prints on standard output, whether it succeeds or not: for a command that
+/// reports what it found as it fails (check-app --json).
+pub fn output_any(ws: &Workspace, cmd: &str, args: &[String]) -> Result<String> {
+    let script = script(ws, cmd)?;
+    let out = Command::new("sh").arg(&script).arg(cmd).args(args).stderr(std::process::Stdio::inherit()).output().map_err(|e| format!("couldn't run {}: {e}", script.display()))?;
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
 /// What a command prints, for showing inside another's.
 pub fn output(ws: &Workspace, cmd: &str, args: &[String]) -> Result<String> {
     let script = script(ws, cmd)?;

@@ -53,11 +53,16 @@ catalog (held), the map in `AGENTS.md` and the list at the top of `Cargo.toml`.
 ## 2. The check: `rivet check`
 
 ```sh
-rivet check stopwatch     # one app
-rivet check all           # every app, as CI runs it
+rivet check stopwatch            # one app: everything to run before a push
+rivet check stopwatch --fast     # without clippy, the slow step
+rivet check stopwatch --shots    # and its pictures drawn again and compared
+rivet check all --fast           # every app
 ```
 
-It checks the app's `[package.metadata.rivet]`, then runs `check-app`, which reads an app's code
+It prints one list of findings, each with its file, line and fix: the app's
+`[package.metadata.rivet]`, the format of the files you changed, a changelog fragment when `src/`
+changed, every word in every language, clippy, and `check-app`'s rules ([the steps](cli.md#the-steps-of-rivet-check)).
+`check-app` reads an app's code
 and files and lists what drifts from the crates and from Rivet's words,
 one line each (`FILE:LINE: RULE: what`), then the fix for each rule:
 
