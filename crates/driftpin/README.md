@@ -45,16 +45,17 @@ claude mcp add pantry -- pantry mcp
 ## What you get
 
 - **One declaration per tool.** A name, a title, a description, the JSON schema of its arguments,
-  and whether it reads, reads something private, changes or destroys. The MCP annotations (`readOnlyHint`,
-  `destructiveHint`, `idempotentHint`, `openWorldHint`) are worked out from that, and so is the
-  list your settings window shows.
+  and whether it reads, reads something private, changes something or destroys something. The MCP
+  annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) are worked out
+  from that, and so is the list your settings window shows.
 - **The person's OK before a change.** A tool that changes something asks first, through the
   assistant's own program (MCP elicitation), with every argument shown: "Let an AI assistant add
   to the shopping list in Pantry?". A tool that destroys something always asks. A tool that only
   reads never does, unless you say that what it reads can be private.
 - **What people can switch off.** People using your app can turn off all of its AI tools, turn off
-  single tools, or turn off the question before a change. These settings are three lines in a
-  plain text file. The app reads them on every call, so a change takes effect right away.
+  single tools, or turn off the question before a change or a private read. These settings are
+  three lines in a plain text file. The app reads them on every call, so a change takes effect
+  right away.
 - **Setup lines that match the install.** `setup` writes the lines an assistant's settings need,
   with the right command for this copy of the app, whether it came from a package, a link in
   `~/.local/bin` or an AppImage.
@@ -71,17 +72,17 @@ claude mcp add pantry -- pantry mcp
 
 Whether the person is asked depends on what the tool does and on their own setting.
 
-| The tool | Ask before a change on (the default) | Off |
+| The tool | Ask first on (the default) | Ask first off |
 | --- | --- | --- |
 | Reads | Runs | Runs |
 | Reads something private | Asks first | Runs |
 | Changes | Asks first | Runs |
 | Destroys | Always asks | Always asks |
 
-`Tool::reads_private` is for a tool that changes nothing but can show a password or a key, such as
-one that reads a terminal or the clipboard. MCP has no annotation for that, so assistants are still
-told the tool is read-only, and `driftpin/private` in its `_meta` tells a program built on Driftpin
-to ask.
+Some tools change nothing but can still show a password or a key, such as one that reads a
+terminal or the clipboard. Declare those with `Tool::reads_private`, so the person is asked first.
+MCP has no annotation for that, so assistants are still told the tool is read-only, and
+`driftpin/private` in its `_meta` tells a program built on Driftpin to ask.
 
 When a tool has to ask and the assistant's program has no way to do that, the call is refused. The
 answer tells the assistant why and what to do instead. A tool that runs but can't do what was

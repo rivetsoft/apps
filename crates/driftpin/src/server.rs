@@ -206,10 +206,10 @@ pub fn ask_first(app: &str, title: &str, effect: Effect, args: &Value, switches:
         Some(false) => Some(refused(format!("The person said no, so nothing changed in {app}."))),
         None if effect == Effect::Destroys => asking(refused(format!("{app} always asks the person before an AI assistant can {}, and this assistant's program can't ask them. Use an AI program that can ask, such as Claude Code, or make the change in {app}.", lower_first(title)))),
         None if effect == Effect::ReadsPrivate => asking(refused(format!(
-            "{app} asks the person before it shows an AI assistant something that can be private, and this assistant's program can't ask them. Use an AI program that can ask, such as Claude Code, or ask the person to turn off Ask before a change in {}, under AI Tools.",
+            "{app} asks the person before it shows an AI assistant something that can be private, and this assistant's program can't ask them. Use an AI program that can ask, such as Claude Code, or ask the person to turn off \"Ask first\" in {}, under AI Tools.",
             prefs(app)
         ))),
-        None => asking(refused(format!("{app} asks the person before a change, and this assistant's program can't ask them. Use an AI program that can ask, such as Claude Code, or ask the person to turn off Ask before a change in {}, under AI Tools.", prefs(app)))),
+        None => asking(refused(format!("{app} asks the person before a change, and this assistant's program can't ask them. Use an AI program that can ask, such as Claude Code, or ask the person to turn off \"Ask first\" in {}, under AI Tools.", prefs(app)))),
     }
 }
 
@@ -409,7 +409,7 @@ mod tests {
         let r = session(&app(true), &[init(false), call(1, "term_read_output")]);
         assert_eq!(r[1]["result"]["isError"], true);
         assert!(!r[1].to_string().contains("secret") && r[1]["result"]["_meta"][crate::hub::ASK].is_string(), "{}", r[1]);
-        // With Ask before a change off, it runs.
+        // With Ask first off, it runs.
         let r = session(&app(false), &[init(false), call(1, "term_read_output")]);
         assert_eq!(r[1]["result"]["content"][0]["text"], "secret");
     }
@@ -462,10 +462,10 @@ mod tests {
 
     #[test]
     fn a_change_waits_for_the_person() {
-        // A program that can't ask: changes are refused while Ask before a change is on.
+        // A program that can't ask: changes are refused while Ask first is on.
         let p = app(Switches::default());
         let r = session(&p, &[init(false), call(1, "notes_add_note"), call(2, "notes_write_note")]);
-        assert!(r[1]["result"]["content"][0]["text"].as_str().unwrap().contains("turn off Ask before a change"));
+        assert!(r[1]["result"]["content"][0]["text"].as_str().unwrap().contains("turn off \"Ask first\""));
         assert!(r[2]["result"]["content"][0]["text"].as_str().unwrap().contains("always asks the person before an AI assistant can write a note"));
         // With it off, a change goes ahead and a tool that destroys still asks.
         let p = app(Switches { ask: false, ..Switches::default() });

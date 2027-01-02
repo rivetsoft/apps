@@ -136,7 +136,7 @@ tools-let-use = Let AI tools use { $app }
 # Under that switch. "Assistants" are AI apps the person connects.
 tools-let-use-about = Assistants you connect can use the tools below, with the window open or closed.
 # Switch.
-tools-ask = Ask before a change
+tools-ask = Ask first
 # Under that switch.
 tools-ask-about = Your AI app asks you before a tool changes anything or reads something private.
 # Card title: the list of tools.
