@@ -42,7 +42,7 @@ if [ -n "$OLD_BIN" ] && [ -f "$DEST/$OLD_BIN" ] && [ ! -L "$DEST/$OLD_BIN" ] && 
         echo "Couldn't make $OLD_BIN in $DEST run $BIN_NAME." >&2
         exit 1
     fi
-    echo "$OLD_BIN is $BIN_NAME now. $OLD_BIN still runs it."
+    echo "$OLD_BIN is $BIN_NAME now. The old name still works for now."
 fi
 # Libraries the program loads from beside it (Rivet Reader's PDFium): lib/ next to the program's
 # folder. A release archive carries them; from source they are downloaded. Each is copied beside

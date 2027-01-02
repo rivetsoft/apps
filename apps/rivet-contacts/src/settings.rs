@@ -7,71 +7,45 @@ use std::path::PathBuf;
 
 use rivet_look::live::Appearance;
 
-pub const PROGRAM: &str = "rivet-contacts";
-
 /// The accent before one is picked.
 const ACCENT: [u8; 3] = [0xe0, 0x57, 0x3f];
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, rivet_app::Settings)]
+#[settings(program = "rivet-contacts")]
 pub struct Settings {
+    #[look(with = look)]
     pub look: Appearance,
+    #[key("show_sidebar", default = true)]
     pub show_sidebar: bool,
     /// The menu bar over the toolbar (off: the toolbar's menu button).
+    #[menubar]
     pub show_menubar: bool,
     /// Group names with no one in them yet, so a new group stays until someone is added.
+    #[key("groups", with = rivet_app::settings::commas)]
     pub groups: Vec<String>,
     /// Where the address books are (empty: Rivet's own folder).
+    #[key("folder")]
     pub folder: String,
     /// Each action's keys, the person's changes kept as `keys.ID=` lines.
+    #[keys(crate::keys::ALL)]
     pub keys: rivet_look::keys::Keymap,
     /// The file as it was read, so keys this version doesn't know are written back unchanged.
-    file: rivet_xdg::settings::Settings,
+    #[file]
+    file: rivet_app::settings::File,
 }
 
-impl Default for Settings {
-    fn default() -> Self {
-        Settings::from_file(rivet_xdg::settings::Settings::default())
+fn look(file: &rivet_app::settings::File) -> Appearance {
+    let mut look = Appearance::load(file);
+    // Before the Appearance page, Contacts was dark until light was picked.
+    if file.get("theme").is_none() {
+        look.mode = rivet_look::theme::Mode::Dark;
     }
+    // Earlier versions wrote the accent without its #, and orange was the accent before one was picked.
+    look.accent = file.get("accent").and_then(parse_color).unwrap_or(ACCENT);
+    look
 }
 
 impl Settings {
-    pub fn load() -> Settings {
-        Settings::from_file(rivet_xdg::settings::Settings::load(PROGRAM))
-    }
-
-    fn from_file(file: rivet_xdg::settings::Settings) -> Settings {
-        let mut look = Appearance::load(&file);
-        // Before the Appearance page, Contacts was dark until light was picked.
-        if file.get("theme").is_none() {
-            look.mode = rivet_look::theme::Mode::Dark;
-        }
-        // Earlier versions wrote the accent without its #, and orange was the accent before one was picked.
-        look.accent = file.get("accent").and_then(parse_color).unwrap_or(ACCENT);
-        Settings {
-            look,
-            show_sidebar: file.flag("show_sidebar", true),
-            show_menubar: rivet_menu::bar::shown(file.get(rivet_menu::bar::KEY), PROGRAM),
-            groups: file.text_or("groups", "").split(',').map(|g| g.trim().to_string()).filter(|g| !g.is_empty()).collect(),
-            folder: file.text_or("folder", ""),
-            keys: rivet_look::keys::Keymap::load(crate::keys::ALL, &file),
-            file,
-        }
-    }
-
-    pub fn save(&mut self) {
-        self.look.store(&mut self.file);
-        self.file.set("show_sidebar", self.show_sidebar);
-        if self.file.get(rivet_menu::bar::KEY).is_some() || self.show_menubar != rivet_menu::bar::default_for(PROGRAM) {
-            self.file.set(rivet_menu::bar::KEY, self.show_menubar);
-        }
-        self.file.set("groups", self.groups.join(","));
-        self.file.set("folder", &self.folder);
-        self.keys.store(&mut self.file);
-        if let Err(e) = self.file.save(PROGRAM) {
-            eprintln!("{PROGRAM}: couldn't save the settings: {e}");
-        }
-    }
-
     pub fn root(&self) -> PathBuf {
         if self.folder.is_empty() { rivet_card::default_root() } else { PathBuf::from(&self.folder) }
     }

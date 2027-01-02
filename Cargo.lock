@@ -4276,7 +4276,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-build"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "image",
  "serde",
@@ -4329,6 +4329,7 @@ dependencies = [
  "eframe",
  "libc",
  "rivet-accounts",
+ "rivet-app",
  "rivet-cal",
  "rivet-card",
  "rivet-html",
@@ -4368,6 +4369,7 @@ version = "0.3.2"
 dependencies = [
  "eframe",
  "raw-window-handle",
+ "rivet-app",
  "rivet-i18n",
  "rivet-kit",
  "rivet-look",
@@ -4435,6 +4437,7 @@ dependencies = [
  "eframe",
  "image",
  "rivet-accounts",
+ "rivet-app",
  "rivet-card",
  "rivet-kit",
  "rivet-look",
@@ -4596,6 +4599,7 @@ dependencies = [
  "eframe",
  "libc",
  "ring",
+ "rivet-app",
  "rivet-connections",
  "rivet-i18n",
  "rivet-kit",
@@ -4854,7 +4858,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-manager"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "burrow-bubble-client",
  "eframe",
@@ -5136,7 +5140,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-tui"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "libc",
  "ratatui",

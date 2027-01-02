@@ -1,4 +1,4 @@
-Source: rivetctl
+Source: rivet-tui
 Section: admin
 Priority: optional
 Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
@@ -7,11 +7,14 @@ Build-Depends: debhelper-compat (= 13), cargo-1.97 | cargo-web (>= 1.95) | cargo
 Standards-Version: 4.7.0
 Homepage: https://github.com/rivetsoft/apps
 
-Package: rivetctl
+Package: rivet-tui
 Architecture: amd64 arm64
 Depends: ${shlibs:Depends}, ${misc:Depends}, hicolor-icon-theme, curl, tar, coreutils
 Suggests: git, rustc, cargo
-Description: Install, update and build Rivetsoft's apps from the terminal
+Provides: rivetctl
+Replaces: rivetctl
+Breaks: rivetctl
+Description: Rivet Manager in the terminal: install, update and build Rivetsoft's apps
  Install, update, remove and build Rivetsoft's apps in a full-screen list, or
  one command at a time for scripts. An AI assistant can do the same through
- rivetctl mcp, and nothing changes until it confirms.
+ rivet-tui mcp, and nothing changes until it confirms.

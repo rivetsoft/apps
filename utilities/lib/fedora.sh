@@ -144,7 +144,7 @@ app_meta() {
             OBSOLETES="rivetctl" ;;
         build)
             # A tool for developers, with no public words of its own (docs/copy.md).
-            DESC="The rivet-build command: make, run, check, picture, bundle and release Rivetsoft apps"
+            DESC="Make, run, check, picture, bundle and release Rivetsoft apps"
             LINE=$DESC
             REQS="hicolor-icon-theme git-core"
             SUGS="rust cargo curl squashfs-tools gh"
@@ -526,7 +526,7 @@ check_desktop() {
         app_select "$a"
         case "$APP_ID" in icons | cursors) continue ;; esac
         name=$(package_name "$OUT")
-        printf '%s\n' "$have" | grep -qx "$name" || { echo "$spec doesn't require $name, a released app." >&2; bad=1; }
+        brings_package "$have" "$name" || { echo "$spec doesn't require $name, a released app." >&2; bad=1; }
     done
     for pk in $have; do
         is_app "$pk" || continue

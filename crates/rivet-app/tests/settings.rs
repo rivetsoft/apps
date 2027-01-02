@@ -146,6 +146,42 @@ pub struct Shared {
     file: File,
 }
 
+/// Dark until a mode is picked.
+fn dark_first(file: &File) -> Appearance {
+    let mut look = Appearance::load(file);
+    if file.get("theme").is_none() {
+        look.mode = rivet_look::theme::Mode::Dark;
+    }
+    look
+}
+
+#[derive(Clone, Debug, rivet_app::Settings)]
+#[settings(program = "rivet-example-lists")]
+pub struct Lists {
+    #[look(with = dark_first)]
+    pub look: Appearance,
+    #[key("groups", with = rivet_app::settings::commas)]
+    pub groups: Vec<String>,
+    #[key("recent", with = rivet_app::settings::units)]
+    pub recent: Vec<std::path::PathBuf>,
+    #[file]
+    file: File,
+}
+
+#[test]
+fn lists_on_one_line_and_a_look_read_its_own_way() {
+    use rivet_look::theme::Mode;
+    assert_eq!(Lists::default().look.mode, Mode::Dark);
+    let mut s = Lists::from_file(File::parse("theme=light\ngroups= Friends,, Work\nrecent=/a\u{1f}/b, c\n"));
+    assert_eq!(s.look.mode, Mode::Light);
+    assert_eq!(s.groups, ["Friends", "Work"]);
+    assert_eq!(s.recent, [std::path::PathBuf::from("/a"), "/b, c".into()]);
+    s.groups.push("Family".into());
+    s.recent.remove(0);
+    s.store();
+    assert!(s.file().text().contains("groups=Friends,Work,Family\nrecent=/b, c\n"), "{}", s.file().text());
+}
+
 #[test]
 fn saving_is_held_or_keeps_what_others_wrote() {
     let dir = rivet_app::test::TempDir::new("held");

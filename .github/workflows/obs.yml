@@ -184,9 +184,13 @@ jobs:
         run: |
           set -eu
           if [ "$EVENT" = release ]; then
-            # A tag is its package's name and -vVERSION; Rivet Files' are plain vVERSION.
-            case "$TAG" in v[0-9]*) list=rivet-files ;; *) list=${TAG%-v[0-9]*} ;; esac
-            [ -d "packaging/debian/$list" ] || { echo "$TAG has no OBS package."; exit 0; }
+            . utilities/lib/apps.sh
+            app=$(app_of_tag "$TAG")
+            [ -n "$app" ] || { echo "$TAG isn't a release of an app with packages."; exit 0; }
+            app_select "$app"
+            list=$DIST_NAME
+            # A renamed app's first release under its new name: its folder is under the old one.
+            [ -d "packaging/debian/$(package_name packaging/debian)" ] || { echo "$TAG has no OBS package."; exit 0; }
             sh utilities/lib/fedora.sh spec "$list"
             sh utilities/lib/debian.sh source "$list"
           elif [ "$EVENT" = push ]; then
