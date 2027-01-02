@@ -34,31 +34,11 @@ fn help() -> String {
         ("rivet-vice -h, --help", t!("help-help")),
         ("rivet-vice -V, --version", t!("help-version")),
     ];
-    let (col, under) = (36, 36);
     let mut out = format!("{}\n\n{}\n", t!("help-title"), t!("help-usage"));
-    for (cmd, what) in rows {
-        let cmd = format!("  {cmd}");
-        // A command too long for the column has its words on the lines under it.
-        let mut lines = what.lines();
-        if cmd.chars().count() < col {
-            out.push_str(&format!("{cmd:<col$}{}\n", lines.next().unwrap_or("")));
-        } else {
-            out.push_str(&cmd);
-            out.push('\n');
-        }
-        for l in lines {
-            out.push_str(&format!("{}{l}\n", " ".repeat(under)));
-        }
-    }
+    out.push_str(&rivet_app::help_rows(&rows, 36, 36));
     out.push('\n');
     out.push_str(t!("help-names"));
     out
-}
-
-/// A path as it was handed over: a file manager may give an address.
-fn path_of(arg: &str) -> PathBuf {
-    let p = PathBuf::from(arg.strip_prefix("file://").map(rivet_xdg::places::percent_decode).unwrap_or_else(|| arg.to_string()));
-    std::path::absolute(&p).unwrap_or(p)
 }
 
 /// The work with no window: extract or compress, saying what was made.
@@ -127,7 +107,7 @@ fn parse(args: Vec<String>) -> Result<rivet_app::Opened, ExitCode> {
             "--extract-to" => {
                 i += 1;
                 match args.get(i) {
-                    Some(dir) => extract_to = Some(Some(path_of(dir))),
+                    Some(dir) => extract_to = Some(Some(rivet_app::path_of(dir))),
                     None => {
                         eprintln!("rivet-vice: {}", t!("error-extract-to"));
                         return Err(ExitCode::FAILURE);
@@ -151,7 +131,7 @@ fn parse(args: Vec<String>) -> Result<rivet_app::Opened, ExitCode> {
                 eprintln!("rivet-vice: {}", t!("error-unknown-option", option = other));
                 return Err(ExitCode::FAILURE);
             }
-            other => files.push(path_of(other)),
+            other => files.push(rivet_app::path_of(other)),
         }
         i += 1;
     }

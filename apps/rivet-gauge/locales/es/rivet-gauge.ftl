@@ -13,7 +13,7 @@ help-pages =
     cambiar su prioridad, en lista o en árbol), Recursos (el procesador, la memoria, los discos,
     la red y los gráficos del último minuto), Sistemas de archivos (el espacio de cada uno) y Apps de inicio.
 cli-added = Añadido { $path }
-cli-unknown-option = opción desconocida { $option }
+error-unknown-option = opción desconocida { $option }
 heading-this-computer = Este ordenador
 section-processes = Procesos
 section-resources = Recursos

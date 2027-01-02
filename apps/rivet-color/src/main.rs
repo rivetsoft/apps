@@ -20,12 +20,9 @@ mod store;
 rivet_i18n::catalog!("rivet-color");
 
 use rivet_i18n::t;
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 use color::{Format, Rgb, parse};
-
-pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Color", id: "color", state: "rivet-color", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
 
 /// `rivet-color --help`: each command with what it does, lined up after it.
 fn help() -> String {
@@ -40,43 +37,11 @@ fn help() -> String {
         ("rivet-color -h, --help", t!("help-help")),
         ("rivet-color -V, --version", t!("help-version")),
     ];
-    let (col, under) = (32, 32);
     let mut out = format!("{}\n\n{}\n", t!("help-title"), t!("help-usage"));
-    for (cmd, what) in rows {
-        let cmd = format!("  {cmd}");
-        // A command too long for the column has its words on the lines under it.
-        let mut lines = what.lines();
-        if cmd.chars().count() < col {
-            out.push_str(&format!("{cmd:<col$}{}\n", lines.next().unwrap_or("")));
-        } else {
-            out.push_str(&cmd);
-            out.push('\n');
-        }
-        for l in lines {
-            out.push_str(&format!("{}{l}\n", " ".repeat(under)));
-        }
-    }
+    out.push_str(&rivet_app::help_rows(&rows, 32, 32));
     out.push('\n');
     out.push_str(t!("help-notes"));
     out
-}
-
-/// The launcher entry and icon, in the user's data folder, running this program.
-fn install_desktop_entry() -> Result<PathBuf, String> {
-    rivet_xdg::install::refuse_dev("a launcher entry")?;
-    let exe = std::env::current_exe().map_err(|e| t!("error-no-program", error = e.to_string()))?;
-    let data = rivet_xdg::places::data_home();
-    let entry = data.join("applications/rivet-color.desktop");
-    let icon = data.join("icons/hicolor/scalable/apps/rivet-color.svg");
-    let text = include_str!("../data/rivet-color.desktop").replace("Exec=rivet-color", &format!("Exec=\"{}\"", exe.display()));
-    for (p, body) in [(&entry, text.as_str()), (&icon, gui::ICON.desktop())] {
-        if let Some(d) = p.parent() {
-            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-        }
-        std::fs::write(p, body).map_err(|e| t!("error-write", path = p.display().to_string(), error = e.to_string()))?;
-    }
-    let _ = std::process::Command::new("update-desktop-database").arg(data.join("applications")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
-    Ok(entry)
 }
 
 fn fail(e: impl std::fmt::Display) -> ExitCode {
@@ -111,17 +76,12 @@ fn pick_now(format: Format) -> ExitCode {
 }
 
 fn main() -> ExitCode {
-    rivet_i18n::register(&I18N);
-    rivet_kit::mem::alloc::setup();
-    rivet_xdg::crash::install(CRASH);
-    let mut args: Vec<String> = std::env::args().skip(1).collect();
-    let mut screenshot = None;
-    if let Some(i) = args.iter().position(|a| a == "--screenshot") {
-        args.remove(i);
-        if i < args.len() {
-            screenshot = Some(PathBuf::from(args.remove(i)));
-        }
-    }
+    rivet_app::App::with_args("rivet-color", "Rivet Color", &gui::ICON, rivet_app::meta!(), asked).help_with(help).words(&I18N).desktop(include_str!("../data/rivet-color.desktop")).size([960.0, 680.0], [680.0, 460.0]).tools(mcp::app).shell_plugin(shell::run).run()
+}
+
+/// The arguments rivet_app doesn't answer: picking and converting with no window, or the color to
+/// open it on.
+fn asked(mut args: Vec<String>) -> Result<rivet_app::Opened, ExitCode> {
     let mut format = None;
     if let Some(i) = args.iter().position(|a| a == "--format" || a.starts_with("--format=")) {
         let word = match args.remove(i).split_once('=') {
@@ -129,72 +89,35 @@ fn main() -> ExitCode {
             None if i < args.len() => args.remove(i),
             None => String::new(),
         };
-        match Format::from_id(&word) {
-            Some(f) => format = Some(f),
-            None => return fail(t!("error-format")),
-        }
+        format = Some(Format::from_id(&word).ok_or_else(|| fail(t!("error-format")))?);
     }
     let format = || format.unwrap_or_else(store::load_format);
     let mut start: Option<Rgb> = None;
     match args.first().map(String::as_str) {
-        Some("-h" | "--help" | "help") => {
-            println!("{}", help());
-            return ExitCode::SUCCESS;
-        }
-        Some("-V" | "--version" | "version") => {
-            println!("rivet-color {}", env!("CARGO_PKG_VERSION"));
-            return ExitCode::SUCCESS;
-        }
-        Some("--install-desktop-entry") => {
-            return match install_desktop_entry() {
-                Ok(p) => {
-                    println!("{}", t!("cli-added", path = p.display().to_string()));
-                    ExitCode::SUCCESS
-                }
-                Err(e) => fail(e),
-            };
-        }
-        Some("pick") => return pick_now(format()),
-        Some("mcp") => {
-            rivet_xdg::settings::hold();
-            mcp::app().serve();
-            return ExitCode::SUCCESS;
-        }
-        Some("shell-plugin") => return shell::run(),
+        Some("pick") => return Err(pick_now(format())),
         Some("convert") => {
             let text = args[1..].join(" ");
-            return match parse(&text) {
+            return Err(match parse(&text) {
                 Some(c) => {
                     println!("{}", c.format(format()));
                     ExitCode::SUCCESS
                 }
                 None => fail(t!("error-not-color", text = format!("{text:?}"))),
-            };
+            });
         }
-        Some(other) => match parse(&args.join(" ")) {
-            Some(c) => start = Some(c),
-            None => return fail(t!("error-unknown-option-or-color", option = format!("{other:?}"))),
-        },
+        Some(other) => start = Some(parse(&args.join(" ")).ok_or_else(|| fail(t!("error-unknown-option-or-color", option = format!("{other:?}"))))?),
         None => {}
     }
-    // Test hook: RIVET_COLOR_SCENE=loupe draws the picker's loupe instead of the window
-    // (RIVET_COLOR_SCALE sets the screen's scale, 1 by default).
-    if let Some(path) = screenshot.as_ref().filter(|_| std::env::var("RIVET_COLOR_SCENE").as_deref() == Ok("loupe")) {
-        let scale = std::env::var("RIVET_COLOR_SCALE").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0);
-        return overlay::shot(path, scale).map(|_| ExitCode::SUCCESS).unwrap_or_else(fail);
-    }
-    if screenshot.is_some() {
+    if let Some(path) = rivet_app::screenshot() {
+        // Test hook: RIVET_COLOR_SCENE=loupe draws the picker's loupe instead of the window
+        // (RIVET_COLOR_SCALE sets the screen's scale, 1 by default).
+        if std::env::var("RIVET_COLOR_SCENE").as_deref() == Ok("loupe") {
+            let scale = std::env::var("RIVET_COLOR_SCALE").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0);
+            return Err(overlay::shot(&path, scale).map(|_| ExitCode::SUCCESS).unwrap_or_else(fail));
+        }
         store::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
     }
-    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
-    if screenshot.is_none() {
-        rivet_tools::announce("color", "rivet-color", "Rivet Color", env!("CARGO_PKG_VERSION"), &mcp::tools());
-    }
-    let window = rivet_kit::app::Window { program: "rivet-color", title: "Rivet Color", icon: &gui::ICON, size: [960.0, 680.0], min_size: [680.0, 460.0], shot_size: None, glow: false };
-    match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::ColorApp::new(cc, start, shot.map(|s| s.path)))) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => fail(t!("error-window", error = e.to_string())),
-    }
+    Ok(Box::new(move |cc, shot| Box::new(gui::ColorApp::new(cc, start, shot.map(|s| s.path)))))
 }
 
 #[cfg(test)]

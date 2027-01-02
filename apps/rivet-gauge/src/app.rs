@@ -693,7 +693,7 @@ impl eframe::App for App {
         self.look.set_fonts(&ctx, "", "", "");
         self.look.set_style(self.s.look.style);
         self.look.frame(&ctx, &self.s.look.choice(), self.live());
-        rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
+        rivet_look::crash::show_unseen(&ctx, rivet_app::crash());
         self.take_reading();
         let appmenu = self.appmenu.clone();
         appmenu.keys(&ctx);

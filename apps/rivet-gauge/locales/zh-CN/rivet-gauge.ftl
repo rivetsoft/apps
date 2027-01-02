@@ -12,7 +12,7 @@ help-pages =
     窗口有四个页面：进程（排序、搜索、结束、暂停或调整优先级，以列表或树显示）、
     资源（最近一分钟的处理器、内存、磁盘、网络和显卡）、文件系统（各自的空间）和开机启动应用。
 cli-added = 已添加 { $path }
-cli-unknown-option = 未知选项 { $option }
+error-unknown-option = 未知选项 { $option }
 heading-this-computer = 这台电脑
 section-processes = 进程
 section-resources = 资源

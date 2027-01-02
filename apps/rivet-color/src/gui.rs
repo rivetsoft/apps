@@ -292,7 +292,7 @@ impl ColorApp {
     /// The keys, while no question is up; Pick from Screen, Copy and a pasted code only while no
     /// text field has the keyboard.
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        if self.confirm_clear || self.confirm_delete || self.renaming.is_some() || self.quick.is_some() || rivet_look::crash::showing(ctx, &crate::CRASH) {
+        if self.confirm_clear || self.confirm_delete || self.renaming.is_some() || self.quick.is_some() || rivet_look::crash::showing(ctx, rivet_app::crash()) {
             return;
         }
         if self.appmenu.keys(ctx) {
@@ -1025,7 +1025,7 @@ impl eframe::App for ColorApp {
         self.look.set_style(self.s.look.style);
         self.look.frame(&ctx, &choice, self.live());
         if self.live() {
-            rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
+            rivet_look::crash::show_unseen(&ctx, rivet_app::crash());
         }
         let appmenu = self.appmenu.clone();
         appmenu.frame(&ctx, |m| self.menus(m, &ctx));

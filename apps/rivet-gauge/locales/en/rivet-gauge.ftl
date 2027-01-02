@@ -16,7 +16,7 @@ help-pages =
 # After --install-desktop-entry. $path is the launcher entry it wrote.
 cli-added = Added { $path }
 # After "rivet-gauge: ".
-cli-unknown-option = unknown option { $option }
+error-unknown-option = unknown option { $option }
 
 ## The window
 

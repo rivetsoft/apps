@@ -17,6 +17,7 @@
 pub mod settings;
 pub mod test;
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 pub use rivet_app_macros::{Keyed, Settings};
@@ -81,6 +82,10 @@ pub struct App {
     shell_plugin: Option<fn() -> ExitCode>,
     commands: &'static [Command],
     files: bool,
+    glow: bool,
+    rest_after: &'static [&'static str],
+    before: Option<fn()>,
+    installed: Option<fn() -> Result<(), String>>,
 }
 
 impl App {
@@ -99,7 +104,7 @@ impl App {
     }
 
     fn made(program: &'static str, title: &'static str, icon: &'static rivet_look::app_icon::AppIcon, meta: Meta, window: Window) -> App {
-        App { program, title, icon, meta, window, help: None, desktop: None, words: None, size: [1100.0, 720.0], min_size: [560.0, 400.0], shot_size: None, tools: None, shell_plugin: None, commands: &[], files: false }
+        App { program, title, icon, meta, window, help: None, desktop: None, words: None, size: [1100.0, 720.0], min_size: [560.0, 400.0], shot_size: None, tools: None, shell_plugin: None, commands: &[], files: false, glow: false, rest_after: &[], before: None, installed: None }
     }
 
     /// What `--help` prints.
@@ -166,6 +171,33 @@ impl App {
         self
     }
 
+    /// Draws with OpenGL instead of wgpu, for an app that draws into an OpenGL texture.
+    pub fn glow(mut self) -> App {
+        self.glow = true;
+        self
+    }
+
+    /// Words of an app made with [App::with_args] after which the rest is another program's
+    /// (`rivet-terminal -e PROGRAM --help`): a `--help` there isn't the app's. `--` always is one.
+    pub fn rest_after(mut self, words: &'static [&'static str]) -> App {
+        self.rest_after = words;
+        self
+    }
+
+    /// Work done first at every start but `--help`, `--version` and a screenshot: moving an older
+    /// version's files.
+    pub fn before(mut self, work: fn()) -> App {
+        self.before = Some(work);
+        self
+    }
+
+    /// What `--install-desktop-entry` does after the launcher entry is added: more icons, a
+    /// background service, the default app for a kind of file.
+    pub fn installed(mut self, work: fn() -> Result<(), String>) -> App {
+        self.installed = Some(work);
+        self
+    }
+
     /// [run] with this app.
     pub fn run(self) -> ExitCode {
         run(self)
@@ -190,6 +222,45 @@ pub fn screenshot_requested() -> bool {
     std::env::args().any(|a| a == "--screenshot")
 }
 
+/// The picture asked for with `--screenshot FILE`: for an app's own command or test scene that
+/// draws one itself.
+pub fn screenshot() -> Option<PathBuf> {
+    std::env::args_os().skip_while(|a| a != "--screenshot").nth(1).map(PathBuf::from)
+}
+
+/// The commands of a `--help`, each with what it does lined up at `col`. Words for a command too
+/// long for that are on the lines under it, `under` columns in, as is every line after the first.
+pub fn help_rows(rows: &[(&str, &str)], col: usize, under: usize) -> String {
+    let mut out = String::new();
+    for (cmd, what) in rows {
+        let cmd = format!("  {cmd}");
+        let mut lines = what.lines();
+        if cmd.chars().count() < col {
+            out.push_str(&format!("{cmd:<col$}{}\n", lines.next().unwrap_or("")));
+        } else {
+            out.push_str(&cmd);
+            out.push('\n');
+        }
+        for l in lines {
+            out.push_str(&format!("{}{l}\n", " ".repeat(under)));
+        }
+    }
+    out
+}
+
+/// The file an argument names, from the root: a file manager may give an address (`file://`).
+pub fn path_of(arg: &str) -> PathBuf {
+    let p = PathBuf::from(arg.strip_prefix("file://").map(rivet_xdg::places::percent_decode).unwrap_or_else(|| arg.to_string()));
+    std::path::absolute(&p).unwrap_or(p)
+}
+
+/// Takes `flag VALUE` out of the arguments, wherever it is, and gives VALUE.
+pub fn take_option(args: &mut Vec<String>, flag: &str) -> Option<String> {
+    let i = args.iter().position(|a| a == flag)?;
+    args.remove(i);
+    (i < args.len()).then(|| args.remove(i))
+}
+
 /// What the arguments ask for, once `--screenshot FILE` is taken out.
 #[derive(Debug, PartialEq)]
 enum Ask {
@@ -206,7 +277,9 @@ enum Ask {
 fn ask(app: &App, args: &[String]) -> Ask {
     let Some(first) = args.first().map(String::as_str) else { return Ask::Window(Vec::new()) };
     let own = matches!(app.window, Window::Args(_));
-    let first = args.iter().map(String::as_str).find(|a| own && matches!(*a, "-h" | "--help" | "-V" | "--version" | "--install-desktop-entry")).unwrap_or(first);
+    let command = first == "mcp" && app.tools.is_some() || first == "shell-plugin" && app.shell_plugin.is_some() || app.commands.iter().any(|c| c.word == first);
+    let asked = args.iter().map(String::as_str).take_while(|a| own && !command && *a != "--" && !app.rest_after.contains(a)).find(|a| matches!(*a, "-h" | "--help" | "-V" | "--version" | "--install-desktop-entry"));
+    let first = asked.unwrap_or(first);
     match first {
         "-h" | "--help" | "help" => Ask::Help,
         "-V" | "--version" | "version" => Ask::Version,
@@ -269,7 +342,14 @@ pub fn run(app: App) -> ExitCode {
     rivet_xdg::crash::install(*report);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let screenshot = rivet_kit::app::screenshot_arg(&mut args);
-    let mut files = match ask(&app, &args) {
+    let asked = ask(&app, &args);
+    if screenshot.is_none()
+        && !matches!(asked, Ask::Help | Ask::Version)
+        && let Some(work) = app.before
+    {
+        work();
+    }
+    let mut files = match asked {
         Ask::Help => {
             println!("{}", help_text(&app));
             return ExitCode::SUCCESS;
@@ -287,14 +367,15 @@ pub fn run(app: App) -> ExitCode {
         }
         Ask::ShellPlugin => return app.shell_plugin.map_or(ExitCode::FAILURE, |f| f()),
         Ask::InstallEntry => {
-            return match rivet_xdg::launch::install_entry(app.program, app.desktop.unwrap_or_default(), app.icon.desktop()) {
+            let added = rivet_xdg::launch::install_entry(app.program, app.desktop.unwrap_or_default(), app.icon.desktop()).map_err(|e| entry_error(&app, &e));
+            return match added.and_then(|p| app.installed.map_or(Ok(()), |work| work()).map(|()| p)) {
                 Ok(p) => {
                     let path = p.display().to_string();
                     println!("{}", say(&app, "cli-added", &[("path", path.clone())], format!("Added {path}")));
                     ExitCode::SUCCESS
                 }
                 Err(e) => {
-                    eprintln!("{}: {}", app.program, entry_error(&app, &e));
+                    eprintln!("{}: {e}", app.program);
                     ExitCode::FAILURE
                 }
             };
@@ -309,7 +390,7 @@ pub fn run(app: App) -> ExitCode {
     if app.files && files.is_empty() && screenshot.is_none() {
         files = rivet_xdg::session::restore(app.program).unwrap_or_default();
     }
-    let window = rivet_kit::app::Window { program: app.program, title: app.title, icon: app.icon, size: app.size, min_size: app.min_size, shot_size: app.shot_size, glow: false };
+    let window = rivet_kit::app::Window { program: app.program, title: app.title, icon: app.icon, size: app.size, min_size: app.min_size, shot_size: app.shot_size, glow: app.glow };
     let make: Opened = match app.window {
         Window::Files(make) => Box::new(move |cc, shot| make(cc, shot, files)),
         Window::Args(parse) => match parse(files) {
@@ -392,6 +473,39 @@ mod tests {
         assert_eq!(ask(&app, &words(&["a.png", "help"])), Ask::Window(words(&["a.png", "help"])));
         // Without with_args, an option after a file isn't the app's to answer.
         assert_eq!(ask(&example().files(), &words(&["a.png", "--help"])), Ask::Window(words(&["a.png", "--help"])));
+    }
+
+    #[test]
+    fn another_programs_words_arent_the_apps() {
+        static COMMANDS: &[Command] = &[Command { word: "record", run: nothing }];
+        let app = App::with_args("rivet-example", "Rivet Example", &ICON, meta!(), |_| Err(ExitCode::SUCCESS)).commands(COMMANDS).rest_after(&["-e"]);
+        for line in [["-e", "ls", "--help"], ["--", "ls", "--help"]] {
+            assert_eq!(ask(&app, &words(&line)), Ask::Window(words(&line)));
+        }
+        assert_eq!(ask(&app, &words(&["--separate", "--help", "-e", "ls"])), Ask::Help);
+        // A command reads what comes after it.
+        assert_eq!(ask(&app, &words(&["record", "--help"])), Ask::Command(0));
+    }
+
+    #[test]
+    fn help_lines_up() {
+        let rows = [("app", "Open it"), ("app --sort name", "Open it\nin order")];
+        assert_eq!(help_rows(&rows, 10, 10), "  app     Open it\n  app --sort name\n          Open it\n          in order\n");
+    }
+
+    #[test]
+    fn an_options_value_is_taken_with_it() {
+        let mut args = words(&["list", "--date", "2027-01-02", "7"]);
+        assert_eq!(take_option(&mut args, "--date").as_deref(), Some("2027-01-02"));
+        assert_eq!(take_option(&mut args, "--event"), None);
+        assert_eq!(args, words(&["list", "7"]));
+        assert_eq!(take_option(&mut words(&["--date"]), "--date"), None);
+    }
+
+    #[test]
+    fn a_file_managers_address_is_a_path() {
+        assert_eq!(path_of("file:///tmp/a%20b.png"), PathBuf::from("/tmp/a b.png"));
+        assert_eq!(path_of("/tmp/a%20b.png"), PathBuf::from("/tmp/a%20b.png"));
     }
 
     #[test]

@@ -17,128 +17,41 @@ use rivet_i18n::t;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-/// Crash reports, kept on this computer and shown once on the next start.
-pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Reader", id: "reader", state: "rivet-reader", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
-
 /// `rivet-reader --help`: each command with what it does, lined up after it.
 fn help() -> String {
     let rows =
         [("rivet-reader", t!("help-open-empty")), ("rivet-reader FILE", t!("help-open-file")), ("rivet-reader mcp", t!("help-mcp")), ("rivet-reader --install-desktop-entry", t!("help-desktop-entry")), ("rivet-reader -h, --help", t!("help-help")), ("rivet-reader -V, --version", t!("help-version"))];
-    let (col, under) = (34, 32);
     let mut out = format!("{}\n\n{}\n", t!("help-title"), t!("help-usage"));
-    for (cmd, what) in rows {
-        let cmd = format!("  {cmd}");
-        // A command too long for the column has its words on the lines under it.
-        let mut lines = what.lines();
-        if cmd.chars().count() < col {
-            out.push_str(&format!("{cmd:<col$}{}\n", lines.next().unwrap_or("")));
-        } else {
-            out.push_str(&cmd);
-            out.push('\n');
-        }
-        for l in lines {
-            out.push_str(&format!("{}{l}\n", " ".repeat(under)));
-        }
-    }
+    out.push_str(&rivet_app::help_rows(&rows, 34, 32));
     out.push('\n');
     out.push_str(t!("help-resume"));
     out
 }
 
-/// The launcher entry and icon, in the user's data folder, running this program.
-fn install_desktop_entry() -> Result<PathBuf, String> {
-    rivet_xdg::install::refuse_dev("a launcher entry")?;
-    let exe = std::env::current_exe().map_err(|e| t!("error-no-program", error = e.to_string()))?;
-    let data = rivet_xdg::places::data_home();
-    let entry = data.join("applications/rivet-reader.desktop");
-    let icon = data.join("icons/hicolor/scalable/apps/rivet-reader.svg");
-    let text = include_str!("../data/rivet-reader.desktop").replace("Exec=rivet-reader", &format!("Exec=\"{}\"", exe.display()));
-    for (p, body) in [(&entry, text.as_str()), (&icon, gui::ICON.desktop())] {
-        if let Some(d) = p.parent() {
-            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-        }
-        std::fs::write(p, body).map_err(|e| t!("error-write", path = p.display().to_string(), error = e.to_string()))?;
-    }
-    let _ = std::process::Command::new("update-desktop-database").arg(data.join("applications")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
-    Ok(entry)
-}
-
-/// A path as it was handed over: a file manager may give an address.
-fn path_of(arg: &str) -> PathBuf {
-    let p = PathBuf::from(arg.strip_prefix("file://").map(rivet_xdg::places::percent_decode).unwrap_or_else(|| arg.to_string()));
-    std::path::absolute(&p).unwrap_or(p)
-}
-
 fn main() -> ExitCode {
-    rivet_i18n::register(&I18N);
     rivet_kit::mem::alloc::setup();
     // Started by the window to read its documents: no window of its own.
     if let Some(code) = rivet_doc::apart::helper() {
         return ExitCode::from(code as u8);
     }
-    let mut args: Vec<String> = std::env::args().skip(1).collect();
-    let mut screenshot = None;
-    if let Some(i) = args.iter().position(|a| a == "--screenshot") {
-        args.remove(i);
-        if i < args.len() {
-            screenshot = Some(PathBuf::from(args.remove(i)));
-        }
-    }
-    // Its tools for AI assistants, with no window.
-    if args.first().map(String::as_str) == Some("mcp") {
-        rivet_xdg::settings::hold();
-        mcp::app().serve();
-        return ExitCode::SUCCESS;
-    }
+    rivet_app::App::with_args("rivet-reader", "Rivet Reader", &gui::ICON, rivet_app::meta!(), parse).help_with(help).words(&I18N).desktop(include_str!("../data/rivet-reader.desktop")).size([1100.0, 780.0], [560.0, 400.0]).shot_size([1100.0, 760.0]).tools(mcp::app).run()
+}
+
+/// The arguments rivet_app doesn't answer: the document to open.
+fn parse(args: Vec<String>) -> Result<rivet_app::Opened, ExitCode> {
     let mut file = None;
     for a in &args {
-        match a.as_str() {
-            "-h" | "--help" | "help" => {
-                println!("{}", help());
-                return ExitCode::SUCCESS;
-            }
-            "-V" | "--version" | "version" => {
-                println!("rivet-reader {}", env!("CARGO_PKG_VERSION"));
-                return ExitCode::SUCCESS;
-            }
-            "--install-desktop-entry" => {
-                return match install_desktop_entry() {
-                    Ok(p) => {
-                        println!("{}", t!("cli-added", path = p.display().to_string()));
-                        ExitCode::SUCCESS
-                    }
-                    Err(e) => {
-                        eprintln!("rivet-reader: {e}");
-                        ExitCode::FAILURE
-                    }
-                };
-            }
-            other if other.starts_with('-') && other.len() > 1 => {
-                eprintln!("rivet-reader: {}", t!("error-unknown-option", option = other));
-                return ExitCode::FAILURE;
-            }
-            other => file = Some(path_of(other)),
+        if a.starts_with('-') && a.len() > 1 {
+            eprintln!("rivet-reader: {}", t!("error-unknown-option", option = a.as_str()));
+            return Err(ExitCode::FAILURE);
         }
+        file = Some(rivet_app::path_of(a));
     }
     // Checks open RIVET_READER_FILE when no file is named.
-    if screenshot.is_some() && file.is_none() {
+    if rivet_app::screenshot_requested() && file.is_none() {
         file = std::env::var_os("RIVET_READER_FILE").map(PathBuf::from);
     }
-    if screenshot.is_none() {
-        rivet_xdg::crash::install(CRASH);
-    }
-    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
-    if screenshot.is_none() {
-        rivet_tools::announce("reader", "rivet-reader", "Rivet Reader", env!("CARGO_PKG_VERSION"), &mcp::tools());
-    }
-    let window = rivet_kit::app::Window { program: "rivet-reader", title: "Rivet Reader", icon: &gui::ICON, size: [1100.0, 780.0], min_size: [560.0, 400.0], shot_size: Some([1100.0, 760.0]), glow: false };
-    match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::DocsApp::new(cc, file, shot.map(|s| s.path)))) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("rivet-reader: {}", t!("error-window", error = e.to_string()));
-            ExitCode::FAILURE
-        }
-    }
+    Ok(Box::new(move |cc, shot| Box::new(gui::DocsApp::new(cc, file, shot.map(|s| s.path)))))
 }
 
 #[cfg(test)]

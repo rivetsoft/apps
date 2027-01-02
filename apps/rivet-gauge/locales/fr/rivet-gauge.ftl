@@ -13,7 +13,7 @@ help-pages =
     pause ou changer leur priorité, en liste ou en arbre), Ressources (processeur, mémoire,
     disques, réseau et graphismes sur la dernière minute), Systèmes de fichiers (l’espace de chacun) et Apps au démarrage.
 cli-added = { $path } ajouté
-cli-unknown-option = option inconnue { $option }
+error-unknown-option = option inconnue { $option }
 heading-this-computer = Cet ordinateur
 section-processes = Processus
 section-resources = Ressources

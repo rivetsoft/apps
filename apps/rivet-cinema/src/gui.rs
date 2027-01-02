@@ -1839,7 +1839,7 @@ impl eframe::App for PlayApp {
         self.look.set_style(self.settings.look.style);
         let choice = self.settings.look.choice();
         self.look.frame(&ctx, &choice, live);
-        rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
+        rivet_look::crash::show_unseen(&ctx, rivet_app::crash());
         let accent = self.look.accent(&choice);
         let appmenu = self.appmenu.clone();
         appmenu.keys(&ctx);

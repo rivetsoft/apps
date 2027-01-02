@@ -13,7 +13,7 @@ help-desktop-entry = Adicionar o Rivet Disk Jockey ao lançador de aplicativos d
 help-mcp = Oferecer as ferramentas a assistentes de IA pela entrada e saída padrão
 help-version = Mostrar a versão
 cli-added = { $path } adicionado
-cli-unknown-option = opção desconhecida { $option }
+error-unknown-option = opção desconhecida { $option }
 
 ## Menus, tooltips and keys
 
