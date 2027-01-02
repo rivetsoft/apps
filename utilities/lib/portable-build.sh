@@ -26,7 +26,7 @@ if [ ! -e "$libs/libxkbcommon.so" ]; then
     ln -sf libxkbcommon.so.0 "$libs/libxkbcommon.so"
 fi
 echo "Linking $pkg for glibc $link ($target) with $($CARGO_ZIGBUILD_ZIG_PATH version)"
-RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-L native=$libs" cargo zigbuild --profile dist --locked --target "$target" -p "$pkg"
+RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-L native=$libs" cargo zigbuild --profile dist --locked --target "$target" ${RIVET_KEEP_GOING:+--keep-going} -p "$pkg"
 bin=$("$ROOT/utilities/lib/portable-bin.sh")
 [ -x "$bin" ] || { echo "expected $bin" >&2; exit 1; }
 "$ROOT/utilities/lib/check-glibc.sh" --max "$GLIBC_MAX_VERSION" "$bin"

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, ci/shared-portable]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -35,6 +35,14 @@ jobs:
       # they start with escape codes, and a failure on a self-hosted runner came out with no text.
       CARGO_TERM_COLOR: never
     steps:
+      # A full disk looks like a broken build, so it's said before anything is built.
+      - name: Room on the runner's disk
+        if: runner.environment != 'github-hosted'
+        run: |
+          free=$(df -BG --output=avail "$HOME" | tail -n 1 | tr -dc 0-9)
+          echo "$free GB free"
+          [ "$free" -ge 15 ] || { echo "::error title=The runner's disk is nearly full::$RUNNER_NAME has $free GB free and a build needs about 15. Nothing is wrong with the code: clear space there, then run this job again."; exit 1; }
+
       - uses: actions/checkout@v4
 
       - name: Keep the target folder between runs
@@ -171,8 +179,11 @@ jobs:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || (github.event_name == 'push' && github.ref_type == 'branch' && github.event.before || '') }}
           PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
           # Every app in ALL_APPS (utilities/lib/apps.sh) but Softcore, which has no AppImage (its
-          # release is checked in release.yml); Rivet Manager's catalog test checks that list.
-          PORTABLE: files notes edit terminal ftp snip shell vice calendar color fetch longshot reader cinema greeter mail tui build manager
+          # release is checked in release.yml); Rivet Manager's catalog test checks that list. The
+          # slowest to build come first, so each job starts with them.
+          PORTABLE: shell edit files reader terminal notes mail cinema longshot ftp calendar greeter manager vice snip color tui build fetch
+          # How many apps one job takes at most (portable-release, below).
+          PER_JOB: 4
         run: |
           set -eu
           . utilities/lib/apps.sh
@@ -201,12 +212,29 @@ jobs:
           say freebsd "$(changed manager $ctl $gaugectl $shell crates/rivet-meter)"
           app_select build
           tools="$(app_paths) utilities rivet.toml"
-          list=
-          for app in $PORTABLE; do
-            # shellcheck disable=SC2086
-            [ "$(changed "$app" $tools)" = true ] && list="$list${list:+,}\"$app\""
+          # The jobs: {"apps": what it checks, "deps": the apps whose crates it compiles first,
+          # "glibc": what they're linked for}. Apps linked for different glibc versions can't share
+          # compiled crates, so they're never in one job. Outside pull requests each job compiles
+          # every app's crates when there's no cache yet, so whichever saves it saves a whole one.
+          jobs=
+          for glibc in 2.31 2.33; do
+            all= list= n=0
+            for app in $PORTABLE; do
+              app_select "$app"
+              [ "${LINK_GLIBC:-2.31}" = "$glibc" ] || continue
+              all="$all${all:+ }$app"
+              # shellcheck disable=SC2086
+              if [ "$(changed "$app" $tools)" = true ]; then list="$list${list:+ }$app" n=$((n + 1)); fi
+            done
+            of=$(((n + PER_JOB - 1) / PER_JOB))
+            for job in $(seq "$of"); do
+              # Dealt out like cards, so the slow ones are spread over the jobs.
+              apps=$(echo "$list" | tr ' ' '\n' | awk -v job="$job" -v of="$of" '(NR - 1) % of == job - 1' | paste -sd' ')
+              deps=$all
+              jobs="$jobs${jobs:+,}{\"apps\":\"$apps\",\"deps\":\"$deps\",\"glibc\":\"$glibc\"}"
+            done
           done
-          say portable "[$list]"
+          say portable "[$jobs]"
 
   # Softcore, the compositor: built, tested and linted on its own, beside the workspace job, so
   # the compositor's libraries and Smithay's build never slow that one down.
@@ -219,6 +247,14 @@ jobs:
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
+      # A full disk looks like a broken build, so it's said before anything is built.
+      - name: Room on the runner's disk
+        if: runner.environment != 'github-hosted'
+        run: |
+          free=$(df -BG --output=avail "$HOME" | tail -n 1 | tr -dc 0-9)
+          echo "$free GB free"
+          [ "$free" -ge 15 ] || { echo "::error title=The runner's disk is nearly full::$RUNNER_NAME has $free GB free and a build needs about 15. Nothing is wrong with the code: clear space there, then run this job again."; exit 1; }
+
       - uses: actions/checkout@v4
 
       - name: Keep the target folder between runs
@@ -333,27 +369,31 @@ jobs:
   # Release artifacts are linked with Zig against glibc 2.31 and smoked on
   # Ubuntu 22.04 (glibc 2.35). A binary that picked up GLIBC_2.43 from a newer
   # host libm, or a library that won't link for that glibc, fails here: every
-  # app's AppImage is built and started, as its release would be.
+  # app's AppImage and archive is built, started and installed, as its release would be.
+  # A job takes up to PER_JOB apps, so the crates they share are compiled once and their last,
+  # one-processor build step runs side by side. Each app is still built by a command of its own, as
+  # its release is, and one that fails is named without stopping the others
+  # (utilities/lib/portable-check.sh; docs/releasing.md).
   portable-release:
-    name: Portable release (${{ matrix.app }})
+    name: Portable release (${{ matrix.job.apps }})
     needs: changes
     if: needs.changes.outputs.portable != '[]'
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        # The apps the changes job lists (PORTABLE there, all of them outside pull requests).
-        app: ${{ fromJSON(needs.changes.outputs.portable) }}
+        job: ${{ fromJSON(needs.changes.outputs.portable) }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
+        id: cache
         with:
-          key: portable
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          key: portable-glibc-${{ matrix.job.glibc }}
+          save-if: true
 
       - name: Cache Zig and bundled library packages
         uses: actions/cache@v4
@@ -371,63 +411,13 @@ jobs:
           cargo install --locked --debug --path apps/rivet-build --root "$RUNNER_TEMP/rivet-build"
           echo "$RUNNER_TEMP/rivet-build/bin" >> "$GITHUB_PATH"
 
-      - name: Check the app is listed everywhere the release needs it
-        run: |
-          . utilities/lib/apps.sh
-          case " $ALL_APPS " in *" ${{ matrix.app }} "*) ;; *) echo "::error::${{ matrix.app }} isn't in ALL_APPS"; exit 1 ;; esac
+      - name: Compile the crates the apps share
+        run: utilities/lib/portable-check.sh deps ${{ steps.cache.outputs.cache-hit == 'true' && matrix.job.apps || matrix.job.deps }}
 
       # Rivet's Google client for Calendar and Mail, only on this repository's own pushes and runs by
       # hand: pull requests build without it.
-      - name: Build the AppImage (portable binary, bundled keyboard libraries, glibc check)
+      - name: Build, start and install each app
         env:
           RIVET_GOOGLE_CLIENT_ID: ${{ github.repository == 'rivetsoft/apps' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && secrets.RIVET_GOOGLE_CLIENT_ID || '' }}
           RIVET_GOOGLE_CLIENT_SECRET: ${{ github.repository == 'rivetsoft/apps' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && secrets.RIVET_GOOGLE_CLIENT_SECRET || '' }}
-        run: rivet-build bundle ${{ matrix.app }} --format appimage
-
-      - name: Smoke-test on this glibc
-        env:
-          RIVET_GOOGLE_CLIENT_ID: ${{ github.repository == 'rivetsoft/apps' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && secrets.RIVET_GOOGLE_CLIENT_ID || '' }}
-        run: |
-          set -eu
-          . utilities/lib/apps.sh
-          app_select ${{ matrix.app }}
-          bin=$(RIVET_PKG=$PKG RIVET_BIN=$BIN rivet-build portable-bin)
-          rivet-build check-glibc --max 2.35 "$bin"
-          "$bin" --version | grep -q "$(app_version)"
-          # Calendar and Mail sign in to Google with Rivet's client, built in from the repository's secrets.
-          case ${{ matrix.app }} in calendar|mail) [ -z "$RIVET_GOOGLE_CLIENT_ID" ] || grep -qaF "$RIVET_GOOGLE_CLIENT_ID" "$bin" || { echo "::error::the build has no Google client ID"; exit 1; } ;; esac
-          image=$(echo dist/*-"$(app_version)"-x86_64.AppImage)
-          # No FUSE on the runner: unpack the payload and run it.
-          APPIMAGE_EXTRACT_AND_RUN=1 "$image" --version | grep -q "$(app_version)"
-
-      # Rivet Greeter as a person installs it: its install.sh as root, the folder --setup makes,
-      # a wallpaper left with sync, the login screen drawn, and --uninstall.
-      - name: Rivet Greeter end to end
-        if: matrix.app == 'greeter'
-        run: |
-          set -eu
-          . utilities/lib/apps.sh
-          app_select greeter
-          sh utilities/lib/greeter-e2e.sh "$(RIVET_PKG=$PKG RIVET_BIN=$BIN rivet-build portable-bin)"
-
-      # Rivet Reader draws PDFs with PDFium, which its AppImage carries beside the program
-      # (BUNDLE=pdfium in utilities/lib/apps.sh): it's there, with its licenses, and loads here.
-      - name: Rivet Reader carries PDFium
-        if: matrix.app == 'reader'
-        run: |
-          set -eu
-          image=$(echo "$GITHUB_WORKSPACE"/dist/Rivet_Reader-*.AppImage)
-          cd "$RUNNER_TEMP"
-          "$image" --appimage-extract >/dev/null
-          test -s squashfs-root/usr/lib/rivet-reader/libpdfium.so
-          test -s squashfs-root/usr/share/licenses/rivet-reader/pdfium/pdfium-binaries.txt
-          python3 -c 'import ctypes, sys; ctypes.CDLL(sys.argv[1]).FPDF_InitLibrary()' squashfs-root/usr/lib/rivet-reader/libpdfium.so
-
-      - name: Rivet Files' own checks
-        if: matrix.app == 'files'
-        run: |
-          bin=$(rivet-build portable-bin)
-          "$bin" --help | grep -q -- '--measure'
-          "$bin" --help | grep -q -- '--bench'
-          "$bin" --bench "$GITHUB_WORKSPACE"
-          APPIMAGE_EXTRACT_AND_RUN=1 dist/Rivet_Files-*.AppImage --help | grep -q -- '--export-icons'
+        run: utilities/lib/portable-check.sh ${{ matrix.job.apps }}
