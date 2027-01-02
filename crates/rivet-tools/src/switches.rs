@@ -1,7 +1,7 @@
 //! The person's AI Tools switches for one app, kept in that app's own settings file
 //! (`rivet_xdg::settings`) under [KEYS]: whether AI tools may use the app at all, whether a
 //! change waits for the person's OK, and the tools turned off one by one. The app's Preferences
-//! change them (`rivet_look::prefs::tools`); its tool server, rivetctl and a Rivet's computer
+//! change them (`rivet_look::prefs::tools`); its tool server, rivet-tui and a Rivet's computer
 //! read them on every call, so a switch counts at once, with no restart.
 
 use crate::Effect;
@@ -55,7 +55,7 @@ impl Switches {
     }
 
     /// The switches in the settings file at `path`, for a program whose file isn't its own name's
-    /// (rivetctl's own tools are in Rivet Manager's).
+    /// (rivet-tui's own tools are in Rivet Manager's).
     pub fn read(path: &std::path::Path) -> Switches {
         Switches::from_file(&rivet_xdg::settings::Settings::read(path))
     }

@@ -45,7 +45,7 @@ jobs:
       - name: Changelog fragments
         run: sh utilities/lib/changes-test.sh
 
-      # Each app's rust-version is what Rivet Manager, rivetctl and the Fedora specs hold a
+      # Each app's rust-version is what Rivet Manager, rivet-tui and the Fedora specs hold a
       # build from source to, so a crate update that needs a newer Rust has to raise it.
       - name: Crates need no newer Rust than the apps say
         run: python3 utilities/lib/msrv-check.py
@@ -123,8 +123,8 @@ jobs:
           python3 utilities/lib/new-app.py scaffoldcheck --line "Checks that a new app builds."
           cargo clippy -p rivet-scaffoldcheck --all-targets -- -D warnings
           cargo test -p rivet-scaffoldcheck -p rivet-install every_released_app_is_known
-          cargo test -p rivet-cli manifests_match_the_release_scripts
-          cargo run -q -p rivet-cli -- check scaffoldcheck
+          cargo test -p rivet-build manifests_match_the_release_scripts
+          cargo run -q -p rivet-build -- check scaffoldcheck
           RIVET_SHOT_SIZE=1280x800 cargo run -q -p rivet-scaffoldcheck -- --screenshot /tmp/scaffold.png
           test -s /tmp/scaffold.png
           python3 utilities/lib/new-app.py scaffoldcheck --remove
@@ -144,7 +144,7 @@ jobs:
   # What changed, so the jobs that build one app run only when something
   # they're built from did: the app's folder, every crate it uses all the way down and the
   # workspace's Cargo.toml and Cargo.lock (app_paths in utilities/lib/apps.sh), and this workflow.
-  # A portable release is also built with the rivet command and utilities/, so a change to either
+  # A portable release is also built with the rivet-build command and utilities/, so a change to either
   # builds them all. Only pull requests are filtered, but Softcore, as before, is also left out of
   # pushes to main that don't touch it. Every other run checks everything.
   # It runs on the fast runner too: it takes seconds, and every other job but Build and test
@@ -167,7 +167,7 @@ jobs:
           PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
           # Every app in ALL_APPS (utilities/lib/apps.sh) but Softcore, which has no AppImage (its
           # release is checked in release.yml); Rivet Manager's catalog test checks that list.
-          PORTABLE: files notes edit terminal ftp snip shell vice calendar color fetch longshot reader cinema greeter mail rivetctl cli manager
+          PORTABLE: files notes edit terminal ftp snip shell vice calendar color fetch longshot reader cinema greeter mail tui build manager
         run: |
           set -eu
           . utilities/lib/apps.sh
@@ -186,7 +186,7 @@ jobs:
           say() { echo "$1=$2" | tee -a "$GITHUB_OUTPUT"; }
           say softcore "$(changed softcore utilities/lib/freebsd-sysroot.sh)"
           [ "$PULL_REQUEST" = true ] || base=
-          app_select rivetctl
+          app_select tui
           ctl=$(app_paths)
           app_select gaugectl
           gaugectl=$(app_paths)
@@ -194,7 +194,7 @@ jobs:
           shell=$(app_paths)
           # shellcheck disable=SC2086
           say freebsd "$(changed manager $ctl $gaugectl $shell crates/rivet-meter)"
-          app_select cli
+          app_select build
           tools="$(app_paths) utilities rivet.toml"
           list=
           for app in $PORTABLE; do
@@ -250,7 +250,7 @@ jobs:
       - name: Lint (clippy)
         run: cargo clippy --locked -p softcore -p softcore-settings --all-targets -- -D warnings
 
-  # A Linux-only call in Rivet Manager, rivetctl, Rivet Shell or a crate they use would otherwise
+  # A Linux-only call in Rivet Manager, rivet-tui, Rivet Shell or a crate they use would otherwise
   # first fail a release's FreeBSD download: freebsd.yml's VM runs only nightly. Type checking for
   # the target needs no VM; Shell's build scripts ask pkg-config for Wayland and xkbcommon, which
   # this system's copies answer (nothing is linked). The other apps are left to the nightly run.
@@ -274,8 +274,8 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - name: Check Rivet Manager and rivetctl for FreeBSD
-        run: cargo check --locked -p rivet-install -p rivet-manager -p rivetctl --target x86_64-unknown-freebsd
+      - name: Check Rivet Manager and rivet-tui for FreeBSD
+        run: cargo check --locked -p rivet-install -p rivet-manager -p rivet-tui --target x86_64-unknown-freebsd
 
       - name: Lint rivet-meter and gaugectl for FreeBSD
         run: cargo clippy --locked -p rivet-meter -p gaugectl --all-targets --target x86_64-unknown-freebsd -- -D warnings
@@ -360,11 +360,11 @@ jobs:
         timeout-minutes: 10
         run: sh utilities/lib/ci-apt.sh binutils squashfs-tools curl ca-certificates xz-utils shared-mime-info librsvg2-bin libpam0g-dev libxkbcommon-dev
 
-      # The rivet command (apps/rivet-cli; docs/cli.md), which runs the steps below.
-      - name: Install the rivet command
+      # The rivet-build command (apps/rivet-build; docs/cli.md), which runs the steps below.
+      - name: Install the rivet-build command
         run: |
-          cargo install --locked --debug --path apps/rivet-cli --root "$RUNNER_TEMP/rivet-cli"
-          echo "$RUNNER_TEMP/rivet-cli/bin" >> "$GITHUB_PATH"
+          cargo install --locked --debug --path apps/rivet-build --root "$RUNNER_TEMP/rivet-build"
+          echo "$RUNNER_TEMP/rivet-build/bin" >> "$GITHUB_PATH"
 
       - name: Check the app is listed everywhere the release needs it
         run: |
@@ -377,7 +377,7 @@ jobs:
         env:
           RIVET_GOOGLE_CLIENT_ID: ${{ github.repository == 'rivetsoft/apps' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && secrets.RIVET_GOOGLE_CLIENT_ID || '' }}
           RIVET_GOOGLE_CLIENT_SECRET: ${{ github.repository == 'rivetsoft/apps' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && secrets.RIVET_GOOGLE_CLIENT_SECRET || '' }}
-        run: rivet bundle ${{ matrix.app }} --format appimage
+        run: rivet-build bundle ${{ matrix.app }} --format appimage
 
       - name: Smoke-test on this glibc
         env:
@@ -386,8 +386,8 @@ jobs:
           set -eu
           . utilities/lib/apps.sh
           app_select ${{ matrix.app }}
-          bin=$(RIVET_PKG=$PKG RIVET_BIN=$BIN rivet portable-bin)
-          rivet check-glibc --max 2.35 "$bin"
+          bin=$(RIVET_PKG=$PKG RIVET_BIN=$BIN rivet-build portable-bin)
+          rivet-build check-glibc --max 2.35 "$bin"
           "$bin" --version | grep -q "$(app_version)"
           # Calendar and Mail sign in to Google with Rivet's client, built in from the repository's secrets.
           case ${{ matrix.app }} in calendar|mail) [ -z "$RIVET_GOOGLE_CLIENT_ID" ] || grep -qaF "$RIVET_GOOGLE_CLIENT_ID" "$bin" || { echo "::error::the build has no Google client ID"; exit 1; } ;; esac
@@ -403,7 +403,7 @@ jobs:
           set -eu
           . utilities/lib/apps.sh
           app_select greeter
-          sh utilities/lib/greeter-e2e.sh "$(RIVET_PKG=$PKG RIVET_BIN=$BIN rivet portable-bin)"
+          sh utilities/lib/greeter-e2e.sh "$(RIVET_PKG=$PKG RIVET_BIN=$BIN rivet-build portable-bin)"
 
       # Rivet Reader draws PDFs with PDFium, which its AppImage carries beside the program
       # (BUNDLE=pdfium in utilities/lib/apps.sh): it's there, with its licenses, and loads here.
@@ -421,7 +421,7 @@ jobs:
       - name: Rivet Files' own checks
         if: matrix.app == 'files'
         run: |
-          bin=$(rivet portable-bin)
+          bin=$(rivet-build portable-bin)
           "$bin" --help | grep -q -- '--measure'
           "$bin" --help | grep -q -- '--bench'
           "$bin" --bench "$GITHUB_WORKSPACE"

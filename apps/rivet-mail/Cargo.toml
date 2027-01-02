@@ -28,7 +28,7 @@ serde_json = "1.0.154"
 # Pictures in messages, shown when asked for.
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 
-# What the rivet command knows about this app (docs/cli.md).
+# What the rivet-build command knows about this app (docs/cli.md).
 [package.metadata.rivet]
 id = "mail"
 name = "Rivet Mail"
@@ -43,7 +43,7 @@ screenshots = "app-screenshots"
 tools = true
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run
-# rivet copy sync (docs/copy.md).
+# rivet-build copy sync (docs/copy.md).
 [package.metadata.rivet.copy]
 headline = "Your unread mail, now available offline."
 line = "Google, Microsoft and IMAP accounts as conversations, kept on this computer so they read with no connection. Pictures from the internet wait until you ask, trackers are dropped, and newsletters get a view of their own."

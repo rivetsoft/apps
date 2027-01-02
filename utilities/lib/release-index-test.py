@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the index of releases Rivet Manager and rivetctl read: what goes in it.
+"""Tests for the index of releases Rivet Manager and rivet-tui read: what goes in it.
 Run: python3 utilities/lib/release-index-test.py"""
 import datetime
 import json

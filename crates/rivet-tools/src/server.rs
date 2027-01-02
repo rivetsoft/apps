@@ -1,13 +1,13 @@
 //! The Model Context Protocol over standard input and output, written from the specification
 //! (modelcontextprotocol.io): JSON-RPC 2.0 messages, one per line, with `initialize`, `ping`,
 //! `tools/list` and `tools/call`. Nothing but those messages goes to standard output. Every app's
-//! `PROGRAM mcp` and `rivetctl mcp` answer through [serve], so they speak it the same way, with
+//! `PROGRAM mcp` and `rivet-tui mcp` answer through [serve], so they speak it the same way, with
 //! the same errors.
 //!
 //! A call that needs the person's OK asks the assistant's program for it with MCP's
 //! elicitation (`elicitation/create`), when that program said in `initialize` that it can ask.
 //! A program that can't gets a refusal saying why. A controller that asked the person itself
-//! (rivetctl), or that answers for a computer of the Rivet's own, runs the tool server with
+//! (rivet-tui), or that answers for a computer of the Rivet's own, runs the tool server with
 //! [ASKED] set, and nothing is asked again.
 
 use std::collections::VecDeque;

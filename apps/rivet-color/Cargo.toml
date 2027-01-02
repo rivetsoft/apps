@@ -30,7 +30,7 @@ smithay-client-toolkit = { version = "0.20", default-features = false, features 
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client"] }
 
-# What the rivet command knows about this app (docs/cli.md).
+# What the rivet-build command knows about this app (docs/cli.md).
 [package.metadata.rivet]
 id = "color"
 name = "Rivet Color"
@@ -45,7 +45,7 @@ i18n = true
 screenshots = "app-screenshots"
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run
-# rivet copy sync (docs/copy.md).
+# rivet-build copy sync (docs/copy.md).
 [package.metadata.rivet.copy]
 headline = "Grab that hue."
 line = "Pick a color from anywhere on the screen with a loupe and it's copied, in hex, RGB, HSL or OKLCH. Then see its shades, what goes with it and how readable it is, and keep it in a palette."

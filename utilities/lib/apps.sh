@@ -9,7 +9,7 @@
 # its desktop file and icon in data/) and DESKTOP (the desktop file the archive and AppImage carry).
 # Rivet Files keeps plain vX.Y.Z tags so its downloads and AUR packages carry on.
 # Rivet Manager reads the same names from the catalog of apps (docs/catalog.md, made from each
-# app's Cargo.toml by `rivet catalog`), and a test checks that it lists every app here: change
+# app's Cargo.toml by `rivet-build catalog`), and a test checks that it lists every app here: change
 # both together.
 
 # Every app that is released, in the order the release commands go through them. An app with
@@ -17,7 +17,7 @@
 # Welcome doesn't offer it, and `release` and `bump` refuse it even when it's named: releasing it
 # takes removing HOLD=1 from its line. A held app also gets no nightly edge build unless it has
 # EDGE_WHILE_HELD=1 too. See docs/releasing.md.
-ALL_APPS="files notes edit terminal ftp snip shell softcore vice calendar color fetch icons cursors longshot reader cinema greeter mail contacts bookmarks recap rivetctl cli riveting manager calc gauge gaugectl diskjockey lockbox"
+ALL_APPS="files notes edit terminal ftp snip shell softcore vice calendar color fetch icons cursors longshot reader cinema greeter mail contacts bookmarks recap tui build riveting manager calc gauge gaugectl diskjockey lockbox"
 
 app_select() {
     # STABLE=1: published as a full release, not a pre-release (Rivet Welcome badges
@@ -35,13 +35,17 @@ app_select() {
     COMPOSITOR=
     # SYSTEM=1: installed for everyone, as root, by the install.sh in its archive (Rivet Greeter:
     # greetd runs it as its own user, which can't reach anyone's ~/.local/bin). Its release is the
-    # archive alone, with no AppImage and no edge build, and Rivet Manager and rivetctl don't
+    # archive alone, with no AppImage and no edge build, and Rivet Manager and rivet-tui don't
     # install it.
     SYSTEM=
     # Libraries the release carries beside the program (pdfium: utilities/lib/pdfium.sh).
     BUNDLE=
     # OLD_NAME=rivet-welcome: the name it had before (its program, archives and tags), kept working.
+    # OLD_BIN: its program then, when that wasn't the same name (Rivet Build's was `rivet`).
+    # OLD_TITLE: what it was called then, for the notes of the release under its old tag.
     OLD_NAME=
+    OLD_BIN=
+    OLD_TITLE=
     # NO_FREEBSD=1: its release gets no FreeBSD download (utilities/lib/freebsd-release.sh makes
     # one for every other app; `freebsd = false` in its Cargo.toml's release table, or no FreeBSD
     # in its runs-on). Recap doesn't build there, and Greeter's setup doesn't find FreeBSD's
@@ -61,7 +65,7 @@ app_select() {
         # Rivet Welcome before it was renamed: its old tags and archives are rivet-welcome (OLD_NAME), and each
         # release makes one of those too, for a Rivet Welcome to update itself into Rivet Manager.
         manager | rivet-manager | welcome | rivet-welcome)
-            APP_ID=manager TITLE="Rivet Manager" OLD_NAME=rivet-welcome STABLE=1 ;;
+            APP_ID=manager TITLE="Rivet Manager" OLD_NAME=rivet-welcome OLD_TITLE="Rivet Welcome" STABLE=1 ;;
         snip | rivet-snip)
             APP_ID=snip TITLE="Rivet Snip" ;;
         shell | rivet-shell)
@@ -109,10 +113,13 @@ app_select() {
         # hand-off has run on real logins (docs/keyring.md).
         lockbox | rivet-lockbox)
             APP_ID=lockbox TITLE="Rivet Lockbox" SYSTEM=1 NO_FREEBSD=1 ;;
-        rivetctl | ctl)
-            APP_ID=rivetctl TITLE=rivetctl STABLE=1 ;;
-        cli | rivet-cli)
-            APP_ID=cli TITLE="Rivet CLI" ;;
+        # rivetctl before it was renamed: each release makes one under rivetctl's tag too, for a
+        # rivetctl to update itself into it, and `rivetctl` goes on running it.
+        tui | rivet-tui | ctl | rivetctl)
+            APP_ID=tui TITLE="Rivet Manager TUI" OLD_NAME=rivetctl OLD_BIN=rivetctl OLD_TITLE=rivetctl STABLE=1 ;;
+        # Rivet CLI before it was renamed, whose program was `rivet`.
+        build | rivet-build | cli | rivet-cli)
+            APP_ID=build TITLE="Rivet Build" OLD_NAME=rivet-cli OLD_BIN=rivet OLD_TITLE="Rivet CLI" ;;
         riveting)
             APP_ID=riveting TITLE="Riveting" HOLD=1 ;;
         *)
@@ -121,15 +128,9 @@ app_select() {
     esac
     # The rest follow from the name: apps/rivet-notes, package and program rivet-notes,
     # tags rivet-notes-vX.Y.Z, archives rivet-notes-X.Y.Z-ARCH-linux.tar.gz.
-    # rivetctl is its own name everywhere: apps/rivetctl, tags rivetctl-vX.Y.Z.
-    if [ "$APP_ID" = rivetctl ]; then
-        PKG=rivetctl BIN=rivetctl DIST_NAME=rivetctl TAG_PREFIX=rivetctl-v
-    elif [ "$APP_ID" = gaugectl ]; then
-        # Rivet Gauge for the terminal, named as rivetctl is.
+    if [ "$APP_ID" = gaugectl ]; then
+        # Rivet Gauge for the terminal, its own name everywhere: apps/gaugectl, tags gaugectl-vX.Y.Z.
         PKG=gaugectl BIN=gaugectl DIST_NAME=gaugectl TAG_PREFIX=gaugectl-v
-    elif [ "$APP_ID" = cli ]; then
-        # The rivet command: its program is `rivet`, which was Rivet Files' until 0.13.0.
-        PKG=rivet-cli BIN=rivet DIST_NAME=rivet-cli TAG_PREFIX=rivet-cli-v
     elif [ "$APP_ID" = riveting ]; then
         # This program is `riveting`, not `rivet-riveting`.
         PKG=riveting BIN=riveting DIST_NAME=riveting TAG_PREFIX=riveting-v
@@ -149,7 +150,6 @@ app_select() {
         [ "$APP_ID" = fetch ] || BIN=rivet-$APP_ID
     fi
     APP=apps/rivet-$APP_ID
-    [ "$APP_ID" = rivetctl ] && APP=apps/rivetctl
     [ "$APP_ID" = gaugectl ] && APP=apps/gaugectl
     [ "$APP_ID" = riveting ] && APP=apps/riveting
     [ "$APP_ID" = softcore ] && APP=apps/softcore
@@ -160,16 +160,23 @@ app_select() {
     [ "$APP_ID" = shell ] && DESKTOP=rivet-shell-settings.desktop
     # A daemon started with the session: no launcher entry.
     [ "$APP_ID" = lockbox ] && DESKTOP=
-    # A program for the terminal (rivetfetch, rivetctl, gaugectl) gets no launcher entry when installed,
+    # A program for the terminal (rivetfetch, rivet-tui, gaugectl) gets no launcher entry when installed,
     # and neither does the login screen (greetd starts Rivet Greeter) or the keyring (the session does).
     LAUNCHER=1
-    case "$APP_ID" in fetch | icons | cursors | greeter | rivetctl | gaugectl | cli | softcore | lockbox) LAUNCHER= ;; esac
+    case "$APP_ID" in fetch | icons | cursors | greeter | tui | gaugectl | build | softcore | lockbox) LAUNCHER= ;; esac
     # The glibc the release program is linked for. Rivet Shell and Rivet Greeter link
     # libxkbcommon themselves (their keyboard handling, rivet-lockscreen's for the greeter), and Ubuntu 22.04's libxkbcommon needs glibc 2.33; the others load it
     # at run time and keep 2.31 (ensure-zigbuild.sh). Both run on Ubuntu 22.04 and Debian 12.
     LINK_GLIBC=
     case "$APP_ID" in shell | greeter) LINK_GLIBC=2.33 ;; esac
     return 0
+}
+
+# The selected app's package in a packaging folder (package_name packaging/arch): its own name,
+# or for a renamed app with no release under the new name yet, the one it had before, which its
+# package keeps until that release.
+package_name() {
+    if [ -n "$OLD_NAME" ] && [ ! -d "$1/$DIST_NAME" ] && [ -d "$1/$OLD_NAME" ]; then echo "$OLD_NAME"; else echo "$DIST_NAME"; fi
 }
 
 # The app a release tag belongs to: "rivet-notes-v0.4.1" -> notes, "v0.10.0" -> files.
@@ -223,7 +230,7 @@ stage_files() {
     if [ -n "$SYSTEM" ]; then
         cp "$APP/install.sh" "$1/install.sh"
     else
-        sed "s/@BIN@/$BIN/g; s/@TITLE@/$TITLE/g; s/@LAUNCHER@/$LAUNCHER/g" utilities/lib/install-app.sh > "$1/install.sh"
+        sed "s/@BIN@/$BIN/g; s/@TITLE@/$TITLE/g; s/@LAUNCHER@/$LAUNCHER/g; s/@OLD_BIN@/$OLD_BIN/g" utilities/lib/install-app.sh > "$1/install.sh"
     fi
     chmod +x "$1/install.sh"
 }

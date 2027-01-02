@@ -4245,6 +4245,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-build"
+version = "0.4.0"
+dependencies = [
+ "image",
+ "serde",
+ "serde_json",
+ "sha2",
+ "toml",
+]
+
+[[package]]
 name = "rivet-cal"
 version = "0.1.0"
 dependencies = [
@@ -4333,17 +4344,6 @@ dependencies = [
  "rivet-menu",
  "rivet-xdg",
  "zbus",
-]
-
-[[package]]
-name = "rivet-cli"
-version = "0.4.0"
-dependencies = [
- "image",
- "serde",
- "serde_json",
- "sha2",
- "toml",
 ]
 
 [[package]]
@@ -5083,6 +5083,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-tui"
+version = "0.11.0"
+dependencies = [
+ "libc",
+ "ratatui",
+ "rivet-install",
+ "rivet-tools",
+ "rivet-xdg",
+ "serde_json",
+]
+
+[[package]]
 name = "rivet-usage"
 version = "0.1.0"
 dependencies = [
@@ -5112,18 +5124,6 @@ dependencies = [
  "libc",
  "rivet-i18n",
  "zbus",
-]
-
-[[package]]
-name = "rivetctl"
-version = "0.11.0"
-dependencies = [
- "libc",
- "ratatui",
- "rivet-install",
- "rivet-tools",
- "rivet-xdg",
- "serde_json",
 ]
 
 [[package]]

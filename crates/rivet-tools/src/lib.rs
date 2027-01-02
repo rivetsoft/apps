@@ -4,7 +4,7 @@
 //! serves them over the Model Context Protocol on standard input and output as `PROGRAM mcp`
 //! ([server]), named `APP_NAME` (`notes_search`), with the person's switches from the app's
 //! Preferences applied ([Switches]) and the person's OK asked for before a change where it's
-//! needed. A controller (rivetctl, a Rivet's computer) lists and calls the apps' tools through
+//! needed. A controller (rivet-tui, a Rivet's computer) lists and calls the apps' tools through
 //! [client]. Design and rules: docs/app-tools.md.
 
 use serde_json::{Value, json};
@@ -107,7 +107,7 @@ impl Tool {
 }
 
 /// A tool's name as assistants see it: the app's id, then the tool's own name (`notes_search`).
-/// A controller with no app of its own (rivetctl's own tools) passes an empty id.
+/// A controller with no app of its own (rivet-tui's own tools) passes an empty id.
 pub fn full_name(app: &str, tool: &str) -> String {
     if app.is_empty() { tool.to_string() } else { format!("{app}_{tool}") }
 }

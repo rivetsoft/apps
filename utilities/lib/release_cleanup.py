@@ -5,7 +5,7 @@
       Removes the downloads from releases that are both older than 6 months and not among their
       app's 6 newest. Tags, source archives and notes stay.
   utilities/rivet-dev yank APP VERSION [--fixed X] [--dry-run]
-      Marks a release "don't use" and holds it in the catalog, so Rivet Manager and rivetctl
+      Marks a release "don't use" and holds it in the catalog, so Rivet Manager and rivet-tui
       never offer it.
 
 Both talk to GitHub through gh.
@@ -24,8 +24,15 @@ ROOT = Path(__file__).resolve().parents[2]
 REPO = "rivetsoft/apps"
 KEEP_NEWEST = 6
 KEEP_MONTHS = 6
-# Rivet Welcome updates itself into Rivet Manager through these.
-BRIDGE_PREFIX = "rivet-welcome-v"
+# Tags under an app's name from before a rename: its releases then, and the ones each release
+# since makes there for the old program to update itself through (Rivet Welcome into Rivet
+# Manager, rivetctl into Rivet Manager TUI, Rivet CLI into Rivet Build).
+BRIDGE_PREFIXES = ("rivet-welcome-v", "rivetctl-v", "rivet-cli-v")
+BRIDGE_OF = {"manager": "rivet-welcome-v", "tui": "rivetctl-v", "build": "rivet-cli-v"}
+
+
+def is_bridge(tag):
+    return tag.startswith(BRIDGE_PREFIXES)
 # Rolling releases that are no app's versions: never touched.
 ROLLING = {"catalog", "arch", "obs"}
 PRUNED_MARK = "_This release is out of date, so its downloads were removed."
@@ -65,7 +72,7 @@ def apps(root=ROOT):
     out = {}
     for a in catalog["apps"]:
         prefix = a["tag_prefix"]
-        if not re.fullmatch(r"v|[a-z0-9]+(?:-[a-z0-9]+)*-v", prefix) or prefix == BRIDGE_PREFIX:
+        if not re.fullmatch(r"v|[a-z0-9]+(?:-[a-z0-9]+)*-v", prefix) or prefix in BRIDGE_PREFIXES:
             raise RuntimeError(f"{a['id']}'s tag prefix {prefix!r} isn't NAME-v or v")
         if any(prefix == o["prefix"] for o in out.values()):
             raise RuntimeError(f"two apps have the tag prefix {prefix!r}")
@@ -75,7 +82,7 @@ def apps(root=ROOT):
 
 def protected(tag):
     """Tags no run ever removes a file from, whatever the plan says."""
-    return tag in ROLLING or tag.endswith("-edge") or tag.startswith(BRIDGE_PREFIX)
+    return tag in ROLLING or tag.endswith("-edge") or is_bridge(tag)
 
 
 def family(releases, prefix):
@@ -84,7 +91,7 @@ def family(releases, prefix):
     out, seen = [], set()
     for r in releases:
         tag = r["tag_name"]
-        if r.get("draft") or tag.startswith(BRIDGE_PREFIX) or not tag.startswith(prefix) or r["id"] in seen:
+        if r.get("draft") or is_bridge(tag) or not tag.startswith(prefix) or r["id"] in seen:
             continue
         seen.add(r["id"])
         key = version_key(tag[len(prefix):])
@@ -314,13 +321,13 @@ def yank(app, version, fixed, dry_run):
         raise RuntimeError(f"{prefix + version} isn't a published release of {known[app]['title']}")
     fix = pick_fix(mine, version, fixed and fixed.removeprefix("v"), known[app]["yanked"])
     fixed = fix["tag_name"][len(prefix):]
-    # A Rivet Manager release has a twin under its old name, which old Rivet Welcomes install.
-    twins = [r for r in releases if app == "manager" and r["tag_name"] == BRIDGE_PREFIX + version]
+    # A renamed app's release has a twin under its old name, which the old program installs.
+    twins = [r for r in releases if app in BRIDGE_OF and r["tag_name"] == BRIDGE_OF[app] + version]
     folder = subprocess.run(["sh", "-c", '. utilities/lib/apps.sh; app_select "$1" && echo "$APP"', "sh", app], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
     manifest = ROOT / folder / "Cargo.toml"
     text = with_yanked_version(manifest.read_text(), version)
     print(f"{known[app]['title']} {version}: don't use, fixed in {fixed}")
-    print(f"  {folder}/Cargo.toml: yanked gets {version}, and rivet catalog writes it into the catalog")
+    print(f"  {folder}/Cargo.toml: yanked gets {version}, and rivet-build catalog writes it into the catalog")
     for r in [bad, *twins]:
         print(f"  {r['tag_name']}: its notes start with: {yanked_line(fixed, fix['html_url'])}")
     if dry_run:
@@ -328,13 +335,13 @@ def yank(app, version, fixed, dry_run):
         return 0
     before = manifest.read_text()
     manifest.write_text(text)
-    if subprocess.run(["cargo", "run", "--quiet", "-p", "rivet-cli", "--", "catalog"], cwd=ROOT).returncode:
+    if subprocess.run(["cargo", "run", "--quiet", "-p", "rivet-build", "--", "catalog"], cwd=ROOT).returncode:
         manifest.write_text(before)
-        raise RuntimeError("rivet catalog failed, so nothing changed")
+        raise RuntimeError("rivet-build catalog failed, so nothing changed")
     for r in [bad, *twins]:
         set_body(r, with_yanked_line(r.get("body"), fixed, fix["html_url"]))
     print("The notes are marked. Now commit the Cargo.toml and catalog.json in a pull request: Rivet Manager and")
-    print(f"rivetctl stop offering {version} once it's merged and the catalog workflow has published it.")
+    print(f"rivet-tui stop offering {version} once it's merged and the catalog workflow has published it.")
     return 0
 
 

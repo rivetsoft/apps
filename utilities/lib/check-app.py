@@ -26,9 +26,9 @@ The rules, and the fix each one asks for:
               tools = true that serves none. Declare the tools with rivet_tools (docs/app-tools.md).
   copy        Words against the rivet-copy skill: an exclamation mark; simply, just, easily,
               please or we; Title Case on a label, checkbox, hint or tooltip (those are sentence case).
-  check-copy  The public words, from rivet check-copy (utilities/lib/rivet_copy.py): summaries,
+  check-copy  The public words, from rivet-build check-copy (utilities/lib/rivet_copy.py): summaries,
               README leads and listings that drift from [package.metadata.rivet.copy], and words
-              that break its rules. Run rivet copy sync, or change the copy block.
+              that break its rules. Run rivet-build copy sync, or change the copy block.
   long        A hint, tooltip, label or page subtitle over its length budget, or more than one
               sentence ("no big descriptors"). Keep one short sentence; the rest goes in
               docs/guide-backlog.md.
@@ -216,14 +216,14 @@ class App:
     def __init__(self, dirname):
         self.dir = os.path.join(ROOT, "apps", dirname)
         self.dirname = dirname
-        self.id = {"rivet-files": "files", "rivetctl": "rivetctl", "gaugectl": "gaugectl", "riveting": "riveting", "softcore": "softcore", "rivet-fetch": "fetch", "rivet-cli": "cli"}.get(dirname, dirname.removeprefix("rivet-"))
+        self.id = {"rivet-files": "files", "gaugectl": "gaugectl", "riveting": "riveting", "softcore": "softcore", "rivet-fetch": "fetch"}.get(dirname, dirname.removeprefix("rivet-"))
         self.id = next((i for i, d in CRATES.items() if d == dirname), self.id)
         cargo = read(os.path.join(self.dir, "Cargo.toml"))
         bins = re.findall(r'\[\[bin\]\]\s*name\s*=\s*"([^"]+)"', cargo)
         pkg = re.search(r'^name\s*=\s*"([^"]+)"', cargo, re.M)
         self.program = bins[0] if bins else (pkg.group(1) if pkg else dirname)
         # The window rules are for kind = "gui" in [package.metadata.rivet] (docs/cli.md); a tui,
-        # cli or server program (rivetctl, Rivet Fetch, the rivet command, Burrow Bubble) is held to
+        # cli or server program (rivet-tui, Rivet Fetch, the rivet-build command, Burrow Bubble) is held to
         # the changelog and README rules only. Without the metadata, what it builds with decides.
         meta = re.search(r"^\[package\.metadata\.rivet\]\n(?:(?!\[).*\n)*?kind\s*=\s*\"([a-z-]+)\"", cargo, re.M)
         self.kind = meta.group(1) if meta else None
@@ -499,7 +499,7 @@ def resolve(name):
 
 
 def print_json(dirs, strict, every):
-    """--json: every finding as one JSON list, for rivet check: file, line, rule, text, fix, and
+    """--json: every finding as one JSON list, for rivet-build check: file, line, rule, text, fix, and
     whether it fails (report-only apps and pending words don't)."""
     import json
     import rivet_copy
@@ -549,7 +549,7 @@ def main():
             print(f"    {r}: {FIX[r]}")
         if not report_only:
             failed.append(d)
-    # The public words (rivet check-copy): every app's, the report-only ones too.
+    # The public words (rivet-build check-copy): every app's, the report-only ones too.
     import rivet_copy
 
     rivet_copy.ROOT = ROOT

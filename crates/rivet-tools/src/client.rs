@@ -1,4 +1,4 @@
-//! A controller's side: listing other apps' tools and calling them, as rivetctl does on this
+//! A controller's side: listing other apps' tools and calling them, as rivet-tui does on this
 //! computer and a Rivet's computer does inside its container. Each app's tool server,
 //! `PROGRAM mcp`, is run once to list its tools and once for each call, with the handshake and
 //! one message on its standard input, and its answer read from what it printed. Where it runs

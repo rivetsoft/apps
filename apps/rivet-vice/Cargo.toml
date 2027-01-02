@@ -24,7 +24,7 @@ rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
 
-# What the rivet command knows about this app (docs/cli.md).
+# What the rivet-build command knows about this app (docs/cli.md).
 [package.metadata.rivet]
 id = "vice"
 name = "Rivet Vice"
@@ -39,7 +39,7 @@ i18n = true
 screenshots = "app-screenshots"
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run
-# rivet copy sync (docs/copy.md).
+# rivet-build copy sync (docs/copy.md).
 [package.metadata.rivet.copy]
 headline = "Grab the one file you wanted. Leave the rest zipped."
 line = "Open an archive and walk through it folder by folder. Take out all of it or only what you picked, and make new ones: zip, tar and 7z."

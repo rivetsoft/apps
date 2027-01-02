@@ -31,7 +31,7 @@ ring = "0.17"
 libc = "0.2.191"
 serde_json = "1.0.154"
 
-# What the rivet command knows about this app (docs/cli.md).
+# What the rivet-build command knows about this app (docs/cli.md).
 [package.metadata.rivet]
 id = "ftp"
 name = "Rivet FTP"
@@ -47,7 +47,7 @@ keys-exceptions = ["new_window"]
 i18n = true
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run
-# rivet copy sync (docs/copy.md).
+# rivet-build copy sync (docs/copy.md).
 [package.metadata.rivet.copy]
 headline = "Move them files across the web."
 line = "This computer on one side, the server on the other, and a transfer queue underneath. SFTP, FTP and FTPS."

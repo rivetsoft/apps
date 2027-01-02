@@ -681,54 +681,31 @@
       }
     },
     {
-      "id": "rivetctl",
-      "title": "rivetctl",
-      "blurb": "Install, update and build Rivetsoft's apps from the terminal",
+      "id": "build",
+      "title": "Rivet Build",
+      "blurb": "The rivet-build command: make, run, check, picture, bundle and release Rivetsoft apps",
       "kind": "command",
-      "bin": "rivetctl",
-      "dist": "rivetctl",
-      "tag_prefix": "rivetctl-v",
+      "category": "utility",
+      "bin": "rivet-build",
+      "dist": "rivet-build",
+      "tag_prefix": "rivet-build-v",
       "held": false,
       "edge_while_held": false,
       "system": false,
+      "was": "rivet-cli",
+      "bin_was": "rivet",
       "os": [
         "linux",
         "freebsd"
       ],
       "icons": {
         "retro": {
-          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivetctl.svg",
-          "sha256": "2911cfb1bc255144f541810b003165c52860ffbf81acabfd257f2b90c2c6aa7c"
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-build.svg",
+          "sha256": "04e7324176dbc0dfffb94d56ccd5ecd54870d6774da89e709f88e6437fe18474"
         },
         "modern": {
-          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivetctl-modern.svg",
-          "sha256": "27d109354dbe02e740ede944e34e2dede61dfa8397820b6eea4a09e6b3c6aaa9"
-        }
-      }
-    },
-    {
-      "id": "cli",
-      "title": "Rivet CLI",
-      "blurb": "The rivet command: make, run, check, picture, bundle and release Rivetsoft apps",
-      "kind": "command",
-      "bin": "rivet",
-      "dist": "rivet-cli",
-      "tag_prefix": "rivet-cli-v",
-      "held": false,
-      "edge_while_held": false,
-      "system": false,
-      "os": [
-        "linux",
-        "freebsd"
-      ],
-      "icons": {
-        "retro": {
-          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-cli.svg",
-          "sha256": "d14ff0b4724f250e3d79439d4ac8f74e43e8aef5448fea0885478e4ba33ba14a"
-        },
-        "modern": {
-          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-cli-modern.svg",
-          "sha256": "f0dd2c5a0db0d53c2a6f3936b8c7192473e3e4419682ad54894c43c46440c24b"
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-build-modern.svg",
+          "sha256": "636d1eef751b3627bd494d17077b5abc4198157ca2fc59e14e7b2c166e1aea66"
         }
       }
     },
@@ -808,6 +785,34 @@
         "modern": {
           "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-manager-modern.svg",
           "sha256": "c5b0b022caa3549ea7d1f973d9301797c47bb0f92fce1923fc68a147adcbda66"
+        }
+      }
+    },
+    {
+      "id": "tui",
+      "title": "Rivet Manager TUI",
+      "blurb": "Rivet Manager in the terminal: install, update and build Rivetsoft's apps",
+      "kind": "command",
+      "bin": "rivet-tui",
+      "dist": "rivet-tui",
+      "tag_prefix": "rivet-tui-v",
+      "held": false,
+      "edge_while_held": false,
+      "system": false,
+      "was": "rivetctl",
+      "bin_was": "rivetctl",
+      "os": [
+        "linux",
+        "freebsd"
+      ],
+      "icons": {
+        "retro": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-tui.svg",
+          "sha256": "0ac31d31580610ed0756e6dbf516960390cdd392be3239ca25cd74bb102083ef"
+        },
+        "modern": {
+          "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-tui-modern.svg",
+          "sha256": "6ac690ab6279c7f94cd55d330111186af0c5feb6a12c173f259c8890a338d9d7"
         }
       }
     }

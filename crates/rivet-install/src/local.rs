@@ -140,11 +140,11 @@ pub fn version_of_new(path: &Path) -> Option<Version> {
 /// (Rivet Files' `rivet`), so it's never taken for the app that has that name now (the rivet
 /// command).
 fn anothers_old_program(path: &Path, e: &Entry) -> Option<Entry> {
-    crate::catalog::known().into_iter().find(|o| o.id != e.id && o.bin_was.as_deref() == Some(e.bin.as_str()) && says_it_is(path, o))
+    crate::catalog::known().into_iter().find(|o| o.id != e.id && o.was.is_none() && o.bin_was.as_deref() == Some(e.bin.as_str()) && says_it_is(path, o))
 }
 
 /// Refuses to install over another app's program from before a rename (Rivet Files' `rivet`
-/// where the rivet command would go), which that app still runs from, or to put one ahead of it
+/// where the rivet-build command would go), which that app still runs from, or to put one ahead of it
 /// on the PATH (an older Rivet Files package's /usr/bin/rivet, which its launcher entry runs).
 pub fn name_taken(e: &Entry) -> Result<(), String> {
     let Some(bin) = find(&e.bin) else { return Ok(()) };
@@ -158,6 +158,30 @@ pub fn name_taken(e: &Entry) -> Result<(), String> {
 /// app by the same name is never taken for it.
 fn says_it_is(path: &Path, e: &Entry) -> bool {
     version_text(path, ASKED).is_some_and(|out| out.lines().next().and_then(|l| l.trim().strip_prefix(e.title.as_str())).is_some_and(|rest| rest.starts_with(' ')))
+}
+
+/// Whether the program at `path` is this app from before it was renamed (`Entry::bin_before`).
+/// A name only this app ever had (rivet-welcome) is enough. One another program may have
+/// (`rivet`, which was Rivet Files' too) has to be a link to the new program, or say the old
+/// name and a version (`rivet 0.4.0`, `rivetctl 0.11.0`), as the old program did.
+fn is_before(path: &Path, e: &Entry) -> bool {
+    let Some(old) = e.bin_before() else { return false };
+    if e.bin_was.is_none() {
+        return true;
+    }
+    let new = std::fs::canonicalize(bin_home().join(&e.bin)).ok();
+    if new.is_some() && std::fs::canonicalize(path).ok() == new {
+        return true;
+    }
+    version_text(path, ASKED).is_some_and(|out| out.lines().next().and_then(|l| l.trim().strip_prefix(old)).and_then(|rest| rest.strip_prefix(' ')).is_some_and(|v| Version::parse(v).is_some()))
+}
+
+/// The app's program in ~/.local/bin under the name it had before it was renamed, when that's
+/// there and is this app (`is_before`): the old program itself, or the link left in its place.
+pub fn program_before(e: &Entry) -> Option<PathBuf> {
+    let old = bin_home().join(e.bin_before()?);
+    old.symlink_metadata().ok()?;
+    is_before(&old, e).then_some(old)
 }
 
 fn version_text(path: &Path, given: Duration) -> Option<String> {
@@ -312,7 +336,7 @@ pub fn detect(e: &Entry) -> Option<Installed> {
     }
     // An install from before a rename (Rivet Welcome's, or Rivet Files' `rivet`) is this app,
     // to update.
-    let found = find(&e.bin).filter(|p| anothers_old_program(p, e).is_none()).or_else(|| e.was.as_deref().and_then(find)).or_else(|| e.bin_was.as_deref().and_then(find).filter(|p| says_it_is(p, e))).and_then(|path| {
+    let found = find(&e.bin).filter(|p| anothers_old_program(p, e).is_none()).or_else(|| e.bin_before().and_then(find).filter(|p| is_before(p, e))).or_else(|| e.bin_was.as_deref().filter(|_| e.was.is_none()).and_then(find).filter(|p| says_it_is(p, e))).and_then(|path| {
         let version = version_of(&path);
         let ours = path.parent() == Some(bin_home().as_path());
         Some(Installed { path, version, ours, running: Running::No }).filter(|i| is_this_app(e, i))
@@ -320,7 +344,7 @@ pub fn detect(e: &Entry) -> Option<Installed> {
     // A Flatpak can take longer than the few seconds given to say its version: it's installed
     // either way.
     let found = found.or_else(|| flatpak(e).map(|path| Installed { version: version_of(&path), path, ours: false, running: Running::No }));
-    // The program using this (Rivet Manager, rivetctl) is here even when it isn't installed:
+    // The program using this (Rivet Manager, rivet-tui) is here even when it isn't installed:
     // someone is using it.
     found.or_else(|| (e.id == crate::host().app).then(this_program).flatten())
 }
@@ -416,9 +440,11 @@ pub fn installed_files(e: &Entry) -> Vec<PathBuf> {
     if anothers_old_program(&bin_home().join(&e.bin), e).is_some() {
         return Vec::new();
     }
-    let before = e.was.as_ref().map(|w| Entry { bin: w.clone(), dist: w.clone(), ..e.clone() });
+    // Its files from before a rename, when the program there is this app's: a launcher entry
+    // that runs another program by that name (Rivet Files' `rivet`) is that one's.
+    let before = e.before().filter(|_| program_before(e).is_some());
     let old = old_program(e);
-    let mut out: Vec<PathBuf> = std::iter::once(bin_home().join(&e.bin)).chain(before.as_ref().map(|b| bin_home().join(&b.bin))).chain(old.clone()).filter(|p| p.symlink_metadata().is_ok()).collect();
+    let mut out: Vec<PathBuf> = std::iter::once(bin_home().join(&e.bin)).chain(program_before(e)).chain(old.clone()).filter(|p| p.symlink_metadata().is_ok()).collect();
     out.extend(app_files(e));
     out.extend(before.iter().flat_map(app_files));
     out.extend(old.iter().flat_map(|p| launchers(p)));
@@ -521,6 +547,10 @@ fn unregister(e: &Entry) {
 /// it's still in ~/.local/bin and is this app: a program that says it's this app, or a link to the
 /// new one. Any other program by that name is never taken for it.
 pub fn old_program(e: &Entry) -> Option<PathBuf> {
+    // An app renamed whole keeps its old program's name as a link (`program_before`).
+    if e.was.is_some() {
+        return None;
+    }
     let old = bin_home().join(e.bin_was.as_deref()?);
     old.symlink_metadata().ok()?;
     let new = std::fs::canonicalize(bin_home().join(&e.bin)).ok();
@@ -582,7 +612,7 @@ fn repoint_services(old: &Path, new: &Path) {
 /// The program this app had under its name before a rename (Rivet Welcome's), when it's still
 /// in ~/.local/bin as a program of its own, beside this one and not as the link to it.
 pub fn leftover_before(e: &Entry) -> Option<PathBuf> {
-    let old = bin_home().join(e.was.as_deref()?);
+    let old = program_before(e)?;
     let own = old.symlink_metadata().is_ok_and(|m| m.is_file());
     (own && this_exe().as_deref() != Some(old.as_path())).then_some(old)
 }
@@ -594,8 +624,7 @@ pub fn remove_before(e: &Entry) -> Result<(), String> {
     let Some(old) = leftover_before(e) else {
         return Ok(());
     };
-    let before = Entry { bin: e.was.clone().unwrap_or_default(), dist: e.was.clone().unwrap_or_default(), ..e.clone() };
-    let mut files = app_files(&before);
+    let mut files = e.before().as_ref().map(app_files).unwrap_or_default();
     if e.kind == Kind::Manager {
         files.push(crate::paths::old_tray_autostart());
     }
@@ -695,13 +724,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
-    /// The rivet command never takes Rivet Files' old `rivet` for itself, installs over it or
-    /// removes it.
+    /// Rivet Build was Rivet CLI, and its program `rivet`, which was Rivet Files' before that.
+    /// An old Rivet CLI is found and updated, and its `rivet` stays as a link to rivet-build.
+    /// Rivet Files' old `rivet`, or anyone else's, is never taken for it or removed with it.
     #[test]
-    fn rivet_files_old_program_is_not_the_rivet_command() {
-        let home = std::env::temp_dir().join(format!("rivet-install-cli-{}", std::process::id()));
+    fn an_old_rivet_is_rivet_build_only_when_it_says_so() {
+        let home = std::env::temp_dir().join(format!("rivet-install-build-{}", std::process::id()));
         let (bin, data) = (home.join("bin"), home.join("data"));
-        if !crate::in_its_own_process("local::tests::rivet_files_old_program_is_not_the_rivet_command", &[("XDG_BIN_HOME", bin.as_os_str()), ("XDG_DATA_HOME", data.as_os_str()), ("PATH", bin.as_os_str())]) {
+        if !crate::in_its_own_process("local::tests::an_old_rivet_is_rivet_build_only_when_it_says_so", &[("XDG_BIN_HOME", bin.as_os_str()), ("XDG_DATA_HOME", data.as_os_str()), ("PATH", bin.as_os_str())]) {
             return;
         }
         let home = PathBuf::from(std::env::var_os("XDG_BIN_HOME").unwrap()).parent().unwrap().to_path_buf();
@@ -710,25 +740,46 @@ mod tests {
         std::fs::create_dir_all(data.join("applications")).unwrap();
         std::fs::create_dir_all(&bin).unwrap();
         let k = crate::catalog::known();
-        let (cli, files) = (k.iter().find(|e| e.id == "cli").unwrap(), k.iter().find(|e| e.id == "files").unwrap());
-        let program = |says: &str| {
-            let p = bin.join("rivet");
+        let (build, files, tui) = (k.iter().find(|e| e.id == "build").unwrap(), k.iter().find(|e| e.id == "files").unwrap(), k.iter().find(|e| e.id == "tui").unwrap());
+        let program = |name: &str, says: &str| {
+            let p = bin.join(name);
             let _ = std::fs::remove_file(&p);
             std::fs::write(&p, format!("#!/bin/sh\necho '{says}'\n")).unwrap();
             std::fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         };
-        program("Rivet Files 0.11.1");
+        program("rivet", "Rivet Files 0.11.1");
         let entry = data.join("applications/rivet-files.desktop");
         std::fs::write(&entry, format!("[Desktop Entry]\nExec=\"{}\"\n", bin.join("rivet").display())).unwrap();
-        assert!(detect(cli).is_none(), "Rivet Files' old program isn't the rivet command");
-        assert!(name_taken(cli).is_err(), "nothing installs over it");
-        clear(cli).unwrap();
-        assert!(bin.join("rivet").exists() && entry.exists(), "removing the rivet command leaves Rivet Files alone");
+        assert!(detect(build).is_none(), "Rivet Files' old program isn't Rivet Build");
+        assert_eq!(program_before(build), None);
+        clear(build).unwrap();
+        assert!(bin.join("rivet").exists() && entry.exists(), "removing Rivet Build leaves Rivet Files alone");
         assert_eq!(detect(files).and_then(|i| i.version), Version::parse("0.11.1"), "it's still Rivet Files, to update");
-        program("rivet 0.1.0");
-        assert_eq!(detect(cli).and_then(|i| i.version), Version::parse("0.1.0"));
-        assert!(name_taken(cli).is_ok());
-        assert_eq!(old_program(files), None, "the rivet command isn't Rivet Files' old program");
+        // Another program by that name that says a version isn't it either.
+        program("rivet", "rivet version 3");
+        assert!(detect(build).is_none());
+        // Rivet CLI, as it was released: this app, to update.
+        program("rivet", "rivet 0.4.0");
+        assert_eq!(detect(build).and_then(|i| i.version), Version::parse("0.4.0"));
+        assert_eq!(program_before(build), Some(bin.join("rivet")));
+        assert_eq!(leftover_before(build), Some(bin.join("rivet")));
+        assert_eq!(old_program(build), None, "it's left as a link, not taken away");
+        assert_eq!(old_program(files), None, "Rivet CLI isn't Rivet Files' old program");
+        // Updated: rivet-build is in, and rivet is a link to it, as its install.sh leaves it.
+        program("rivet-build", "rivet-build 0.5.0");
+        std::fs::remove_file(bin.join("rivet")).unwrap();
+        std::os::unix::fs::symlink("rivet-build", bin.join("rivet")).unwrap();
+        assert_eq!(detect(build).map(|i| (i.path, i.version)), Some((bin.join("rivet-build"), Version::parse("0.5.0"))));
+        assert_eq!(leftover_before(build), None, "a link is no leftover");
+        let mine = installed_files(build);
+        assert!(mine.contains(&bin.join("rivet-build")) && mine.contains(&bin.join("rivet")), "{mine:?}");
+        clear(build).unwrap();
+        assert!(!bin.join("rivet-build").exists() && bin.join("rivet").symlink_metadata().is_err(), "the program and its old name both go");
+        // rivetctl is Rivet Manager TUI the same way.
+        program("rivetctl", "rivetctl 0.11.0");
+        assert_eq!(detect(tui).map(|i| (i.path, i.version)), Some((bin.join("rivetctl"), Version::parse("0.11.0"))));
+        program("rivetctl", "something else 1.0.0");
+        assert!(detect(tui).is_none());
         let _ = std::fs::remove_dir_all(&home);
     }
 

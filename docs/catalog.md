@@ -1,9 +1,9 @@
 # The catalog of apps
 
-Rivet Manager and rivetctl list the apps from a catalog: each app's name, words, icons, what sort
+Rivet Manager and rivet-tui list the apps from a catalog: each app's name, words, icons, what sort
 of program it is, the names of its program, downloads and tags, and whether it's held back. The
 catalog is **fetched**, so a new app, a new blurb or icon, or a hold lifted reaches people at their
-next check, without a release of Rivet Manager or rivetctl. Each carries a copy of its own for the
+next check, without a release of Rivet Manager or rivet-tui. Each carries a copy of its own for the
 first run and for whenever the fetched one can't be used.
 
 The catalog only describes apps. What gets installed still comes from the apps' own releases in
@@ -11,7 +11,7 @@ rivetsoft/apps, each download checked against its published sha256, exactly as b
 
 ```mermaid
 flowchart LR
-    M["each app's<br/>[package.metadata.rivet]"] --> C["rivet catalog"]
+    M["each app's<br/>[package.metadata.rivet]"] --> C["rivet-build catalog"]
     T["rivet.toml [catalog]<br/>order, min-client"] --> C
     C --> B["crates/rivet-install/catalog.json<br/>(built in)"]
     C --> P["catalog.yml on main:<br/>catalog.json + .sig + icons"]
@@ -20,7 +20,7 @@ flowchart LR
     I --> R
     R --> F["rivet-install's feed<br/>ETag, every 6 hours"]
     F --> K["~/.cache/rivet-manager/catalog"]
-    K --> U["Rivet Manager, rivetctl"]
+    K --> U["Rivet Manager, rivet-tui"]
     B --> U
 ```
 
@@ -34,29 +34,29 @@ The one source is each app's `[package.metadata.rivet]` in its Cargo.toml ([cli.
 | `id`, `title`, `bin` | `id`, `name`, `program` |
 | `blurb` | `copy.short` (the package's `description` for an app with no copy) |
 | `kind` | `role` (`shell`, `manager`), else `compositor`, else `command` for a `tui`, `cli` or `system` app, else `app` |
-| `category` | `category` (`utility`: Rivet Manager and rivetctl list it under Utilities, apart from the apps); left out otherwise. Programs from before it pass over it |
+| `category` | `category` (`utility`: Rivet Manager and rivet-tui list it under Utilities, apart from the apps); left out otherwise. Programs from before it pass over it |
 | `dist`, `tag_prefix` | `release.dist`, `release.tag` |
 | `held`, `edge_while_held`, `system` | the same in `release` |
 | `was`, `bin_was` | `release.old-name`, `release.old-program` |
-| `yanked` | `release.yanked`: versions pulled with `rivet yank` ([releasing.md](releasing.md#pulling-a-release)), never offered or installed. Programs from before it pass over it |
+| `yanked` | `release.yanked`: versions pulled with `rivet-build yank` ([releasing.md](releasing.md#pulling-a-release)), never offered or installed. Programs from before it pass over it |
 | `os` | `runs-on` (Linux and FreeBSD unless it says; Softcore is `["linux"]`) |
 | `min_client` | `release.min-client`, per app; `[catalog] min-client` for the whole catalog |
 | `signed_from` | `release.signed-from`: the version the app's downloads are signed from (docs/signed-downloads.md); left out until then |
 | `icons` | `data/ICON.svg` (Retro) and `data/ICON-modern.svg` (Modern), each with its sha256 |
 | order | `[catalog] order` |
 
-`rivet catalog` writes the built-in copy, `crates/rivet-install/catalog.json`, and rivet-install
-compiles it in with each icon it names (its `build.rs`). `rivet catalog --check` fails when the
-copy isn't what the metadata says, and so does rivet-cli's test
-`the_built_in_catalog_matches_the_workspace`, so CI holds them together. `rivet copy sync` keeps the
-blurbs in it, and `rivet new` adds a new app to the order and the copy. Change the metadata, then
-run `rivet catalog`.
+`rivet-build catalog` writes the built-in copy, `crates/rivet-install/catalog.json`, and rivet-install
+compiles it in with each icon it names (its `build.rs`). `rivet-build catalog --check` fails when the
+copy isn't what the metadata says, and so does rivet-build's test
+`the_built_in_catalog_matches_the_workspace`, so CI holds them together. `rivet-build copy sync` keeps the
+blurbs in it, and `rivet-build new` adds a new app to the order and the copy. Change the metadata, then
+run `rivet-build catalog`.
 
 ## Publishing
 
 `.github/workflows/catalog.yml` runs on every push to main that touches the apps' metadata, icons,
 `rivet.toml` or the catalog code, on every published release, and by hand. It checks the built-in
-copy, runs `rivet catalog --publish dist/catalog`, signs `catalog.json`, and puts it, its signature
+copy, runs `rivet-build catalog --publish dist/catalog`, signs `catalog.json`, and puts it, its signature
 and every icon on the **rolling `catalog` pre-release** of rivetsoft/apps (never "latest"), icons
 first, then the catalog, then removing what it no longer names:
 
@@ -85,7 +85,7 @@ openssl genpkey -algorithm ed25519 -out rivet-catalog.pem
 openssl pkey -in rivet-catalog.pem -pubout -outform DER | tail -c 32 | base64 -w0
 ```
 
-Then add the public key to `KEYS` in a pull request. Rivet Manager and rivetctl carry one from
+Then add the public key to `KEYS` in a pull request. Rivet Manager and rivet-tui carry one from
 their first releases that fetch the catalog, so a catalog without a good signature is refused and
 the last good one stays in use. (With no key in `KEYS`, the workflow would publish unsigned with a
 warning and the catalog would be taken unsigned; either way it can't redirect an install, below.) To change keys, add the new public key
@@ -117,8 +117,8 @@ A fetched catalog is held to the built-in copy (`catalog::vet`):
 rivet-install's `feed` fetches it with curl, as it fetches everything, with `If-None-Match` and
 `If-Modified-Since` from the last answer, so an unchanged catalog costs a 304. It asks with the
 releases (`releases::check`), at most every 6 hours, or 15 minutes after a check that failed (one
-made offline at sign-in, say); Rivet Manager's Check for Updates, rivetctl's
-R key and `rivetctl catalog refresh` ask now. What it keeps, in `~/.cache/rivet-manager/catalog/`:
+made offline at sign-in, say); Rivet Manager's Check for Updates, rivet-tui's
+R key and `rivet-tui catalog refresh` ask now. What it keeps, in `~/.cache/rivet-manager/catalog/`:
 `catalog.json`, its `.sig`, `state.json` (the address, ETag, date, when it was fetched and checked,
 and the last error) and `icons/`. A new catalog and its signature are both written beside their
 places before either is moved in, so a disk that fills partway leaves the last pair in use.
@@ -126,7 +126,7 @@ places before either is moved in, so a disk that fills partway leaves the last p
 What's used, in order: the fetched catalog kept there, when it was fetched from this address,
 signed when a key is required, and readable by this version; else the built-in copy. A check that
 fails (offline, a 404, a bad signature, a broken file) leaves what's kept in place and says why in
-`rivetctl doctor`.
+`rivet-tui doctor`.
 
 When a key is required, the kept catalog is checked against the `.sig` kept beside it every time
 it's read, not only when it's fetched, so a file changed in the cache folder is never used (the
@@ -146,7 +146,7 @@ It's a second signed file on the same release:
     https://github.com/rivetsoft/apps/releases/download/catalog/releases.json
     https://github.com/rivetsoft/apps/releases/download/catalog/releases.json.sig
 
-Rivet Manager and rivetctl used to read GitHub's own list of releases, 100 a page and five pages
+Rivet Manager and rivet-tui used to read GitHub's own list of releases, 100 a page and five pages
 at most. That list holds every release ever made, so an app with no release among the newest
 500 would have dropped out of it, and each check that found something new cost several of the
 60 requests an hour GitHub gives a computer that isn't signed in. The index is one request that
@@ -184,7 +184,7 @@ counts against no limit, and it holds only what can be installed.
 
 A fork's releases (`RIVET_WELCOME_REPO`) and a stand-in GitHub (`RIVET_WELCOME_API`) have no
 index, so they're read page by page. `RIVET_RELEASES_URL` reads an index from another address
-(a test server), checked with `RIVET_CATALOG_KEY` as the catalog is; the rivetctl end-to-end run
+(a test server), checked with `RIVET_CATALOG_KEY` as the catalog is; the rivet-tui end-to-end run
 does.
 
 ## Versions: schema and min_client
@@ -192,16 +192,17 @@ does.
 - `schema` is the format. This program reads 1 up to `catalog::SCHEMA`. A field added that older
   programs can do without doesn't raise it (they pass over fields they don't know); a change they
   would get wrong does. A catalog in a newer schema is left alone: the last good one stays.
-- `min_client`, for the whole catalog: `{ "manager": "0.13.0", "rivetctl": "0.6.0" }`, the oldest
-  Rivet Manager and rivetctl that read it. An older one keeps its last good catalog (or the
-  built-in copy), says **Update Rivet Manager to see the latest apps** (rivetctl: **Update
-  rivetctl to see the latest apps**), and offers its own update, since each is an app in the
+- `min_client`, for the whole catalog: `{ "manager": "0.13.0", "tui": "0.6.0" }`, the oldest
+  Rivet Manager and rivet-tui that read it (`rivet-build catalog` writes `tui` as `rivetctl` too, the
+  name a rivetctl from before the rename looks itself up under). An older one keeps its last good catalog (or the
+  built-in copy), says **Update Rivet Manager to see the latest apps** (rivet-tui: **Update
+  rivet-tui to see the latest apps**), and offers its own update, since each is an app in the
   catalog.
 - `min_client`, for one app: an app that needs a newer installer (a new kind, install step or
   layout) is listed, marked **Needs Rivet Manager 0.13.0 or newer**, and isn't installed or updated
   by an older one. An app of a kind this program doesn't know is listed that way when its
-  min_client names this program, and left out when it doesn't. Rivet Manager's and rivetctl's
-  own entries never name themselves there, which `rivet catalog` fails on: every copy old
+  min_client names this program, and left out when it doesn't. Rivet Manager's and rivet-tui's
+  own entries never name themselves there, which `rivet-build catalog` fails on: every copy old
   enough to need the update would refuse to install it. The catalog's own min_client is what
   makes an older one update first.
 - Newer programs read older catalogs: every field but `id`, `title`, `bin`, `dist` and
@@ -209,10 +210,10 @@ does.
 
 ## Where it shows
 
-- `rivetctl catalog` says where the catalog came from; `rivetctl catalog refresh` fetches it now.
+- `rivet-tui catalog` says where the catalog came from; `rivet-tui catalog refresh` fetches it now.
   Both take `--json`.
-- `rivetctl doctor` ends with a `Catalog:` line (fetched from where, when it was made, signed or
+- `rivet-tui doctor` ends with a `Catalog:` line (fetched from where, when it was made, signed or
   not, how many apps, and the last check's error), and `--json` has it as `catalog`.
-- `rivetctl list` marks an app that needs a newer rivetctl, and `--json` has it as `needs`.
+- `rivet-tui list` marks an app that needs a newer rivet-tui, and `--json` has it as `needs`.
 - Rivet Manager shows "Update Rivet Manager to see the latest apps" with its update over the list,
   and "Needs Rivet Manager VERSION or newer" on such an app's card.

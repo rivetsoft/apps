@@ -8,7 +8,7 @@ mod tray;
 
 rivet_i18n::catalog!("rivet-manager");
 
-// The engine, shared with rivetctl.
+// The engine, shared with rivet-tui.
 use rivet_install::{catalog, doctor, install, local, releases, session, state};
 
 use rivet_i18n::t;
@@ -92,7 +92,7 @@ impl Raise {
 }
 
 /// Rivet Welcome's files become Rivet Manager's, once: its folders move (rivet-install leaves
-/// links at the old names for an older rivetctl), and its launcher entry and the tray's sign-in
+/// links at the old names for an older rivet-tui), and its launcher entry and the tray's sign-in
 /// entry are replaced by Rivet Manager's. Nothing happens on a computer that never had it.
 fn take_over() {
     rivet_install::paths::migrate();
@@ -147,7 +147,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
 }
 
 /// What Rivet Manager lists: the apps, with Rivet Shell and Softcore only where it installed
-/// them itself, to update or remove. The desktop comes from its packages, Rivet Mixtape or rivetctl.
+/// them itself, to update or remove. The desktop comes from its packages, Rivet Mixtape or rivet-tui.
 fn rows(list: &[releases::Release], channel: settings::Channel) -> Vec<state::Row> {
     let mut rows = state::rows(list, channel);
     rows.retain(listed);

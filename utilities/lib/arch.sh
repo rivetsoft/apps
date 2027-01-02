@@ -41,7 +41,7 @@ check_desktop() {
     DESKTOP_WAITS=
     want=
     for a in $(released_apps); do
-        pk=$(app_select "$a" && echo "$DIST_NAME")
+        pk=$(app_select "$a" && package_name packaging/arch)
         want="$want $pk"
         printf '%s\n' "$have" | grep -qx "$pk" || { echo "$desk/PKGBUILD doesn't depend on $pk, a released app." >&2; bad=1; }
     done
@@ -111,7 +111,7 @@ has_release() {
 # libraries are loaded at run time (winit, glutin), so ldd doesn't show them; they're listed here.
 WINDOW_DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig'"
 app_meta() {
-    # The description is the app's short, from [package.metadata.rivet.copy], as rivet copy words it for a package.
+    # The description is the app's short, from [package.metadata.rivet.copy], as rivet-build copy words it for a package.
     DESC=$(python3 "$ROOT/utilities/lib/rivet_copy.py" get "$APP_ID" package 2>/dev/null) || DESC=
     DEPS=$WINDOW_DEPS OPTDEPS= CONFLICTS= REPLACES= MAKEDEPS= PROVIDES=
     case "$APP_ID" in
@@ -137,16 +137,19 @@ app_meta() {
             OPTDEPS="'grim: pick on Sway, Hyprland and other wlroots compositors' 'slurp: choose the point to pick with grim' 'hyprpicker: pick on Hyprland' 'wl-clipboard: copy the color'" ;;
         fetch)
             DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme'" ;;
-        rivetctl)
+        tui)
             DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'curl' 'tar' 'coreutils'"
-            OPTDEPS="'git: build apps from source' 'rust: build apps from source'" ;;
-        cli)
+            OPTDEPS="'git: build apps from source' 'rust: build apps from source'"
+            # It was the rivetctl package, which an upgrade swaps for this one.
+            CONFLICTS="'rivetctl'" REPLACES="'rivetctl'" PROVIDES="'rivetctl'" ;;
+        build)
             # A tool for developers, with no public words of its own (docs/copy.md).
-            DESC="The rivet command: make, run, check, picture, bundle and release Rivetsoft apps"
+            DESC="The rivet-build command: make, run, check, picture, bundle and release Rivetsoft apps"
             DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'git'"
             OPTDEPS="'rust: build and run the apps' 'curl: fetch PDFium for apps that bundle it' 'squashfs-tools: bundle AppImages' 'github-cli: ship and publish releases'"
-            # Rivet Files' package had the program /usr/bin/rivet before 0.14.0.
-            CONFLICTS="'rivet-files<0.14.0'" ;;
+            # It was the rivet-cli package, which an upgrade swaps for this one. Rivet Files'
+            # package had the program /usr/bin/rivet before 0.14.0, which this one links to itself.
+            CONFLICTS="'rivet-cli' 'rivet-files<0.14.0'" REPLACES="'rivet-cli'" PROVIDES="'rivet-cli'" ;;
         reader) ;;
         cinema)
             # It plays through libmpv, opened at run time, which Arch's mpv package has. mpv brings
@@ -277,6 +280,10 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
     # folder `rivet-greeter --setup` makes, through systemd-tmpfiles, and greetd's settings as a
     # note (rivet-greeter.install), since a package never changes /etc/greetd/config.toml.
     system= install=
+    # The command under the name it had before (rivetctl, rivet), for a transition: a link to
+    # the program, which says its new name when it's run that way.
+    [ -z "$OLD_BIN" ] || system="
+  ln -s $BIN \"\$pkgdir/usr/bin/$OLD_BIN\""
     case "$APP_ID" in
         softcore)
             system="
@@ -338,7 +345,7 @@ noextract=(\"pdfium-$pb-x64.tgz\" \"pdfium-$pb-arm64.tgz\")"
         fi
         echo "pkgver=$ver"
         echo "pkgrel=1"
-        # In single quotes, or double ones when it has an apostrophe (rivet copy writes it the same).
+        # In single quotes, or double ones when it has an apostrophe (rivet-build copy writes it the same).
         case "$DESC" in
             *"'"*) echo "pkgdesc=\"$(printf '%s' "$DESC" | sed 's/[\\"$`]/\\&/g')\"" ;;
             *) echo "pkgdesc='$DESC'" ;;
