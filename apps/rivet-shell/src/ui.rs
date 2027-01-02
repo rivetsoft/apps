@@ -425,6 +425,7 @@ pub enum Act {
     Volume(bool),
     SetVolume(u32),
     Mute,
+    SetMute(bool),
     MicMute,
     Brightness(bool),
     SetBrightness(u32),

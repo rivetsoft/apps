@@ -52,11 +52,11 @@ pub fn tools() -> Vec<Tool> {
         Tool::changes(
             "set_wallpaper",
             "Change the wallpaper",
-            "Put a picture on the desktop. Colors made from the wallpaper change with it.",
+            "Put a picture on the desktop, and update any colors made from the wallpaper.",
             json!({ "type": "object", "properties": { "file": { "type": "string", "description": "The picture (JPEG, PNG or WebP), as an absolute path." }, "pick": { "type": "string", "enum": ["random", "next", "previous"], "description": "One from the person's wallpaper folder, in place of file." } }, "additionalProperties": false }),
         )
         .open_world(),
-        Tool::changes("lock_screen", "Lock the screen", "Lock the screen, as the person's own lock key does.", none).open_world(),
+        Tool::changes("lock_screen", "Lock the screen", "Lock the screen, the same way the person's lock key does.", none).open_world(),
     ]
 }
 
@@ -154,8 +154,8 @@ fn set_volume(args: &Value) -> Result<Value, Value> {
     if let Some(l) = level {
         send(&format!("volume {l}"))?;
     }
-    if muted.is_some_and(|m| s["volume"]["muted"] != m) {
-        send("volume mute")?;
+    if let Some(m) = muted {
+        send(if m { "volume mute on" } else { "volume mute off" })?;
     }
     let done = |s: &Value| level.is_none_or(|l| s["volume"]["level"] == l) && muted.is_none_or(|m| s["volume"]["muted"] == m);
     if !shows(done) {
@@ -174,6 +174,9 @@ fn set_brightness(args: &Value) -> Result<Value, Value> {
     let level = args["level"].as_u64().ok_or_else(|| refused("Give level, from 1 to 100."))?.clamp(1, 100);
     if status()?["brightness"].is_null() {
         return Err(refused("This computer has no screen whose brightness Rivet Shell can set."));
+    }
+    if cfg!(target_os = "linux") && !crate::sys::has("brightnessctl") {
+        return Err(refused("Rivet Shell changes the brightness with brightnessctl, which isn't installed on this computer."));
     }
     send(&format!("brightness {level}"))?;
     // A backlight has steps of its own, so it can settle a little beside what was asked.

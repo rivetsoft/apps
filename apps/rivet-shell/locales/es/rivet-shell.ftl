@@ -3582,9 +3582,9 @@ tool-control_media-about = Reproducir, pausar, detener o saltar en el reproducto
 tool-turn = Activar o desactivar un ajuste rápido
 tool-turn-about = Activar o desactivar No molestar, la luz nocturna o mantener despierto.
 tool-set_wallpaper = Cambiar el fondo de pantalla
-tool-set_wallpaper-about = Poner una imagen en el escritorio. Los colores creados a partir del fondo cambian con ella.
+tool-set_wallpaper-about = Poner una imagen en el escritorio y actualizar los colores creados a partir del fondo.
 tool-lock_screen = Bloquear la pantalla
-tool-lock_screen-about = Bloquear la pantalla, como lo hace la tecla de bloqueo de la persona.
+tool-lock_screen-about = Bloquear la pantalla, igual que la tecla de bloqueo de la persona.
 
 ## AI tools: notifications
 

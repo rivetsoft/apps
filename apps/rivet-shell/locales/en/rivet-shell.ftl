@@ -3795,9 +3795,9 @@ tool-control_media-about = Play, pause, stop or skip in the player the panel sho
 tool-turn = Turn a quick setting on or off
 tool-turn-about = Turn Do Not Disturb, night light or keep awake on or off.
 tool-set_wallpaper = Change the wallpaper
-tool-set_wallpaper-about = Put a picture on the desktop. Colors made from the wallpaper change with it.
+tool-set_wallpaper-about = Put a picture on the desktop, and update any colors made from the wallpaper.
 tool-lock_screen = Lock the screen
-tool-lock_screen-about = Lock the screen, as the person's own lock key does.
+tool-lock_screen-about = Lock the screen, the same way the person's lock key does.
 
 ## AI tools: notifications
 

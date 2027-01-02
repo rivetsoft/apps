@@ -3501,9 +3501,9 @@ tool-control_media-about = 在面板显示的播放器中播放、暂停、停�
 tool-turn = 开启或关闭快捷设置
 tool-turn-about = 开启或关闭勿扰、夜灯或保持唤醒。
 tool-set_wallpaper = 更换壁纸
-tool-set_wallpaper-about = 将图片设为桌面壁纸。由壁纸生成的颜色会随之改变。
+tool-set_wallpaper-about = 将图片设为桌面壁纸，并更新由壁纸生成的颜色。
 tool-lock_screen = 锁定屏幕
-tool-lock_screen-about = 锁定屏幕，与用户自己的锁定键效果相同。
+tool-lock_screen-about = 锁定屏幕，与用户的锁定键方式相同。
 
 ## AI tools: notifications
 

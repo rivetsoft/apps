@@ -3583,9 +3583,9 @@ tool-control_media-about = Im Player, den die Leiste zeigt, abspielen, pausieren
 tool-turn = Schnelleinstellung ein- oder ausschalten
 tool-turn-about = „Nicht stören“, Nachtlicht oder Wachhalten ein- oder ausschalten.
 tool-set_wallpaper = Hintergrundbild ändern
-tool-set_wallpaper-about = Ein Bild auf den Desktop legen. Aus dem Hintergrundbild erzeugte Farben ändern sich mit.
+tool-set_wallpaper-about = Ein Bild auf den Desktop legen und die aus dem Hintergrundbild erzeugten Farben anpassen.
 tool-lock_screen = Bildschirm sperren
-tool-lock_screen-about = Den Bildschirm sperren, wie es die Sperrtaste der Person tut.
+tool-lock_screen-about = Den Bildschirm sperren, genau wie die Sperrtaste der Person.
 
 ## AI tools: notifications
 

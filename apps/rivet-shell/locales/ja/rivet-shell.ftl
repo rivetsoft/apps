@@ -3505,9 +3505,9 @@ tool-control_media-about = パネルに表示されているプレーヤーで�
 tool-turn = クイック設定をオン／オフ
 tool-turn-about = おやすみモード、夜間モード、スリープ防止をオンまたはオフにします。
 tool-set_wallpaper = 壁紙を変更
-tool-set_wallpaper-about = デスクトップに画像を表示します。壁紙から作られた色も一緒に変わります。
+tool-set_wallpaper-about = デスクトップに画像を表示し、壁紙から作られた色も更新します。
 tool-lock_screen = 画面をロック
-tool-lock_screen-about = ロックキーを押したときと同じように画面をロックします。
+tool-lock_screen-about = ユーザーのロックキーと同じように画面をロックします。
 
 ## AI tools: notifications
 

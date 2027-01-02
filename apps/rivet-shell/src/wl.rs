@@ -1568,6 +1568,7 @@ impl Shell {
                     ("battery", _) if self.prev_status.battery.is_some() => self.open_popup(Popup::at(PopupKind::Battery, right, "")),
                     ("volume", "up" | "down") => self.act(Act::Volume(arg == "up")),
                     ("volume", "mute") => self.act(Act::Mute),
+                    ("volume", "mute on" | "mute off") => self.act(Act::SetMute(arg == "mute on")),
                     ("mic", "mute") => self.act(Act::MicMute),
                     ("volume", n) if n.parse::<u32>().is_ok() => self.act(Act::SetVolume(n.parse().unwrap_or(50))),
                     ("brightness", "up" | "down") => self.act(Act::Brightness(arg == "up")),
@@ -3156,6 +3157,10 @@ impl Shell {
             }
             Act::Mute => {
                 sys::toggle_mute();
+                self.live.refresh(false);
+            }
+            Act::SetMute(muted) => {
+                sys::set_mute(muted);
                 self.live.refresh(false);
             }
             Act::MicMute => {

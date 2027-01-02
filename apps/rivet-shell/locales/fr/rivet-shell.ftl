@@ -3581,9 +3581,9 @@ tool-control_media-about = Lire, mettre en pause, arrêter ou passer dans le lec
 tool-turn = Activer ou désactiver un réglage rapide
 tool-turn-about = Activer ou désactiver Ne pas déranger, l’éclairage nocturne ou le maintien en éveil.
 tool-set_wallpaper = Changer le fond d’écran
-tool-set_wallpaper-about = Mettre une image sur le bureau. Les couleurs tirées du fond d’écran changent avec elle.
+tool-set_wallpaper-about = Mettre une image sur le bureau et mettre à jour les couleurs tirées du fond d’écran.
 tool-lock_screen = Verrouiller l’écran
-tool-lock_screen-about = Verrouiller l’écran, comme le fait la touche de verrouillage de la personne.
+tool-lock_screen-about = Verrouiller l’écran, de la même façon que la touche de verrouillage de la personne.
 
 ## AI tools: notifications
 
