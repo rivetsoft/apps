@@ -141,7 +141,6 @@ const PLAYERCTL: Packages = same("playerctl").bsd("playerctl");
 const WIREPLUMBER: Packages = same("wireplumber").bsd("wireplumber");
 const PACTL: Packages = pkg(Some("pulseaudio-utils"), Some("pulseaudio-utils"), Some("libpulse"), Some("pulseaudio-utils")).bsd("pulseaudio");
 const PW_RECORD: Packages = pkg(Some("pipewire-utils"), Some("pipewire-bin"), Some("pipewire-audio"), Some("pipewire-tools")).bsd("pipewire");
-const BRIGHTNESSCTL: Packages = same("brightnessctl");
 const NMCLI: Packages = pkg(Some("NetworkManager"), Some("network-manager"), Some("networkmanager"), Some("NetworkManager"));
 const BLUETOOTHCTL: Packages = pkg(Some("bluez"), Some("bluez"), Some("bluez-utils"), Some("bluez"));
 const POWER_PROFILES: Packages = same("power-profiles-daemon");
@@ -274,7 +273,6 @@ pub const NEEDS: &[Need] = &[
     need("shell", "WirePlumber", prog(&["wpctl"]), "Volume", WIREPLUMBER),
     need("shell", "pactl", prog(&["pactl"]), "Choosing sound devices in Settings", PACTL),
     need("shell", "pw-record", prog(&["pw-record"]), "The music visualizer", PW_RECORD),
-    need("shell", "brightnessctl", prog(&["brightnessctl"]), "Screen brightness", BRIGHTNESSCTL),
     need("shell", "NetworkManager", prog(&["nmcli"]), "Wi-Fi and network settings", NMCLI),
     need("shell", "BlueZ", prog(&["bluetoothctl"]), "Bluetooth", BLUETOOTHCTL),
     need("shell", "power-profiles-daemon", prog(&["powerprofilesctl"]), "Power modes", POWER_PROFILES),

@@ -314,7 +314,6 @@ doctor-gives-shell-playerctl = Controles de música no painel e na tela de bloqu
 doctor-gives-shell-wireplumber = Volume
 doctor-gives-shell-pactl = Escolher dispositivos de som nas Configurações
 doctor-gives-shell-pw-record = O visualizador de música
-doctor-gives-shell-brightnessctl = Brilho da tela
 doctor-gives-shell-networkmanager = Wi-Fi e configurações de rede
 doctor-gives-shell-bluez = Bluetooth
 doctor-gives-shell-power-profiles-daemon = Modos de energia

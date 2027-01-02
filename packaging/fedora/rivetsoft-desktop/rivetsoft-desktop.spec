@@ -5,7 +5,7 @@
 # or held, change the list and raise Version.
 # rivet-files: packaging/arch/rivet-desktop
 Name:           rivetsoft-desktop
-Version:        1.4.1
+Version:        1.4.2
 Release:        1%{?dist}
 Summary:        The Rivetsoft desktop: Softcore, Rivet Shell, Rivet Greeter and Rivetsoft's apps
 License:        MIT OR Apache-2.0
@@ -54,9 +54,12 @@ Requires:       xdg-desktop-portal
 # What a desktop has, which dnf installs unless asked not to.
 Recommends:     pipewire
 Recommends:     wireplumber
+Recommends:     pipewire-pulseaudio
+Recommends:     pulseaudio-utils
 Recommends:     xwayland-satellite
 Recommends:     NetworkManager
 Recommends:     bluez
+Recommends:     upower
 Recommends:     power-profiles-daemon
 Recommends:     polkit
 Recommends:     wl-clipboard
@@ -117,6 +120,10 @@ install -Dpm644 greetd.toml -t %{buildroot}%{_datadir}/rivetsoft-desktop
 %{_datadir}/rivetsoft-desktop
 
 %changelog
+* Sat Jan 02 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 1.4.2-1
+- Recommend pipewire-pulseaudio and pulseaudio-utils (sound devices) and upower (the battery's
+  time left)
+
 * Sat Jan 02 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 1.4.1-1
 - rivet-tui and rivet-build, the new names of rivetctl and rivet-cli
 

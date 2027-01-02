@@ -128,7 +128,7 @@ app_meta() {
         shell)
             # It links libxkbcommon (found with pkg-config when building) and PAM (the lock screen).
             DEPS="$DEPS 'pam'"
-            OPTDEPS="'matugen: desktop colors from the wallpaper' 'wl-clipboard: copy from the launcher and notifications' 'playerctl: music controls' 'networkmanager: Wi-Fi in quick settings' 'bluez-utils: Bluetooth in quick settings' 'power-profiles-daemon: power modes in quick settings' 'polkit: password prompts for apps that need administrator rights'" ;;
+            OPTDEPS="'matugen: desktop colors from the wallpaper' 'wl-clipboard: copy from the launcher and notifications' 'playerctl: music controls' 'wireplumber: volume' 'libpulse: choosing sound devices' 'upower: how long the battery lasts' 'networkmanager: Wi-Fi in quick settings' 'bluez: Bluetooth in quick settings, with bluez-utils' 'bluez-utils: Bluetooth in quick settings' 'power-profiles-daemon: power modes in quick settings' 'polkit: password prompts for apps that need administrator rights'" ;;
         vice)
             DEPS="$DEPS 'libarchive' 'tar' 'unzip' 'zip'" ;;
         calendar)
