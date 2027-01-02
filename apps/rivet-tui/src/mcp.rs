@@ -19,279 +19,17 @@ use std::process::ExitCode;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use rivet_install::catalog;
-use rivet_install::channel::Channel;
-use rivet_install::releases::Version;
-use rivet_install::tools::tools;
+use rivet_install::tools::{call, tools};
 use rivet_tools::client::{self, Local, Runner, Target};
 use rivet_tools::server::{self, About, Asker, Provider, Reply};
-use rivet_tools::{Effect, Switches, answer, known, refused};
-use serde_json::{Value, json};
-
-use crate::apps::{self, Done, World};
+use rivet_tools::{Effect, Switches, known, refused};
+use serde_json::Value;
 
 const INSTRUCTIONS: &str = "Tools for Rivetsoft's apps on this computer (a file manager, editor, terminal, notes and more, from github.com/rivetsoft/apps). Use list_apps or app_status to see what is installed and what each channel offers. An app kept at a version (pinned) is never updated until pin_app lets it go. install_app, update_apps, pin_app, remove_app, install_plugin, turn_plugin and remove_plugin change the computer: call them first without confirm to see what they would do, tell the person, and call again with confirm set to true only once they agree. Apps are installed for this user alone, in ~/.local/bin. Softcore, the compositor, also goes on the login screen, which shows the person a password window; if they decline, install_app again tries again. Plugins add to Rivet Notes, Edit and Files (list_plugins); they're off until turned on, and one that's on runs as the person. The tools named for an app (notes_search, files_list, calendar_list_events) are that installed app's own: they work with its files whether its window is open or not, and one that changes something asks the person first.";
 
+/// Whether an argument is there and true.
 fn flag(args: &Value, k: &str) -> bool {
     args.get(k).and_then(Value::as_bool).unwrap_or(false)
-}
-
-fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
-    let held = flag(args, "held");
-    let confirm = flag(args, "confirm");
-    let app = args.get("app").and_then(Value::as_str);
-    Ok(match name {
-        "list_apps" => {
-            let w = World::load(held);
-            let list: Vec<Value> = apps::ordered(&w.rows).iter().map(|r| apps::row_json(&w, r)).collect();
-            let lines: Vec<String> = apps::ordered(&w.rows)
-                .iter()
-                .map(|r| {
-                    let have = r.installed.as_ref().map(|i| format!("{} installed", apps::short(i.version.as_ref()))).unwrap_or_else(|| "not installed".into());
-                    let up = match (r.update(), &r.pinned) {
-                        (Some((_, v)), _) => format!(", update to {}", v.short()),
-                        (None, Some(p)) => match r.available() {
-                            Some((_, v)) => format!(", kept at {}, {} waits", p.short(), v.short()),
-                            None => format!(", kept at {}", p.short()),
-                        },
-                        (None, None) => String::new(),
-                    };
-                    format!("{} ({}): {have}{up}, follows {}", r.entry.title, r.entry.id, r.channel.name())
-                })
-                .collect();
-            let mut text = lines.join("\n");
-            if let Some(e) = &w.offline {
-                text = format!("GitHub couldn't be reached ({e}); these are the releases from the last check.\n{text}");
-            }
-            answer(text, json!({ "apps": list, "offline": w.offline }))
-        }
-        "app_status" => {
-            let Some(app) = app else {
-                return Err((-32602, "app_status needs app".into()));
-            };
-            let w = World::load(held);
-            match w.find(app, held) {
-                Ok(r) => {
-                    let data = apps::row_json(&w, r);
-                    answer(serde_json::to_string_pretty(&data).unwrap_or_default(), data)
-                }
-                Err(e) => refused(e),
-            }
-        }
-        "install_app" | "update_apps" => {
-            let install = name == "install_app";
-            if install && app.is_none() {
-                return Err((-32602, "install_app needs app".into()));
-            }
-            let channel = match args.get("channel").and_then(Value::as_str) {
-                Some(c) => match Channel::parse(c) {
-                    Some(c) => Some(c),
-                    None => {
-                        return Err((-32602, format!("{c} isn't a channel: use stable, alpha or edge")));
-                    }
-                },
-                None => None,
-            };
-            let mut w = World::load(held);
-            let picked: Vec<String> = match app {
-                Some(a) => match w.find(a, held) {
-                    Ok(r) if !install && r.installed.is_none() => {
-                        return Ok(refused(format!("{} isn't installed, so there is nothing to update; install_app installs it", r.entry.title)));
-                    }
-                    Ok(r) => vec![r.entry.id.clone()],
-                    Err(e) => return Ok(refused(e)),
-                },
-                None => rivet_install::state::updates(&w.rows).iter().map(|r| r.entry.id.clone()).collect(),
-            };
-            if picked.is_empty() {
-                return Ok(answer(apps::up_to_date(&w.rows), json!({ "done": [] })));
-            }
-            if !confirm {
-                let plan: Vec<Value> = picked
-                    .iter()
-                    .filter_map(|id| w.rows.iter().find(|r| &r.entry.id == id))
-                    .map(|r| {
-                        let c = channel.unwrap_or(r.channel);
-                        let offered = catalog::latest(&r.entry, &w.releases, c).map(|(_, v)| v);
-                        let have = r.installed.as_ref().and_then(|i| i.version.as_ref()).map(|v| v.to_string());
-                        let offered = offered.filter(|_| r.pinned.is_none());
-                        json!({ "app": r.entry.id, "title": r.entry.title, "channel": c.name(), "installed": have, "would_install": offered.map(|v| v.to_string()), "pinned": r.pinned.as_ref().map(|v| v.to_string()) })
-                    })
-                    .collect();
-                let text = plan
-                    .iter()
-                    .map(|p| {
-                        if let Some(k) = p["pinned"].as_str() {
-                            return format!("{}: kept at {k}, so nothing would change (pin_app with unpin: true lets it update)", p["title"].as_str().unwrap_or(""));
-                        }
-                        let to = p["would_install"].as_str().unwrap_or("nothing (no release on that channel)");
-                        let from = p["installed"].as_str().map(|v| format!(" over {v}")).unwrap_or_default();
-                        let login = if p["app"] == "softcore" { ", and add it to the login screen if it isn't there (a password window asks the person first)" } else { "" };
-                        format!("{}: would install {to}{from} from the {} channel{login}", p["title"].as_str().unwrap_or(""), p["channel"].as_str().unwrap_or(""))
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                return Ok(answer(format!("Nothing changed yet.\n{text}\nCall {name} again with confirm set to true to go ahead."), json!({ "confirmed": false, "plan": plan })));
-            }
-            if let Some(c) = channel {
-                for id in &picked {
-                    if let Err(e) = rivet_install::channel::set_own(id, Some(c)) {
-                        return Ok(refused(e));
-                    }
-                }
-                w = World::from(w.releases, w.offline, held);
-            }
-            let mut done = Vec::new();
-            let mut lines = Vec::new();
-            let mut failed = false;
-            for id in &picked {
-                let Some(r) = w.rows.iter().find(|r| &r.entry.id == id) else {
-                    continue;
-                };
-                match apps::install(r, &|_| {}) {
-                    Ok(Done::Installed(v)) => {
-                        lines.push(format!("Installed {} {}.", r.entry.title, v.label()));
-                        done.push(json!({ "app": id, "ok": true, "installed": v.to_string() }));
-                    }
-                    Ok(Done::Already(v)) => {
-                        lines.push(format!("{} {} is already installed.", r.entry.title, v.label()));
-                        done.push(json!({ "app": id, "ok": true, "already": v.to_string() }));
-                    }
-                    Ok(Done::Kept(v)) => {
-                        lines.push(format!("{} is kept at {}; its update waits.", r.entry.title, v.label()));
-                        done.push(json!({ "app": id, "ok": true, "kept": v.to_string() }));
-                    }
-                    Err(e) => {
-                        failed = true;
-                        lines.push(format!("{}: {e}", r.entry.title));
-                        done.push(json!({ "app": id, "ok": false, "error": e }));
-                    }
-                }
-            }
-            let mut r = answer(lines.join("\n"), json!({ "confirmed": true, "done": done }));
-            r["isError"] = failed.into();
-            r
-        }
-        "pin_app" => {
-            let Some(app) = app else {
-                return Err((-32602, "pin_app needs app".into()));
-            };
-            let version = args.get("version").and_then(Value::as_str);
-            let unpin = flag(args, "unpin");
-            let w = if version.is_some() { World::load(held) } else { World::cached(held) };
-            let r = match w.find(app, held) {
-                Ok(r) => r,
-                Err(e) => return Ok(refused(e)),
-            };
-            let have = r.installed.as_ref().and_then(|i| i.version.as_ref());
-            if !confirm {
-                let what = match (unpin, version) {
-                    (true, _) if r.pinned.is_none() => {
-                        return Ok(refused(format!("{} isn't kept at a version", r.entry.title)));
-                    }
-                    (true, _) => format!("pin_app would let {} update again", r.entry.title),
-                    (false, Some(v)) if have.is_none_or(|h| Some(h) != Version::parse(v).as_ref()) => {
-                        format!("pin_app would install {} {v}{} and keep it there", r.entry.title, have.map(|h| format!(" over {h}")).unwrap_or_default())
-                    }
-                    (false, _) => match have.map(|h| h.to_string()).or(version.map(String::from)) {
-                        Some(v) => format!("pin_app would keep {} at {v}", r.entry.title),
-                        None => {
-                            return Ok(refused(format!("{} isn't installed; give a version to install and keep", r.entry.title)));
-                        }
-                    },
-                };
-                return Ok(answer(format!("Nothing changed yet. {what}. Call pin_app again with confirm set to true to go ahead."), json!({ "confirmed": false, "app": r.entry.id })));
-            }
-            if unpin {
-                return Ok(match apps::unpin_app(r) {
-                    Ok(()) => answer(format!("{} updates again.", r.entry.title), json!({ "confirmed": true, "app": r.entry.id, "pinned": null, "update": r.available().map(|(_, v)| v.to_string()) })),
-                    Err(e) => refused(e),
-                });
-            }
-            match apps::pin_app(&w, r, version, &|_| {}) {
-                Ok(v) => answer(format!("{} stays at {} until it's let go.", r.entry.title, v.label()), json!({ "confirmed": true, "app": r.entry.id, "pinned": v.to_string() })),
-                Err(e) => refused(e),
-            }
-        }
-        "remove_app" => {
-            let Some(app) = app else {
-                return Err((-32602, "remove_app needs app".into()));
-            };
-            let w = World::cached(held);
-            let r = match w.find(app, held) {
-                Ok(r) => r,
-                Err(e) => return Ok(refused(e)),
-            };
-            if !confirm {
-                let login = if r.session.is_some_and(|s| s.ours()) { ", and take it off the login screen (a password window asks the person first)" } else { "" };
-                let what = match &r.installed {
-                    Some(i) if i.ours => {
-                        format!("Nothing changed yet. remove_app would remove {} {} ({}), its launcher entry and icons{login}; its settings and documents stay. Call remove_app again with confirm set to true to go ahead.", r.entry.title, apps::short(i.version.as_ref()), i.path.display())
-                    }
-                    None if !login.is_empty() => format!("Nothing changed yet. {} is already removed, but the login screen still lists it: remove_app would take it off (a password window asks the person first). Call remove_app again with confirm set to true to go ahead.", r.entry.title),
-                    Some(i) => {
-                        return Ok(refused(format!("{} can't be removed here: {}", r.entry.title, i.left_alone())));
-                    }
-                    None => return Ok(refused(format!("{} isn't installed", r.entry.title))),
-                };
-                return Ok(answer(what, json!({ "confirmed": false, "app": r.entry.id })));
-            }
-            match apps::remove(r) {
-                Ok(()) => answer(format!("Removed {}. Its settings and documents are still there.", r.entry.title), json!({ "confirmed": true, "app": r.entry.id, "removed": true })),
-                Err(e) => refused(e),
-            }
-        }
-        "list_plugins" => {
-            let (listed, error) = match rivet_install::plugins::fetch() {
-                Ok(l) => (Some(l), None),
-                Err(e) => (None, Some(e)),
-            };
-            let rows = rivet_install::plugins::look(listed.as_deref());
-            let mut text: String = rows.iter().map(|p| format!("{}\n", crate::plugins::row_line(p))).collect();
-            if rows.is_empty() {
-                text = "No plugins yet.".into();
-            }
-            if let Some(e) = &error {
-                text = format!("{e}; these are the plugins installed here.\n{text}");
-            }
-            answer(text, json!({ "plugins": rows.iter().map(crate::plugins::row_json).collect::<Vec<_>>(), "list_error": error }))
-        }
-        "install_plugin" | "remove_plugin" | "turn_plugin" => {
-            let Some(id) = args.get("plugin").and_then(Value::as_str) else {
-                return Err((-32602, format!("{name} needs plugin")));
-            };
-            let on = args.get("on").and_then(Value::as_bool);
-            if name == "turn_plugin" && on.is_none() {
-                return Err((-32602, "turn_plugin needs on".into()));
-            }
-            let listed = if name == "install_plugin" {
-                match rivet_install::plugins::fetch() {
-                    Ok(l) => l,
-                    Err(e) => return Ok(refused(e)),
-                }
-            } else {
-                Vec::new()
-            };
-            let here = rivet_install::plugins::look(Some(&listed));
-            let Some(p) = here.iter().find(|p| p.id == id) else {
-                return Ok(refused(format!("No plugin called {id} is here or in the plugin list; list_plugins has every id.")));
-            };
-            match crate::plugins::plan(name, p, on) {
-                Err(e) => refused(e),
-                Ok(what) if !confirm => answer(format!("Nothing changed yet. {name} would {what}. Call {name} again with confirm set to true to go ahead."), json!({ "plugin": id, "done": false })),
-                Ok(_) => match crate::plugins::act(name, p, on) {
-                    Ok(done) => answer(done, json!({ "plugin": id, "done": true })),
-                    Err(e) => refused(e),
-                },
-            }
-        }
-        "doctor" => {
-            let w = World::cached(true);
-            let report = crate::doctor::run(&w.rows);
-            answer(crate::doctor::text(&report), crate::doctor::json(&report))
-        }
-        other => return Err((-32602, format!("no tool called {other}"))),
-    })
 }
 
 /// Asks the person before one of rivet-tui's own tools changes the computer, as the apps' tools
@@ -332,9 +70,10 @@ pub struct Controller {
 }
 
 impl Controller {
-    /// The controller for this computer: the apps with tools whose program is on the path.
+    /// The controller for this computer: the apps with tools whose program is on the path. Rivet
+    /// Manager's are rivet-tui's own, so they aren't listed twice.
     pub fn here() -> Controller {
-        let apps = known::APPS.iter().filter(|a| on_path(a.program)).copied().collect();
+        let apps = known::APPS.iter().filter(|a| a.id != "manager" && on_path(a.program)).copied().collect();
         Controller {
             apps,
             runner: Box::new(Local),
@@ -422,6 +161,7 @@ pub fn serve() -> ExitCode {
 mod tests {
     use super::*;
     use rivet_tools::client::Ran;
+    use serde_json::json;
 
     /// Rivet Notes' tool server, stood in for: two tools, one that changes, and a call answered
     /// with its name and whether the person's OK came with it.

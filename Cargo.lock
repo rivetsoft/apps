@@ -4872,6 +4872,7 @@ dependencies = [
  "rivet-menu",
  "rivet-tools",
  "rivet-xdg",
+ "serde_json",
  "zbus",
 ]
 

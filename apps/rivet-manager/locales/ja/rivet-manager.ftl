@@ -225,7 +225,7 @@ page-updates-about = 受け取るバージョンと、Managerが確認するタ�
 page-appearance-about = Rivet Managerの見た目
 page-apps-about = インストールしたアプリの保存場所
 page-accounts-about = Rivetsoftのアプリで使えるアカウント
-page-tools-about = AIアシスタントがRivetsoftアプリでできること
+page-tools-about = AI アシスタントが使えるものと、確認するタイミング
 page-keyboard-about = キーとその操作
 
 ## Settings: Updates.
@@ -328,6 +328,7 @@ help-list = すべてのアプリと、インストール済み・公開済み�
 help-install = 名前を指定してアプリをインストールまたは更新（files、notes、edit、…）
 help-update = すべてのアップデートをインストール
 help-remove = インストールしたアプリを削除（設定とファイルは残る）
+help-mcp = 標準入出力で AI アシスタントにツールを提供する
 help-remove-welcome = 名前変更前のRivet Welcomeが残っていれば削除
 help-desktop-entry = Rivet Managerをアプリランチャーに追加（このユーザーのみ）
 help-help = このヘルプ
@@ -378,30 +379,30 @@ error-write = { $path }に書き込めませんでした: { $error }
 error-remove = { $path }を削除できませんでした: { $error }
 error-make = { $path }を作成できませんでした: { $error }
 
-## The AI Tools page: what AI assistants can do through rivet-tui, one row per tool.
+## The AI Tools page: what AI assistants can do, one row per tool.
 
 tool-list_apps = Rivetsoftアプリの一覧
-tool-list_apps-about = Rivetsoftのすべてのアプリについて、インストール済みのものと各チャンネル（stable、alpha、edge）が提供するバージョン、アップデートの有無を示します。
-tool-app_status = アプリの状態
-tool-app_status-about = 1つのRivetsoftアプリについて、インストール済みのものとその場所、チャンネル、各チャンネルが提供するもの、アップデートの有無を示します。
+tool-list_apps-about = Rivetsoftの各アプリについて、インストール済みのバージョン、各チャンネル（stable、alpha、edge）のバージョン、アップデートの有無を確認します。
+tool-app_status = 1つのアプリの詳細を見る
+tool-app_status-about = 1つのRivetsoftアプリについて、インストール状況と場所、チャンネル、各チャンネルのバージョン、アップデートの有無を確認します。
 tool-install_app = アプリをインストール
 tool-install_app-about = Rivetsoftアプリをリリースからインストールします。インストール済みなら更新します。
 tool-update_apps = アップデートをインストール
 tool-update_apps-about = 1つのRivetsoftアプリのアップデートをインストールします。appを省略するとすべてのアプリが対象です。
 tool-pin_app = アプリのバージョンを維持
-tool-pin_app-about = Rivetsoftアプリを現在のバージョン、またはversionに維持し（ここにないバージョンなら先にインストール）、アップデートの対象から外します。unpin: trueで再び更新できるようにします。
+tool-pin_app-about = Rivetsoftアプリを1つのバージョンに維持してアップデートの対象から外すか、再びアップデートできるようにします。
 tool-remove_app = アプリを削除
-tool-remove_app-about = このコンピューターのユーザーがインストールしたRivetsoftアプリ（プログラム、ランチャーのエントリー、アイコン）を削除します。
+tool-remove_app-about = 自分でインストールしたRivetsoftアプリを、ランチャーの項目やアイコンとともに削除します。設定と書類は残ります。
 tool-doctor = このコンピューターを確認
-tool-doctor-about = インストール済みの各Rivetsoftアプリについて、ここにないプログラムやライブラリ（Rivet Cinemaのlibmpvなど）とそれぞれが追加する機能、さらにPATH、ログイン画面、ファイル選択ウィンドウ、トレイについて、このシステム用のインストールコマンドまたは対処方法を示します。
+tool-doctor-about = インストール済みのアプリに足りないプログラムやライブラリ、それぞれで追加される機能、インストール方法を確認します。
 tool-list_plugins = プラグインの一覧
-tool-list_plugins-about = Rivet Notes、Rivet Edit、Rivet Files のプラグイン: インストール済みのものやアプリに付属するもの、プラグイン一覧にあるもの。それぞれが追加するアプリ、バージョン、オンかどうか、アップデートがあるかどうか。
+tool-list_plugins-about = Rivet Notes、Rivet Edit、Rivet Filesのプラグインについて、インストール済みのものとプラグイン一覧にあるものを確認します。
 tool-install_plugin = プラグインをインストール
 tool-install_plugin-about = プラグイン一覧からプラグインをインストールします。インストール済みならアップデートします。オンにするまではオフのままです。
 tool-turn_plugin = プラグインをオン・オフ
 tool-turn_plugin-about = インストール済みのプラグインを、それが追加するすべてのアプリでオンまたはオフにします。
 tool-remove_plugin = プラグインを削除
-tool-remove_plugin-about = その人がインストールしたプラグインを削除します。設定は残ります。
+tool-remove_plugin-about = 自分でインストールしたプラグインを削除します。設定は残ります。
 
 ## Keyboard page groups of Rivet Manager's own.
 

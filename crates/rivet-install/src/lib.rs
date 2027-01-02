@@ -14,6 +14,9 @@
 //! - `build`: building from source instead, at a release's tag, and which apps are.
 //! - `session`: a compositor's entry on the login screen, the one step that asks for root.
 //! - `doctor`: what the installed apps do without here, and the command that installs it.
+//! - `apps`: what rivet-tui and the tools for AI assistants do with an app.
+//! - `report`: the doctor's report as text or JSON.
+//! - `tools`: the tools for AI assistants, served by rivet-tui and Rivet Manager.
 //! - `system`: the system's own updates (pacman, PackageKit, pkg and Flatpak), where they're
 //!   Rivet Manager's job or the person turned them on.
 //!
@@ -22,6 +25,7 @@
 
 rivet_i18n::catalog!("rivet-install");
 
+pub mod apps;
 pub mod build;
 pub mod catalog;
 pub mod channel;
@@ -36,6 +40,7 @@ pub mod plugins;
 /// Plugins for the apps, which [plugins] works through.
 pub use rivet_ext;
 pub mod releases;
+pub mod report;
 pub mod session;
 pub mod signed;
 pub mod state;

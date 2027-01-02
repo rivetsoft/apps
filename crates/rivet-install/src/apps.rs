@@ -1,16 +1,27 @@
-//! What every face of rivet-tui does with an app (the commands, the full-screen list and the MCP
-//! server): find it, install it, update it, remove it and move it to another channel, all through
-//! rivet-install, so Rivet Manager sees the same thing.
+//! What rivet-tui (its commands, its full-screen list and its MCP server) and Rivet Manager's tools
+//! for AI assistants do with an app: find it, install it, update it, remove it, keep it at a
+//! version and move it to another channel. What is said names the program it's said by ([crate::host]).
 
-use rivet_install::build;
-use rivet_install::catalog::{self, Entry, Kind};
-use rivet_install::channel::{self, Channel};
-use rivet_install::install::{self, Stage};
-use rivet_install::local::{self, Source};
-use rivet_install::pin;
-use rivet_install::releases::{self, Release, Version};
-use rivet_install::state::{self, Row};
+use crate::build;
+use crate::catalog::{self, Entry, Kind};
+use crate::channel::{self, Channel};
+use crate::install::{self, Stage};
+use crate::local::{self, Source};
+use crate::pin;
+use crate::releases::{self, Release, Version};
+use crate::state::{self, Row};
 use serde_json::{Value, json};
+
+/// Rivet Manager is the one asking, so nothing said names a rivet-tui command.
+fn in_manager() -> bool {
+    crate::host().app == "manager"
+}
+
+/// What Rivet Manager lists: the apps, with Rivet Shell and Softcore only where it installed them
+/// itself, to update or remove. The desktop comes from its packages, Rivet Mixtape or rivet-tui.
+pub fn manager_lists(r: &Row) -> bool {
+    !matches!(r.entry.kind, Kind::Shell | Kind::Compositor) || r.installed.as_ref().is_some_and(|i| i.ours)
+}
 
 /// The releases, and every app with what's installed and what's offered.
 pub struct World {
@@ -41,7 +52,10 @@ impl World {
     }
 
     pub fn from(releases: Vec<Release>, offline: Option<String>, held: bool) -> World {
-        let rows = if held { state::rows_held(&releases, channel::default()) } else { state::rows(&releases, channel::default()) };
+        let mut rows = if held { state::rows_held(&releases, channel::default()) } else { state::rows(&releases, channel::default()) };
+        if in_manager() {
+            rows.retain(manager_lists);
+        }
         World { releases, rows, offline }
     }
 
@@ -63,7 +77,14 @@ pub fn find<'a>(rows: &'a [Row], name: &str, held: bool) -> Result<&'a Row, Stri
     }
     // Named, but installed for everyone by its own installer: say how.
     if let Some(e) = catalog::known().into_iter().find(|e| e.system && matches(e, &n)) {
-        return Err(format!("{} is installed for everyone, not by rivet-tui: download {}-VERSION-{}-linux.tar.gz from its release (https://github.com/rivetsoft/apps/releases) and run ./install.sh in it", e.title, e.dist, std::env::consts::ARCH));
+        return Err(format!("{} is installed for everyone, not by {}: download {}-VERSION-{}-linux.tar.gz from its release (https://github.com/rivetsoft/apps/releases) and run ./install.sh in it", e.title, crate::host().title, e.dist, std::env::consts::ARCH));
+    }
+    if in_manager() {
+        return Err(match catalog::known().into_iter().find(|e| matches(e, &n)) {
+            Some(e) if matches!(e.kind, Kind::Shell | Kind::Compositor) => format!("{} isn't installed by Rivet Manager: it comes with the Rivetsoft desktop's packages, Rivet Mixtape or rivet-tui", e.title),
+            Some(e) if e.held => format!("{} isn't released yet, so Rivet Manager can't install it", e.title),
+            _ => format!("There's no app called {name}. list_apps has every app."),
+        });
     }
     // Named, but held back: say so rather than "no app called".
     if !held && let Some(e) = catalog::known().into_iter().find(|e| e.held && matches(e, &n)) {
@@ -129,9 +150,15 @@ pub fn install(r: &Row, set: &dyn Fn(Stage)) -> Result<Done, String> {
         return Err(format!("not installed here: {}", i.left_alone()));
     }
     if let Some(v) = &r.entry.needs_client {
+        if in_manager() {
+            return Err(format!("{} needs Rivet Manager {v} or newer to install it: update Rivet Manager first", r.entry.title));
+        }
         return Err(format!("{} needs rivet-tui {v} or newer to install it: update rivet-tui first (rivet-tui update rivet-tui)", r.entry.title));
     }
     let Some((rel, _)) = r.update().or(r.latest.as_ref()) else {
+        if !catalog::builds_here() && in_manager() {
+            return Err(format!("{} has no download for this system", r.entry.title));
+        }
         if !catalog::builds_here() {
             return Err(format!("{} has no download for this system: build it from source with rivet-tui build {}", r.entry.title, r.entry.id));
         }
@@ -159,7 +186,7 @@ pub fn install(r: &Row, set: &dyn Fn(Stage)) -> Result<Done, String> {
 
 /// The release of this app with version `v`, from any channel.
 fn release_of<'a>(w: &'a World, e: &Entry, v: &Version) -> Result<&'a Release, String> {
-    w.releases.iter().find(|r| catalog::release_version(e, r).as_ref() == Some(v) && catalog::archive(e, r).is_some()).ok_or_else(|| format!("{} {v} isn't in the releases (rivet-tui list shows what each channel offers)", e.title))
+    w.releases.iter().find(|r| catalog::release_version(e, r).as_ref() == Some(v) && catalog::archive(e, r).is_some()).ok_or_else(|| format!("{} {v} isn't in the releases ({} shows what each channel offers)", e.title, if in_manager() { "app_status" } else { "rivet-tui list" }))
 }
 
 /// Install this exact version, older or newer than what's there. A kept app stays where it is
@@ -200,6 +227,7 @@ pub fn pin_app(w: &World, r: &Row, version: Option<&str>, set: &dyn Fn(Stage)) -
         (None, None) if r.installed.is_some() => {
             return Err(format!("{} doesn't say which version it is, so it can't be kept at one", r.entry.title));
         }
+        (None, None) if in_manager() => return Err(format!("{} isn't installed; give a version to install and keep", r.entry.title)),
         (None, None) => {
             return Err(format!("{} isn't installed; rivet-tui pin {} VERSION installs that version and keeps it", r.entry.title, r.entry.id));
         }
@@ -287,7 +315,7 @@ pub fn row_json(w: &World, r: &Row) -> Value {
             "source": if i.ours { "rivet" } else { source(i.source()) },
         })
     });
-    // The system's own package of it, which updates it on Stable (rivet_install::state::Row::package_covers).
+    // The system's own package of it, which updates it on Stable (crate::state::Row::package_covers).
     let package = r.packaged.as_ref().map(|p| {
         json!({
             "name": p.owner.package,
@@ -317,11 +345,11 @@ pub fn row_json(w: &World, r: &Row) -> Value {
         "update_waiting": r.pinned.as_ref().and(r.available()).map(|(_, v)| v.to_string()),
         "withdrawn": r.withdrawn().is_some(),
         "login_screen": r.session.map(|s| match s {
-            rivet_install::session::Status::Listed => "listed",
-            rivet_install::session::Status::Other => "listed by another install",
-            rivet_install::session::Status::Changed => "needs updating",
-            rivet_install::session::Status::Missing => "not listed",
-            rivet_install::session::Status::Bypassed => "starts another copy",
+            crate::session::Status::Listed => "listed",
+            crate::session::Status::Other => "listed by another install",
+            crate::session::Status::Changed => "needs updating",
+            crate::session::Status::Missing => "not listed",
+            crate::session::Status::Bypassed => "starts another copy",
         }),
     })
 }
@@ -348,6 +376,7 @@ pub fn up_to_date(rows: &[Row]) -> String {
         })
         .collect();
     let said = match kept.as_slice() {
+        [_, ..] if in_manager() => format!("Nothing to install. Kept at their versions: {} (pin_app with unpin: true lets one update).", kept.iter().map(|r| r.entry.title.as_str()).collect::<Vec<_>>().join(", ")),
         [] if !behind.is_empty() => "Nothing to install.".into(),
         [] => "Every app is up to date.".into(),
         [r] => format!("Nothing to install: {} is kept at its version (rivet-tui unpin {} lets it update).", r.entry.title, r.entry.id),
