@@ -7,113 +7,83 @@ use std::path::PathBuf;
 use rivet_look::live::Appearance;
 use rivet_term::{CursorStyle, MAX_SCROLLBACK};
 
-pub const PROGRAM: &str = "rivet-terminal";
-
 /// The accent before a person picks one: Terminal's own orange.
 const ACCENT: [u8; 3] = [0xe6, 0x61, 0x00];
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, rivet_app::Settings)]
+#[settings(program = "rivet-terminal", words, reload)]
 pub struct Settings {
     /// Style, light or dark, the accent, following the desktop's colors and the text size.
+    #[look(accent = ACCENT)]
     pub look: Appearance,
+    #[key("builtin_icons", default = rivet_look::icons::IconSet::default().is_rivet())]
     pub builtin_icons: bool,
+    #[menubar]
     pub show_menubar: bool,
     /// The terminal's font (a monospace family; empty: the system's) and size.
+    #[key("font")]
     pub font: String,
+    #[key("font_size", default = 13.0f32, range = 6.0..=48.0)]
     pub font_size: f32,
     /// A colour scheme by name (empty: follow the app's colours).
+    #[key("scheme")]
     pub scheme: String,
+    #[key("cursor", with = cursor)]
     pub cursor: CursorStyle,
+    #[key("bold_is_bright", default = true)]
     pub bold_is_bright: bool,
     /// Room around the text, in points.
+    #[key("padding", default = 10.0f32, range = 0.0..=40.0)]
     pub padding: f32,
     /// Lines of scrollback.
+    #[key("scrollback", default = 10_000, range = 100..=MAX_SCROLLBACK)]
     pub scrollback: usize,
     /// The program to start (empty: your login shell).
+    #[key("shell")]
     pub shell: String,
+    #[key("copy_on_select")]
     pub copy_on_select: bool,
+    #[key("visual_bell", default = true)]
     pub visual_bell: bool,
     /// Ask before closing a tab or window where something is still running.
+    #[key("confirm_close", default = true)]
     pub confirm_close: bool,
     /// Each action's keys, with the person's changes (`keys.ID=` lines).
+    #[keys(crate::keys::ALL, ctrl_needs_shift)]
     pub keys: rivet_look::keys::Keymap,
     /// What AI assistants may do with the app's tools: the AI Tools page.
+    #[ai]
     pub ai: rivet_tools::Switches,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Settings::from_file(&rivet_xdg::settings::Settings::default())
-    }
+    /// The file as it was read, so keys this version doesn't know are written back unchanged.
+    #[file]
+    pub(crate) file: rivet_app::settings::File,
 }
 
 fn path() -> PathBuf {
-    rivet_xdg::settings::path(PROGRAM)
+    rivet_xdg::settings::path(Settings::PROGRAM)
 }
 
 /// The settings that follow the person to other computers when settings sync is on. The shell
 /// to run stays on each computer.
 pub fn portable() -> burrow_bubble_client::settings::Portable {
     burrow_bubble_client::settings::Portable {
-        app: PROGRAM,
+        app: Settings::PROGRAM,
         file: path(),
         keys: &["theme", "accent", "follow_desktop_colors", "style", "text_size", "builtin_icons", "show_menubar", "font", "font_size", "scheme", "cursor", "bold_is_bright", "padding", "scrollback", "copy_on_select", "visual_bell", "confirm_close"],
     }
 }
 
-impl Settings {
-    pub fn load() -> Settings {
-        Settings::from_file(&rivet_xdg::settings::Settings::load(PROGRAM))
+/// The cursor's shape by name.
+mod cursor {
+    use rivet_app::settings::File;
+    use rivet_term::CursorStyle;
+
+    pub fn read(file: &File, key: &str) -> Option<CursorStyle> {
+        file.get(key).map(CursorStyle::from_name)
     }
 
-    fn from_file(f: &rivet_xdg::settings::Settings) -> Settings {
-        let mut look = Appearance::load(f);
-        if f.get("accent").is_none() {
-            look.accent = ACCENT;
-        }
-        Settings {
-            look,
-            builtin_icons: f.flag("builtin_icons", rivet_look::icons::IconSet::default().is_rivet()),
-            show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY), PROGRAM),
-            font: f.text_or("font", ""),
-            font_size: f.value("font_size", 13.0f32).clamp(6.0, 48.0),
-            scheme: f.text_or("scheme", ""),
-            cursor: CursorStyle::from_name(f.get("cursor").unwrap_or("")),
-            bold_is_bright: f.flag("bold_is_bright", true),
-            padding: f.value("padding", 10.0f32).clamp(0.0, 40.0),
-            scrollback: f.value("scrollback", 10_000usize).clamp(100, MAX_SCROLLBACK),
-            shell: f.text_or("shell", ""),
-            copy_on_select: f.flag("copy_on_select", false),
-            visual_bell: f.flag("visual_bell", true),
-            confirm_close: f.flag("confirm_close", true),
-            keys: rivet_look::keys::Keymap::load(crate::keys::ALL, f).ctrl_needs_shift(),
-            ai: rivet_tools::Switches::from_file(f),
-        }
-    }
-
-    /// Writes every key into the file as it is on disk now, keeping the keys it doesn't know.
-    /// Nothing is written in screenshot runs.
-    pub fn save(&self) {
-        let mut f = rivet_xdg::settings::Settings::load(PROGRAM);
-        self.look.store(&mut f);
-        f.set("builtin_icons", self.builtin_icons);
-        f.set(rivet_menu::bar::KEY, self.show_menubar);
-        f.set("font", &self.font);
-        f.set("font_size", self.font_size);
-        f.set("scheme", &self.scheme);
-        f.set("cursor", self.cursor.name());
-        f.set("bold_is_bright", self.bold_is_bright);
-        f.set("padding", self.padding);
-        f.set("scrollback", self.scrollback);
-        f.set("shell", &self.shell);
-        f.set("copy_on_select", self.copy_on_select);
-        f.set("visual_bell", self.visual_bell);
-        f.set("confirm_close", self.confirm_close);
-        self.keys.store(&mut f);
-        self.ai.store(&mut f);
-        if let Err(e) = f.save(PROGRAM) {
-            eprintln!("{PROGRAM}: couldn't save the settings: {e}");
-        }
+    pub fn write(cursor: &CursorStyle, file: &mut File, key: &str) {
+        file.set(key, cursor.name());
     }
 }
 
@@ -133,7 +103,7 @@ mod tests {
     #[test]
     fn an_old_file_reads_as_it_did() {
         let f = rivet_xdg::settings::Settings::parse("theme=dark\naccent=#3584e4\nfollow_desktop_colors=false\nshow_menubar=true\nfont=Iosevka Term\nscrollback=50\ncursor=beam\nconfirm_close=false\n");
-        let s = Settings::from_file(&f);
+        let s = Settings::from_file(f);
         assert_eq!(s.look.mode, rivet_look::theme::Mode::Dark);
         assert_eq!(s.look.accent, [0x35, 0x84, 0xe4]);
         assert!(!s.look.follow_desktop_colors && s.show_menubar && !s.confirm_close);

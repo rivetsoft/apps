@@ -23,6 +23,7 @@ cli-window-failed = rivet-edit: couldn't open the window: { $error }
 # What --install-desktop-entry refuses to add from a development build.
 desktop-dev-launcher = a launcher entry
 error-no-program = couldn't find this program: { $error }
+error-settings = couldn't save the settings: { $error }
 error-write = couldn't write { $path }: { $error }
 
 ## Keyboard actions: their names in the menus, the command list and the Keyboard page.

@@ -13,6 +13,8 @@ name = "rivet-notes"
 path = "src/main.rs"
 
 [dependencies]
+# The Rivetsoft app layer: its settings in one place each (docs/app-layer.md).
+rivet-app = { path = "../../crates/rivet-app" }
 burrow-bubble-client = { path = "../../crates/burrow-bubble-client", features = ["ui"] }
 rivet-i18n = { path = "../../crates/rivet-i18n" }
 rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }

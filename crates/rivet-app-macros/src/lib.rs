@@ -20,7 +20,8 @@ use syn::{Data, DeriveInput, Expr, ExprLit, Fields, Lit, LitStr, Path, Token, pa
 /// - `#[menubar]`: the in-window menu bar's switch, defaulting as `rivet_menu::bar` says;
 /// - `#[section]` (or `#[ai]`): a part that reads and writes its own keys
 ///   (`rivet_app::settings::Section`), such as the AI Tools switches;
-/// - `#[keys(ALL)]`: the person's keys, a `Keymap` for the actions in `ALL`;
+/// - `#[keys(ALL)]`: the person's keys, a `Keymap` for the actions in `ALL`; `#[keys(ALL, ctrl_needs_shift)]`
+///   keeps Ctrl and a letter for the program inside, as Terminal does;
 /// - `#[file]`: the file as it was read, so lines this version doesn't know are written back;
 /// - anything else is its `Default`, never read or written.
 ///
@@ -122,7 +123,7 @@ enum Kind {
     Section,
     Look { accent: Option<Box<Expr>>, with: Option<Path> },
     Menubar,
-    Keys(Expr),
+    Keys { all: Expr, ctrl_needs_shift: bool },
     File,
     Plain,
 }
@@ -187,7 +188,16 @@ fn field_kind(field: &syn::Field) -> syn::Result<Kind> {
         } else if p.is_ident("section") || p.is_ident("ai") {
             set(Kind::Section, a)?;
         } else if p.is_ident("keys") {
-            set(Kind::Keys(a.parse_args::<Expr>()?), a)?;
+            let mut it = a.parse_args_with(Punctuated::<Expr, Token![,]>::parse_terminated)?.into_iter();
+            let Some(all) = it.next() else { return Err(syn::Error::new_spanned(a, "#[keys(ALL)]: the app's actions")) };
+            let mut ctrl_needs_shift = false;
+            for e in it {
+                match e {
+                    Expr::Path(p) if p.path.is_ident("ctrl_needs_shift") => ctrl_needs_shift = true,
+                    other => return Err(syn::Error::new_spanned(other, "#[keys(ALL)] or #[keys(ALL, ctrl_needs_shift)]")),
+                }
+            }
+            set(Kind::Keys { all, ctrl_needs_shift }, a)?;
         } else if p.is_ident("file") {
             set(Kind::File, a)?;
         }
@@ -279,8 +289,9 @@ fn settings(input: DeriveInput) -> syn::Result<Tokens> {
                 reads.push(quote!(#id: ::rivet_app::settings::menubar::read(&#file_var, #program)));
                 writes.push(quote!(::rivet_app::settings::menubar::write(self.#id, &mut #file_var, #program);));
             }
-            Kind::Keys(all) => {
-                reads.push(quote!(#id: ::rivet_app::settings::Keymap::load(#all, &#file_var)));
+            Kind::Keys { all, ctrl_needs_shift } => {
+                let rule = ctrl_needs_shift.then(|| quote!(.ctrl_needs_shift()));
+                reads.push(quote!(#id: ::rivet_app::settings::Keymap::load(#all, &#file_var) #rule));
                 writes.push(quote!(self.#id.store(&mut #file_var);));
             }
             Kind::File => {

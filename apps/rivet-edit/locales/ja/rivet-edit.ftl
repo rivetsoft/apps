@@ -22,6 +22,7 @@ cli-added = { $path }を追加しました
 cli-window-failed = rivet-edit: ウィンドウを開けませんでした: { $error }
 desktop-dev-launcher = ランチャーの項目
 error-no-program = このプログラムが見つかりませんでした: { $error }
+error-settings = 設定を保存できませんでした：{ $error }
 error-write = { $path }に書き込めませんでした: { $error }
 
 ## Keyboard actions: their names in the menus, the command list and the Keyboard page.

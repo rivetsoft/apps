@@ -30,6 +30,7 @@ cli-new-failed = rivet-notes: ノートを作成できませんでした: { $err
 cli-added = { $path }を追加しました
 cli-window-failed = rivet-notes: ウィンドウを開けませんでした: { $error }
 error-no-program = このプログラムが見つかりませんでした: { $error }
+error-settings = 設定を保存できませんでした：{ $error }
 error-write = { $path }に書き込めませんでした: { $error }
 desktop-dev-launcher = ランチャーのエントリー
 untitled = 無題
@@ -818,7 +819,6 @@ slash-paragraph = 段落
 slash-paragraph-hint = この箇条の下に文章を追加
 slash-table = 表
 slash-table-hint = 行と列
-cli-settings-failed = { $program }: 設定を保存できませんでした: { $error }
 
 ## AI Tools in Preferences: what AI assistants can do in Rivet Notes. Each tool's name, then a
 ## line about it. A vault is a folder of notes.
