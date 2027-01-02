@@ -90,7 +90,7 @@ group-utilities = Utilities
 utility-fetch = This computer at a glance in the terminal, beside Rivet the mascot
 utility-icons = Your apps on matching icon tiles, in your desktop's colors
 utility-cursors = Modern, Retro, Glass and Beige cursor themes for any desktop
-utility-build = The rivet-build command: make, run, check, picture, bundle and release Rivetsoft apps
+utility-build = Make, run, check, picture, bundle and release Rivetsoft apps
 # $query is what was typed in the search box.
 apps-no-match = No apps match “{ $query }”
 apps-none-installed = Nothing installed yet. Pick an app under All.
