@@ -95,7 +95,7 @@ each computer, from its apps and colors.
 
 ## Its own download, beside the Shell or Arch's package
 
-`rivet-icons` has releases of its own (`rivet-icons-vX.Y.Z`, alpha), so Rivet Manager and rivetctl
+`rivet-icons` has releases of its own (`rivet-icons-vX.Y.Z`, alpha), so Rivet Manager and rivet-tui
 install, update and remove it in `~/.local/bin`, with no root.
 
 - **With Rivet Shell.** The Shell draws the theme itself and installs no `rivet-icons` program, so
@@ -105,7 +105,7 @@ install, update and remove it in `~/.local/bin`, with no root.
 - **With the Arch package.** A `rivet-icons` in `/usr/bin` is listed as installed by the system's
   packages, and Rivet Manager leaves it alone instead of installing a second copy. If both exist
   (the package came later), the one in `~/.local/bin` usually comes first on `PATH`; remove it with
-  `rivetctl remove rivet-icons` to use the package's. The package carries the version the crate had
+  `rivet-tui remove rivet-icons` to use the package's. The package carries the version the crate had
   in that Shell release.
 - **Removing it** leaves a drawn theme where it is. `rivet-icons remove` takes the theme away.
 

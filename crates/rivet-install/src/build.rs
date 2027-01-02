@@ -4,7 +4,7 @@
 //! anything it needs beside it (Rivet Reader's pinned PDFium). One clone is kept in the cache
 //! folder and reused, with its build folder, so a build that was stopped or failed carries on
 //! from the crates already compiled. What was installed is kept until the new program answers
-//! with the version wanted, and put back if it doesn't. Rivet Manager, its tray and rivetctl all
+//! with the version wanted, and put back if it doesn't. Rivet Manager, its tray and rivet-tui all
 //! build through here, under the same per-app lock as a download, one build at a time.
 //!
 //! Which apps are built rather than downloaded is kept here too: a switch for every app in
@@ -267,7 +267,7 @@ fn lines(r: impl std::io::Read, mut each: impl FnMut(String)) {
 }
 
 /// The program, and through `KILL_GROUP` everything it starts, stops when the thread that
-/// started it ends, however it ends: a window closed by force or a killed rivetctl doesn't
+/// started it ends, however it ends: a window closed by force or a killed rivet-tui doesn't
 /// leave cargo compiling, or an installer copying, on its own.
 fn end_with_parent(cmd: &mut Command) {
     // SAFETY: prctl, procctl, getppid and raise are async-signal-safe, so fine between fork and exec.
@@ -531,7 +531,7 @@ pub fn cancel_on_signals(cancel: &Cancel) {
 
 /// What a build is for.
 enum Want<'a> {
-    /// A branch, tag or commit someone named (`rivetctl build`): the version its source says.
+    /// A branch, tag or commit someone named (`rivet-tui build`): the version its source says.
     Reference(&'a str),
     /// A release a list offered, which saw `saw` installed.
     Release { tag: &'a str, version: Version, saw: Option<&'a Version> },
@@ -624,7 +624,7 @@ fn run(e: &Entry, want: &Want, log: Option<&mut dyn FnMut(&str)>, cancel: Option
     say(log, &format!("Building {} from {reference} ({short})…", e.title));
     let mut cmd = Command::new("sh");
     if to_terminal {
-        // In the terminal's own process group, so Ctrl+C stops it with rivetctl, as before.
+        // In the terminal's own process group, so Ctrl+C stops it with rivet-tui, as before.
         end_with_parent(&mut cmd);
     } else {
         cmd.args(["-c", KILL_GROUP, "sh", "sh"]);
@@ -683,7 +683,7 @@ fn run(e: &Entry, want: &Want, log: Option<&mut dyn FnMut(&str)>, cancel: Option
         }
         let failed = || t!("build-session-files", app = e.title.as_str());
         match install.status() {
-            // `rivetctl build` lists it on the login screen as part of the build; a release's
+            // `rivet-tui build` lists it on the login screen as part of the build; a release's
             // caller does that next, and a password not given leaves the build installed.
             Ok(s) if s.success() => match want {
                 Want::Reference(_) => install::list_on_login(e, &|_| {}).map(|()| v),

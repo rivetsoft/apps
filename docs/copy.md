@@ -2,7 +2,7 @@
 
 An app says the same thing about itself everywhere: its package list summary, its launcher entry,
 its README, Rivet Manager's list and the website. Those words live in one place, the app's
-`[package.metadata.rivet.copy]`, and `rivet copy sync` writes the rest from it. Changing a
+`[package.metadata.rivet.copy]`, and `rivet-build copy sync` writes the rest from it. Changing a
 headline is one edit and one command.
 
 ```toml
@@ -38,7 +38,7 @@ the rules below are what a machine can check.
 | headline and short | the app's row in the main README's tables |
 | all of them | `copy.json`, which the website vendors |
 
-The Arch packages read the short at build time (`utilities/lib/arch.sh`), and `rivet new` writes a
+The Arch packages read the short at build time (`utilities/lib/arch.sh`), and `rivet-build new` writes a
 copy block for a new app and syncs it, with the headline pending.
 
 ## The website
@@ -52,18 +52,18 @@ rules, read from the export.
 
 ## The rules
 
-`rivet check-copy` runs in `check-app`, so CI fails on any of these:
+`rivet-build check-copy` runs in `check-app`, so CI fails on any of these:
 
 | Rule | What it finds |
 | --- | --- |
-| drift | A place that says something other than the copy block. Run `rivet copy sync`. |
+| drift | A place that says something other than the copy block. Run `rivet-build copy sync`. |
 | built-with | "No GTK or Qt", "Rust and egui", "built on Rivet's core", "built with" and the like in a lead, summary or badge. How it's built goes in features, lower down. |
 | british | A British spelling: colour, grey, centre, behaviour. |
 | length | A headline over 56 characters (the longest picks are 52), or a short over 80. |
 | name | A product's name used as an ordinary word in another product's words: riveting, a long shot, a recap, snip, fetch, peek, a vice. A product may play on its own name. |
 | form | A short ending in a period, or a field left empty. |
 
-`rivet check` also holds the block's shape: no empty field, and no period at the end of the short.
+`rivet-build check` also holds the block's shape: no empty field, and no period at the end of the short.
 
 The lists are in `rivet.toml`'s `[copy]`, so adding a word is a data change, and the site reads the
 same lists from the export.

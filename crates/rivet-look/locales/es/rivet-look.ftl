@@ -88,7 +88,7 @@ tools-connect = Conectar una app de IA
 tools-copy = Copiar configuración MCP
 tools-copy-about = Pégala en los ajustes MCP de tu app de IA.
 tools-copy-this = Esta app
-tools-copy-all = Todas las apps de Rivetsoft
+tools-copy-all = Apps de Rivetsoft
 tools-copied = Copiado.
 
 ## Dialogs and windows

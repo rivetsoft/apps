@@ -438,7 +438,7 @@ Two programs can't both answer `org.freedesktop.secrets`, and whichever starts f
   activation (and no two packages ship the same file). It's started instead by its systemd user
   unit, `rivet-lockbox.service` (`Type=dbus`, `BusName=org.rivetsoft.Lockbox1`), wanted by
   `softcore-session.target` and, for other desktops, enabled by the person.
-- `rivet-lockbox status` and `rivet doctor` say who answers and why.
+- `rivet-lockbox status` and `rivet-build doctor` say who answers and why.
 
 ## Session wiring
 
@@ -465,10 +465,10 @@ Two programs can't both answer `org.freedesktop.secrets`, and whichever starts f
     the same glibc.
   - `rivet-greeter --setup` offers to add the PAM lines to `/etc/pam.d/greetd` when the module
     is installed and the file doesn't name it: asked at a terminal, else only printed.
-  - Rivet Manager and rivetctl don't install it (the catalog lists it, held and `system`).
+  - Rivet Manager and rivet-tui don't install it (the catalog lists it, held and `system`).
 - Released as pre-releases on the alpha channel, `rivet-lockbox-vX.Y.Z`. `arch` in rivet.toml's
   target list, so the Arch workflow writes its PKGBUILD and builds it into [rivet] when it's
-  released (`rivet arch-pkgbuild lockbox` then records the PKGBUILD in a pull request, as for
+  released (`rivet-build arch-pkgbuild lockbox` then records the PKGBUILD in a pull request, as for
   every app), and `rivet-desktop` (1.3.0) depends on it. Until its first release, the
   repository keeps the rivet-desktop it has (arch.sh's `DESKTOP_WAITS`), so other apps' releases
   never publish one that depends on a package [rivet] doesn't have; that release's run builds

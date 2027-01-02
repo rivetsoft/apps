@@ -6,7 +6,7 @@
 //! Preferences applied ([Switches]) and the person's OK asked for before a change where it's
 //! needed. `PROGRAM mcp --all` serves every installed Rivetsoft app's tools ([hub]), found in the
 //! registry each app writes itself into when it starts ([announce], [registry]). A controller
-//! (rivetctl, a Rivet's computer) lists and calls the apps' tools through [client]. Design and
+//! (rivet-tui, a Rivet's computer) lists and calls the apps' tools through [client]. Design and
 //! rules: docs/app-tools.md.
 //!
 //! The protocol, the switches, the registry and the hub are Driftpin (crates/driftpin, from
@@ -103,7 +103,7 @@ pub fn announce(id: &str, program: &str, name: &str, version: &str, tools: &[Too
 
 /// The command that runs this copy of the running app (`/usr/bin/rivet-notes`, the AppImage
 /// file), and the lines for an AI program's settings made from it: for this app alone, or for
-/// every Rivetsoft app through `mcp --all`. None when the program's path isn't text.
+/// each Rivetsoft app that has tools through `mcp --all`. None when the program's path isn't text.
 pub fn own_setup(all: bool) -> Option<String> {
     let here = registry::Here::now();
     let program = here.exe.file_name()?.to_str()?.to_string();

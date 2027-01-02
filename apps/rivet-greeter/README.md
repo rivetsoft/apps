@@ -6,7 +6,7 @@
 
 **Released.** Rivet Greeter has stable releases. Not there yet: a keyboard layout switch,
 sign-ins that ask for a second code after the password, and accounts that aren't on this
-computer's own list, such as network logins. Rivet Manager and rivetctl don't install it: it's
+computer's own list, such as network logins. Rivet Manager and rivet-tui don't install it: it's
 `./install.sh` or the Arch package, then one line in greetd's settings.
 
 ![Rivet Greeter: the time, Sam Rivers and the password field over a blurred wallpaper](../../docs/screenshots/rivet-greeter-wide.png)

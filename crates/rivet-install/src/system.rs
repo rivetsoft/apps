@@ -228,7 +228,7 @@ pub fn platform(env: &Env) -> Platform {
 }
 
 /// Whether Rivet Manager updates the system here: the person's choice (system_updates= in
-/// Rivet Manager's settings, which rivetctl reads too), else on only where it's Manager's job.
+/// Rivet Manager's settings, which rivet-tui reads too), else on only where it's Manager's job.
 pub fn enabled(p: &Platform) -> bool {
     p.backend.is_some() && choice().unwrap_or(p.ours())
 }

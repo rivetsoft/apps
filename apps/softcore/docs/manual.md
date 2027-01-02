@@ -80,7 +80,7 @@ on its own, install both: `sudo pacman -S softcore-session`.
 ### Softcore in the Rivetsoft desktop
 
 Installing the Rivetsoft desktop (the `rivet-desktop` package, Rivet Mixtape, or Rivet Manager
-and rivetctl, which install Softcore for you) puts Rivetsoft in the login screen's list instead
+and rivet-tui, which install Softcore for you) puts Rivetsoft in the login screen's list instead
 of Softcore: one entry for the whole desktop, as GNOME and Plasma have one each, whatever their
 compositor is called. Its entry, `rivetsoft.desktop`, starts `rivetsoft-session`, which starts
 the same Softcore (your own from `~/.local/bin` first) with `XDG_CURRENT_DESKTOP=Rivetsoft:softcore`
@@ -89,7 +89,7 @@ Rivetsoft first, for what is the desktop's own (its default apps, `rivetsoft-mim
 and softcore after it, so what is made for Softcore (its portals.conf, startup apps with
 `OnlyShowIn=softcore`) still finds it. Everything else about the session is the same.
 
-| What | rivet-desktop | Rivet Manager and rivetctl |
+| What | rivet-desktop | Rivet Manager and rivet-tui |
 | --- | --- | --- |
 | The entry login managers list | `/usr/share/wayland-sessions/rivetsoft.desktop` | the same |
 | What it starts | `/usr/bin/rivetsoft-session` | `/usr/local/bin/rivetsoft-session` |
@@ -128,7 +128,7 @@ leaves and greetd starts their session.
 
 Softcore builds and runs on FreeBSD 15 (x86_64), as an alpha. Each release has a FreeBSD
 download, `softcore-VERSION-x86_64-freebsd.tar.gz`, whose `install.sh` installs it for everyone
-as on Linux. Rivet Manager and rivetctl install it there too, for you alone, but don't put it on
+as on Linux. Rivet Manager and rivet-tui install it there too, for you alone, but don't put it on
 the login screen: that takes `install.sh` or `sudo softcore install --system`.
 
 The libraries, the GPU drivers and seatd come from FreeBSD's packages:

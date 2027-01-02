@@ -1,7 +1,7 @@
 //! `rivet-edit mcp`: the Model Context Protocol over standard input and output, so an AI
 //! assistant (a Rivet in its computer, or any other) can read and change text files the way
 //! Rivet Edit does, without a window. JSON-RPC 2.0 messages, one per line, with `initialize`,
-//! `ping`, `tools/list` and `tools/call`, as `rivetctl mcp` speaks it. Nothing but those messages
+//! `ping`, `tools/list` and `tools/call`, as `rivet-tui mcp` speaks it. Nothing but those messages
 //! goes to standard output.
 //!
 //! Files are read and written by the editor's own rules (`workspace::open_text` and
