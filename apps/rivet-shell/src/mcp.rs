@@ -176,7 +176,7 @@ fn set_brightness(args: &Value) -> Result<Value, Value> {
         return Err(refused("This computer has no screen whose brightness Rivet Shell can set."));
     }
     if cfg!(target_os = "linux") && !crate::sys::has("brightnessctl") {
-        return Err(refused("Rivet Shell changes the brightness with brightnessctl, which isn't installed on this computer."));
+        return Err(refused("Can't change the brightness, because brightnessctl isn't installed."));
     }
     send(&format!("brightness {level}"))?;
     // A backlight has steps of its own, so it can settle a little beside what was asked.

@@ -1,1 +1,1 @@
-- **No false crash window.** Rivet Snip no longer says it closed unexpectedly after another program asked for its version or help and stopped reading.
+- **No false crash window.** Rivet Snip no longer says it closed unexpectedly when its `--help` or `--version` output is cut short, as in `rivet-snip --help | head -1`.
