@@ -9,8 +9,8 @@
 //! (rivet-tui, a Rivet's computer) lists and calls the apps' tools through [client]. Design and
 //! rules: docs/app-tools.md.
 //!
-//! The protocol, the switches, the registry and the hub are Driftpin (crates/driftpin, from
-//! rivetsoft/driftpin), a library any desktop app can use. This crate is Rivetsoft's layer over
+//! The protocol, the switches, the registry and the hub are Driftpin
+//! (rivetsoft/driftpin), a library any desktop app can use. This crate is Rivetsoft's layer over
 //! it ([Rivet]): the switches in each app's own settings file (`rivet_xdg::settings`), the
 //! registry's folder, the apps known to have tools ([known]) and the older name for a
 //! controller's OK ([ASKED]).

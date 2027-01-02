@@ -179,7 +179,7 @@ One app on its own works too (`claude mcp add notes -- rivet-notes mcp`), with t
 
 ### The library: Driftpin
 
-The general part of `rivet-tools` is a library of its own, **Driftpin** (rivetsoft/driftpin, private and pre-release; copied at `crates/driftpin` at the commit in `crates/driftpin/PINNED` until it is public, refreshed with `crates/driftpin/sync.sh`). It holds `Tool`, `Effect`, the server, `Switches`, the client, and the registry, hub and setup lines below, with one dependency (`serde_json`). Any desktop app can use it.
+The general part of `rivet-tools` is a library of its own, **Driftpin** ([rivetsoft/driftpin](https://github.com/rivetsoft/driftpin), pre-release), taken as a git dependency pinned to one commit in the workspace's Cargo.toml: change it there, then move the pin. It holds `Tool`, `Effect`, the server, `Switches`, the client, and the registry, hub and setup lines below, with one dependency (`serde_json`). Any desktop app can use it.
 
 `rivet-tools` is Rivetsoft's layer over it and re-exports it, so an app's code reads as it did. The layer is one `Family` (`rivet_tools::Rivet`): the switches in each app's own settings file (`rivet_xdg::settings`), the registry's folder name, `known::APPS`, and `RIVET_TOOLS_ASKED`, which is still honored and still set beside Driftpin's own `DRIFTPIN_ASKED`, so an app from before the split and a controller from after it understand each other.
 
