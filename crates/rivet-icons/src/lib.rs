@@ -11,6 +11,8 @@
 //! - [follow]: draws it again when the colors, the style or the apps change, and makes it the
 //!   desktop's icon theme while it's on. Rivet Shell runs it; so does `rivet-icons follow`.
 
+#![forbid(unsafe_code)]
+
 pub mod art;
 pub mod colors;
 pub mod drawn;

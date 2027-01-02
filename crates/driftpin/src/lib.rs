@@ -24,6 +24,8 @@
 //! }
 //! ```
 
+#![forbid(unsafe_code)]
+
 use serde_json::{Value, json};
 
 pub mod client;

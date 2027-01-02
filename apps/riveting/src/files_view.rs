@@ -50,12 +50,20 @@ pub enum Pick {
     ServerFile(String, String),
 }
 
-/// Saves a pasted picture as "Pasted picture.png" in a folder of its own under the temporary
-/// folder, so two pastes don't share a file. Sending copies it into the conversation.
+/// This run's own folder for copies of files (pasted pictures, files from a Rivet's computer), in
+/// the temporary folder and open only to this person. Made the first time it's needed; the copies
+/// stay while another app may have them open.
+pub(crate) fn scratch() -> Result<PathBuf, String> {
+    static DIR: std::sync::OnceLock<Result<PathBuf, String>> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| rivet_xdg::private::Dir::new("riveting").map(rivet_xdg::private::Dir::keep).map_err(|e| e.to_string())).clone()
+}
+
+/// Saves a pasted picture as "Pasted picture.png" in a folder of its own under [scratch], so two
+/// pastes don't share a file. Sending copies it into the conversation.
 pub(crate) fn save_pasted(image: &egui::ColorImage) -> Result<PathBuf, String> {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("riveting-pasted-{}", std::process::id())).join(n.to_string());
+    let dir = scratch()?.join("pasted").join(n.to_string());
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join("Pasted picture.png");
     rivet_kit::save_png(&path, image)?;
@@ -176,7 +184,7 @@ impl App {
     }
 
     /// Opens a file in a Rivet's computer, or asks where to save a copy of it: it's copied out
-    /// to a folder under the temporary folder first, on its own thread.
+    /// to a folder under [scratch] first, on its own thread.
     fn computer_file(&mut self, computer: rivet_computer::Computer, file: &str, save: bool) {
         if self.checking {
             return;
@@ -184,9 +192,9 @@ impl App {
         let tx = self.picked_tx.clone();
         let ctx = self.ctx.clone();
         let file = file.to_string();
-        let to = std::env::temp_dir().join(format!("riveting-computer-{}", std::process::id())).join(computer.name()).join(Path::new(&file).parent().unwrap_or(Path::new("")));
+        let to = scratch().map(|d| d.join("computer").join(computer.name()).join(Path::new(&file).parent().unwrap_or(Path::new(""))));
         std::thread::spawn(move || {
-            let result = match computer.copy_out(&file, &to) {
+            let result = match to.and_then(|to| computer.copy_out(&file, &to).map_err(|e| e.to_string())) {
                 Ok(copy) if save => {
                     let _ = tx.send(Picked::Fetched(copy));
                     ctx.request_repaint();

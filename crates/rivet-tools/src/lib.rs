@@ -15,6 +15,8 @@
 //! registry's folder, the apps known to have tools ([known]) and the older name for a
 //! controller's OK ([ASKED]).
 
+#![forbid(unsafe_code)]
+
 pub use driftpin::{Effect, Family, KEYS, Keys, Switches, Tool, answer, first_sentence, full_name, hub, refused, registry, said, setup, valid_name};
 
 pub mod known;

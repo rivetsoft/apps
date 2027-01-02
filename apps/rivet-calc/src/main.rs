@@ -1,5 +1,7 @@
 //! Rivet Calc: A calculator with standard, scientific and programmer modes, and a history of your calculations.
 
+#![forbid(unsafe_code)]
+
 mod app;
 mod calc;
 mod history;

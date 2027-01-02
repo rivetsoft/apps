@@ -8,6 +8,8 @@
 //! file still loads. A group or link that has been synced also has an id= line, which stays with
 //! it through every change; a file that was never synced has none.
 
+#![forbid(unsafe_code)]
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;

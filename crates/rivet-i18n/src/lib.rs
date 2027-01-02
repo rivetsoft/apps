@@ -15,6 +15,8 @@
 //! when the locale isn't C), matched to the languages Rivet has, and every message falls back to
 //! English on its own when a translation doesn't have it yet.
 
+#![forbid(unsafe_code)]
+
 catalog!("rivet-i18n");
 
 pub mod fmt;

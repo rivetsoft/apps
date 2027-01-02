@@ -3,6 +3,8 @@
 //! `gui`; `rivet-color pick` picks and copies with no window, for a key binding; and
 //! `rivet-color shell-plugin` is Rivet Shell's Color plugin.
 
+#![forbid(unsafe_code)]
+
 mod color;
 mod gui;
 mod keys;

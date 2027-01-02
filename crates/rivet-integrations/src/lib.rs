@@ -26,6 +26,8 @@
 //! - [`ask`]: how that server asks the window, over a socket only the person's own programs can
 //!   open.
 
+#![forbid(unsafe_code)]
+
 pub mod account;
 pub mod activepieces;
 pub mod api;

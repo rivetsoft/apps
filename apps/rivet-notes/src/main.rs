@@ -1,5 +1,7 @@
 //! Rivet Notes: Markdown notes in plain folders (vaults), with frontmatter and tags.
 
+#![cfg_attr(not(test), forbid(unsafe_code))]
+
 mod attach;
 mod blocks;
 mod cloud;

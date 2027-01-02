@@ -62,7 +62,11 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
+
+      # Formatted as rustfmt.toml says; `cargo fmt` fixes it.
+      - name: Format (rustfmt)
+        run: cargo fmt --all --check
 
       # Saved from main only: a pull request's copy would push main's out of the 10 GB GitHub keeps,
       # and every pull request starts from main's.
