@@ -1,6 +1,8 @@
 //! Rivet Mail: mail from IMAP and SMTP accounts, Google and Microsoft included, read as
 //! conversations, kept on this computer to open at once and read offline.
 
+#![forbid(unsafe_code)]
+
 mod app;
 mod keys;
 mod mcp;

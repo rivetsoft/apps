@@ -14,6 +14,8 @@
 //!
 //! Everything here blocks until git finishes. Apps call it from a thread of their own.
 
+#![forbid(unsafe_code)]
+
 rivet_i18n::catalog!("rivet-git");
 
 pub mod diff;

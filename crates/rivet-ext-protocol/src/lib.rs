@@ -16,6 +16,8 @@
 //! Offsets into a document are characters (Unicode scalar values) from its start, as egui counts
 //! them, never bytes or UTF-16 units.
 
+#![forbid(unsafe_code)]
+
 use serde_json::{Map, Value, json};
 
 pub mod view;

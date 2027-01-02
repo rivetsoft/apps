@@ -1,5 +1,7 @@
 //! Rivet Edit: a lightweight code editor for folders (workspaces) and files.
 
+#![forbid(unsafe_code)]
+
 mod find;
 mod gui;
 mod history;

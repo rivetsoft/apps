@@ -8,6 +8,8 @@
 //! and the cards they move ([`board`]).
 //! What each Rivet and each room remember is [`memory`], plain Markdown files.
 
+#![forbid(unsafe_code)]
+
 mod add;
 mod app_events;
 mod board_view;

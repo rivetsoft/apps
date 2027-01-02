@@ -3,6 +3,8 @@
 //! span of days, repeating events included. Rivet Calendar edits them; Rivet Shell's calendar
 //! shows them through Rivet Calendar's plugin.
 
+#![cfg_attr(not(test), forbid(unsafe_code))]
+
 pub mod alarm;
 pub mod caldav;
 pub mod event;

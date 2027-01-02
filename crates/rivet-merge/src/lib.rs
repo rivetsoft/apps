@@ -5,6 +5,8 @@
 //! Lines are compared without their line ending and trailing spaces, so a device that writes
 //! Windows line endings or trims lines doesn't make every line a change.
 
+#![forbid(unsafe_code)]
+
 pub mod compare;
 pub mod copy;
 mod merge;

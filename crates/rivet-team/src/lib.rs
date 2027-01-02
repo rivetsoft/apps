@@ -9,6 +9,8 @@
 //! Nothing here draws or knows a window. A caller that wants to hear when something changed
 //! passes a `Wake`, which the engine threads call after each update.
 
+#![forbid(unsafe_code)]
+
 //!
 //! Without the `team` feature only `memory` is built, for Rivet Notes, which reads and checks
 //! memory files and runs no Rivets.

@@ -11,6 +11,8 @@
 //!
 //! Calls that wait (a model download, a transcription) are for a thread of the caller's.
 
+#![forbid(unsafe_code)]
+
 pub mod echo;
 pub mod models;
 pub mod openai;

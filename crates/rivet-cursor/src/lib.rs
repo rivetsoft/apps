@@ -11,6 +11,8 @@
 //! What Softcore's `cursor_theme=` says is a [Choice]: empty matches the style, so choosing
 //! Retro in Rivet Shell's Appearance page brings Retro's cursors too.
 
+#![forbid(unsafe_code)]
+
 pub mod draw;
 pub mod export;
 pub mod folder;
