@@ -1,12 +1,13 @@
 //! A small software renderer for egui: tessellated triangles, textures and premultiplied "source
-//! over" blending in gamma space, as egui's GPU painters do. Used for in-memory screenshots and
-//! by Rivet Shell, which draws its panel, dock and widgets straight into Wayland shared-memory
-//! buffers (no GPU, no window).
+//! over" blending in gamma space, as egui's GPU painters do. It runs on the CPU in plain Rust, so
+//! it needs no GPU, no driver and no window, and it gives the same bytes on every machine. Used
+//! for screenshot tests, and by programs that draw straight into shared-memory buffers (a Wayland
+//! panel, a compositor's own UI).
 
 use std::collections::HashMap;
 
-use eframe::egui::{Color32, ColorImage, Pos2, Rect, TextureId, TexturesDelta, Vec2};
-use eframe::epaint::{ClippedPrimitive, ImageData, Mesh, Primitive};
+use egui::epaint::{ClippedPrimitive, ImageData, Mesh, Primitive};
+use egui::{Color32, ColorImage, Pos2, Rect, TextureId, TexturesDelta, Vec2};
 
 /// The textures a context has handed out (fonts, icons, pictures), kept up to date.
 #[derive(Default)]
@@ -30,7 +31,7 @@ impl Textures {
                 match d.pos {
                     None => {
                         self.map.insert(*id, (**img).clone());
-                        if d.options.minification == eframe::egui::TextureFilter::Nearest {
+                        if d.options.minification == egui::TextureFilter::Nearest {
                             self.nearest.insert(*id);
                         } else {
                             self.nearest.remove(id);
@@ -152,7 +153,7 @@ impl Marks {
     }
 }
 
-/// Draw into a new image over a solid colour (0–1, gamma space): screenshots.
+/// Draw into a new image over a solid color (0–1, gamma space): screenshots.
 pub fn render(prims: &[ClippedPrimitive], textures: &Textures, size: [usize; 2], clear: [f32; 4]) -> ColorImage {
     render_scaled(prims, textures, size, clear, 1.0)
 }
@@ -216,7 +217,7 @@ fn draw_mesh(buf: &mut [u8], w: usize, h: usize, order: Order, mesh: &Mesh, clip
         Order::Rgba => (0, 2),
         Order::Bgra => (2, 0),
     };
-    // Pixel centres inside the clip, as columns.
+    // Pixel centers inside the clip, as columns.
     let cx0 = (clip.min.x - 0.5).ceil().max(0.0) as usize;
     let cx1 = (((clip.max.x - 0.5).floor() + 1.0).max(0.0) as usize).min(w);
     for tri in mesh.indices.as_chunks::<3>().0 {
@@ -229,7 +230,7 @@ fn draw_mesh(buf: &mut [u8], w: usize, h: usize, order: Order, mesh: &Mesh, clip
         }
         let flat = v[0].color == v[1].color && v[1].color == v[2].color;
         // egui draws plain shapes through its font texture too, all corners at one white texel:
-        // a triangle whose corners share one spot of the texture has one texture colour, looked
+        // a triangle whose corners share one spot of the texture has one texture color, looked
         // up once here, so it can take the solid fast path below instead of sampling per pixel.
         let texel = tex.filter(|_| v[0].uv == v[1].uv && v[1].uv == v[2].uv).map(|(t, near)| sample(t, v[0].uv.x, v[0].uv.y, near));
         let tex = if texel.is_some() { None } else { tex };
@@ -280,7 +281,7 @@ fn draw_mesh(buf: &mut [u8], w: usize, h: usize, order: Order, mesh: &Mesh, clip
                 Edge::inside(edges[0].a * px + ks[0], edges[0].tie) && Edge::inside(edges[1].a * px + ks[1], edges[1].tie) && Edge::inside(edges[2].a * px + ks[2], edges[2].tie)
             };
             // A solid, untextured triangle (most of a UI): find where the row's run starts and
-            // ends (a triangle's pixels on a row are one run), then fill it with integer maths.
+            // ends (a triangle's pixels on a row are one run), then fill it with integer math.
             if flat && tex.is_none() {
                 let (mut sx, mut ex) = (lo as usize, hi as usize);
                 while sx < ex && !inside_at(sx) {
@@ -306,7 +307,7 @@ fn draw_mesh(buf: &mut [u8], w: usize, h: usize, order: Order, mesh: &Mesh, clip
                 } else {
                     // Source over, two channels per multiply: each pixel as one u32, its bytes
                     // split into the even and odd pairs, scaled by (255 - alpha) / 255 with
-                    // rounding, and the (premultiplied) colour added. Bytes stay in order, so
+                    // rounding, and the (premultiplied) color added. Bytes stay in order, so
                     // this works for either byte order.
                     let inv = 255 - px[3] as u32;
                     let src = u32::from_le_bytes(out);
@@ -317,7 +318,7 @@ fn draw_mesh(buf: &mut [u8], w: usize, h: usize, order: Order, mesh: &Mesh, clip
                     for d in span.as_chunks_mut::<4>().0 {
                         let dst = u32::from_le_bytes(*d);
                         let kept = scale(dst & 0x00ff_00ff) | (scale((dst >> 8) & 0x00ff_00ff) << 8);
-                        // Premultiplied: colour + kept never passes 255 a byte, so no carries.
+                        // Premultiplied: color + kept never passes 255 a byte, so no carries.
                         *d = src.wrapping_add(kept).to_le_bytes();
                     }
                 }
@@ -425,13 +426,13 @@ mod tests {
     }
 
     #[test]
-    fn a_shape_on_one_texel_takes_that_texels_colour() {
+    fn a_shape_on_one_texel_takes_that_texels_color() {
         // As egui draws plain shapes: through a texture, every corner at the same texel.
         let mut img = ColorImage::filled([2, 2], Color32::BLACK);
         img.pixels[0] = Color32::from_rgb(0, 200, 0);
         let mut textures = Textures::default();
         let mut delta = TexturesDelta::default();
-        delta.set.insert(TextureId::default(), std::iter::once(eframe::epaint::ImageDelta::full(ImageData::Color(std::sync::Arc::new(img)), eframe::egui::TextureOptions::NEAREST)).collect());
+        delta.set.insert(TextureId::default(), std::iter::once(egui::epaint::ImageDelta::full(ImageData::Color(std::sync::Arc::new(img)), egui::TextureOptions::NEAREST)).collect());
         textures.update(&delta);
         delta.clear();
         let mut mesh = Mesh::default();
@@ -439,7 +440,7 @@ mod tests {
         mesh.add_rect_with_uv(r, Rect::from_min_max(Pos2::new(0.25, 0.25), Pos2::new(0.25, 0.25)), Color32::from_rgb(255, 128, 255));
         let prims = vec![ClippedPrimitive { clip_rect: Rect::EVERYTHING, primitive: Primitive::Mesh(mesh) }];
         let out = render(&prims, &textures, [6, 6], [0.0, 0.0, 0.0, 1.0]);
-        // The vertex colour times the texel: (0, 100, 0); all 16 pixels, nothing outside.
+        // The vertex color times the texel: (0, 100, 0); all 16 pixels, nothing outside.
         let want = Color32::from_rgb(0, 100, 0);
         assert_eq!(out.pixels.iter().filter(|p| **p == want).count(), 16);
         assert_eq!(out.pixels[0], Color32::BLACK);
@@ -484,7 +485,6 @@ mod tests {
     /// A frame drawn again only where its marks say it changed is the frame drawn whole.
     #[test]
     fn drawing_only_what_changed_matches_drawing_it_all() {
-        use eframe::egui;
         let ctx = egui::Context::default();
         let mut textures = Textures::default();
         let (w, h) = (160usize, 90usize);

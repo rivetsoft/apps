@@ -9,7 +9,8 @@ pub mod gui_libs;
 pub mod headless;
 pub mod motion;
 pub mod scale;
-pub mod soft;
+/// The software renderer, which lives in snapset (crates/snapset, from rivetsoft/snapset).
+pub use snapset::soft;
 pub mod wldrop;
 
 /// Memory hygiene: the allocator's setup, trims, byte-budgeted caches, memory readouts.

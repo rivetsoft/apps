@@ -4706,6 +4706,7 @@ dependencies = [
  "rivet-look",
  "rivet-mem",
  "rivet-xdg",
+ "snapset",
  "wayland-backend",
  "wayland-client",
  "wayland-protocols",
@@ -5792,6 +5793,16 @@ checksum = "9676b89cd56310a87b93dec47b11af744f34d5fc9f367b829474eec0a891350d"
 dependencies = [
  "borsh",
  "serde",
+]
+
+[[package]]
+name = "snapset"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "egui",
+ "epaint",
+ "png",
 ]
 
 [[package]]
