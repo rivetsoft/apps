@@ -116,9 +116,9 @@ fn keyed(input: DeriveInput) -> syn::Result<Tokens> {
 }
 
 enum Kind {
-    Key { name: String, default: Option<Expr>, with: Option<Path>, range: Option<Expr>, sync: bool },
+    Key { name: String, default: Option<Box<Expr>>, with: Option<Path>, range: Option<Box<Expr>>, sync: bool },
     Section,
-    Look(Option<Expr>),
+    Look(Option<Box<Expr>>),
     Menubar,
     Keys(Expr),
     File,
@@ -149,9 +149,9 @@ fn field_kind(field: &syn::Field) -> syn::Result<Kind> {
                     Expr::Assign(x) => {
                         let Expr::Path(left) = &*x.left else { return Err(syn::Error::new_spanned(&x.left, "default = …, or with = path")) };
                         if left.path.is_ident("default") {
-                            default = Some(*x.right.clone());
+                            default = Some(x.right.clone());
                         } else if left.path.is_ident("range") {
-                            range = Some(*x.right.clone());
+                            range = Some(x.right.clone());
                         } else if left.path.is_ident("with") {
                             let Expr::Path(right) = &*x.right else { return Err(syn::Error::new_spanned(&x.right, "with = a module with read and write")) };
                             with = Some(right.path.clone());
@@ -169,7 +169,7 @@ fn field_kind(field: &syn::Field) -> syn::Result<Kind> {
             if matches!(a.meta, syn::Meta::List(_)) {
                 a.parse_nested_meta(|m| {
                     if m.path.is_ident("accent") {
-                        accent = Some(m.value()?.parse::<Expr>()?);
+                        accent = Some(Box::new(m.value()?.parse::<Expr>()?));
                         Ok(())
                     } else {
                         Err(m.error("#[look(accent = [R, G, B])]: the accent before one is picked"))
@@ -283,11 +283,7 @@ fn settings(input: DeriveInput) -> syn::Result<Tokens> {
         return Err(syn::Error::new(Span::call_site(), "Settings needs a #[file] field (rivet_app::settings::File), so lines this version doesn't know are kept"));
     };
     let held = hold.map(|h| quote!(if #h.load(::std::sync::atomic::Ordering::Relaxed) { return; })).unwrap_or_default();
-    let failed = if words {
-        quote!(::std::eprintln!("{}: {}", #program, crate::I18N.format("error-settings", &{ let mut a = ::rivet_i18n::FluentArgs::new(); a.set("error", ::rivet_i18n::arg(e.to_string())); a })))
-    } else {
-        quote!(::std::eprintln!("{}: couldn't save the settings: {e}", #program))
-    };
+    let failed = if words { quote!(::std::eprintln!("{}: {}", #program, crate::I18N.format("error-settings", &{ let mut a = ::rivet_i18n::FluentArgs::new(); a.set("error", ::rivet_i18n::arg(e.to_string())); a }))) } else { quote!(::std::eprintln!("{}: couldn't save the settings: {e}", #program)) };
     let (imp, tyg, wher) = input.generics.split_for_impl();
     Ok(quote! {
         impl #imp #ty #tyg #wher {

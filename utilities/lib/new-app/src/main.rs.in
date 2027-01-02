@@ -23,10 +23,5 @@ pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { 
 /// Everything every app does the same (the allocator, crash reports, --help, --version,
 /// --install-desktop-entry, mcp, --screenshot) is rivet_app::run's (docs/app-layer.md).
 fn main() -> ExitCode {
-    rivet_app::App::new("{{program}}", "{{title}}", &ICON, rivet_app::meta!(), |cc, shot, _| Box::new(app::App::new(cc, shot)))
-        .help(HELP)
-        .desktop(include_str!("../data/{{program}}.desktop"))
-        .size([1100.0, 720.0], [560.0, 400.0])
-        .tools(mcp::app)
-        .run()
+    rivet_app::App::new("{{program}}", "{{title}}", &ICON, rivet_app::meta!(), |cc, shot, _| Box::new(app::App::new(cc, shot))).help(HELP).desktop(include_str!("../data/{{program}}.desktop")).size([1100.0, 720.0], [560.0, 400.0]).tools(mcp::app).run()
 }

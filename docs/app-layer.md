@@ -1,0 +1,97 @@
+# The app layer: `rivet-app`
+
+What every Rivetsoft app does the same way, written once in `crates/rivet-app`. A new app from
+`rivet new` starts on it; the apps already here move to it in batches.
+
+## `main` in one call
+
+```rust
+fn main() -> ExitCode {
+    rivet_app::App::new("rivet-example", "Rivet Example", &ICON, rivet_app::meta!(), |cc, shot, files| Box::new(app::App::new(cc, shot, files)))
+        .help(HELP)                                           // or .help_with(help) for translated help
+        .words(&I18N)                                         // an app with i18n = true
+        .desktop(include_str!("../data/rivet-example.desktop"))
+        .size([1100.0, 720.0], [560.0, 400.0])
+        .tools(mcp::app)                                      // rivet-example mcp
+        .shell_plugin(shell::run)                             // rivet-example shell-plugin
+        .commands(&[rivet_app::Command { word: "extract", run: cli::extract }])
+        .files()                                              // it opens files, and the session's after a login
+        .run()
+}
+```
+
+`run` does, in order:
+
+1. the allocator's setup, the app's words (`rivet_i18n::register`) and crash reports
+   (`rivet_app::crash()` gives them to the About page and `rivet_look::crash::show_unseen`);
+2. `--help`, `--version`, `mcp`, `shell-plugin` and `--install-desktop-entry`, each only when the
+   app has it, then the app's own commands, then an unknown option with the help;
+3. the files it was given, or, for an app with `.files()` started by the desktop with
+   `RIVET_SESSION_RESTORE`, what the session had open (`rivet_xdg::session::restore`);
+4. `--screenshot FILE` (drawn in memory, settings held) or the window, through
+   `rivet_kit::app::run`.
+
+`RIVET_CHECK_WORDS=1` makes the program print what its words are missing in each language and
+exit, which `rivet check` uses in place of a test in each app.
+
+A window whose size depends on its settings works it out before `run`, with
+`rivet_app::screenshot_requested()` saying whether it's a screenshot run.
+
+## Settings in one place
+
+```rust
+#[derive(Clone, Debug, PartialEq, rivet_app::Settings)]
+#[settings(program = "rivet-example", words)]       // words: a failed save in the app's words
+pub struct Settings {
+    #[look(accent = [0x00, 0x84, 0xb8])]            // or #[look]: the shared default accent
+    pub look: Appearance,
+    #[menubar]
+    pub show_menubar: bool,
+    #[key("show_sidebar", default = true)]
+    pub show_sidebar: bool,
+    #[key("view", sync)]                            // View: #[derive(rivet_app::Keyed)]
+    pub view: View,
+    #[key("slideshow_seconds", default = 5, range = 1..=600)]
+    pub slideshow_seconds: u32,
+    #[key("places", with = places)]                 // places::read and places::write
+    pub places: Option<u32>,
+    #[ai]
+    pub ai: rivet_tools::Switches,
+    #[keys(crate::keys::ALL)]
+    pub keys: Keymap,
+    pub searching: bool,                            // no attribute: never kept
+    #[file]
+    file: rivet_app::settings::File,
+}
+```
+
+It writes `Settings::PROGRAM`, `Settings::SYNCED` (the keys marked `sync`), `load`, `from_file`,
+`store` (into the file in memory), `save` (store and write; never in screenshot runs, nor while
+`hold = FLAG` is set), `file` and `Default`. A value that's missing or doesn't parse is the
+field's default. Lines this version doesn't know are written back where they were.
+
+A value is anything with `rivet_app::settings::Value`: `bool`, the numbers, `String`, `PathBuf`, a
+`Keyed` enum, or `Vec` and `Option` of them (a list is the key once per item; None is the key with
+nothing after `=`). A type written its own way implements `settings::Text` (Calc's base is written
+`HEX`), and one-off rules take `with = module`.
+
+`#[derive(rivet_app::Keyed)]` on an enum of plain variants writes `ALL`, `name` and `parse`. A
+variant is written as its name in snake case, or `#[key("word")]`; a word never changes once
+shipped.
+
+## Tests
+
+```rust
+// apps/rivet-example/tests/smoke.rs
+#[test]
+fn the_window_draws_as_it_did() {
+    rivet_app::fixture!().env("RIVET_EXAMPLE_SCENE", "prefs").shot_matches("prefs").unwrap();
+}
+```
+
+- `fixture!()` is the package's own program with `HOME` and the XDG folders in a `TempDir`,
+  removed when the test ends, even when it fails. `file` puts a file there first, `run` runs
+  the program, `draw` gives its window as a picture.
+- `shot_matches(NAME)` draws the window and holds it to `tests/shots/NAME.png`: it's drawn there
+  the first time and with `RIVET_UPDATE_SHOTS=1`; later runs fail when more than 0.2% of the
+  pixels changed, and keep what they drew in the temporary folder.

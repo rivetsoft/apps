@@ -110,14 +110,7 @@ impl Fixture {
     pub fn command(&self) -> Command {
         let h = self.home.path();
         let mut c = Command::new(&self.program);
-        c.env("HOME", h.join("home"))
-            .env("XDG_CONFIG_HOME", h.join("config"))
-            .env("XDG_DATA_HOME", h.join("data"))
-            .env("XDG_CACHE_HOME", h.join("cache"))
-            .env("XDG_STATE_HOME", h.join("state"))
-            .env("TMPDIR", h)
-            .env_remove("RIVET_SESSION_RESTORE")
-            .envs(self.env.iter().map(|(k, v)| (k, v)));
+        c.env("HOME", h.join("home")).env("XDG_CONFIG_HOME", h.join("config")).env("XDG_DATA_HOME", h.join("data")).env("XDG_CACHE_HOME", h.join("cache")).env("XDG_STATE_HOME", h.join("state")).env("TMPDIR", h).env_remove("RIVET_SESSION_RESTORE").envs(self.env.iter().map(|(k, v)| (k, v)));
         c
     }
 
