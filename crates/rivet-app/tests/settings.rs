@@ -137,12 +137,29 @@ fn a_number_stays_in_its_range_and_the_menubar_is_written_once_set() {
     assert!(s.file().text().contains("show_menubar=true"));
 }
 
+#[derive(Clone, Debug, rivet_app::Settings)]
+#[settings(program = "rivet-example-shared", reload)]
+pub struct Shared {
+    #[key("count")]
+    pub count: u32,
+    #[file]
+    file: File,
+}
+
 #[test]
-fn nothing_is_saved_while_held() {
+fn saving_is_held_or_keeps_what_others_wrote() {
     let dir = rivet_app::test::TempDir::new("held");
     // SAFETY: the other tests in this file read no variables.
     unsafe { std::env::set_var("XDG_CONFIG_HOME", dir.path()) };
     let mut s = Settings::default();
     s.save();
     assert!(!dir.path().join("rivet-example").exists());
+
+    // Another program writes its own key after this one read the file: reload keeps it.
+    let mut shared = Shared::load();
+    rivet_xdg::settings::write_key(&rivet_xdg::settings::path(Shared::PROGRAM), "format", "rgb").unwrap();
+    shared.count = 3;
+    shared.save();
+    let back = Shared::load();
+    assert_eq!((back.count, back.file().get("format")), (3, Some("rgb")));
 }

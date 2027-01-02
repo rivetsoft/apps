@@ -506,7 +506,7 @@ mod tests {
         // Agreed, or a program that can't ask: it goes ahead.
         assert!(ask_own("install_app", &go, &on, &mut Says(Some(true), Vec::new())).is_none());
         assert!(ask_own("install_app", &go, &on, &mut Says(None, Vec::new())).is_none());
-        // With Ask before a change off, a change isn't asked about and a removal still is.
+        // With Ask first off, a change isn't asked about and a removal still is.
         let quiet = Switches { ask: false, ..Switches::default() };
         let mut asker = Says(Some(false), Vec::new());
         assert!(ask_own("install_app", &go, &quiet, &mut asker).is_none());
@@ -547,7 +547,7 @@ mod tests {
         assert!(yes.1[0].starts_with("Let an AI assistant check or uncheck a todo in Rivet Notes?"), "{}", yes.1[0]);
         assert!(text(c.call("notes_write_note", &json!({}), &mut Says(Some(false), Vec::new()))).contains("said no"));
         assert!(text(c.call("notes_write_note", &json!({}), &mut Says(None, Vec::new()))).contains("always asks the person"));
-        // With Ask before a change off, a change goes ahead and a tool that destroys still asks.
+        // With Ask first off, a change goes ahead and a tool that destroys still asks.
         let c = controller(Switches::default(), Switches { ask: false, ..Switches::default() });
         let mut yes = Says(Some(true), Vec::new());
         assert_eq!(text(c.call("notes_tick_todo", &json!({}), &mut yes)), "tick_todo asked=false");

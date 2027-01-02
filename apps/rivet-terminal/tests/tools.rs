@@ -94,7 +94,7 @@ fn reading_a_terminal_asks_first() {
         assert_eq!(text(&r[3]["result"]), "The person said no, so nothing was read from Rivet Terminal.");
         assert!(text(&r[5]["result"]).starts_with("$ cargo test"), "{}", r[5]);
     }
-    // With Ask before a change off, it reads without asking.
+    // With Ask first off, it reads without asking.
     home.file(".config/rivet-terminal/settings", "ai_tools_ask=false\n");
     assert!(text(&home.call("terminal", TERMINAL, "read_output", read, false)).starts_with("$ cargo test"));
 }
