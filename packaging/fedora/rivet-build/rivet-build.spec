@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec build from utilities/lib/fedora.sh: change it there.
-%global tag rivet-build-v0.5.0
-%global top apps-rivet-build-v0.5.0
+%global tag rivet-build-v0.5.1
+%global top apps-rivet-build-v0.5.1
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,7 +8,7 @@
 %global _target_dir target
 
 Name:           rivet-build
-Version:        0.5.0
+Version:        0.5.1
 Release:        1%{?dist}
 Summary:        Make, run, check, picture, bundle and release Rivetsoft apps
 License:        MIT OR Apache-2.0
@@ -73,5 +73,5 @@ ln -s rivet-build %{buildroot}%{_bindir}/rivet
 
 
 %changelog
-* Sat Jan 02 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.5.0-1
-- rivet-build-v0.5.0 (apps/rivet-build/CHANGELOG.md)
+* Sat Jan 02 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.5.1-1
+- rivet-build-v0.5.1 (apps/rivet-build/CHANGELOG.md)
