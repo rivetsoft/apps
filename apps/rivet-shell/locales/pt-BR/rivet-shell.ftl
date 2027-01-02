@@ -3562,3 +3562,30 @@ find-update-tray-icon-words = notificação verificar frequência rivet manager
 find-update-channel = Canal de atualizações
 find-update-channel-words = estável alfa edge noturna pré-lançamento versões
 cli-help-settings-updates = Abrir as Configurações na página Atualizações
+
+## AI tools
+
+help-mcp = Oferecer suas ferramentas a assistentes de IA pela entrada e saída padrão
+prefs-tools-about = O que assistentes de IA podem usar e quando perguntam
+settings-ai-tools = Ferramentas de IA
+find-ai-tools = Ferramentas de IA
+find-ai-tools-words = assistente mcp claude codex chatgpt agente automação permitir perguntar permissão copiar configuração
+tool-status = Ver o estado da área de trabalho
+tool-status-about = Ver o volume, o brilho, o que está tocando, a rede, a bateria e se Não perturbe, luz noturna e manter acordado estão ativados.
+tool-set_volume = Ajustar o volume
+tool-set_volume-about = Ajustar a altura do som do computador ou silenciá-lo.
+tool-set_brightness = Ajustar o brilho
+tool-set_brightness-about = Ajustar o brilho da tela do próprio computador.
+tool-control_media = Controlar o que está tocando
+tool-control_media-about = Tocar, pausar, parar ou pular no player que o painel mostra.
+tool-turn = Ativar ou desativar uma configuração rápida
+tool-turn-about = Ativar ou desativar Não perturbe, luz noturna ou manter acordado.
+tool-set_wallpaper = Mudar o papel de parede
+tool-set_wallpaper-about = Colocar uma imagem na área de trabalho e atualizar as cores criadas a partir do papel de parede.
+tool-lock_screen = Bloquear a tela
+tool-lock_screen-about = Bloquear a tela, do mesmo jeito que a tecla de bloqueio da pessoa.
+
+## AI tools: notifications
+
+tool-list_notifications = Ler as notificações
+tool-list_notifications-about = Ler as notificações da lista do painel, as mais novas primeiro.

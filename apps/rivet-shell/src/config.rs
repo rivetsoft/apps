@@ -1183,6 +1183,8 @@ pub struct Settings {
     /// The plugins turned on (their folders' names), and the person's own commands for the
     /// shell's events (event, command), by event.
     pub plugins: Vec<String>,
+    /// What AI assistants may do with the shell's tools: the AI Tools page.
+    pub ai_tools: rivet_tools::Switches,
     pub hooks: Vec<(String, String)>,
     /// Softcore's colours that follow the theme: (Softcore's key, `accent`, `secondary` or
     /// `tertiary`), `softcore_color.KEY=ROLE`. The window-look file carries the colour itself.
@@ -1427,6 +1429,7 @@ impl Default for Settings {
             osd_color: None,
             ask_passwords: true,
             plugins: Vec::new(),
+            ai_tools: rivet_tools::Switches::default(),
             hooks: Vec::new(),
             softcore_colors: Vec::new(),
             plugin_set: Vec::new(),
@@ -1621,6 +1624,7 @@ impl Settings {
         }
         let mut was = Was::default();
         let mut wheel_said = false;
+        self.ai_tools = rivet_tools::Switches::parse(text);
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else { continue }; // check-app: allow (the shell's settings hold panel lines and lists rivet_xdg::settings can't keep yet)
             let v = v.trim();
@@ -2095,6 +2099,7 @@ impl Settings {
         let folders = |v: &[String]| v.iter().map(|d| d.replace(['\t', '\n'], " ")).collect::<Vec<_>>().join("\t");
         t.push_str(&format!("find_files={}\nfind_folders={}\nfind_excluded={}\n", self.find_files, folders(&self.find_folders), folders(&self.find_excluded)));
         t.push_str(&format!("plugins={}\n", self.plugins.join(",")));
+        t.push_str(&self.ai_tools.apply(""));
         for (ev, cmd) in self.hooks.iter().filter(|(e, c)| !e.is_empty() && !c.trim().is_empty()) {
             t.push_str(&format!("hook.{ev}={}\n", one(cmd)));
         }

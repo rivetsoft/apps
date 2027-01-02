@@ -3776,3 +3776,30 @@ find-update-tray-icon-words = notification check how often rivet manager
 find-update-channel = Update channel
 find-update-channel-words = stable alpha edge nightly prerelease versions
 cli-help-settings-updates = Open Settings on the Updates page
+
+## AI tools
+
+help-mcp = Serve its tools to AI assistants, on standard input and output
+prefs-tools-about = What AI assistants can use, and when they ask
+settings-ai-tools = AI Tools
+find-ai-tools = AI Tools
+find-ai-tools-words = assistant mcp claude codex chatgpt agent automation allow ask permission copy setup
+tool-status = See the desktop's status
+tool-status-about = See the volume, brightness, what is playing, the network, the battery, and whether Do Not Disturb, night light and keep awake are on.
+tool-set_volume = Set the volume
+tool-set_volume-about = Set how loud the computer is, or mute it.
+tool-set_brightness = Set the brightness
+tool-set_brightness-about = Set how bright the computer's own screen is.
+tool-control_media = Control what is playing
+tool-control_media-about = Play, pause, stop or skip in the player the panel shows.
+tool-turn = Turn a quick setting on or off
+tool-turn-about = Turn Do Not Disturb, night light or keep awake on or off.
+tool-set_wallpaper = Change the wallpaper
+tool-set_wallpaper-about = Put a picture on the desktop, and update any colors made from the wallpaper.
+tool-lock_screen = Lock the screen
+tool-lock_screen-about = Lock the screen, the same way the person's lock key does.
+
+## AI tools: notifications
+
+tool-list_notifications = Read notifications
+tool-list_notifications-about = Read the notifications in the panel's list, latest first.

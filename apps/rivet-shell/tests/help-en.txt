@@ -27,6 +27,7 @@ Usage:
                                     subpanel NAME (opens or closes that sub panel; add open,
                                     close or stay); lock, unlock, settings,
                                     wallpaper PATH|random|next|previous, reload, quit
+  rivet-shell mcp                   Serve its tools to AI assistants, on standard input and output
   rivet-shell --install-desktop-entry
                                     Add Rivet Shell Settings to the app launcher (for this user)
   rivet-shell --install-service     Start the shell with your session as a systemd service

@@ -1,1 +1,1 @@
-- **No false crash window.** Rivet Notes no longer says it closed unexpectedly after another program asked for its version or help and stopped reading.
+- **No false crash window.** Rivet Notes no longer says it closed unexpectedly when its `--help` or `--version` output isn't read, as in `rivet-notes --help | true`.

@@ -5040,6 +5040,7 @@ dependencies = [
  "rivet-menu",
  "rivet-meter",
  "rivet-search",
+ "rivet-tools",
  "rivet-usage",
  "rivet-xdg",
  "serde_json",

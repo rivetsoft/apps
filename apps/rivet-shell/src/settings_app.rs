@@ -133,6 +133,8 @@ enum Page {
     Region,
     Idle,
     Plugins,
+    /// What AI assistants may do with the shell's tools.
+    Tools,
     /// What apps asked through the desktop portal: only there where Rivet Shell answers it.
     Privacy,
     /// Softcore's own settings: only there under Softcore.
@@ -141,7 +143,7 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 37] = [
+    const ALL: [Page; 38] = [
         Page::User,
         Page::Accounts,
         Page::Passwords,
@@ -177,6 +179,7 @@ impl Page {
         Page::Region,
         Page::Idle,
         Page::Plugins,
+        Page::Tools,
         Page::Softcore,
         Page::About,
     ];
@@ -262,6 +265,7 @@ impl Page {
             Page::Region => Ok("settings-region-language"),
             Page::Idle => Ok("settings-idle-lock"),
             Page::Plugins => Ok("settings-plugins"),
+            Page::Tools => Ok("settings-ai-tools"),
             Page::Softcore => Err("Softcore"),
             Page::About => Ok("settings-about"),
         }
@@ -760,6 +764,9 @@ impl SettingsApp {
             Page::Updates => self.updates_page(ui),
             Page::Idle => self.idle_page(ui),
             Page::Plugins => self.plugins_page(ui),
+            Page::Tools => {
+                rivet_look::prefs::tools(ui, "Rivet Shell", "shell", &crate::mcp::tools(), &mut self.s.ai_tools);
+            }
             Page::Softcore => self.softcore_page(ui, accent),
             Page::About => self.about_page(ui),
         }

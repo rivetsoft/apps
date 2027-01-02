@@ -1,0 +1,1 @@
+- **No false crash window.** Rivet Manager no longer says it closed unexpectedly when its `--help` or `--version` output isn't read, as in `rivet-manager --help | true`.
