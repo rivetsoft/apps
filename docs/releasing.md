@@ -327,7 +327,8 @@ change, and Rivet Manager and rivet-tui offer it at their next check, with no re
    (its Modern icon, the one packages ship), a `CHANGELOG.md` with `## Unreleased`,
    and `--version` and `--install-desktop-entry` options (as the other apps have).
 2. Add it to `ALL_APPS` and `app_select` in `utilities/lib/apps.sh`, with `HOLD=1` until it's
-   ready to go out (see above), and to the CI's portable-release list.
+   ready to go out (see above), and to the CI's portable-release list (`PORTABLE` in ci.yml, slowest
+   to build first). `utilities/lib/portable-check.sh APP` runs that check on your computer.
 3. Add it to `order` in rivet.toml's `[catalog]` and run `rivet-build catalog` ([catalog.md](catalog.md)).
    Rivet Manager and rivet-tui list it, with its name, words and icon, once the catalog workflow
    has published it from main.
