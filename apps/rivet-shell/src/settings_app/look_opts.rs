@@ -2,8 +2,8 @@
 //! the Dock page and each panel. Each row starts with a chip for the level above (Appearance's
 //! value, or the default on Appearance itself); changing the row's control gives it its own.
 
-use rivet_i18n::t;
 use eframe::egui::{self, Color32, Pos2, Sense, Stroke, Vec2};
+use rivet_i18n::t;
 use rivet_look::palette::mix;
 use rivet_look::theme::r_sm;
 
@@ -446,7 +446,13 @@ impl SettingsApp {
                 ui.label(t!("set-look-opts-from-the-screens-edge"));
                 ui.horizontal(|ui| {
                     let mut o = p.off() as u32;
-                    if ui.add_enabled(floating, egui::Slider::new(&mut o, 0..=max).suffix(format!(" {}", t!("set-look-opts-pt")))).accessible_name(t!("set-look-opts-from-the-screens-edge")).on_hover_text(t!("set-look-opts-how-far-the-panel-floats-from-the-screens-edges")).on_disabled_hover_text(t!("set-look-opts-edge-to-edge-panels-sit-on-the-edge")).changed() {
+                    if ui
+                        .add_enabled(floating, egui::Slider::new(&mut o, 0..=max).suffix(format!(" {}", t!("set-look-opts-pt"))))
+                        .accessible_name(t!("set-look-opts-from-the-screens-edge"))
+                        .on_hover_text(t!("set-look-opts-how-far-the-panel-floats-from-the-screens-edges"))
+                        .on_disabled_hover_text(t!("set-look-opts-edge-to-edge-panels-sit-on-the-edge"))
+                        .changed()
+                    {
                         p.offset = Some(o);
                     }
                     if p.offset.is_some() && floating && super::controls::reset(ui).clicked() {

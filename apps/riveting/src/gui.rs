@@ -3331,7 +3331,8 @@ impl App {
                 {
                     self.model_chip(ui, &r);
                 } else if !about.is_empty() {
-                    ui.add(egui::Button::new(RichText::new(&about).size(12.0 * rivet_look::fonts::scale()).color(v.text_color())).fill(v.widgets.inactive.weak_bg_fill).corner_radius(if retro { r_button() } else { 11 }).small()).on_hover_text("The room's lead, and the provider and model it answers with");
+                    ui.add(egui::Button::new(RichText::new(&about).size(12.0 * rivet_look::fonts::scale()).color(v.text_color())).fill(v.widgets.inactive.weak_bg_fill).corner_radius(if retro { r_button() } else { 11 }).small())
+                        .on_hover_text("The room's lead, and the provider and model it answers with");
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let (r, resp) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::click());

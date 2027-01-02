@@ -1090,7 +1090,14 @@ impl ViceApp {
         let (files, bytes) = if self.selected.is_empty() {
             self.entries.iter().filter(|e| !e.dir).fold((0usize, 0u64), |(n, s), e| (n + 1, s + e.size))
         } else {
-            self.selected.iter().filter_map(|p| self.entries.iter().find(|e| e.path == *p)).fold((0, 0), |(n, s), e| if e.dir { let (m, t) = inside(&self.entries, &e.path); (n + m, s + t) } else { (n + 1, s + e.size) })
+            self.selected.iter().filter_map(|p| self.entries.iter().find(|e| e.path == *p)).fold((0, 0), |(n, s), e| {
+                if e.dir {
+                    let (m, t) = inside(&self.entries, &e.path);
+                    (n + m, s + t)
+                } else {
+                    (n + 1, s + e.size)
+                }
+            })
         };
         if !self.selected.is_empty() {
             t!("status-selected", files = files, size = fmt::size(bytes))

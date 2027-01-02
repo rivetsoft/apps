@@ -9,6 +9,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use eframe::egui::{self, Align2, Color32, CursorIcon, Key, Modifiers, Pos2, Rect, Sense, Vec2, ViewportCommand};
 use rivet_look::a11y::{self, Access, Role};
+use rivet_look::chooser::{self, Chooser, Filter};
 use rivet_look::fonts::ui_font;
 use rivet_look::glyphs::{self as shapes, Glyph};
 use rivet_look::icons::IconTheme;
@@ -17,17 +18,16 @@ use rivet_look::live::LiveLook;
 use rivet_look::status::{Line, Lines};
 use rivet_look::theme::{r_button, r_lg, r_md, r_sm, r_xs, retro_ink, retro_line};
 use rivet_look::{empty, list, palette, sidebar, widgets};
-use rivet_menu::{AppMenu, Menus, Placement};
 use rivet_media::mpv::{self, Display, Event, Node, Player, ProcAddress, Track};
 use rivet_media::preview::duration_text;
+use rivet_menu::{AppMenu, Menus, Placement};
 use rivet_xdg::mime::MimeDb;
-use rivet_look::chooser::{self, Chooser, Filter};
 use rivet_xdg::portal::IdleInhibit;
 
 use crate::glyphs;
 use crate::keys;
-use crate::prefs::{Page, Prefs};
 use crate::mpris::{Cmd, Mpris, Now, Status};
+use crate::prefs::{Page, Prefs};
 use crate::previews::Previews;
 use crate::queue::{self, Queue, Repeat};
 use crate::resume::{self, Positions};
@@ -1554,25 +1554,25 @@ impl PlayApp {
     /// The queue heading's buttons, along its right end: Clear, and in a video's queue repeat
     /// and shuffle.
     fn queue_buttons(&mut self, ui: &mut egui::Ui, n: usize, video: bool, accent: Color32) {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if n > 0 && ui.add(egui::Button::new(t!("queue-clear")).frame(false)).on_hover_text(t!("queue-clear-tip")).clicked() {
-                    self.remember_position();
-                    self.queue.clear();
-                    if let Some(p) = &self.player {
-                        let _ = p.command(&["stop"]);
-                    }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if n > 0 && ui.add(egui::Button::new(t!("queue-clear")).frame(false)).on_hover_text(t!("queue-clear-tip")).clicked() {
+                self.remember_position();
+                self.queue.clear();
+                if let Some(p) = &self.player {
+                    let _ = p.command(&["stop"]);
                 }
-                if video {
-                    let on = self.queue.shuffled();
-                    if glyphs::button(ui, Glyph::Shuffle, 30.0, if on { t!("shuffle-on") } else { t!("shuffle-off") }, on, accent).clicked() {
-                        self.set_shuffle(!on);
-                    }
-                    let r = self.queue.repeat;
-                    if glyphs::button(ui, if r == Repeat::One { Glyph::RepeatOne } else { Glyph::Repeat }, 30.0, t!("repeat-tip"), r != Repeat::Off, accent).clicked() {
-                        self.set_repeat(r.next());
-                    }
+            }
+            if video {
+                let on = self.queue.shuffled();
+                if glyphs::button(ui, Glyph::Shuffle, 30.0, if on { t!("shuffle-on") } else { t!("shuffle-off") }, on, accent).clicked() {
+                    self.set_shuffle(!on);
                 }
-            });
+                let r = self.queue.repeat;
+                if glyphs::button(ui, if r == Repeat::One { Glyph::RepeatOne } else { Glyph::Repeat }, 30.0, t!("repeat-tip"), r != Repeat::Off, accent).clicked() {
+                    self.set_repeat(r.next());
+                }
+            }
+        });
     }
 
     /// The queue's files, one row each.
@@ -1584,66 +1584,66 @@ impl PlayApp {
         let (mut play, mut remove, mut moved) = (None, None, None);
         let released = ui.input(|i| i.pointer.any_released());
         ui.scope_builder(a11y::area(Role::ListBox, t!("queue-title")), |ui| {
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, ROW, names.len(), |ui, range| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            for i in range {
-                let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW), Sense::click_and_drag());
-                let on = current == Some(i);
-                let resp = resp.role(Role::ListBoxOption, &names[i]).selected(on).described(t!("queue-row-described"));
-                if resp.has_focus() {
-                    let (enter, delete, up, down) = ui.input_mut(|inp| (inp.key_pressed(Key::Enter), inp.key_pressed(Key::Delete), inp.consume_key(Modifiers::ALT, Key::ArrowUp), inp.consume_key(Modifiers::ALT, Key::ArrowDown)));
-                    if enter {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, ROW, names.len(), |ui, range| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for i in range {
+                    let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW), Sense::click_and_drag());
+                    let on = current == Some(i);
+                    let resp = resp.role(Role::ListBoxOption, &names[i]).selected(on).described(t!("queue-row-described"));
+                    if resp.has_focus() {
+                        let (enter, delete, up, down) = ui.input_mut(|inp| (inp.key_pressed(Key::Enter), inp.key_pressed(Key::Delete), inp.consume_key(Modifiers::ALT, Key::ArrowUp), inp.consume_key(Modifiers::ALT, Key::ArrowDown)));
+                        if enter {
+                            play = Some(i);
+                        }
+                        if delete {
+                            remove = Some(i);
+                        }
+                        if up && i > 0 {
+                            moved = Some((i, i - 1));
+                        }
+                        if down && i + 1 < names.len() {
+                            moved = Some((i, i + 1));
+                        }
+                    }
+                    // The one playing sits on the selected tile, kept clear of the edge so Retro's shadow shows.
+                    let tile = Rect::from_min_max(r.min, r.max - Vec2::new(4.0, 0.0)).shrink2(Vec2::new(0.0, 1.0));
+                    let ink = list::paint(ui.painter(), tile, &v, v.panel_fill, on, resp.hovered(), None);
+                    let num = Rect::from_min_size(r.min, Vec2::new(36.0, ROW));
+                    if on && self.playing() {
+                        shapes::paint(ui.painter(), Rect::from_center_size(num.center(), Vec2::splat(11.0)), Glyph::Play, ink.text);
+                    } else {
+                        ui.painter().text(num.center(), Align2::CENTER_CENTER, (i + 1).to_string(), ui_font(12.0), ink.weak);
+                    }
+                    let col = ink.text;
+                    let g = ui.painter().layout_no_wrap(names[i].clone(), ui_font(13.5), col);
+                    ui.painter().with_clip_rect(Rect::from_min_max(Pos2::new(r.left() + 36.0, r.top()), Pos2::new(r.right() - 30.0, r.bottom()))).galley(Pos2::new(r.left() + 36.0, r.center().y - g.size().y / 2.0), g, col);
+                    if resp.hovered() {
+                        let x = Rect::from_center_size(Pos2::new(r.right() - 16.0, r.center().y), Vec2::splat(22.0));
+                        let over = ui.ctx().pointer_hover_pos().is_some_and(|p| x.contains(p));
+                        shapes::paint(ui.painter(), x.shrink(6.0), Glyph::Close, if over { ink.text } else { ink.weak });
+                        if over && resp.clicked() {
+                            remove = Some(i);
+                            continue;
+                        }
+                    }
+                    if resp.double_clicked() {
                         play = Some(i);
                     }
-                    if delete {
-                        remove = Some(i);
+                    if resp.drag_started() {
+                        self.drag_row = Some(i);
                     }
-                    if up && i > 0 {
-                        moved = Some((i, i - 1));
-                    }
-                    if down && i + 1 < names.len() {
-                        moved = Some((i, i + 1));
-                    }
-                }
-                // The one playing sits on the selected tile, kept clear of the edge so Retro's shadow shows.
-                let tile = Rect::from_min_max(r.min, r.max - Vec2::new(4.0, 0.0)).shrink2(Vec2::new(0.0, 1.0));
-                let ink = list::paint(ui.painter(), tile, &v, v.panel_fill, on, resp.hovered(), None);
-                let num = Rect::from_min_size(r.min, Vec2::new(36.0, ROW));
-                if on && self.playing() {
-                    shapes::paint(ui.painter(), Rect::from_center_size(num.center(), Vec2::splat(11.0)), Glyph::Play, ink.text);
-                } else {
-                    ui.painter().text(num.center(), Align2::CENTER_CENTER, (i + 1).to_string(), ui_font(12.0), ink.weak);
-                }
-                let col = ink.text;
-                let g = ui.painter().layout_no_wrap(names[i].clone(), ui_font(13.5), col);
-                ui.painter().with_clip_rect(Rect::from_min_max(Pos2::new(r.left() + 36.0, r.top()), Pos2::new(r.right() - 30.0, r.bottom()))).galley(Pos2::new(r.left() + 36.0, r.center().y - g.size().y / 2.0), g, col);
-                if resp.hovered() {
-                    let x = Rect::from_center_size(Pos2::new(r.right() - 16.0, r.center().y), Vec2::splat(22.0));
-                    let over = ui.ctx().pointer_hover_pos().is_some_and(|p| x.contains(p));
-                    shapes::paint(ui.painter(), x.shrink(6.0), Glyph::Close, if over { ink.text } else { ink.weak });
-                    if over && resp.clicked() {
-                        remove = Some(i);
-                        continue;
+                    if let Some(from) = self.drag_row
+                        && from != i
+                        && ui.ctx().pointer_hover_pos().is_some_and(|p| r.contains(p))
+                    {
+                        let y = if from < i { r.bottom() } else { r.top() };
+                        ui.painter().hline(r.x_range(), y, egui::Stroke::new(2.0, accent));
+                        if released {
+                            moved = Some((from, i));
+                        }
                     }
                 }
-                if resp.double_clicked() {
-                    play = Some(i);
-                }
-                if resp.drag_started() {
-                    self.drag_row = Some(i);
-                }
-                if let Some(from) = self.drag_row
-                    && from != i
-                    && ui.ctx().pointer_hover_pos().is_some_and(|p| r.contains(p))
-                {
-                    let y = if from < i { r.bottom() } else { r.top() };
-                    ui.painter().hline(r.x_range(), y, egui::Stroke::new(2.0, accent));
-                    if released {
-                        moved = Some((from, i));
-                    }
-                }
-            }
-        });
+            });
         });
         if released {
             self.drag_row = None;
@@ -1758,7 +1758,8 @@ impl PlayApp {
             self.on_top = false;
             return;
         };
-        let builder = egui::ViewportBuilder::default().with_title("Rivet Cinema").with_app_id("rivet-cinema-pip").with_inner_size([420.0, 236.0]).with_min_inner_size([200.0, 112.0]).with_decorations(false).with_window_level(egui::WindowLevel::AlwaysOnTop).with_transparent(rivet_look::glass::see_through());
+        let builder =
+            egui::ViewportBuilder::default().with_title("Rivet Cinema").with_app_id("rivet-cinema-pip").with_inner_size([420.0, 236.0]).with_min_inner_size([200.0, 112.0]).with_decorations(false).with_window_level(egui::WindowLevel::AlwaysOnTop).with_transparent(rivet_look::glass::see_through());
         let mut leave = false;
         let mut toggle = false;
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of("rivet-cinema-pip"), builder, |ui, _| {

@@ -4,13 +4,13 @@ use eframe::egui::{self, Align2, Color32, Id, Key, Pos2, Rect, Sense, Stroke, St
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use super::{r_md, accent_color, paint_tex, Action, DragFiles, RivetApp};
+use super::{Action, DragFiles, RivetApp, accent_color, paint_tex, r_md};
 use crate::keys;
-use rivet_i18n::t;
 use crate::model::{self, Location};
 use crate::places;
-use rivet_look::a11y::{Access, Role};
 use crate::settings::{SortKey, ToolItem, ViewMode};
+use rivet_i18n::t;
+use rivet_look::a11y::{Access, Role};
 
 /// Extra side padding for the top-level menu bar items.
 const MENU_EXTRA_PAD: f32 = 3.0;
@@ -84,81 +84,70 @@ impl RivetApp {
         } else {
             egui::Margin::symmetric(6, 2)
         };
-        egui::Panel::top("menubar").show_separator_line(false)
-            .frame(egui::Frame::NONE.fill(fill).inner_margin(margin))
-            .show(ui, |ui| {
-                // Under the row, what every Rivet title bar has under its name and buttons: Aged
-                // Beige's band, Glass's sheen, Retro's rule.
-                let under = csd.then(|| {
-                    let inner = ui.max_rect();
-                    let r = Rect::from_min_size(inner.min - Vec2::new(margin.left as f32, margin.top as f32), Vec2::new(inner.width() + (margin.left + margin.right) as f32, decor.points()));
-                    let active = ctx.input(|i| i.viewport().focused.unwrap_or(true));
-                    rivet_look::decor::paint_backdrop(&ctx.layer_painter(ui.layer_id()).with_clip_rect(r), r, &decor, active, fill, false)
-                });
-                let band_ink = under.and_then(|u| u.1);
-                if band_ink.is_some() {
-                    ui.visuals_mut().override_text_color = band_ink;
+        egui::Panel::top("menubar").show_separator_line(false).frame(egui::Frame::NONE.fill(fill).inner_margin(margin)).show(ui, |ui| {
+            // Under the row, what every Rivet title bar has under its name and buttons: Aged
+            // Beige's band, Glass's sheen, Retro's rule.
+            let under = csd.then(|| {
+                let inner = ui.max_rect();
+                let r = Rect::from_min_size(inner.min - Vec2::new(margin.left as f32, margin.top as f32), Vec2::new(inner.width() + (margin.left + margin.right) as f32, decor.points()));
+                let active = ctx.input(|i| i.viewport().focused.unwrap_or(true));
+                rivet_look::decor::paint_backdrop(&ctx.layer_painter(ui.layer_id()).with_clip_rect(r), r, &decor, active, fill, false)
+            });
+            let band_ink = under.and_then(|u| u.1);
+            if band_ink.is_some() {
+                ui.visuals_mut().override_text_color = band_ink;
+            }
+            let under = under.unwrap_or((fill, None));
+            ui.horizontal(|ui| {
+                if csd {
+                    ui.set_min_height(24.0);
                 }
-                let under = under.unwrap_or((fill, None));
-                ui.horizontal(|ui| {
+                // The window's buttons sit where every Rivet title bar has them (rivet-look's decor).
+                let left = csd && rivet_look::decor::current().side == rivet_look::decor::Side::Left;
+                if left {
+                    self.window_buttons(ui, under);
+                }
+                if csd
+                    && rivet_look::decor::current().icon
+                    && let Some(t) = self.app_icon_texture(ctx)
+                {
+                    ui.add(egui::Image::from_texture(&t).fit_to_exact_size(Vec2::splat(18.0)));
+                }
+                if show_menu {
                     if csd {
-                        ui.set_min_height(24.0);
+                        // The menu bar takes all the width it is given, so give it just enough.
+                        let font = egui::TextStyle::Button.resolve(ui.style());
+                        let pad = (ui.spacing().button_padding.x + MENU_EXTRA_PAD) * 2.0 + ui.spacing().item_spacing.x;
+                        let w: f32 = [t!("menu-file"), t!("menu-edit"), t!("menu-view"), t!("menu-go"), t!("menu-bookmarks"), t!("menu-help")].iter().map(|l| ui.painter().layout_no_wrap(l.to_string(), font.clone(), Color32::WHITE).size().x + pad).sum::<f32>() + 8.0;
+                        ui.allocate_ui_with_layout(Vec2::new(w, 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.set_max_width(w);
+                            egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw(ui), ctx));
+                        });
+                    } else {
+                        egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw(ui), ctx));
                     }
-                    // The window's buttons sit where every Rivet title bar has them (rivet-look's decor).
-                    let left = csd && rivet_look::decor::current().side == rivet_look::decor::Side::Left;
-                    if left {
+                }
+                if csd {
+                    // The remaining space is the drag handle, with the title centred.
+                    let btn_w = if left { 0.0 } else { buttons_width() + ui.spacing().item_spacing.x };
+                    let avail = ui.available_width() - btn_w;
+                    let (rect, resp) = ui.allocate_exact_size(Vec2::new(avail.max(10.0), 24.0), Sense::CLICK | Sense::DRAG);
+                    let resp = resp.role(Role::TitleBar, self.last_title.as_str());
+                    let full = ui.max_rect();
+                    ui.painter().with_clip_rect(rect).text(Pos2::new(full.center().x.max(rect.left() + 80.0), rect.center().y), Align2::CENTER_CENTER, &self.last_title, crate::fonts::ui_font(13.5), band_ink.unwrap_or(ui.visuals().strong_text_color()));
+                    if resp.drag_started_by(egui::PointerButton::Primary) {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                    }
+                    if resp.double_clicked() {
+                        let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
+                    }
+                    if !left {
                         self.window_buttons(ui, under);
                     }
-                    if csd
-                        && rivet_look::decor::current().icon
-                        && let Some(t) = self.app_icon_texture(ctx) {
-                            ui.add(egui::Image::from_texture(&t).fit_to_exact_size(Vec2::splat(18.0)));
-                        }
-                    if show_menu {
-                        if csd {
-                            // The menu bar takes all the width it is given, so give it just enough.
-                            let font = egui::TextStyle::Button.resolve(ui.style());
-                            let pad = (ui.spacing().button_padding.x + MENU_EXTRA_PAD) * 2.0 + ui.spacing().item_spacing.x;
-                            let w: f32 = [t!("menu-file"), t!("menu-edit"), t!("menu-view"), t!("menu-go"), t!("menu-bookmarks"), t!("menu-help")]
-                                .iter()
-                                .map(|l| ui.painter().layout_no_wrap(l.to_string(), font.clone(), Color32::WHITE).size().x + pad)
-                                .sum::<f32>()
-                                + 8.0;
-                            ui.allocate_ui_with_layout(Vec2::new(w, 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                ui.set_max_width(w);
-                                egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw(ui), ctx));
-                            });
-                        } else {
-                            egui::MenuBar::new().ui(ui, |ui| self.menus(&mut rivet_menu::Menus::draw(ui), ctx));
-                        }
-                    }
-                    if csd {
-                        // The remaining space is the drag handle, with the title centred.
-                        let btn_w = if left { 0.0 } else { buttons_width() + ui.spacing().item_spacing.x };
-                        let avail = ui.available_width() - btn_w;
-                        let (rect, resp) = ui.allocate_exact_size(Vec2::new(avail.max(10.0), 24.0), Sense::CLICK | Sense::DRAG);
-                        let resp = resp.role(Role::TitleBar, self.last_title.as_str());
-                        let full = ui.max_rect();
-                        ui.painter().with_clip_rect(rect).text(
-                            Pos2::new(full.center().x.max(rect.left() + 80.0), rect.center().y),
-                            Align2::CENTER_CENTER,
-                            &self.last_title,
-                            crate::fonts::ui_font(13.5),
-                            band_ink.unwrap_or(ui.visuals().strong_text_color()),
-                        );
-                        if resp.drag_started_by(egui::PointerButton::Primary) {
-                            ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
-                        }
-                        if resp.double_clicked() {
-                            let max = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
-                        }
-                        if !left {
-                            self.window_buttons(ui, under);
-                        }
-                    }
-                });
+                }
             });
+        });
     }
 
     /// The window's own buttons, drawn and placed as every Rivet title bar's (rivet-look's decor),
@@ -418,9 +407,10 @@ impl RivetApp {
         });
         m.menu(t!("menu-bookmarks"), |m| {
             if m.action(&self.s.keys, &keys::ADD_BOOKMARK, in_dir.is_some())
-                && let Some(d) = in_dir.clone() {
-                    self.pending.push(Action::AddBookmark(d));
-                }
+                && let Some(d) = in_dir.clone()
+            {
+                self.pending.push(Action::AddBookmark(d));
+            }
             if !self.bookmarks.is_empty() {
                 m.separator();
             }
@@ -606,9 +596,7 @@ impl RivetApp {
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let fill = ctx.global_style().visuals.panel_fill;
         let panel = if self.s.toolbar_bottom { egui::Panel::bottom("toolbar") } else { egui::Panel::top("toolbar") };
-        panel.show_separator_line(false)
-            .frame(rivet_look::toolbar::frame(fill))
-            .show(ui, |ui| self.toolbar_contents(ui, ctx));
+        panel.show_separator_line(false).frame(rivet_look::toolbar::frame(fill)).show(ui, |ui| self.toolbar_contents(ui, ctx));
     }
 
     /// The toolbar's buttons and location bar (also drawn by Zen mode's slide-in toolbar).
@@ -624,13 +612,15 @@ impl RivetApp {
         }
         // Right-click on empty toolbar space to customize it.
         let bg = ui.interact(ui.max_rect(), Id::unique("toolbar-bg"), Sense::CLICK).role(Role::Toolbar, t!("a11y-toolbar"));
-        rivet_menu::context(&bg, |menu| if let Some(ui) = menu.ui() {
-            if ui.button(t!("menu-customize-toolbar")).clicked() {
-                self.open_prefs();
-            }
-            if ui.button(t!("menu-reset-toolbar")).clicked() {
-                self.s.toolbar = ToolItem::default_layout();
-                self.dirty_settings = true;
+        rivet_menu::context(&bg, |menu| {
+            if let Some(ui) = menu.ui() {
+                if ui.button(t!("menu-customize-toolbar")).clicked() {
+                    self.open_prefs();
+                }
+                if ui.button(t!("menu-reset-toolbar")).clicked() {
+                    self.s.toolbar = ToolItem::default_layout();
+                    self.dirty_settings = true;
+                }
             }
         });
         ui.horizontal(|ui| {
@@ -687,20 +677,11 @@ impl RivetApp {
         // Tab (or Enter) takes the highlighted one; Enter also goes there.
         let enter_down = ui.input(|i| i.key_pressed(Key::Enter));
         let mut cache = self.path_suggest.take();
-        let edit = egui::TextEdit::singleline(&mut self.path_text)
-            .frame(egui::Frame::NONE)
-            .align(egui::Align2::LEFT_CENTER)
-            .min_size(Vec2::new(0.0, 26.0))
-            .desired_width(f32::INFINITY)
-            .hint_text(t!("location-hint"));
-        let out = egui::CompletionPopup::new(ui.make_persistent_id("location-entry"))
-            .word_boundary(|c| c == '/')
-            .align(egui::RectAlign::BOTTOM_START)
-            .max_height(280.0)
-            .show(ui, edit, |q| {
-                let prefix: String = q.text.chars().take(q.word_range.start.0).collect();
-                folder_suggestions(&prefix, q.word, &mut cache)
-            });
+        let edit = egui::TextEdit::singleline(&mut self.path_text).frame(egui::Frame::NONE).align(egui::Align2::LEFT_CENTER).min_size(Vec2::new(0.0, 26.0)).desired_width(f32::INFINITY).hint_text(t!("location-hint"));
+        let out = egui::CompletionPopup::new(ui.make_persistent_id("location-entry")).word_boundary(|c| c == '/').align(egui::RectAlign::BOTTOM_START).max_height(280.0).show(ui, edit, |q| {
+            let prefix: String = q.text.chars().take(q.word_range.start.0).collect();
+            folder_suggestions(&prefix, q.word, &mut cache)
+        });
         self.path_suggest = cache;
         let resp = out.text_edit.response.response.clone();
         let accepted_with_enter = out.accepted.is_some() && enter_down;
@@ -719,10 +700,7 @@ impl RivetApp {
             resp.request_focus();
             // Select the whole path so typing replaces it.
             if let Some(mut st) = egui::TextEdit::load_state(ui.ctx(), resp.id) {
-                st.cursor.set_char_range(Some(egui::text::CCursorRange::two(
-                    egui::text::CCursor::new(0),
-                    egui::text::CCursor::new(self.path_text.chars().count()),
-                )));
+                st.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(self.path_text.chars().count()))));
                 st.store(ui.ctx(), resp.id);
             }
             self.path_focus = false;
@@ -888,43 +866,44 @@ impl RivetApp {
             self.start_path_editing();
         }
         let here = self.current_dir();
-        rivet_menu::context(&bg, |menu| if let Some(ui) = menu.ui() {
-            if let Some(d) = &here
-                && ui.button(keys::COPY_LOCATION.words()).clicked() {
+        rivet_menu::context(&bg, |menu| {
+            if let Some(ui) = menu.ui() {
+                if let Some(d) = &here
+                    && ui.button(keys::COPY_LOCATION.words()).clicked()
+                {
                     ui.ctx().copy_text(d.display().to_string());
                     self.flash(t!("flash-location-copied"));
                 }
-            if ui.add(egui::Button::new(t!("menu-edit-location")).shortcut_text(self.s.keys.shown(&keys::LOCATION))).clicked() {
-                self.start_path_editing();
+                if ui.add(egui::Button::new(t!("menu-edit-location")).shortcut_text(self.s.keys.shown(&keys::LOCATION))).clicked() {
+                    self.start_path_editing();
+                }
             }
         });
-        egui::ScrollArea::horizontal()
-            .id_salt("crumbs")
-            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-            .stick_to_right(true)
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    for (i, (label, target, icon)) in crumbs.into_iter().enumerate() {
-                        let tex = if icon.is_empty() { None } else { self.icon(ctx, &[&format!("{icon}-symbolic"), icon], 16.0) };
-                        let sel = i == last;
-                        let resp = rivet_look::toolbar::crumb(ui, tex.as_ref(), &label, sel);
-                        // Folders are links: a pointing hand over them (the bar around them shows a text cursor).
-                        if resp.hovered() && target.is_some() {
-                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                        }
-                        if resp.clicked()
-                            && let Some(t) = target.clone() {
-                                self.pending.push(Action::Navigate(t));
-                            }
-                        // Right-click a folder button: copy its location or open it in a tab.
-                        let crumb_dir = match &target {
-                            Some(Location::Dir(d)) => Some(d.clone()),
-                            None if sel => here.clone(),
-                            _ => None,
-                        };
-                        if let Some(d) = crumb_dir {
-                            rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() {
+        egui::ScrollArea::horizontal().id_salt("crumbs").scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).stick_to_right(true).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                for (i, (label, target, icon)) in crumbs.into_iter().enumerate() {
+                    let tex = if icon.is_empty() { None } else { self.icon(ctx, &[&format!("{icon}-symbolic"), icon], 16.0) };
+                    let sel = i == last;
+                    let resp = rivet_look::toolbar::crumb(ui, tex.as_ref(), &label, sel);
+                    // Folders are links: a pointing hand over them (the bar around them shows a text cursor).
+                    if resp.hovered() && target.is_some() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
+                    if resp.clicked()
+                        && let Some(t) = target.clone()
+                    {
+                        self.pending.push(Action::Navigate(t));
+                    }
+                    // Right-click a folder button: copy its location or open it in a tab.
+                    let crumb_dir = match &target {
+                        Some(Location::Dir(d)) => Some(d.clone()),
+                        None if sel => here.clone(),
+                        _ => None,
+                    };
+                    if let Some(d) = crumb_dir {
+                        rivet_menu::context(&resp, |menu| {
+                            if let Some(ui) = menu.ui() {
                                 if ui.button(keys::COPY_LOCATION.words()).clicked() {
                                     ui.ctx().copy_text(d.display().to_string());
                                     self.flash(t!("flash-location-copied"));
@@ -935,15 +914,17 @@ impl RivetApp {
                                 if ui.add(egui::Button::new(t!("menu-edit-location")).shortcut_text(self.s.keys.shown(&keys::LOCATION))).clicked() {
                                     self.start_path_editing();
                                 }
-                            });
-                        }
-                        if let Some(Location::Dir(d)) = &target
-                            && let Some(p) = resp.dnd_release_payload::<DragFiles>() {
-                                self.pending.push(Action::Transfer(p.0.clone(), d.clone(), ctx.input(|i| i.modifiers.ctrl)));
                             }
+                        });
                     }
-                });
+                    if let Some(Location::Dir(d)) = &target
+                        && let Some(p) = resp.dnd_release_payload::<DragFiles>()
+                    {
+                        self.pending.push(Action::Transfer(p.0.clone(), d.clone(), ctx.input(|i| i.modifiers.ctrl)));
+                    }
+                }
             });
+        });
     }
 
     pub(super) fn tab_bar(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -987,69 +968,63 @@ impl RivetApp {
         // Same side padding as the toolbar (so their buttons line up when stacked), and a little
         // more room on the side facing the window edge.
         let side = TOOLBAR_SIDE_PAD;
-        let (panel, margin) = if self.s.statusbar_top {
-            (egui::Panel::top("status"), egui::Margin { left: side, right: side, top: 5, bottom: 4 })
-        } else {
-            (egui::Panel::bottom("status"), egui::Margin { left: side, right: side, top: 3, bottom: 6 })
-        };
-        panel.show_separator_line(false)
-            .frame(egui::Frame::NONE.fill(fill).inner_margin(margin))
-            .show(ui, |ui| {
-                self.flat_buttons = true;
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    // Left edge, outermost first.
-                    if peek_left {
+        let (panel, margin) = if self.s.statusbar_top { (egui::Panel::top("status"), egui::Margin { left: side, right: side, top: 5, bottom: 4 }) } else { (egui::Panel::bottom("status"), egui::Margin { left: side, right: side, top: 3, bottom: 6 }) };
+        panel.show_separator_line(false).frame(egui::Frame::NONE.fill(fill).inner_margin(margin)).show(ui, |ui| {
+            self.flat_buttons = true;
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                // Left edge, outermost first.
+                if peek_left {
+                    self.status_peek_button(ui, ctx);
+                    ui.add_space(6.0);
+                }
+                if sidebar_right {
+                    self.status_zoom(ui, false);
+                } else {
+                    self.status_sidebar_buttons(ui, ctx);
+                }
+                ui.add_space(6.0);
+                // Right edge (right-to-left, so outermost first), then the text in between.
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if !peek_left {
                         self.status_peek_button(ui, ctx);
                         ui.add_space(6.0);
                     }
                     if sidebar_right {
-                        self.status_zoom(ui, false);
-                    } else {
                         self.status_sidebar_buttons(ui, ctx);
+                    } else {
+                        self.status_zoom(ui, true);
                     }
                     ui.add_space(6.0);
-                    // Right edge (right-to-left, so outermost first), then the text in between.
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if !peek_left {
-                            self.status_peek_button(ui, ctx);
-                            ui.add_space(6.0);
-                        }
-                        if sidebar_right {
-                            self.status_sidebar_buttons(ui, ctx);
-                        } else {
-                            self.status_zoom(ui, true);
-                        }
-                        ui.add_space(6.0);
-                        let text = self.status_text();
-                        let text = match self.vim_status() {
-                            Some(v) => format!("{v}     {text}"),
-                            None => text,
-                        };
-                        ui.allocate_ui_with_layout(Vec2::new(ui.available_width().max(50.0), 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            ui.set_min_width(ui.available_width());
-                            if let Some(op) = self.ops.first().cloned() {
-                                let done = op.done_items.load(Ordering::Relaxed) as f32;
-                                ui.add(egui::ProgressBar::new(done / op.total_items as f32).desired_width(120.0).desired_height(10.0));
-                                let at = (op.done_items.load(Ordering::Relaxed) as usize + 1).min(op.total_items);
-                                let name = op.current.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                                ui.label(if op.total_items > 1 { t!("status-op-count", verb = op.kind.verb(), name = name, at = at, total = op.total_items) } else { t!("status-op", verb = op.kind.verb(), name = name) });
-                                if ui.small_button(rivet_look::dialog::cancel()).clicked() {
-                                    op.cancel.store(true, Ordering::Relaxed);
-                                }
-                            } else if !self.lines.is_empty() {
-                                if self.lines.bar(ui).is_some_and(|l| l.fix == rivet_look::status::UNDO) {
-                                    self.pending.push(Action::Undo);
-                                }
-                            } else {
-                                ui.centered_and_justified(|ui| {
-                                    ui.label(text);
-                                });
+                    let text = self.status_text();
+                    let text = match self.vim_status() {
+                        Some(v) => format!("{v}     {text}"),
+                        None => text,
+                    };
+                    ui.allocate_ui_with_layout(Vec2::new(ui.available_width().max(50.0), 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.set_min_width(ui.available_width());
+                        if let Some(op) = self.ops.first().cloned() {
+                            let done = op.done_items.load(Ordering::Relaxed) as f32;
+                            ui.add(egui::ProgressBar::new(done / op.total_items as f32).desired_width(120.0).desired_height(10.0));
+                            let at = (op.done_items.load(Ordering::Relaxed) as usize + 1).min(op.total_items);
+                            let name = op.current.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                            ui.label(if op.total_items > 1 { t!("status-op-count", verb = op.kind.verb(), name = name, at = at, total = op.total_items) } else { t!("status-op", verb = op.kind.verb(), name = name) });
+                            if ui.small_button(rivet_look::dialog::cancel()).clicked() {
+                                op.cancel.store(true, Ordering::Relaxed);
                             }
-                        });
+                        } else if !self.lines.is_empty() {
+                            if self.lines.bar(ui).is_some_and(|l| l.fix == rivet_look::status::UNDO) {
+                                self.pending.push(Action::Undo);
+                            }
+                        } else {
+                            ui.centered_and_justified(|ui| {
+                                ui.label(text);
+                            });
+                        }
                     });
                 });
             });
+        });
     }
 
     /// Places / folder tree / hide sidebar. In a right-to-left layout they come out
@@ -1066,11 +1041,7 @@ impl RivetApp {
             self.s.sidebar_tree = true;
             self.dirty_settings = true;
         }
-        let icons: &[&str] = if self.s.sidebar_right {
-            &["sidebar-show-right-symbolic", "view-right-pane-symbolic", "view-dual-symbolic"]
-        } else {
-            &["sidebar-show-symbolic", "view-sidebar-symbolic", "view-dual-symbolic"]
-        };
+        let icons: &[&str] = if self.s.sidebar_right { &["sidebar-show-right-symbolic", "view-right-pane-symbolic", "view-dual-symbolic"] } else { &["sidebar-show-symbolic", "view-sidebar-symbolic", "view-dual-symbolic"] };
         let tip = if sb { t!("tip-hide-sidebar") } else { t!("tip-show-sidebar") };
         if self.tool_button(ui, ctx, icons, if self.s.sidebar_right { "◨" } else { "◧" }, tip, true, false) {
             self.s.show_sidebar = !self.s.show_sidebar;
@@ -1177,20 +1148,15 @@ impl RivetApp {
         } else {
             (egui::Frame::NONE.fill(fill).inner_margin(egui::Margin { left: 8, right: 8, top: 6, bottom: 10 }), egui::Margin::ZERO)
         };
-        let resp = panel.show_separator_line(false)
-            .resizable(true)
-            .default_size(self.s.sidebar_width)
-            .size_range(120.0..=420.0)
-            .frame(frame)
-            .show(ui, |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    if self.s.sidebar_tree {
-                        self.tree_contents(ui, ctx);
-                    } else {
-                        self.sidebar_contents(ui, ctx);
-                    }
-                });
+        let resp = panel.show_separator_line(false).resizable(true).default_size(self.s.sidebar_width).size_range(120.0..=420.0).frame(frame).show(ui, |ui| {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                if self.s.sidebar_tree {
+                    self.tree_contents(ui, ctx);
+                } else {
+                    self.sidebar_contents(ui, ctx);
+                }
             });
+        });
         if term {
             super::tui_panel(ui, resp.response.rect, outer, if self.s.sidebar_tree { t!("sidebar-folders") } else { t!("sidebar-places") });
         }
@@ -1210,11 +1176,7 @@ impl RivetApp {
         let resp = resp.role(Role::Button, text).expanded(open);
         let col = if resp.hovered() { ui.visuals().strong_text_color() } else { ui.visuals().text_color() };
         let c = Pos2::new(rect.left() + 12.0, rect.center().y);
-        let pts = if open {
-            vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)]
-        } else {
-            vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)]
-        };
+        let pts = if open { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] } else { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] };
         ui.painter().add(egui::Shape::convex_polygon(pts, col, Stroke::NONE));
         ui.painter().text(Pos2::new(rect.left() + 24.0, rect.center().y), Align2::LEFT_CENTER, text, crate::fonts::ui_font(13.5), col);
         if resp.clicked() {
@@ -1261,11 +1223,7 @@ impl RivetApp {
         let fg = if active { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else { v.text_color() };
         let row_mid = if usage.is_some() { rect.top() + 15.0 * sc + grow / 2.0 } else { rect.center().y };
         // With icons off the text starts where an icon would have been.
-        let icon_rect = if isz > 0.0 {
-            Rect::from_center_size(Pos2::new(rect.left() + 12.0 + isz / 2.0, row_mid), Vec2::splat(isz))
-        } else {
-            Rect::from_center_size(Pos2::new(rect.left() + 2.0, row_mid), Vec2::new(0.0, 16.0))
-        };
+        let icon_rect = if isz > 0.0 { Rect::from_center_size(Pos2::new(rect.left() + 12.0 + isz / 2.0, row_mid), Vec2::splat(isz)) } else { Rect::from_center_size(Pos2::new(rect.left() + 2.0, row_mid), Vec2::new(0.0, 16.0)) };
         // Places are symbols in the text's color, whichever icon theme the file list uses (its
         // full-color folders can't be read at this size). Terminal mode keeps its glyphs.
         let symbol = if self.s.terminal { None } else { icon.iter().find_map(|n| rivet_look::icon::Icon::for_place(n)) };
@@ -1309,9 +1267,10 @@ impl RivetApp {
                 self.pending.push(Action::Navigate(l.clone()));
             }
             if resp.clicked_by(egui::PointerButton::Middle)
-                && let Some(d) = l.dir() {
-                    self.pending.push(Action::OpenInNewTab(d.to_path_buf()));
-                }
+                && let Some(d) = l.dir()
+            {
+                self.pending.push(Action::OpenInNewTab(d.to_path_buf()));
+            }
             if let Some(p) = resp.dnd_release_payload::<DragFiles>() {
                 match l {
                     Location::Dir(d) => self.pending.push(Action::Transfer(p.0.clone(), d.clone(), ctx.input(|i| i.modifiers.ctrl))),
@@ -1334,7 +1293,11 @@ impl RivetApp {
     fn my_computer(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let home = places::home();
         let (resp, _) = self.place_row(ui, ctx, &["user-home"], t!("place-home"), Some(Location::Dir(home.clone())), None, false);
-        rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.place_menu(ui, &home) });
+        rivet_menu::context(&resp, |menu| {
+            if let Some(ui) = menu.ui() {
+                self.place_menu(ui, &home)
+            }
+        });
         let d = self.user_dirs.clone();
         for (p, icon, label) in [
             (&d.desktop, "user-desktop", t!("place-desktop")),
@@ -1347,13 +1310,21 @@ impl RivetApp {
             if let Some(p) = p {
                 let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| label.into());
                 let (resp, _) = self.place_row(ui, ctx, &[icon, "folder"], &name, Some(Location::Dir(p.clone())), None, false);
-                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.place_menu(ui, p) });
+                rivet_menu::context(&resp, |menu| {
+                    if let Some(ui) = menu.ui() {
+                        self.place_menu(ui, p)
+                    }
+                });
             }
         }
         self.place_row(ui, ctx, &["document-open-recent", "folder-recent"], t!("place-recent"), Some(Location::Recent), None, false);
         let root_usage = places::disk_space(Path::new("/")).map(|(t, f)| if t > 0 { 1.0 - f as f32 / t as f32 } else { 0.0 });
         let (resp, _) = self.place_row(ui, ctx, &["drive-harddisk-system", "drive-harddisk"], t!("place-file-system"), Some(Location::Dir("/".into())), root_usage, false);
-        rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.place_menu(ui, Path::new("/")) });
+        rivet_menu::context(&resp, |menu| {
+            if let Some(ui) = menu.ui() {
+                self.place_menu(ui, Path::new("/"))
+            }
+        });
         // Flatpak's /usr and /etc are the runtime. The computer's copies are under /run/host.
         if places::in_flatpak() {
             let host = PathBuf::from("/run/host");
@@ -1389,14 +1360,16 @@ impl RivetApp {
                     vec!["folder-remote", "folder"]
                 };
                 let (resp, _) = self.place_row(ui, ctx, &icon, &b.label, Some(Location::Dir(b.path.clone())), None, false);
-                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() {
-                    self.place_menu(ui, &b.path);
-                    ui.separator();
-                    if ui.button(t!("menu-rename-bookmark")).clicked() {
-                        self.pending.push(Action::RenameBookmark(i));
-                    }
-                    if ui.button(t!("menu-remove-bookmark")).clicked() {
-                        self.pending.push(Action::RemoveBookmark(i));
+                rivet_menu::context(&resp, |menu| {
+                    if let Some(ui) = menu.ui() {
+                        self.place_menu(ui, &b.path);
+                        ui.separator();
+                        if ui.button(t!("menu-rename-bookmark")).clicked() {
+                            self.pending.push(Action::RenameBookmark(i));
+                        }
+                        if ui.button(t!("menu-remove-bookmark")).clicked() {
+                            self.pending.push(Action::RemoveBookmark(i));
+                        }
                     }
                 });
             }
@@ -1411,14 +1384,16 @@ impl RivetApp {
                 if eject {
                     self.pending.push(Action::Unmount(m.clone()));
                 }
-                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() {
-                    self.place_menu(ui, &m.path);
-                    ui.separator();
-                    if ui.button(t!("menu-unmount")).clicked() {
-                        self.pending.push(Action::Unmount(m.clone()));
-                    }
-                    if Self::rivet_diskjockey().is_some() && m.device.starts_with("/dev/") && ui.button(t!("menu-open-in-diskjockey")).clicked() {
-                        self.pending.push(Action::OpenInDiskJockey(m.device.clone()));
+                rivet_menu::context(&resp, |menu| {
+                    if let Some(ui) = menu.ui() {
+                        self.place_menu(ui, &m.path);
+                        ui.separator();
+                        if ui.button(t!("menu-unmount")).clicked() {
+                            self.pending.push(Action::Unmount(m.clone()));
+                        }
+                        if Self::rivet_diskjockey().is_some() && m.device.starts_with("/dev/") && ui.button(t!("menu-open-in-diskjockey")).clicked() {
+                            self.pending.push(Action::OpenInDiskJockey(m.device.clone()));
+                        }
                     }
                 });
             }
@@ -1434,14 +1409,22 @@ impl RivetApp {
             }
             for (name, folder) in connected {
                 let (resp, _) = self.place_row(ui, ctx, &["folder-remote", "network-server"], &name, Some(Location::Dir(folder.clone())), None, false);
-                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.place_menu(ui, &folder) });
+                rivet_menu::context(&resp, |menu| {
+                    if let Some(ui) = menu.ui() {
+                        self.place_menu(ui, &folder)
+                    }
+                });
             }
             for m in self.mounts.clone().into_iter().filter(|m| m.network) {
                 let (resp, eject) = self.place_row(ui, ctx, &["folder-remote", "network-server"], &m.label, Some(Location::Dir(m.path.clone())), None, true);
                 if eject {
                     self.pending.push(Action::Unmount(m.clone()));
                 }
-                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.place_menu(ui, &m.path) });
+                rivet_menu::context(&resp, |menu| {
+                    if let Some(ui) = menu.ui() {
+                        self.place_menu(ui, &m.path)
+                    }
+                });
             }
         }
     }
@@ -1456,14 +1439,7 @@ impl RivetApp {
             rows.push((p.clone(), depth));
             if self.tree_expanded.contains(&p) {
                 if !self.tree_children.contains_key(&p) {
-                    let mut kids: Vec<PathBuf> = std::fs::read_dir(&p)
-                        .map(|rd| {
-                            rd.flatten()
-                                .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false) || e.path().is_dir())
-                                .map(|e| e.path())
-                                .collect()
-                        })
-                        .unwrap_or_default();
+                    let mut kids: Vec<PathBuf> = std::fs::read_dir(&p).map(|rd| rd.flatten().filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false) || e.path().is_dir()).map(|e| e.path()).collect()).unwrap_or_default();
                     kids.sort_by(|a, b| model::natural_cmp(&a.file_name().unwrap_or_default().to_string_lossy(), &b.file_name().unwrap_or_default().to_string_lossy()));
                     self.tree_children.insert(p.clone(), kids);
                 }
@@ -1499,11 +1475,7 @@ impl RivetApp {
             let expanded = self.tree_expanded.contains(&p);
             let chev = Rect::from_min_size(Pos2::new(x, rect.top()), Vec2::new(14.0, rect.height()));
             let c = chev.center();
-            let pts = if expanded {
-                vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)]
-            } else {
-                vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)]
-            };
+            let pts = if expanded { vec![c + Vec2::new(-4.0, -2.0), c + Vec2::new(4.0, -2.0), c + Vec2::new(0.0, 3.0)] } else { vec![c + Vec2::new(-2.0, -4.0), c + Vec2::new(-2.0, 4.0), c + Vec2::new(3.0, 0.0)] };
             ui.painter().add(egui::Shape::convex_polygon(pts, fg.gamma_multiply(0.8), Stroke::NONE));
             let icon: Vec<&str> = match places::special_folder_icon(&p, &self.user_dirs) {
                 Some(s) => vec![s, "folder"],
@@ -1512,9 +1484,10 @@ impl RivetApp {
             let ir = Rect::from_min_size(Pos2::new(chev.right() + 2.0, rect.center().y - isz / 2.0), Vec2::new(isz, isz.max(1.0)));
             // Icons keep their colors on the tile.
             if isz > 0.0
-                && let Some(t) = self.icon(ctx, &icon, isz) {
-                    paint_tex(ui.painter(), &t, ir, Color32::WHITE);
-                }
+                && let Some(t) = self.icon(ctx, &icon, isz)
+            {
+                paint_tex(ui.painter(), &t, ir, Color32::WHITE);
+            }
             let name = if p == Path::new("/") {
                 t!("place-file-system").to_string()
             } else if p == places::home() {
@@ -1550,7 +1523,11 @@ impl RivetApp {
             if resp.dnd_hover_payload::<DragFiles>().is_some() {
                 ui.painter().rect_stroke(rect, r_md(), Stroke::new(2.0, accent), StrokeKind::Inside);
             }
-            rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.place_menu(ui, &p) });
+            rivet_menu::context(&resp, |menu| {
+                if let Some(ui) = menu.ui() {
+                    self.place_menu(ui, &p)
+                }
+            });
         }
     }
 
@@ -1607,29 +1584,15 @@ pub(super) fn folder_matches(prefix: &str, word: &str, cache: &mut Option<(PathB
     if prefix.is_empty() || !(prefix.starts_with('/') || prefix.starts_with('~')) {
         return Vec::new();
     }
-    let dir = if let Some(rest) = prefix.strip_prefix('~') {
-        places::home().join(rest.trim_start_matches('/'))
-    } else {
-        PathBuf::from(prefix)
-    };
+    let dir = if let Some(rest) = prefix.strip_prefix('~') { places::home().join(rest.trim_start_matches('/')) } else { PathBuf::from(prefix) };
     if cache.as_ref().map(|(d, _)| d) != Some(&dir) {
-        let mut names: Vec<String> = std::fs::read_dir(&dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|e| e.path().is_dir())
-            .map(|e| e.file_name().to_string_lossy().to_string())
-            .collect();
+        let mut names: Vec<String> = std::fs::read_dir(&dir).into_iter().flatten().flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().to_string()).collect();
         names.sort_by_key(|n| n.to_lowercase());
         *cache = Some((dir, names));
     }
     let names = &cache.as_ref().unwrap().1;
     let show_hidden = word.starts_with('.');
-    let mut scored: Vec<(i32, &String)> = names
-        .iter()
-        .filter(|n| show_hidden || !n.starts_with('.'))
-        .filter_map(|n| fuzzy_score(n, word).map(|s| (s, n)))
-        .collect();
+    let mut scored: Vec<(i32, &String)> = names.iter().filter(|n| show_hidden || !n.starts_with('.')).filter_map(|n| fuzzy_score(n, word).map(|s| (s, n))).collect();
     // Nothing to suggest once the word is exactly a folder and nothing else matches.
     if scored.len() == 1 && scored[0].1 == word {
         return Vec::new();

@@ -1,9 +1,9 @@
 //! The AI Usage popup, opened from the panel's AI item: each provider's plan and limits, with a
 //! bar for each and when it resets, and whether Claude Code is running.
 
+use eframe::egui::{self, Align2, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
-use eframe::egui::{self, Align2, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
 
 use crate::ai::{Provider, State, ago, name, pin_key, until};
@@ -87,7 +87,13 @@ fn subtitle(q: &crate::ai::Quotas) -> String {
     match (q.claude_code, q.claude_sessions, q.claude_busy) {
         (_, 0, _) if q.claude_code => t!("ai-pop-claude-code-no-sessions-running").to_string(),
         (_, 0, _) => t!("ai-pop-claude-code-isnt-installed").to_string(),
-        (_, n, busy) => if busy { t!("ai-pop-claude-busy", count = n) } else { t!("ai-pop-claude-running", count = n) },
+        (_, n, busy) => {
+            if busy {
+                t!("ai-pop-claude-busy", count = n)
+            } else {
+                t!("ai-pop-claude-running", count = n)
+            }
+        }
     }
 }
 

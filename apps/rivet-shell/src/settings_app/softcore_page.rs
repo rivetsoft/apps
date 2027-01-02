@@ -466,7 +466,13 @@ fn surface_tags(ui: &mut egui::Ui, now: &str, on_screen: &[String], typed: &mut 
                 if label != *name {
                     r.on_hover_text(*name);
                 }
-                if ui.add(egui::Button::new(egui::RichText::new("×").size(14.0 * rivet_look::fonts::scale()).color(v.weak_text_color())).frame(false).min_size(egui::Vec2::splat(20.0))).role(Role::Button, t!("set-softcore-page-remove-label", label = label)).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(t!("set-softcore-page-remove")).clicked() {
+                if ui
+                    .add(egui::Button::new(egui::RichText::new("×").size(14.0 * rivet_look::fonts::scale()).color(v.weak_text_color())).frame(false).min_size(egui::Vec2::splat(20.0)))
+                    .role(Role::Button, t!("set-softcore-page-remove-label", label = label))
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(t!("set-softcore-page-remove"))
+                    .clicked()
+                {
                     next = Some(picked.iter().filter(|n| *n != name).map(|n| n.to_string()).collect());
                 }
             });
@@ -557,11 +563,7 @@ fn control(ui: &mut egui::Ui, s: &Setting, page: &mut Page, now: &softcore::Now,
                     // A colour that follows the theme is named in Rivet Shell's settings. Where it
                     // can't follow, Softcore's file has the colour alone, and the theme's colour
                     // it equals is the one chosen.
-                    let from = if page.follows {
-                        page.role(&s.key).and_then(|r| theme.iter().position(|(n, _)| n.eq_ignore_ascii_case(r)))
-                    } else {
-                        theme.iter().position(|(_, c)| hex(*c).eq_ignore_ascii_case(shown.trim())).filter(|_| !page.custom.contains(&s.key))
-                    };
+                    let from = if page.follows { page.role(&s.key).and_then(|r| theme.iter().position(|(n, _)| n.eq_ignore_ascii_case(r))) } else { theme.iter().position(|(_, c)| hex(*c).eq_ignore_ascii_case(shown.trim())).filter(|_| !page.custom.contains(&s.key)) };
                     let auto = listed && shown.is_empty() && from.is_none() && !page.custom.contains(&s.key);
                     let dot = |ui: &mut egui::Ui, c: Color32| {
                         let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(14.0), egui::Sense::hover());
@@ -571,43 +573,48 @@ fn control(ui: &mut egui::Ui, s: &Setting, page: &mut Page, now: &softcore::Now,
                     if let Some(i) = from {
                         dot(ui, theme[i].1);
                     }
-                    egui::ComboBox::from_id_salt(("softcore-color", &s.key)).selected_text(if auto { t!("set-softcore-page-automatic") } else { from.map_or(t!("set-softcore-page-custom"), |i| theme[i].0) }).width(120.0).show_ui(ui, |ui| {
-                        if listed && ui.selectable_label(auto, t!("set-softcore-page-automatic")).clicked() {
-                            page.custom.remove(&s.key);
-                            page.follow(&s.key, None);
-                            if now.in_file {
-                                change = Some(None);
-                            }
-                        }
-                        for (i, (name, color)) in theme.iter().enumerate() {
-                            ui.horizontal(|ui| {
-                                dot(ui, *color);
-                                if ui.selectable_label(from == Some(i), *name).clicked() {
-                                    page.custom.remove(&s.key);
-                                    if page.follows {
-                                        // The shell writes the colour, now and when the theme changes;
-                                        // a line of Softcore's own would stand over it.
-                                        page.follow(&s.key, Some(name));
-                                        if now.in_file {
-                                            change = Some(None);
-                                        }
-                                    } else if from != Some(i) {
-                                        change = Some(Some(hex(*color)));
-                                    }
-                                }
-                            });
-                        }
-                        if ui.selectable_label(from.is_none() && !auto, t!("set-softcore-page-custom")).clicked() {
-                            page.custom.insert(s.key.clone());
-                            // It starts as the colour it was; with none of its own, the accent.
-                            if let Some(i) = from.filter(|_| page.follows) {
+                    egui::ComboBox::from_id_salt(("softcore-color", &s.key))
+                        .selected_text(if auto { t!("set-softcore-page-automatic") } else { from.map_or(t!("set-softcore-page-custom"), |i| theme[i].0) })
+                        .width(120.0)
+                        .show_ui(ui, |ui| {
+                            if listed && ui.selectable_label(auto, t!("set-softcore-page-automatic")).clicked() {
+                                page.custom.remove(&s.key);
                                 page.follow(&s.key, None);
-                                change = Some(Some(hex(theme[i].1)));
-                            } else if shown.is_empty() {
-                                change = Some(Some(hex(accent)));
+                                if now.in_file {
+                                    change = Some(None);
+                                }
                             }
-                        }
-                    }).response.accessible_name(s.label.as_str());
+                            for (i, (name, color)) in theme.iter().enumerate() {
+                                ui.horizontal(|ui| {
+                                    dot(ui, *color);
+                                    if ui.selectable_label(from == Some(i), *name).clicked() {
+                                        page.custom.remove(&s.key);
+                                        if page.follows {
+                                            // The shell writes the colour, now and when the theme changes;
+                                            // a line of Softcore's own would stand over it.
+                                            page.follow(&s.key, Some(name));
+                                            if now.in_file {
+                                                change = Some(None);
+                                            }
+                                        } else if from != Some(i) {
+                                            change = Some(Some(hex(*color)));
+                                        }
+                                    }
+                                });
+                            }
+                            if ui.selectable_label(from.is_none() && !auto, t!("set-softcore-page-custom")).clicked() {
+                                page.custom.insert(s.key.clone());
+                                // It starts as the colour it was; with none of its own, the accent.
+                                if let Some(i) = from.filter(|_| page.follows) {
+                                    page.follow(&s.key, None);
+                                    change = Some(Some(hex(theme[i].1)));
+                                } else if shown.is_empty() {
+                                    change = Some(Some(hex(accent)));
+                                }
+                            }
+                        })
+                        .response
+                        .accessible_name(s.label.as_str());
                     if auto {
                         return;
                     }
@@ -626,13 +633,18 @@ fn control(ui: &mut egui::Ui, s: &Setting, page: &mut Page, now: &softcore::Now,
                 ui.label(egui::RichText::new(&shown).monospace().color(ui.visuals().weak_text_color()));
             }
             Kind::Choice(choices) => {
-                egui::ComboBox::from_id_salt(("softcore-choice", &s.key)).selected_text(choice_name(&shown)).width(170.0).show_ui(ui, |ui| {
-                    for c in choices {
-                        if ui.selectable_label(*c == shown, choice_name(c)).clicked() && *c != shown {
-                            change = Some(Some(c.clone()));
+                egui::ComboBox::from_id_salt(("softcore-choice", &s.key))
+                    .selected_text(choice_name(&shown))
+                    .width(170.0)
+                    .show_ui(ui, |ui| {
+                        for c in choices {
+                            if ui.selectable_label(*c == shown, choice_name(c)).clicked() && *c != shown {
+                                change = Some(Some(c.clone()));
+                            }
                         }
-                    }
-                }).response.accessible_name(s.label.as_str());
+                    })
+                    .response
+                    .accessible_name(s.label.as_str());
             }
             Kind::Text => {
                 let mut text = shown.clone();
@@ -885,55 +897,56 @@ impl SettingsApp {
         }
 
         let open = page.open.contains(BINDINGS) && !simple;
-        let clicked = !simple && fold(ui, t!("set-softcore-page-key-bindings"), &t!("set-softcore-page-of-your-own-n", count = state.binds.len()), open, &mut |ui| {
-            hint(ui, t!("set-softcore-page-own-bindings-stay"));
-            ui.add_space(6.0);
-            for b in &state.binds {
-                let key = format!("bind.{}", b.keys);
+        let clicked = !simple
+            && fold(ui, t!("set-softcore-page-key-bindings"), &t!("set-softcore-page-of-your-own-n", count = state.binds.len()), open, &mut |ui| {
+                hint(ui, t!("set-softcore-page-own-bindings-stay"));
+                ui.add_space(6.0);
+                for b in &state.binds {
+                    let key = format!("bind.{}", b.keys);
+                    ui.horizontal(|ui| {
+                        // The keys sit over the Add row's first field, so the two columns line up.
+                        let (r, _) = ui.allocate_exact_size(egui::Vec2::new(150.0, 24.0), egui::Sense::hover());
+                        ui.painter().with_clip_rect(r).text(r.left_center() + egui::Vec2::new(6.0, 0.0), egui::Align2::LEFT_CENTER, &b.keys, egui::TextStyle::Monospace.resolve(ui.style()), ui.visuals().text_color());
+                        let mut text = page.edits.get(&key).cloned().unwrap_or_else(|| b.action.clone());
+                        let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width((ui.available_width() - 44.0).max(160.0)).font(egui::TextStyle::Monospace).hint_text(t!("set-softcore-page-no-action"))).accessible_name(t!("set-softcore-page-action"));
+                        if r.changed() {
+                            page.edits.insert(key.clone(), text.clone());
+                        }
+                        if r.lost_focus()
+                            && let Some(typed) = page.edits.remove(&key)
+                            && typed.trim() != b.action
+                        {
+                            changes.push((key.clone(), Some(typed.trim().to_string())));
+                        }
+                        if controls::icon_button(ui, Icon::Trash).tip(t!("set-softcore-page-remove-this-binding")).clicked() {
+                            changes.push((key.clone(), None));
+                        }
+                    });
+                    if let Some(why) = page.refused.get(&key) {
+                        ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0 * rivet_look::fonts::scale()).color(danger)).wrap());
+                    }
+                }
+                if state.binds.is_empty() {
+                    hint(ui, t!("set-softcore-page-no-bindings-of-your-own-yet"));
+                }
+                controls::rule(ui);
                 ui.horizontal(|ui| {
-                    // The keys sit over the Add row's first field, so the two columns line up.
-                    let (r, _) = ui.allocate_exact_size(egui::Vec2::new(150.0, 24.0), egui::Sense::hover());
-                    ui.painter().with_clip_rect(r).text(r.left_center() + egui::Vec2::new(6.0, 0.0), egui::Align2::LEFT_CENTER, &b.keys, egui::TextStyle::Monospace.resolve(ui.style()), ui.visuals().text_color());
-                    let mut text = page.edits.get(&key).cloned().unwrap_or_else(|| b.action.clone());
-                    let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width((ui.available_width() - 44.0).max(160.0)).font(egui::TextStyle::Monospace).hint_text(t!("set-softcore-page-no-action"))).accessible_name(t!("set-softcore-page-action"));
-                    if r.changed() {
-                        page.edits.insert(key.clone(), text.clone());
-                    }
-                    if r.lost_focus()
-                        && let Some(typed) = page.edits.remove(&key)
-                        && typed.trim() != b.action
-                    {
-                        changes.push((key.clone(), Some(typed.trim().to_string())));
-                    }
-                    if controls::icon_button(ui, Icon::Trash).tip(t!("set-softcore-page-remove-this-binding")).clicked() {
-                        changes.push((key.clone(), None));
+                    ui.add(egui::TextEdit::singleline(&mut page.new_keys).desired_width(150.0).font(egui::TextStyle::Monospace).hint_text("Mod+Shift+T")).accessible_name(t!("set-softcore-page-keys")); // check-app: allow (keys as Softcore reads them)
+                    ui.add(egui::TextEdit::singleline(&mut page.new_action).desired_width((ui.available_width() - 90.0).max(160.0)).font(egui::TextStyle::Monospace).hint_text("spawn rivet-terminal")).accessible_name(t!("set-softcore-page-action")); // check-app: allow (an action as Softcore reads it)
+                    let ready = !page.new_keys.trim().is_empty();
+                    if controls::button_if(ui, ready, Icon::Plus, t!("set-softcore-page-add")).clicked() {
+                        changes.push((format!("bind.{}", page.new_keys.trim()), Some(page.new_action.trim().to_string())));
                     }
                 });
-                if let Some(why) = page.refused.get(&key) {
-                    ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0 * rivet_look::fonts::scale()).color(danger)).wrap());
-                }
-            }
-            if state.binds.is_empty() {
-                hint(ui, t!("set-softcore-page-no-bindings-of-your-own-yet"));
-            }
-            controls::rule(ui);
-            ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut page.new_keys).desired_width(150.0).font(egui::TextStyle::Monospace).hint_text("Mod+Shift+T")).accessible_name(t!("set-softcore-page-keys")); // check-app: allow (keys as Softcore reads them)
-                ui.add(egui::TextEdit::singleline(&mut page.new_action).desired_width((ui.available_width() - 90.0).max(160.0)).font(egui::TextStyle::Monospace).hint_text("spawn rivet-terminal")).accessible_name(t!("set-softcore-page-action")); // check-app: allow (an action as Softcore reads it)
-                let ready = !page.new_keys.trim().is_empty();
-                if controls::button_if(ui, ready, Icon::Plus, t!("set-softcore-page-add")).clicked() {
-                    changes.push((format!("bind.{}", page.new_keys.trim()), Some(page.new_action.trim().to_string())));
+                // A new binding that was refused stays in the fields, with why.
+                let new_key = format!("bind.{}", page.new_keys.trim());
+                match page.refused.get(&new_key) {
+                    Some(why) if !state.binds.iter().any(|b| format!("bind.{}", b.keys) == new_key) => {
+                        ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0 * rivet_look::fonts::scale()).color(danger)).wrap());
+                    }
+                    _ => {}
                 }
             });
-            // A new binding that was refused stays in the fields, with why.
-            let new_key = format!("bind.{}", page.new_keys.trim());
-            match page.refused.get(&new_key) {
-                Some(why) if !state.binds.iter().any(|b| format!("bind.{}", b.keys) == new_key) => {
-                    ui.add(egui::Label::new(egui::RichText::new(t!("set-softcore-page-didnt-take-that", why = why.to_string())).size(12.0 * rivet_look::fonts::scale()).color(danger)).wrap());
-                }
-                _ => {}
-            }
-        });
         if clicked {
             toggled.push(BINDINGS.to_string());
         }

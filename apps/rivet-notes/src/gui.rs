@@ -34,9 +34,9 @@ use rivet_look::live::{Choice, LiveLook};
 use rivet_look::windows;
 
 use crate::keys;
-use rivet_i18n::t;
 use crate::settings::{Browse, Settings};
 use crate::vault::{self, Frontmatter, Note, Value};
+use rivet_i18n::t;
 
 pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "rivet-notes", retro: include_str!("../data/rivet-notes.svg"), modern: include_str!("../data/rivet-notes-modern.svg") };
 
@@ -1466,9 +1466,14 @@ impl NotesApp {
             }
             m.separator();
             let mut changed = false;
-            for (on, label, keys) in
-                [(&mut self.s.show_properties, t!("menu-properties"), String::new()), (&mut self.s.show_sidebar, keys::SIDEBAR.words(), self.s.keys.shown(&keys::SIDEBAR)), (&mut self.s.show_peek, keys::PEEK.words(), self.s.keys.shown(&keys::PEEK)), (&mut self.s.live_mode, t!("menu-live-mode"), String::new()), (&mut self.s.show_breadcrumbs, t!("menu-breadcrumbs"), String::new()), (&mut self.s.centered, t!("menu-center-notes"), String::new())]
-            {
+            for (on, label, keys) in [
+                (&mut self.s.show_properties, t!("menu-properties"), String::new()),
+                (&mut self.s.show_sidebar, keys::SIDEBAR.words(), self.s.keys.shown(&keys::SIDEBAR)),
+                (&mut self.s.show_peek, keys::PEEK.words(), self.s.keys.shown(&keys::PEEK)),
+                (&mut self.s.live_mode, t!("menu-live-mode"), String::new()),
+                (&mut self.s.show_breadcrumbs, t!("menu-breadcrumbs"), String::new()),
+                (&mut self.s.centered, t!("menu-center-notes"), String::new()),
+            ] {
                 if m.check(label, &keys, *on) {
                     *on = !*on;
                     changed = true;

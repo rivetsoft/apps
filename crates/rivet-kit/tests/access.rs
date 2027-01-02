@@ -10,11 +10,7 @@ use rivet_look::{tabs, toolbar, widgets, windows};
 fn sample(ui: &mut egui::Ui, quick: &mut QuickPanel, win: &mut windows::WinState, on: &mut bool, text: &mut String) {
     let ctx = ui.ctx().clone();
     let strip = tabs::TabStrip::new("sample", Color32::from_rgb(0x35, 0x84, 0xe4));
-    let list = [
-        tabs::Tab { label: "notes.md".into(), dirty: true, ..Default::default() },
-        tabs::Tab { label: "todo.md".into(), ..Default::default() },
-        tabs::Tab { label: "ideas.md".into(), badge: Some("2".into()), ..Default::default() },
-    ];
+    let list = [tabs::Tab { label: "notes.md".into(), dirty: true, ..Default::default() }, tabs::Tab { label: "todo.md".into(), ..Default::default() }, tabs::Tab { label: "ideas.md".into(), badge: Some("2".into()), ..Default::default() }];
     strip.show(ui, &list, 0);
     ui.horizontal(|ui| {
         widgets::arrow_button(ui, true, true);
@@ -43,10 +39,7 @@ fn sample(ui: &mut egui::Ui, quick: &mut QuickPanel, win: &mut windows::WinState
     windows::show(&ctx, win, &chrome, Rect::from_min_size(egui::pos2(0.0, 200.0), Vec2::new(500.0, 300.0)), Vec2::new(200.0, 100.0), |ui| {
         let _ = ui.button("Done");
     });
-    let rows = [
-        QuickRow::Item { icon: None, name: "Documents".into(), sub: "~/Documents".into() },
-        QuickRow::Command { group: "View".into(), label: "Show hidden files".into(), keys: "Ctrl+H".into(), state: Some(true) },
-    ];
+    let rows = [QuickRow::Item { icon: None, name: "Documents".into(), sub: "~/Documents".into() }, QuickRow::Command { group: "View".into(), label: "Show hidden files".into(), keys: "Ctrl+H".into(), state: Some(true) }];
     quick.show(&ctx, "sample-quick", &rows, &QuickText { hint: "Go to a folder or run a command", empty: "Nothing matches", legend: "Enter to open", none: "" }, None);
 }
 
@@ -59,7 +52,20 @@ fn every_control_in_the_sample_window_has_a_name() {
     let all = access::describe(&tree);
     assert!(missing.is_empty(), "controls with no name or role:\n{}\n\nthe whole tree:\n{all}", missing.join("\n"));
     // The shared controls are really in the tree, with the names a screen reader says.
-    for want in ["Tab \"notes.md\"", "Button \"Move up\"", "Button \"Remove\"", "TitleBar \"Preferences\"", "Button \"Close\"", "ListBoxOption \"Documents\"", "ListBoxOption \"View: Show hidden files\"", "Button \"Up a folder\"", "Button \"Find in this archive\"", "Button \"Sort\"", "Button \"Photos\"", "Button \"Menu\""] {
+    for want in [
+        "Tab \"notes.md\"",
+        "Button \"Move up\"",
+        "Button \"Remove\"",
+        "TitleBar \"Preferences\"",
+        "Button \"Close\"",
+        "ListBoxOption \"Documents\"",
+        "ListBoxOption \"View: Show hidden files\"",
+        "Button \"Up a folder\"",
+        "Button \"Find in this archive\"",
+        "Button \"Sort\"",
+        "Button \"Photos\"",
+        "Button \"Menu\"",
+    ] {
         assert!(all.contains(want), "no {want} in the tree:\n{all}");
     }
 }

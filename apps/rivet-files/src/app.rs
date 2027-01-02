@@ -2,39 +2,39 @@
 //! Drawing lives in the child modules (chrome, views, dialogs).
 
 use eframe::egui::{self, Color32, Key, Pos2, Rect, Stroke, StrokeKind, Vec2};
+use rivet_i18n::t;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
-use rivet_i18n::t;
 
 use crate::fsops::{self, OpKind, Progress};
 use crate::icons::{self, IconTheme};
 use crate::launch::{self, DesktopApp};
 use crate::mime::MimeDb;
 use crate::model::{Entry, Location, Tab};
+use crate::palette::{self, Palette};
 use crate::places::{self, Bookmark, Mount, UserDirs};
 use crate::settings::{Settings, ThemeChoice, ViewMode};
-use crate::palette::{self, Palette};
 use crate::thumbs::{self, Thumbnailer};
 
+mod bulkrename;
 mod chrome;
 mod columns;
-mod bulkrename;
+mod commands;
 mod dialogs;
 mod filterview;
+#[cfg(test)]
+mod key_tests;
 mod mediatools;
 mod netview;
 mod peek;
+mod pickview;
 mod plugins;
 mod quickview;
+mod split;
 mod views;
 mod zen;
-mod commands;
-mod pickview;
-mod split;
-#[cfg(test)]
-mod key_tests;
 
 #[derive(Clone)]
 struct DragFiles(Vec<PathBuf>);
@@ -172,20 +172,48 @@ impl PrefsTab {
 
 enum Dialog {
     None,
-    Rename { path: PathBuf, text: String, focus: bool },
-    NewItem { folder: bool, text: String, focus: bool, template: Option<PathBuf> },
+    Rename {
+        path: PathBuf,
+        text: String,
+        focus: bool,
+    },
+    NewItem {
+        folder: bool,
+        text: String,
+        focus: bool,
+        template: Option<PathBuf>,
+    },
     ConfirmDelete(Box<DeleteAsk>),
     ConfirmEmptyTrash,
     /// Closing the window while files are still being copied or moved.
     ConfirmClose,
-    OpenWith { paths: Vec<PathBuf>, mime: String, show_all: bool, filter: String, chosen: Option<usize>, remember: bool, focus: bool },
-    RenameBookmark { idx: usize, text: String },
+    OpenWith {
+        paths: Vec<PathBuf>,
+        mime: String,
+        show_all: bool,
+        filter: String,
+        chosen: Option<usize>,
+        remember: bool,
+        focus: bool,
+    },
+    RenameBookmark {
+        idx: usize,
+        text: String,
+    },
     Message(String, String),
     /// A crash report from last time (and whether it was copied).
     Crash(Box<rivet_look::crash::Notice>),
-    Compress { paths: Vec<PathBuf>, name: String, format: crate::archive::Format, focus: bool },
+    Compress {
+        paths: Vec<PathBuf>,
+        name: String,
+        format: crate::archive::Format,
+        focus: bool,
+    },
     /// An archive that unpacks to more than the limit, and where it was going: extract it anyway?
-    ExtractPastLimit { archive: PathBuf, into: PathBuf },
+    ExtractPastLimit {
+        archive: PathBuf,
+        into: PathBuf,
+    },
     BulkRename(Box<bulkrename::BulkState>),
     Convert(Box<mediatools::ConvertState>),
     Resize(Box<mediatools::ResizeState>),
@@ -480,7 +508,6 @@ fn step_in(steps: &[f32], cur: f32, dir: i32) -> f32 {
     steps[(idx + dir).clamp(0, steps.len() as i32 - 1) as usize]
 }
 
-
 /// The shared "selected" look (selected files, active view and sidebar-mode buttons):
 /// the surface tinted with the accent plus a thin accent outline. `bg` is the surface underneath.
 /// A small right arrow (drawn, so it looks the same in every font), sized like a label.
@@ -741,9 +768,10 @@ impl RivetApp {
         // Rivet crashed last time: show the report once. (Checks show it only when asked.)
         if app.screenshot.is_none()
             && !crate::picker::active()
-            && let Some(n) = rivet_look::crash::Notice::unseen(crate::crash::APP) {
-                app.dialog = Dialog::Crash(Box::new(n));
-            }
+            && let Some(n) = rivet_look::crash::Notice::unseen(crate::crash::APP)
+        {
+            app.dialog = Dialog::Crash(Box::new(n));
+        }
         // Test hook for checks: RIVET_SPLIT=1 (or a folder for the other pane) opens split view.
         if let Ok(v) = std::env::var("RIVET_SPLIT") {
             app.toggle_split();
@@ -821,11 +849,12 @@ impl RivetApp {
         // RIVET_FILTERS=FILE loads filters from that file (for checks; the real ones live in
         // ~/.config/rivet-files/filters). Folder names may use $START for the start folder.
         if let Ok(f) = std::env::var("RIVET_FILTERS")
-            && let Ok(text) = std::fs::read_to_string(f) {
-                let start = app.tab().loc.dir().map(|d| d.display().to_string()).unwrap_or_default();
-                app.s.filters = crate::filters::FilterSet::parse(&text.replace("$START", &start));
-                app.resort_all();
-            }
+            && let Ok(text) = std::fs::read_to_string(f)
+        {
+            let start = app.tab().loc.dir().map(|d| d.display().to_string()).unwrap_or_default();
+            app.s.filters = crate::filters::FilterSet::parse(&text.replace("$START", &start));
+            app.resort_all();
+        }
         // RIVET_FILTERS_OPEN opens the Filters panel (for checks).
         if std::env::var_os("RIVET_FILTERS_OPEN").is_some() {
             app.filters_open = true;
@@ -884,11 +913,7 @@ impl RivetApp {
 
     /// Load the chosen UI font (or the desktop's) and set the text scale.
     fn apply_font(&mut self, ctx: &egui::Context) {
-        let size = if self.s.ui_font_size > 0.0 {
-            self.s.ui_font_size
-        } else {
-            crate::fonts::desktop_font_cached().map(|(_, pt)| crate::fonts::points_to_ui(pt)).unwrap_or(crate::fonts::BASE_SIZE)
-        };
+        let size = if self.s.ui_font_size > 0.0 { self.s.ui_font_size } else { crate::fonts::desktop_font_cached().map(|(_, pt)| crate::fonts::points_to_ui(pt)).unwrap_or(crate::fonts::BASE_SIZE) };
         crate::fonts::set_scale(size * rivet_look::a11y::text_scale() / crate::fonts::BASE_SIZE);
         // The monospace font arrived from the background: build the fonts again with it.
         if let Some(got) = self.mono_rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
@@ -904,10 +929,11 @@ impl RivetApp {
         self.applied_font = Some(key);
         let mut ui_face = None;
         if let Some((name, font)) = crate::fonts::resolve(&self.s.ui_font)
-            && let Some(data) = crate::fonts::data(&font) {
-                ui_face = Some(data);
-                self.font_name = name;
-            }
+            && let Some(data) = crate::fonts::data(&font)
+        {
+            ui_face = Some(data);
+            self.font_name = name;
+        }
         // The monospace font: text previews, and every label in terminal mode. Only terminal mode
         // needs it for the very first frame; otherwise it's found in the background, so looking
         // it up doesn't hold up the window opening.
@@ -951,11 +977,7 @@ impl RivetApp {
     fn theme_trio(&self) -> (Color32, Color32, Color32) {
         let primary = accent_color(&self.s);
         let pal = palette::shown(self.palette.as_ref(), self.s.follow_desktop_colors);
-        (
-            primary,
-            pal.and_then(|p| p.secondary).unwrap_or_else(|| crate::builtin_icons::derive_secondary(primary)),
-            pal.and_then(|p| p.tertiary).unwrap_or_else(|| crate::builtin_icons::derive_tertiary(primary)),
-        )
+        (primary, pal.and_then(|p| p.secondary).unwrap_or_else(|| crate::builtin_icons::derive_secondary(primary)), pal.and_then(|p| p.tertiary).unwrap_or_else(|| crate::builtin_icons::derive_tertiary(primary)))
     }
 
     /// The palette colour picked for Rivet's own icons (primary / secondary / tertiary).
@@ -993,7 +1015,8 @@ impl RivetApp {
         rivet_look::a11y::setup(ctx, self.screenshot.is_none());
         let pal = palette::shown(self.palette.as_ref(), self.s.follow_desktop_colors).cloned();
         let style = rivet_look::style::current(self.s.style);
-        let key = format!("{:?}{:?}{:?}{}{}{style:?}{:?}{}{}{}{}", self.s.theme, self.s.accent, pal, crate::fonts::scale(), self.s.terminal, rivet_look::style::strength(), rivet_look::a11y::generation(), rivet_look::a11y::high_contrast(), rivet_look::a11y::reduced_motion(), rivet_look::glass::key());
+        let key =
+            format!("{:?}{:?}{:?}{}{}{style:?}{:?}{}{}{}{}", self.s.theme, self.s.accent, pal, crate::fonts::scale(), self.s.terminal, rivet_look::style::strength(), rivet_look::a11y::generation(), rivet_look::a11y::high_contrast(), rivet_look::a11y::reduced_motion(), rivet_look::glass::key());
         if self.applied_visuals.as_ref() == Some(&key) {
             return;
         }
@@ -1018,10 +1041,15 @@ impl RivetApp {
 
     fn entry_texture(&mut self, ctx: &egui::Context, e: &Entry, px: f32) -> Option<egui::TextureHandle> {
         // Terminal mode shows glyphs in the file list; pictures are seen in Peek and Preview.
-        if self.s.show_thumbnails && !self.s.terminal && px >= 32.0 && !e.is_dir && thumbs::thumbnailable(&e.mime)
-            && let Some(t) = self.thumbs.get(&e.path, e.size, &e.mime, e.modified, (px * ctx.pixels_per_point()).ceil() as u32) {
-                return Some(t);
-            }
+        if self.s.show_thumbnails
+            && !self.s.terminal
+            && px >= 32.0
+            && !e.is_dir
+            && thumbs::thumbnailable(&e.mime)
+            && let Some(t) = self.thumbs.get(&e.path, e.size, &e.mime, e.modified, (px * ctx.pixels_per_point()).ceil() as u32)
+        {
+            return Some(t);
+        }
         self.entry_icon(ctx, e, px, false)
     }
 
@@ -1089,18 +1117,19 @@ impl RivetApp {
             return self.icon_or_mask(ctx, &["emblem-unreadable", "text-x-generic"], px, mask);
         }
         if (e.mime == "application/x-desktop" || e.name.ends_with(".desktop"))
-            && let Some(icon) = self.desktop_icon(e) {
-                if icon.starts_with('/') {
-                    let ppp = ctx.pixels_per_point();
-                    let size = (px * ppp) as u32;
-                    let t = if mask { self.icons.mask_from_path(ctx, Path::new(&icon), size) } else { self.icons.texture_from_path(ctx, Path::new(&icon), size) };
-                    if t.is_some() {
-                        return t;
-                    }
-                } else if let Some(t) = self.icon_or_mask(ctx, &[icon.as_str()], px, mask) {
-                    return Some(t);
+            && let Some(icon) = self.desktop_icon(e)
+        {
+            if icon.starts_with('/') {
+                let ppp = ctx.pixels_per_point();
+                let size = (px * ppp) as u32;
+                let t = if mask { self.icons.mask_from_path(ctx, Path::new(&icon), size) } else { self.icons.texture_from_path(ctx, Path::new(&icon), size) };
+                if t.is_some() {
+                    return t;
                 }
+            } else if let Some(t) = self.icon_or_mask(ctx, &[icon.as_str()], px, mask) {
+                return Some(t);
             }
+        }
         let names = self.mime.icon_names(&e.mime);
         let mut refs: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
         if e.is_executable() && !e.mime.starts_with("text/") && !e.mime.contains("script") {
@@ -1486,9 +1515,10 @@ impl RivetApp {
                 }
                 Action::Launch(i, paths) => {
                     if let Some(app) = self.apps.get(i).cloned()
-                        && let Err(e) = launch::launch_app(&app, &paths) {
-                            self.message(t!("error-open-title"), &e);
-                        }
+                        && let Err(e) = launch::launch_app(&app, &paths)
+                    {
+                        self.message(t!("error-open-title"), &e);
+                    }
                 }
                 Action::Cut | Action::Copy => {
                     let cut = matches!(a, Action::Cut);
@@ -1537,13 +1567,7 @@ impl RivetApp {
                 Action::BulkRename(paths) => {
                     // In folder order, so numbering follows what you see.
                     let t = self.tab();
-                    let items: Vec<(PathBuf, bool, Option<std::time::SystemTime>)> = t
-                        .visible
-                        .iter()
-                        .map(|&i| &t.entries[i])
-                        .filter(|e| paths.contains(&e.path))
-                        .map(|e| (e.path.clone(), e.is_dir, e.modified))
-                        .collect();
+                    let items: Vec<(PathBuf, bool, Option<std::time::SystemTime>)> = t.visible.iter().map(|&i| &t.entries[i]).filter(|e| paths.contains(&e.path)).map(|e| (e.path.clone(), e.is_dir, e.modified)).collect();
                     if !items.is_empty() {
                         self.dialog = Dialog::BulkRename(Box::new(bulkrename::BulkState::new(items)));
                     }
@@ -1656,11 +1680,7 @@ impl RivetApp {
                 }
                 Action::CopyLocation => {
                     let sel = self.tab().selected_paths();
-                    let text = if sel.is_empty() {
-                        self.current_dir().map(|d| d.display().to_string()).unwrap_or_default()
-                    } else {
-                        sel.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n")
-                    };
+                    let text = if sel.is_empty() { self.current_dir().map(|d| d.display().to_string()).unwrap_or_default() } else { sel.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n") };
                     ctx.copy_text(text);
                     self.flash(t!("flash-location-copied"));
                 }
@@ -1732,12 +1752,7 @@ impl RivetApp {
 
     /// Title bar textures for an in-app window.
     fn window_chrome(&mut self, title: &str, icon: &[&str], ctx: &egui::Context) -> windows::Chrome {
-        windows::Chrome {
-            title: title.to_string(),
-            icon: self.icon(ctx, icon, 16.0),
-            close: self.icon(ctx, &["window-close-symbolic"], 14.0),
-            flush: false,
-        }
+        windows::Chrome { title: title.to_string(), icon: self.icon(ctx, icon, 16.0), close: self.icon(ctx, &["window-close-symbolic"], 14.0), flush: false }
     }
 
     /// Rivet's own app icon as a texture, in the window's style.
@@ -1775,20 +1790,18 @@ impl RivetApp {
                     }
                 }
             }
-            Step::Renamed(old, new) => {
-                match crate::rename::one(&new, &old) {
-                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => self.message(t!("error-undo-rename-title"), &t!("error-already-exists", name = old.display().to_string())),
-                    Ok(()) => {
-                        self.history.record_role(Step::Renamed(new, old.clone()), role);
-                        self.reload_all();
-                        let t = self.tab_mut();
-                        t.selected.clear();
-                        t.selected.insert(old.clone());
-                        t.scroll_to = Some(old);
-                    }
-                    Err(e) => self.message(t!("error-undo-rename-title"), &e.to_string()),
+            Step::Renamed(old, new) => match crate::rename::one(&new, &old) {
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => self.message(t!("error-undo-rename-title"), &t!("error-already-exists", name = old.display().to_string())),
+                Ok(()) => {
+                    self.history.record_role(Step::Renamed(new, old.clone()), role);
+                    self.reload_all();
+                    let t = self.tab_mut();
+                    t.selected.clear();
+                    t.selected.insert(old.clone());
+                    t.scroll_to = Some(old);
                 }
-            }
+                Err(e) => self.message(t!("error-undo-rename-title"), &e.to_string()),
+            },
         }
     }
 
@@ -1812,15 +1825,7 @@ impl RivetApp {
                 Err(_) => {}
             }
         }
-        self.dialog = Dialog::ConfirmDelete(Box::new(DeleteAsk {
-            paths,
-            allow_trash,
-            permanent_default: permanent_default || !allow_trash,
-            folders,
-            files,
-            bytes,
-            partial,
-        }));
+        self.dialog = Dialog::ConfirmDelete(Box::new(DeleteAsk { paths, allow_trash, permanent_default: permanent_default || !allow_trash, folders, files, bytes, partial }));
     }
 
     /// Help → About: the About page of Preferences.
@@ -1859,27 +1864,13 @@ impl RivetApp {
         let entry = Entry::from_path(p.clone(), &self.mime);
         let meta = std::fs::metadata(&p).ok();
         let mode = entry.as_ref().map(|e| e.mode).unwrap_or(0);
-        let size = if entry.as_ref().is_some_and(|e| e.is_dir) {
-            Some(fsops::dir_size(&p, Instant::now() + std::time::Duration::from_millis(1500)))
-        } else {
-            None
-        };
+        let size = if entry.as_ref().is_some_and(|e| e.is_dir) { Some(fsops::dir_size(&p, Instant::now() + std::time::Duration::from_millis(1500))) } else { None };
         let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "/".into());
         self.next_win_id += 1;
         let mut win = windows::WinState::new(self.next_win_id, Vec2::new(480.0, 560.0));
         // Cascade new windows a little so they don't sit exactly on top of each other.
         win.cascade = Vec2::splat(32.0 * (self.props.len() % 6) as f32);
-        self.props.push((win, PropsState {
-            owner: meta.as_ref().map(|m| user_name(m.uid())).unwrap_or_default(),
-            group: meta.as_ref().map(|m| group_name(m.gid())).unwrap_or_default(),
-            path: p,
-            entry,
-            name,
-            mode,
-            size,
-            tab: 0,
-            front: true,
-        }));
+        self.props.push((win, PropsState { owner: meta.as_ref().map(|m| user_name(m.uid())).unwrap_or_default(), group: meta.as_ref().map(|m| group_name(m.gid())).unwrap_or_default(), path: p, entry, name, mode, size, tab: 0, front: true }));
         // The keyboard goes to it straight away, so Esc closes it.
         self.prefs_focus = false;
         self.window_focus = true;
@@ -1982,9 +1973,10 @@ impl RivetApp {
         let home_again = |d: &Path| dropped.iter().all(|p| p.parent() == Some(d));
         if !dropped.is_empty()
             && let Some(d) = self.current_dir()
-            && !home_again(&d) {
-                self.start_op(OpKind::Copy, dropped, Some(d));
-            }
+            && !home_again(&d)
+        {
+            self.start_op(OpKind::Copy, dropped, Some(d));
+        }
         let mut title = self.tab().loc.title();
         if let Some(r) = crate::picker::request() {
             title = format!("{} — {title}", r.window_title());
@@ -2131,11 +2123,7 @@ impl RivetApp {
         if self.vim_visual {
             parts.push(t!("status-vim-visual").to_string());
         }
-        let typed = format!(
-            "{}{}",
-            if self.vim_count > 0 { self.vim_count.to_string() } else { String::new() },
-            self.vim_pending.map(String::from).unwrap_or_default()
-        );
+        let typed = format!("{}{}", if self.vim_count > 0 { self.vim_count.to_string() } else { String::new() }, self.vim_pending.map(String::from).unwrap_or_default());
         if !typed.is_empty() {
             parts.push(typed);
         }
@@ -2233,13 +2221,7 @@ impl RivetApp {
                         self.pending.push(Action::Paste(None));
                     } else if let Some(d) = self.current_dir() {
                         // Paths copied from other applications.
-                        let files: Vec<PathBuf> = text
-                            .lines()
-                            .map(|l| l.trim())
-                            .map(|l| l.strip_prefix("file://").map(places::percent_decode).unwrap_or_else(|| l.to_string()))
-                            .map(PathBuf::from)
-                            .filter(|p| p.is_absolute() && p.exists())
-                            .collect();
+                        let files: Vec<PathBuf> = text.lines().map(|l| l.trim()).map(|l| l.strip_prefix("file://").map(places::percent_decode).unwrap_or_else(|| l.to_string())).map(PathBuf::from).filter(|p| p.is_absolute() && p.exists()).collect();
                         if !files.is_empty() {
                             self.start_op(OpKind::Copy, files, Some(d));
                         }
@@ -2547,10 +2529,11 @@ impl RivetApp {
         }
         if e.is_dir
             && let Some(p) = resp.dnd_release_payload::<DragFiles>()
-                && !p.0.contains(&e.path) {
-                    let copy = ctx.input(|i| i.modifiers.ctrl);
-                    self.pending.push(Action::Transfer(p.0.clone(), e.path.clone(), copy));
-                }
+            && !p.0.contains(&e.path)
+        {
+            let copy = ctx.input(|i| i.modifiers.ctrl);
+            self.pending.push(Action::Transfer(p.0.clone(), e.path.clone(), copy));
+        }
     }
 
     fn drop_highlight(&self, ui: &egui::Ui, rect: Rect, resp: &egui::Response, is_dir: bool) {
@@ -2797,12 +2780,7 @@ impl eframe::App for RivetApp {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
         // A drag handed to the desktop has ended: the button went up out of the window's sight.
         if std::mem::take(&mut self.inject_release) {
-            raw.events.push(egui::Event::PointerButton {
-                pos: self.last_pointer.unwrap_or_default(),
-                button: egui::PointerButton::Primary,
-                pressed: false,
-                modifiers: Default::default(),
-            });
+            raw.events.push(egui::Event::PointerButton { pos: self.last_pointer.unwrap_or_default(), button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() });
         }
         if self.screenshot.is_none() {
             return;
@@ -2814,28 +2792,30 @@ impl eframe::App for RivetApp {
             if let Some(rest) = xy.trim().strip_prefix('h') {
                 if let (Some((x, y)), Ok(f)) = (rest.split_once(','), f.trim().parse::<u32>())
                     && let (Ok(x), Ok(y)) = (x.parse::<f32>(), y.parse::<f32>())
-                        && self.frames + 1 >= f {
-                            raw.events.push(egui::Event::PointerMoved(Pos2::new(x, y)));
-                        }
+                    && self.frames + 1 >= f
+                {
+                    raw.events.push(egui::Event::PointerMoved(Pos2::new(x, y)));
+                }
                 continue;
             }
             // "left@N" / "right@N" / "up@N" / "down@N" / "enter@N" / "tab@N" press that key at frame N.
             if matches!(xy.trim(), "left" | "right" | "up" | "down" | "enter" | "tab" | "esc" | "f3" | "f6") {
                 if let Ok(f) = f.trim().parse::<u32>()
-                    && self.frames + 1 == f {
-                        let key = match xy.trim() {
-                            "left" => egui::Key::ArrowLeft,
-                            "right" => egui::Key::ArrowRight,
-                            "tab" => egui::Key::Tab,
-                            "up" => egui::Key::ArrowUp,
-                            "down" => egui::Key::ArrowDown,
-                            "esc" => egui::Key::Escape,
-                            "f3" => egui::Key::F3,
-                            "f6" => egui::Key::F6,
-                            _ => egui::Key::Enter,
-                        };
-                        raw.events.push(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() });
-                    }
+                    && self.frames + 1 == f
+                {
+                    let key = match xy.trim() {
+                        "left" => egui::Key::ArrowLeft,
+                        "right" => egui::Key::ArrowRight,
+                        "tab" => egui::Key::Tab,
+                        "up" => egui::Key::ArrowUp,
+                        "down" => egui::Key::ArrowDown,
+                        "esc" => egui::Key::Escape,
+                        "f3" => egui::Key::F3,
+                        "f6" => egui::Key::F6,
+                        _ => egui::Key::Enter,
+                    };
+                    raw.events.push(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() });
+                }
                 continue;
             }
             // "key:ctrl+shift+n@N" presses that key (egui key names; ctrl / shift / alt) at frame N.
@@ -2878,9 +2858,10 @@ impl eframe::App for RivetApp {
             // "type:TEXT@N" types TEXT at frame N.
             if let Some(text) = xy.trim().strip_prefix("type:") {
                 if let Ok(f) = f.trim().parse::<u32>()
-                    && self.frames + 1 == f {
-                        raw.events.push(egui::Event::Text(text.to_string()));
-                    }
+                    && self.frames + 1 == f
+                {
+                    raw.events.push(egui::Event::Text(text.to_string()));
+                }
                 continue;
             }
             // "paste@N" pastes at frame N (what Rivet copied last; checks have no real clipboard).
@@ -2895,11 +2876,12 @@ impl eframe::App for RivetApp {
             // "copy@N" sends Ctrl+C at frame N.
             if xy.trim() == "copy" {
                 if let Ok(f) = f.trim().parse::<u32>()
-                    && self.frames + 1 == f {
-                        let m = egui::Modifiers::COMMAND;
-                        raw.events.push(egui::Event::Key { key: egui::Key::C, physical_key: None, pressed: true, repeat: false, modifiers: m });
-                        raw.events.push(egui::Event::Copy);
-                    }
+                    && self.frames + 1 == f
+                {
+                    let m = egui::Modifiers::COMMAND;
+                    raw.events.push(egui::Event::Key { key: egui::Key::C, physical_key: None, pressed: true, repeat: false, modifiers: m });
+                    raw.events.push(egui::Event::Copy);
+                }
                 continue;
             }
             // "r" in front means a right click: "r400,300@5".

@@ -25,7 +25,7 @@ use smithay::utils::user_data::UserDataMap;
 use smithay::utils::{Buffer, Physical, Point, Rectangle, Scale, Size, Transform};
 use smithay::wayland::compositor::with_surface_tree_downward;
 
-use super::math::{ConvertOpts, Conversion};
+use super::math::{Conversion, ConvertOpts};
 use super::{Description, Luminances, Primaries, Tf};
 use crate::render::Elem;
 use crate::state::State;
@@ -274,18 +274,9 @@ impl OutputColor {
     /// A display showing HDR: BT.2100 PQ, SDR white at `sdr_white`, and the colors and
     /// brightness the display says it really has.
     pub fn hdr(sdr_white: f64, target_primaries: Option<Primaries>, target: (f64, f64), max_fall: Option<f64>) -> OutputColor {
-        let description = Description {
-            tf: Tf::Pq,
-            primaries: Primaries::BT2020,
-            luminances: Luminances { min: 0.005, max: 10000.0, reference: sdr_white },
-            target_primaries,
-            target_luminance: Some(target),
-            max_cll: Some(target.1),
-            max_fall,
-        };
+        let description = Description { tf: Tf::Pq, primaries: Primaries::BT2020, luminances: Luminances { min: 0.005, max: 10000.0, reference: sdr_white }, target_primaries, target_luminance: Some(target), max_cll: Some(target.1), max_fall };
         OutputColor { description, hdr: true, sdr_white, offscreen: None, passthrough: false }
     }
-
 }
 
 /// The space a display showing HDR's frame is put together in: sRGB with its white at the

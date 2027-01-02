@@ -181,14 +181,7 @@ fn free_path(name: &str) -> PathBuf {
 
 /// The saved palettes, by name.
 pub fn load_palettes() -> Vec<Palette> {
-    let mut out: Vec<Palette> = std::fs::read_dir(palettes_dir())
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "gpl"))
-        .filter_map(|p| Palette::parse(&std::fs::read_to_string(&p).ok()?, p))
-        .collect();
+    let mut out: Vec<Palette> = std::fs::read_dir(palettes_dir()).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "gpl")).filter_map(|p| Palette::parse(&std::fs::read_to_string(&p).ok()?, p)).collect();
     out.sort_by_key(|p| p.name.to_lowercase());
     out
 }

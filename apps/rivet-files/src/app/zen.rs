@@ -1,13 +1,13 @@
 //! Zen mode (the files fill the window; the toolbar, sidebar and Peek slide in when the
 //! pointer reaches their edge) and Quick Open (Ctrl+P: a fuzzy jump-anywhere bar).
 
-use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Align2, Color32, Id, Key, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_look::a11y::{Access, Role};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use super::chrome::{folder_matches, fuzzy_score};
-use super::{paint_tex, Action, RivetApp, r_lg, r_md, r_sm};
+use super::{Action, RivetApp, paint_tex, r_lg, r_md, r_sm};
 use crate::model::Location;
 use crate::places;
 use rivet_i18n::t;
@@ -116,22 +116,19 @@ impl RivetApp {
         }
         // Test hook: RIVET_ZEN_SHOW=sidebar,toolbar,peek keeps those slid in.
         if self.screenshot.is_some()
-            && let Ok(v) = std::env::var("RIVET_ZEN_SHOW") {
-                for (i, name) in ["sidebar", "toolbar", "peek"].iter().enumerate() {
-                    if v.split(',').any(|s| s.trim() == *name) {
-                        self.zen.open[i] = true;
-                    }
+            && let Ok(v) = std::env::var("RIVET_ZEN_SHOW")
+        {
+            for (i, name) in ["sidebar", "toolbar", "peek"].iter().enumerate() {
+                if v.split(',').any(|s| s.trim() == *name) {
+                    self.zen.open[i] = true;
                 }
             }
+        }
 
         let fill = ctx.global_style().visuals.panel_fill;
         let dark = ctx.global_style().visuals.dark_mode;
         let shadow = egui::Shadow { offset: [0, 4], blur: 24, spread: 0, color: Color32::from_black_alpha(if dark { 120 } else { 50 }) };
-        let card = if self.s.terminal {
-            egui::Frame::NONE.fill(fill).stroke(super::tui_line(&ctx.global_style().visuals))
-        } else {
-            egui::Frame::NONE.fill(fill).corner_radius(r_lg()).shadow(shadow)
-        };
+        let card = if self.s.terminal { egui::Frame::NONE.fill(fill).stroke(super::tui_line(&ctx.global_style().visuals)) } else { egui::Frame::NONE.fill(fill).corner_radius(r_lg()).shadow(shadow) };
         let inner = area.shrink(GAP);
         // The side panels make room for the toolbar while it's out.
         let tb_h = self.zen.rects[1].map_or(50.0, |r| r.height());
@@ -175,43 +172,39 @@ impl RivetApp {
                 Side::Bottom => Vec2::new(0.0, 70.0 * away),
             };
             let id = Id::unique(("zen-panel", i));
-            let resp = egui::Area::new(id)
-                .order(egui::Order::Middle)
-                .fixed_pos(home + off)
-                .constrain(false)
-                .show(ctx, |ui| {
-                    ui.multiply_opacity(t.clamp(0.0, 1.0));
-                    match i {
-                        0 => {
-                            card.inner_margin(egui::Margin { left: 8, right: 8, top: 6, bottom: 10 }).show(ui, |ui| {
-                                ui.set_width(size.x - 16.0);
-                                ui.set_height(size.y - 16.0);
-                                egui::ScrollArea::vertical().id_salt("zen-sidebar").auto_shrink([false, false]).show(ui, |ui| {
-                                    if self.s.sidebar_tree {
-                                        self.tree_contents(ui, ctx);
-                                    } else {
-                                        self.sidebar_contents(ui, ctx);
-                                    }
-                                });
+            let resp = egui::Area::new(id).order(egui::Order::Middle).fixed_pos(home + off).constrain(false).show(ctx, |ui| {
+                ui.multiply_opacity(t.clamp(0.0, 1.0));
+                match i {
+                    0 => {
+                        card.inner_margin(egui::Margin { left: 8, right: 8, top: 6, bottom: 10 }).show(ui, |ui| {
+                            ui.set_width(size.x - 16.0);
+                            ui.set_height(size.y - 16.0);
+                            egui::ScrollArea::vertical().id_salt("zen-sidebar").auto_shrink([false, false]).show(ui, |ui| {
+                                if self.s.sidebar_tree {
+                                    self.tree_contents(ui, ctx);
+                                } else {
+                                    self.sidebar_contents(ui, ctx);
+                                }
                             });
-                        }
-                        2 => {
-                            card.inner_margin(egui::Margin { left: 10, right: 12, top: 8, bottom: 10 }).show(ui, |ui| {
-                                ui.set_width(size.x - 22.0);
-                                ui.set_height(size.y - 18.0);
-                                egui::ScrollArea::vertical().id_salt("zen-peek").auto_shrink([false, false]).show(ui, |ui| self.peek_contents(ui, ctx));
-                            });
-                        }
-                        _ => {
-                            card.inner_margin(egui::Margin::symmetric(super::chrome::TOOLBAR_SIDE_PAD, 9)).show(ui, |ui| {
-                                let w = size.x - 2.0 * super::chrome::TOOLBAR_SIDE_PAD as f32;
-                                ui.set_width(w);
-                                ui.set_max_width(w);
-                                self.toolbar_contents(ui, ctx);
-                            });
-                        }
+                        });
                     }
-                });
+                    2 => {
+                        card.inner_margin(egui::Margin { left: 10, right: 12, top: 8, bottom: 10 }).show(ui, |ui| {
+                            ui.set_width(size.x - 22.0);
+                            ui.set_height(size.y - 18.0);
+                            egui::ScrollArea::vertical().id_salt("zen-peek").auto_shrink([false, false]).show(ui, |ui| self.peek_contents(ui, ctx));
+                        });
+                    }
+                    _ => {
+                        card.inner_margin(egui::Margin::symmetric(super::chrome::TOOLBAR_SIDE_PAD, 9)).show(ui, |ui| {
+                            let w = size.x - 2.0 * super::chrome::TOOLBAR_SIDE_PAD as f32;
+                            ui.set_width(w);
+                            ui.set_max_width(w);
+                            self.toolbar_contents(ui, ctx);
+                        });
+                    }
+                }
+            });
             self.zen.rects[i] = Some(resp.response.rect);
             if i == 1 {
                 ctx.move_to_top(resp.response.layer_id);
@@ -250,17 +243,13 @@ impl RivetApp {
             text.push_str(" · ");
             text.push_str(&t!("zen-hint-leave", key = leave));
         }
-        egui::Area::new(Id::unique("zen-hint"))
-            .order(rivet_look::windows::OVER_CONTENT)
-            .anchor(Align2::CENTER_BOTTOM, Vec2::new(0.0, -(ctx.content_rect().bottom() - area.bottom()) - 24.0))
-            .interactable(false)
-            .show(ctx, |ui| {
-                ui.multiply_opacity(alpha);
-                let v = ui.visuals().clone();
-                egui::Frame::popup(ui.style()).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(16, 10)).show(ui, |ui| {
-                    ui.label(egui::RichText::new(text).color(v.strong_text_color()));
-                });
+        egui::Area::new(Id::unique("zen-hint")).order(rivet_look::windows::OVER_CONTENT).anchor(Align2::CENTER_BOTTOM, Vec2::new(0.0, -(ctx.content_rect().bottom() - area.bottom()) - 24.0)).interactable(false).show(ctx, |ui| {
+            ui.multiply_opacity(alpha);
+            let v = ui.visuals().clone();
+            egui::Frame::popup(ui.style()).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(16, 10)).show(ui, |ui| {
+                ui.label(egui::RichText::new(text).color(v.strong_text_color()));
             });
+        });
     }
 
     // ------------------------------------------------------------- Quick Open
@@ -283,13 +272,7 @@ impl RivetApp {
                 let (r, _) = ui.allocate_exact_size(Vec2::new(22.0, 36.0), Sense::hover());
                 paint_tex(ui.painter(), &t, Rect::from_center_size(r.center(), Vec2::splat(18.0)), weak);
             }
-            let edit = egui::TextEdit::singleline(query)
-                .frame(egui::Frame::NONE)
-                .font(crate::fonts::ui_font(18.0))
-                .align(Align2::LEFT_CENTER)
-                .min_size(Vec2::new(0.0, 36.0))
-                .desired_width(f32::INFINITY)
-                .hint_text(hint);
+            let edit = egui::TextEdit::singleline(query).frame(egui::Frame::NONE).font(crate::fonts::ui_font(18.0)).align(Align2::LEFT_CENTER).min_size(Vec2::new(0.0, 36.0)).desired_width(f32::INFINITY).hint_text(hint);
             let out = edit.show(ui);
             if *focus {
                 out.response.request_focus();
@@ -309,15 +292,7 @@ impl RivetApp {
             self.spotlight = None;
             return;
         }
-        self.spotlight = Some(Spotlight {
-            query: String::new(),
-            sel: 0,
-            items: self.spotlight_items(),
-            shown: Vec::new(),
-            last_query: None,
-            cache: None,
-            focus: true,
-        });
+        self.spotlight = Some(Spotlight { query: String::new(), sel: 0, items: self.spotlight_items(), shown: Vec::new(), last_query: None, cache: None, focus: true });
     }
 
     /// Everything Quick Open offers before you type a path: recent folders, places,
@@ -375,14 +350,7 @@ impl RivetApp {
         }
         // Folders inside the current one, then a shallow walk of Home.
         let subdirs = |d: &Path| -> Vec<PathBuf> {
-            let mut v: Vec<PathBuf> = std::fs::read_dir(d)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
-                .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-                .map(|e| e.path())
-                .collect();
+            let mut v: Vec<PathBuf> = std::fs::read_dir(d).into_iter().flatten().flatten().filter(|e| !e.file_name().to_string_lossy().starts_with('.')).filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect();
             v.sort();
             v
         };
@@ -466,27 +434,22 @@ impl RivetApp {
     pub(super) fn spotlight(&mut self, ctx: &egui::Context) {
         if self.spotlight.is_none() {
             // Test hook: RIVET_SPOTLIGHT=1 (or a query) opens it on the first frame.
-            if self.screenshot.is_some() && self.frames == 1
-                && let Ok(q) = std::env::var("RIVET_SPOTLIGHT") {
-                    self.toggle_spotlight();
-                    if let Some(sp) = &mut self.spotlight {
-                        sp.query = if q == "1" { String::new() } else { q };
-                    }
+            if self.screenshot.is_some()
+                && self.frames == 1
+                && let Ok(q) = std::env::var("RIVET_SPOTLIGHT")
+            {
+                self.toggle_spotlight();
+                if let Some(sp) = &mut self.spotlight {
+                    sp.query = if q == "1" { String::new() } else { q };
                 }
+            }
             if self.spotlight.is_none() {
                 return;
             }
         }
         // The keys Quick Open uses, taken before the text field sees them.
-        let (up, down, enter, tab, esc) = ctx.input_mut(|i| {
-            (
-                i.consume_key(egui::Modifiers::NONE, Key::ArrowUp),
-                i.consume_key(egui::Modifiers::NONE, Key::ArrowDown),
-                i.consume_key(egui::Modifiers::NONE, Key::Enter),
-                i.consume_key(egui::Modifiers::NONE, Key::Tab),
-                i.consume_key(egui::Modifiers::NONE, Key::Escape),
-            )
-        });
+        let (up, down, enter, tab, esc) =
+            ctx.input_mut(|i| (i.consume_key(egui::Modifiers::NONE, Key::ArrowUp), i.consume_key(egui::Modifiers::NONE, Key::ArrowDown), i.consume_key(egui::Modifiers::NONE, Key::Enter), i.consume_key(egui::Modifiers::NONE, Key::Tab), i.consume_key(egui::Modifiers::NONE, Key::Escape)));
         let mut sp = self.spotlight.take().unwrap();
         Self::spotlight_rank(&mut sp);
         let n = sp.shown.len();
@@ -512,16 +475,15 @@ impl RivetApp {
             }
         }
         // Tab fills in the highlighted folder, to keep typing below it.
-        if tab
-            && let Some(Location::Dir(p)) = sp.shown.get(sp.sel).map(|s| s.loc.clone()) {
-                let mut t = rivet_xdg::text::tidy_path(&p);
-                if !t.ends_with('/') {
-                    t.push('/');
-                }
-                sp.query = t;
-                sp.focus = true;
-                Self::spotlight_rank(&mut sp);
+        if tab && let Some(Location::Dir(p)) = sp.shown.get(sp.sel).map(|s| s.loc.clone()) {
+            let mut t = rivet_xdg::text::tidy_path(&p);
+            if !t.ends_with('/') {
+                t.push('/');
             }
+            sp.query = t;
+            sp.focus = true;
+            Self::spotlight_rank(&mut sp);
+        }
 
         let screen = ctx.content_rect();
         let w = 600f32.min(screen.width() - 40.0);
@@ -530,7 +492,8 @@ impl RivetApp {
         let frame = egui::Frame::popup(&ctx.global_style()).inner_margin(egui::Margin::same(8)).corner_radius(r_lg());
         let area = egui::Modal::default_area(id).anchor(Align2::CENTER_TOP, Vec2::new(0.0, top));
         let backdrop = Color32::from_black_alpha(if ctx.global_style().visuals.dark_mode { 90 } else { 50 });
-        let r = egui::Modal::new(id).area(area).frame(frame).backdrop_color(backdrop).show(ctx, |ui| { // check-app: allow (a quick panel at the top of the window, not a dialog)
+        let r = egui::Modal::new(id).area(area).frame(frame).backdrop_color(backdrop).show(ctx, |ui| {
+            // check-app: allow (a quick panel at the top of the window, not a dialog)
             ui.set_width(w);
             let v = ui.visuals().clone();
             self.palette_field(ui, ctx, &mut sp.query, &mut sp.focus, t!("spot-hint"));

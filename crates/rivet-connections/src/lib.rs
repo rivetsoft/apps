@@ -126,20 +126,7 @@ impl Connection {
         }
         // `ftpes://` says explicit; otherwise port 990 means implicit TLS.
         let implicit = protocol == Protocol::Ftps && port == Some(IMPLICIT_PORT) && !url.to_ascii_lowercase().starts_with("ftpes://");
-        Ok(Connection {
-            name: name.to_string(),
-            protocol,
-            host,
-            port,
-            user: user.map(percent_decode).filter(|u| !u.is_empty()),
-            key: None,
-            remote: path.map(percent_decode).filter(|p| p != "/" && !p.is_empty()),
-            local: None,
-            note: None,
-            category: None,
-            implicit,
-            active: false,
-        })
+        Ok(Connection { name: name.to_string(), protocol, host, port, user: user.map(percent_decode).filter(|u| !u.is_empty()), key: None, remote: path.map(percent_decode).filter(|p| p != "/" && !p.is_empty()), local: None, note: None, category: None, implicit, active: false })
     }
 
     pub fn port(&self) -> u16 {
@@ -200,11 +187,7 @@ impl Connection {
     }
 
     fn need_ssh(&self, tool: &str) -> Result<(), String> {
-        if self.protocol == Protocol::Sftp {
-            Ok(())
-        } else {
-            Err(t!("error-needs-ssh", name = self.name.as_str(), kind = self.protocol.scheme().to_uppercase(), tool = tool))
-        }
+        if self.protocol == Protocol::Sftp { Ok(()) } else { Err(t!("error-needs-ssh", name = self.name.as_str(), kind = self.protocol.scheme().to_uppercase(), tool = tool)) }
     }
 
     /// Arguments for `ssh`: log in and start in the saved remote folder, or run `command`
@@ -370,9 +353,7 @@ impl Store {
 
     /// Host blocks for every SFTP connection.
     pub fn ssh_config(&self) -> String {
-        let mut s = String::from(
-            "# Written by Rivet FTP from its saved connections; changes here are replaced.\n# Use them from plain ssh by adding this line near the top of ~/.ssh/config:\n#   Include ~/.config/rivet-ftp/ssh_config\n",
-        );
+        let mut s = String::from("# Written by Rivet FTP from its saved connections; changes here are replaced.\n# Use them from plain ssh by adding this line near the top of ~/.ssh/config:\n#   Include ~/.config/rivet-ftp/ssh_config\n");
         for b in self.items.iter().filter_map(|c| c.ssh_config_block()) {
             s.push('\n');
             s.push_str(&b);
@@ -401,20 +382,7 @@ fn parse(text: &str) -> Vec<Connection> {
         }
         if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
             finish(cur.take(), &mut out);
-            cur = Some(Connection {
-                name: name.trim().to_string(),
-                protocol: Protocol::Sftp,
-                host: String::new(),
-                port: None,
-                user: None,
-                key: None,
-                remote: None,
-                local: None,
-                note: None,
-                category: None,
-                implicit: false,
-                active: false,
-            });
+            cur = Some(Connection { name: name.trim().to_string(), protocol: Protocol::Sftp, host: String::new(), port: None, user: None, key: None, remote: None, local: None, note: None, category: None, implicit: false, active: false });
             continue;
         }
         let (Some(c), Some((k, v))) = (cur.as_mut(), line.split_once('=')) else { continue };

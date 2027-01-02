@@ -4,9 +4,9 @@
 //! (`hyprctl monitors all -j`, `monitor = …` in hyprland.conf). Softcore answers as niri does
 //! (`softcore msg --json outputs`) and takes `output.NAME=…` lines.
 
-use rivet_i18n::t;
 use crate::comp::Format;
 use crate::sys::Compositor;
+use rivet_i18n::t;
 
 /// A resolution and refresh rate (in thousandths of a hertz).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -231,11 +231,20 @@ fn from_hyprland(text: &str) -> Result<Vec<Output>, String> {
             let name = text_of(o, "name");
             let current = Mode { w: num(o, "width") as u32, h: num(o, "height") as u32, mhz: (num(o, "refreshRate") * 1000.0).round() as u32 };
             // "2560x1440@59.95Hz".
-            let mut modes: Vec<Mode> = o.get("availableModes").and_then(|m| m.as_array()).map(|a| a.iter().filter_map(|m| m.as_str()).filter_map(|m| {
-                let (size, hz) = m.trim_end_matches("Hz").split_once('@')?;
-                let (w, h) = size.split_once('x')?;
-                Some(Mode { w: w.parse().ok()?, h: h.parse().ok()?, mhz: (hz.parse::<f64>().ok()? * 1000.0).round() as u32 })
-            }).collect()).unwrap_or_default();
+            let mut modes: Vec<Mode> = o
+                .get("availableModes")
+                .and_then(|m| m.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|m| m.as_str())
+                        .filter_map(|m| {
+                            let (size, hz) = m.trim_end_matches("Hz").split_once('@')?;
+                            let (w, h) = size.split_once('x')?;
+                            Some(Mode { w: w.parse().ok()?, h: h.parse().ok()?, mhz: (hz.parse::<f64>().ok()? * 1000.0).round() as u32 })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
             if modes.is_empty() {
                 modes.push(current);
             }
@@ -243,7 +252,20 @@ fn from_hyprland(text: &str) -> Result<Vec<Output>, String> {
             let on = o.get("disabled").and_then(|d| d.as_bool()) != Some(true) && current.w > 0;
             // The nearest listed mode to the one running (Hyprland rounds the rate).
             let mode = modes.iter().copied().filter(|m| (m.w, m.h) == (current.w, current.h)).min_by_key(|m| m.mhz.abs_diff(current.mhz));
-            let now = Display { name: name.clone(), on, mode: mode.filter(|_| on), scale: (num(o, "scale") as f32).max(0.25), pos: (num(o, "x") as i32, num(o, "y") as i32), rotate: (t % 4) * 90, flip: t >= 4, vrr: o.get("vrr").and_then(|x| x.as_bool()).unwrap_or(false), vrr_full: false, hdr: None, sdr_white: None, icc: None };
+            let now = Display {
+                name: name.clone(),
+                on,
+                mode: mode.filter(|_| on),
+                scale: (num(o, "scale") as f32).max(0.25),
+                pos: (num(o, "x") as i32, num(o, "y") as i32),
+                rotate: (t % 4) * 90,
+                flip: t >= 4,
+                vrr: o.get("vrr").and_then(|x| x.as_bool()).unwrap_or(false),
+                vrr_full: false,
+                hdr: None,
+                sdr_white: None,
+                icc: None,
+            };
             Output { color: None, gamma_by: None, name, what: format!("{} {}", text_of(o, "make"), text_of(o, "model")).trim().to_string(), preferred: modes[0], modes, vrr_supported: true, now }
         })
         .collect())

@@ -12,7 +12,32 @@ use rivet_look::live::{Choice, LiveLook};
 use rivet_look::theme::Mode;
 
 /// The keys a look file holds: how the lock screen looks, nothing private.
-pub const KEYS: &[&str] = &["theme", "accent", "secondary", "tertiary", "color_use", "text_size", "font", "clock_format", "lock_blur", "lock_power", "surface_dark", "surface_light", "surface_tint", "look", "style", "glass", "lock_modern", "lock_retro", "lock_date", "lock_user", "lock_battery", "lock_media", "lock_dim", "lock_note"];
+pub const KEYS: &[&str] = &[
+    "theme",
+    "accent",
+    "secondary",
+    "tertiary",
+    "color_use",
+    "text_size",
+    "font",
+    "clock_format",
+    "lock_blur",
+    "lock_power",
+    "surface_dark",
+    "surface_light",
+    "surface_tint",
+    "look",
+    "style",
+    "glass",
+    "lock_modern",
+    "lock_retro",
+    "lock_date",
+    "lock_user",
+    "lock_battery",
+    "lock_media",
+    "lock_dim",
+    "lock_note",
+];
 
 /// The usual surface grays, dark and light.
 pub const SURFACES: [[u8; 3]; 2] = rivet_look::theme::SURFACES;
@@ -343,7 +368,33 @@ mod tests {
 
     #[test]
     fn text_round_trips() {
-        let l = Look { theme: Mode::Dark, accent: [200, 40, 120], secondary: Some([0, 132, 184]), tertiary: None, color_use: 2, text_size: 12.5, font: "Inter".into(), clock_format: "%-I:%M %p".into(), blur: false, power: false, surface_dark: Some([1, 2, 3]), surface_light: None, surface_tint: true, radius: 6.0, style: Style::Retro, glass: rivet_look::glass::Glass::parse("clarity=70;tint=accent;sheen=on"), modern: Layout::Sidebar, retro: Layout::Desk, date: false, user: false, battery: false, media: false, dim: 60, note: "Call 555 0100 if found".into(), ..Look::default() };
+        let l = Look {
+            theme: Mode::Dark,
+            accent: [200, 40, 120],
+            secondary: Some([0, 132, 184]),
+            tertiary: None,
+            color_use: 2,
+            text_size: 12.5,
+            font: "Inter".into(),
+            clock_format: "%-I:%M %p".into(),
+            blur: false,
+            power: false,
+            surface_dark: Some([1, 2, 3]),
+            surface_light: None,
+            surface_tint: true,
+            radius: 6.0,
+            style: Style::Retro,
+            glass: rivet_look::glass::Glass::parse("clarity=70;tint=accent;sheen=on"),
+            modern: Layout::Sidebar,
+            retro: Layout::Desk,
+            date: false,
+            user: false,
+            battery: false,
+            media: false,
+            dim: 60,
+            note: "Call 555 0100 if found".into(),
+            ..Look::default()
+        };
         assert_eq!(Look::from_text(&l.text()), l);
     }
 
@@ -380,10 +431,22 @@ mod tests {
     /// Rivet Shell's whole look line: its corners are taken, the rest left.
     #[test]
     fn takes_the_corners_from_the_look_line() {
-        assert_eq!(Look::from_text("look=fill:primary,radius:8,opacity:0.9
-").radius, 8.0);
-        assert_eq!(Look::from_text("look=fill:primary
-").radius, 14.0);
+        assert_eq!(
+            Look::from_text(
+                "look=fill:primary,radius:8,opacity:0.9
+"
+            )
+            .radius,
+            8.0
+        );
+        assert_eq!(
+            Look::from_text(
+                "look=fill:primary
+"
+            )
+            .radius,
+            14.0
+        );
     }
 
     #[test]

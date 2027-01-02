@@ -174,8 +174,22 @@ impl Settings {
             let b = v == "true";
             let f = v.parse::<f32>().ok();
             match k {
-                "view" => s.view = match v { "list" => ViewMode::List, "compact" => ViewMode::Compact, "columns" => ViewMode::Columns, _ => ViewMode::Icons },
-                "sort" => s.sort = match v { "size" => SortKey::Size, "type" => SortKey::Type, "modified" => SortKey::Modified, _ => SortKey::Name },
+                "view" => {
+                    s.view = match v {
+                        "list" => ViewMode::List,
+                        "compact" => ViewMode::Compact,
+                        "columns" => ViewMode::Columns,
+                        _ => ViewMode::Icons,
+                    }
+                }
+                "sort" => {
+                    s.sort = match v {
+                        "size" => SortKey::Size,
+                        "type" => SortKey::Type,
+                        "modified" => SortKey::Modified,
+                        _ => SortKey::Name,
+                    }
+                }
                 "sort_desc" => s.sort_desc = b,
                 "folders_first" => s.folders_first = b,
                 "show_hidden" => s.show_hidden = b,
@@ -187,9 +201,22 @@ impl Settings {
                 "compress_format" => s.compress_format = v.to_string(),
                 "ui_font_size" => s.ui_font_size = f.unwrap_or(0.0).clamp(0.0, 28.0),
                 "icon_color" => s.icon_color = IconColor::from_id(v),
-                "theme" => s.theme = match v { "light" => ThemeChoice::Light, "dark" => ThemeChoice::Dark, _ => ThemeChoice::System },
+                "theme" => {
+                    s.theme = match v {
+                        "light" => ThemeChoice::Light,
+                        "dark" => ThemeChoice::Dark,
+                        _ => ThemeChoice::System,
+                    }
+                }
                 "show_sidebar" => s.show_sidebar = b,
-                "sidebar_icon" => s.sidebar_icon = match f.unwrap_or(16.0) { x if x <= 0.0 => 0.0, x if x < 18.0 => 16.0, x if x < 22.0 => 20.0, _ => 24.0 },
+                "sidebar_icon" => {
+                    s.sidebar_icon = match f.unwrap_or(16.0) {
+                        x if x <= 0.0 => 0.0,
+                        x if x < 18.0 => 16.0,
+                        x if x < 22.0 => 20.0,
+                        _ => 24.0,
+                    }
+                }
                 "sidebar_tree" => s.sidebar_tree = b,
                 "show_statusbar" => s.show_statusbar = b,
                 "show_menubar" => s.show_menubar = rivet_menu::bar::shown(Some(v), "rivet-files"),
@@ -201,9 +228,10 @@ impl Settings {
                 "accent" => {
                     let h = v.trim_start_matches('#');
                     if h.len() == 6
-                        && let Ok(n) = u32::from_str_radix(h, 16) {
-                            s.accent = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
-                        }
+                        && let Ok(n) = u32::from_str_radix(h, 16)
+                    {
+                        s.accent = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
+                    }
                 }
                 "window_w" => s.window_w = f.unwrap_or(s.window_w).max(400.0),
                 "window_h" => s.window_h = f.unwrap_or(s.window_h).max(300.0),
@@ -270,9 +298,23 @@ impl Settings {
 
     /// Every saved setting, as the file's keys and values.
     fn pairs(&self) -> Vec<(&'static str, String)> {
-        let view = match self.view { ViewMode::Icons => "icons", ViewMode::List => "list", ViewMode::Compact => "compact", ViewMode::Columns => "columns" };
-        let sort = match self.sort { SortKey::Name => "name", SortKey::Size => "size", SortKey::Type => "type", SortKey::Modified => "modified" };
-        let theme = match self.theme { ThemeChoice::System => "system", ThemeChoice::Light => "light", ThemeChoice::Dark => "dark" };
+        let view = match self.view {
+            ViewMode::Icons => "icons",
+            ViewMode::List => "list",
+            ViewMode::Compact => "compact",
+            ViewMode::Columns => "columns",
+        };
+        let sort = match self.sort {
+            SortKey::Name => "name",
+            SortKey::Size => "size",
+            SortKey::Type => "type",
+            SortKey::Modified => "modified",
+        };
+        let theme = match self.theme {
+            ThemeChoice::System => "system",
+            ThemeChoice::Light => "light",
+            ThemeChoice::Dark => "dark",
+        };
         vec![
             ("view", view.to_string()),
             ("sort", sort.to_string()),

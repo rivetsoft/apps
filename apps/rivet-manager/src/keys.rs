@@ -21,11 +21,7 @@ pub const ABOUT: Action = Action::new("about", "About Rivet Manager", "Help", ""
 pub const ALL: &[Action] = &[CHECK, UPDATE_ALL, SETTINGS, CLOSE_WINDOW, QUIT, QUICK_ACTIONS, KEYBOARD_SHORTCUTS, INTRODUCTION, RELEASES_PAGE, ABOUT];
 
 /// Keys the Keyboard page shows that can't change.
-pub const FIXED: &[Fixed] = &[
-    Fixed { group: "Introduction", label: "Next step", keys: "Enter / Right" },
-    Fixed { group: "Introduction", label: "Step back", keys: "Left" },
-    Fixed { group: "Introduction", label: "Skip it", keys: "Esc" },
-];
+pub const FIXED: &[Fixed] = &[Fixed { group: "Introduction", label: "Next step", keys: "Enter / Right" }, Fixed { group: "Introduction", label: "Step back", keys: "Left" }, Fixed { group: "Introduction", label: "Skip it", keys: "Esc" }];
 
 #[cfg(test)]
 mod tests {

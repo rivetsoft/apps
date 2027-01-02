@@ -9,9 +9,9 @@ use rivet_look::icons::{self, IconTheme};
 use rivet_xdg::mime::MimeDb;
 
 use super::*;
-use crate::settings::OnExists;
 use crate::listing::{self, Entry};
 use crate::session::{self, Reply, Request, Session};
+use crate::settings::OnExists;
 
 impl FtpApp {
     pub fn new(cc: &eframe::CreationContext, open: Option<String>, screenshot: Option<std::path::PathBuf>) -> FtpApp {
@@ -614,14 +614,7 @@ impl FtpApp {
         }
         let to_pane = self.pane_ref(from.other());
         let clashes: Vec<String> = items.iter().filter(|i| to_pane.entries.iter().any(|e| e.name == i.name)).map(|i| i.name.clone()).collect();
-        let pending = Pending {
-            dir: if from == Side::Local { Dir::Up } else { Dir::Down },
-            items,
-            from_dir,
-            to_dir: to_pane.path.clone(),
-            existing: to_pane.entries.iter().filter(|e| clashes.contains(&e.name)).cloned().collect(),
-            clashes,
-        };
+        let pending = Pending { dir: if from == Side::Local { Dir::Up } else { Dir::Down }, items, from_dir, to_dir: to_pane.path.clone(), existing: to_pane.entries.iter().filter(|e| clashes.contains(&e.name)).cloned().collect(), clashes };
         match (pending.clashes.is_empty(), self.s.on_exists) {
             (true, _) | (false, OnExists::Replace) => self.enqueue(pending, true),
             (false, OnExists::Skip) => {
@@ -939,10 +932,7 @@ impl FtpApp {
         }
         let side = self.focus;
         let (pressed, mods) = ctx.input(|i| {
-            let keys: Vec<Key> = [Key::ArrowUp, Key::ArrowDown, Key::Enter, Key::Home, Key::End]
-                .into_iter()
-                .filter(|k| i.key_pressed(*k))
-                .collect();
+            let keys: Vec<Key> = [Key::ArrowUp, Key::ArrowDown, Key::Enter, Key::Home, Key::End].into_iter().filter(|k| i.key_pressed(*k)).collect();
             (keys, i.modifiers)
         });
         for k in pressed {
@@ -988,7 +978,6 @@ pub(super) fn first_line(s: &str) -> &str {
 pub(super) fn expand(p: &str) -> std::path::PathBuf {
     rivet_xdg::text::expand_home(p)
 }
-
 
 /// The same server, logged into as the same person, whatever the connection is called.
 fn same_server(a: &Connection, b: &Connection) -> bool {
