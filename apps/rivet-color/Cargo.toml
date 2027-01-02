@@ -17,6 +17,8 @@ path = "src/main.rs"
 rivet-app = { path = "../../crates/rivet-app" }
 rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
 rivet-look = { path = "../../crates/rivet-look" }
+# Its tools for AI assistants (`rivet-color mcp`) and the AI Tools page: docs/app-tools.md.
+rivet-tools = { path = "../../crates/rivet-tools" }
 # Its words in the person's language (locales/).
 rivet-i18n = { path = "../../crates/rivet-i18n" }
 rivet-menu = { path = "../../crates/rivet-menu" }
@@ -41,6 +43,7 @@ icon = "rivet-color"
 desktop = "rivet-color.desktop"
 launcher = true
 kind = "gui"
+tools = true
 aliases = ["rivet-color"]
 system-deps = ["xkbcommon"]
 i18n = true

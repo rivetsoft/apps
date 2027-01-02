@@ -9,6 +9,7 @@ mod folder;
 mod gui;
 mod keys;
 mod loader;
+mod mcp;
 mod prefs;
 mod save;
 mod settings;
@@ -27,6 +28,7 @@ fn help() -> String {
         ("rivet-longshot FOLDER", t!("help-open-folder")),
         ("rivet-longshot --sort name|size|type|modified [--desc] PICTURE", t!("help-sort")),
         ("rivet-longshot --slideshow PICTURE", t!("help-slideshow")),
+        ("rivet-longshot mcp", t!("help-mcp")),
         ("rivet-longshot --install-desktop-entry", t!("help-desktop-entry")),
         ("rivet-longshot -h, --help", t!("help-help")),
         ("rivet-longshot -V, --version", t!("help-version")),
@@ -59,7 +61,7 @@ fn path_of(arg: &str) -> PathBuf {
 }
 
 fn main() -> ExitCode {
-    rivet_app::App::with_args("rivet-longshot", "Rivet Long Shot", &gui::ICON, rivet_app::meta!(), parse).help_with(help).words(&I18N).desktop(include_str!("../data/rivet-longshot.desktop")).size([1100.0, 720.0], [480.0, 320.0]).run()
+    rivet_app::App::with_args("rivet-longshot", "Rivet Long Shot", &gui::ICON, rivet_app::meta!(), parse).help_with(help).words(&I18N).desktop(include_str!("../data/rivet-longshot.desktop")).size([1100.0, 720.0], [480.0, 320.0]).tools(mcp::app).run()
 }
 
 /// The arguments rivet_app doesn't answer: how to sort, and the picture or folder to open.

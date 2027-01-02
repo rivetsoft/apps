@@ -168,3 +168,24 @@ shell-cant-copy = 无法复制 { $code }
 shell-install-clipboard = 安装 wl-clipboard 才能从面板复制。
 shell-not-color = 那不是颜色
 shell-not-color-line = 请输入类似 #d53f8c、rgb(213, 63, 140) 或 hsl(329, 64%, 54%) 的颜色。
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = 通过标准输入输出向 AI 助手提供工具
+prefs-tools-about = AI 助手可以使用什么，以及何时询问
+tool-convert = 转换颜色
+tool-convert-about = 将颜色写成十六进制、RGB、HSL 和 OKLCH。
+tool-check_contrast = 检查对比度
+tool-check_contrast-about = 测量一种颜色的文字在另一种颜色上的醒目程度（1 到 21），以及普通文字和大号文字是否达到 WCAG AA 和 AAA。
+tool-list_shades = 列出颜色的深浅
+tool-list_shades-about = 查看某个颜色由浅到深的均匀色阶，最浅的在前。
+tool-list_harmony = 列出搭配的颜色
+tool-list_harmony-about = 查看与某个颜色搭配的颜色：互补、类似、三角、分裂互补或方形配色，从该颜色本身开始。
+tool-list_history = 列出选取过的颜色
+tool-list_history-about = 查看最近选取和复制的颜色，最新的在前。
+tool-list_palettes = 列出调色板
+tool-list_palettes-about = 查看已保存的调色板，包括其中的颜色及颜色名称。
+tool-add_to_palette = 将颜色添加到调色板
+tool-add_to_palette-about = 将颜色保存到调色板，可附上名称。
+tool-pick_color = 启动屏幕取色器
+tool-pick_color-about = 启动取色器，让用户从屏幕上选取颜色。
