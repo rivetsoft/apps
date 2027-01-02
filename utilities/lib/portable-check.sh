@@ -20,6 +20,8 @@
 # would compile every crate again at each change from one to the other.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# Plain words, which the logs are searched for below.
+export CARGO_TERM_COLOR=never
 . ./utilities/lib/apps.sh
 
 # Everything those apps are built from but the apps themselves, each crate once: the wrapper refuses
