@@ -107,7 +107,7 @@ No app depends on another app; they only depend on crates. Burrow Bubble, in riv
 
 | Crate | Used by |
 | --- | --- |
-| `rivet-app` | Calc, Vice and Long Shot (`main` and settings), the settings of Color, Snip, Reader, Gauge, Disk Jockey, Cinema, Contacts, Calendar and FTP, and every app `rivet-build new` makes; the rest move to it in batches (plans: Buckingbar §9) |
+| `rivet-app` | Calc, Vice and Long Shot (`main` and settings), the settings of Color, Snip, Reader, Gauge, Disk Jockey, Cinema, Contacts, Calendar, FTP, Edit and Notes, and every app `rivet-build new` makes; the rest move to it in batches (plans: Buckingbar §9) |
 | `rivet-look`, `rivet-kit`, `rivet-xdg` | every app (Fetch and rivet-tui: `rivet-xdg` only; gaugectl: none of them directly; Burrow Bubble: none), and Softcore |
 | `rivet-mem` | through `rivet-kit`, `rivet-look` and `rivet-media`; Fetch directly. `alloc::setup()`: Shell, Files, Terminal, Long Shot, Reader, Cinema, Greeter |
 | `rivet-media` | Files, FTP, Shell, Long Shot, Cinema (with `mpv`) |

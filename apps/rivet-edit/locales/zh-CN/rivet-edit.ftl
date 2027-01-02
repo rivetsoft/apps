@@ -22,6 +22,7 @@ cli-added = 已添加 { $path }
 cli-window-failed = rivet-edit：无法打开窗口：{ $error }
 desktop-dev-launcher = 启动器条目
 error-no-program = 找不到此程序：{ $error }
+error-settings = 无法保存设置：{ $error }
 error-write = 无法写入 { $path }：{ $error }
 
 ## Keyboard actions: their names in the menus, the command list and the Keyboard page.
