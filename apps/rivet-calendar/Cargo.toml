@@ -18,7 +18,7 @@ rivet-cal = { path = "../../crates/rivet-cal" }
 rivet-card = { path = "../../crates/rivet-card" }
 rivet-html = { path = "../../crates/rivet-html" }
 burrow-bubble-client = { path = "../../crates/burrow-bubble-client", features = ["ui"] }
-rivet-kit = { path = "../../crates/rivet-kit" }
+rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
 rivet-look = { path = "../../crates/rivet-look" }
 # Its words in the person's language (locales/).
 rivet-i18n = { path = "../../crates/rivet-i18n" }

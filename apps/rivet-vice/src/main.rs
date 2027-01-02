@@ -209,29 +209,8 @@ fn main() -> ExitCode {
         [one] if rivet_archive::is_archive(one) => gui::Start::Open(one.clone()),
         _ => gui::Start::Compress(files),
     };
-    if screenshot.is_some() {
-        let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
-            let (w, h) = v.split_once('x')?;
-            Some([w.parse().ok()?, h.parse().ok()?])
-        });
-        rivet_kit::headless::run(size.unwrap_or([900.0, 600.0]), move |cc| Box::new(gui::ViceApp::new(cc, start, screenshot)));
-        return ExitCode::SUCCESS;
-    }
-    let glass = rivet_kit::glass::see_through("rivet-vice");
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Vice").with_app_id("rivet-vice").with_inner_size([900.0, 620.0]).with_min_inner_size([520.0, 360.0]).with_transparent(glass);
-    if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
-        viewport = viewport.with_icon(icon);
-    }
-    let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    rivet_kit::gui_libs::require();
-    match eframe::run_native(
-        "Rivet Vice",
-        options,
-        Box::new(move |cc| {
-            let app: Box<dyn eframe::App> = Box::new(gui::ViceApp::new(cc, start, None));
-            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
-        }),
-    ) {
+    let window = rivet_kit::app::Window { program: "rivet-vice", title: "Rivet Vice", icon: &gui::ICON, size: [900.0, 620.0], min_size: [520.0, 360.0], shot_size: Some([900.0, 600.0]), glow: false };
+    match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::ViceApp::new(cc, start, shot.map(|s| s.path)))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-vice: {}", t!("error-window", error = e.to_string()));
