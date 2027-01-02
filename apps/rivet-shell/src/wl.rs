@@ -1686,7 +1686,7 @@ impl Shell {
 
     /// The notifications in the panel's list, newest first.
     fn notifications_json(&self) -> serde_json::Value {
-        let list = self.notes.list.iter().map(|n| serde_json::json!({ "app": n.app, "title": crate::notes::plain(&n.summary), "text": crate::notes::plain(&n.body), "at": n.at.format("%Y-%m-%d %H:%M").to_string() }));
+        let list = self.notes.list.iter().map(|n| serde_json::json!({ "app": n.app, "title": crate::notes::plain(&n.summary), "text": crate::notes::plain(&n.body), "at": n.at.format("%Y-%m-%d %H:%M").to_string() })); // check-app: allow
         serde_json::Value::Array(list.collect())
     }
 
@@ -1703,6 +1703,7 @@ impl Shell {
             "network": match &s.net {
                 sys::Net::None => None,
                 sys::Net::Wired => Some("wired".to_string()),
+                sys::Net::Wifi(name) if name.is_empty() => Some("Wi-Fi".to_string()),
                 sys::Net::Wifi(name) => Some(format!("Wi-Fi, {name}")),
             },
             "bluetooth": s.bluetooth,
