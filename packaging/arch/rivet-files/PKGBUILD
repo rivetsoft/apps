@@ -1,21 +1,21 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild files from utilities/lib/arch.sh: change it there.
 pkgname=rivet-files
-pkgver=0.14.1
+pkgver=0.17.1
 pkgrel=1
 pkgdesc='The file manager your friends will want, from Rivetsoft'
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')
-depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig')
+depends=('libgcc' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig')
 makedepends=('cargo')
 optdepends=('ffmpeg: video previews and converting video and audio' 'udisks2: mount drives from the sidebar')
 conflicts=('rivet-files-bin')
 options=('!lto')
-_tag=v0.14.1
-_dir=apps-0.14.1
+_tag=v0.17.1
+_dir=apps-0.17.1
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('f7aaf653725f985bee0f73ffef97c83336d1c312841db15e108f1f4a799da84e')
+sha256sums=('f8bb513e3fb9bca02a4356719e59111ebadb49e64667e13ace8244fb4bb8c798')
 
 prepare() {
   cd "$_dir"
@@ -41,6 +41,10 @@ package() {
   mkdir -p "$pkgdir/usr/share/icons"
   cp -a apps/rivet-files/data/icons/hicolor "$pkgdir/usr/share/icons/"
 
+  if [ -f apps/rivet-files/data/rivet.portal ]; then
+    install -Dm644 apps/rivet-files/data/rivet.portal -t "$pkgdir/usr/share/xdg-desktop-portal/portals"
+    install -Dm644 apps/rivet-files/data/org.freedesktop.impl.portal.desktop.rivet.service -t "$pkgdir/usr/share/dbus-1/services"
+  fi
   install -Dm644 apps/rivet-files/README.md apps/rivet-files/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
 }
