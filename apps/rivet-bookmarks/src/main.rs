@@ -235,6 +235,10 @@ fn main() -> ExitCode {
     if screenshot.is_some() {
         store::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
     }
+    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+    if screenshot.is_none() {
+        rivet_tools::announce("bookmarks", "rivet-bookmarks", "Rivet Bookmarks", env!("CARGO_PKG_VERSION"), &mcp::tools());
+    }
     let window = rivet_kit::app::Window { program: "rivet-bookmarks", title: "Rivet Bookmarks", icon: &gui::ICON, size: [1040.0, 700.0], min_size: [520.0, 400.0], shot_size: None, glow: false };
     rivet_kit::app::run(&window, screenshot, |cc, shot| Box::new(gui::BookmarksApp::new(cc, shot.map(|s| s.path))))
 }

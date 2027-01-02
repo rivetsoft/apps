@@ -84,6 +84,12 @@ tools-asks-first = Fragt vorher
 tools-changes = Ändert
 tools-always-asks = Fragt immer
 tools-off-hint = Schalte „KI-Werkzeuge dürfen { $app } nutzen“ ein, um Werkzeuge zu wählen.
+tools-connect = KI-App verbinden
+tools-copy = MCP-Einrichtung kopieren
+tools-copy-about = Füge sie in die MCP-Einstellungen deiner KI-App ein.
+tools-copy-this = Diese App
+tools-copy-all = Alle Rivetsoft-Apps
+tools-copied = Kopiert.
 
 ## Dialogs and windows
 

@@ -84,6 +84,12 @@ tools-asks-first = 事前に確認
 tools-changes = 変更
 tools-always-asks = 常に確認
 tools-off-hint = ツールを選ぶには「AIツールに{ $app }の使用を許可」をオンにしてください。
+tools-connect = AIアプリを接続
+tools-copy = MCP設定をコピー
+tools-copy-about = AIアプリのMCP設定に貼り付けてください。
+tools-copy-this = このアプリ
+tools-copy-all = すべてのRivetsoftアプリ
+tools-copied = コピーしました。
 
 ## Dialogs and windows
 

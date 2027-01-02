@@ -368,6 +368,8 @@ fn main() -> eframe::Result {
         return Ok(());
     }
 
+    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+    rivet_tools::announce("files", "rivet-files", "Rivet Files", env!("CARGO_PKG_VERSION"), &mcp::tools());
     let result = eframe::run_native(
         "Rivet",
         options,

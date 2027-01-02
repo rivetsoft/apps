@@ -146,6 +146,10 @@ fn main() -> ExitCode {
         Some(rivet_xdg::instance::Claim::First(inbox)) => Some(inbox),
         Some(rivet_xdg::instance::Claim::Alone) | None => None,
     };
+    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+    if screenshot.is_none() {
+        rivet_tools::announce("mail", "rivet-mail", "Rivet Mail", env!("CARGO_PKG_VERSION"), &mcp::tools());
+    }
     let window = rivet_kit::app::Window { program: "rivet-mail", title: "Rivet Mail", icon: &app::ICON, size: [1200.0, 780.0], min_size: [760.0, 480.0], shot_size: Some([1200.0, 760.0]), glow: false };
     rivet_kit::app::run(&window, screenshot, move |cc, shot| Box::new(app::MailApp::new(cc, start, shot.map(|s| s.path), inbox)))
 }

@@ -8,5 +8,8 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
+# The general library this is Rivetsoft's layer over: rivetsoft/driftpin, copied at crates/driftpin
+# until that repository is public.
+driftpin = { path = "../driftpin" }
 rivet-xdg = { path = "../rivet-xdg" }
 serde_json = "1.0.154"

@@ -84,6 +84,12 @@ tools-asks-first = 先询问
 tools-changes = 会更改
 tools-always-asks = 总是询问
 tools-off-hint = 打开“允许 AI 工具使用 { $app }”以选择工具。
+tools-connect = 连接 AI 应用
+tools-copy = 复制 MCP 设置
+tools-copy-about = 粘贴到 AI 应用的 MCP 设置中。
+tools-copy-this = 此应用
+tools-copy-all = 所有 Rivetsoft 应用
+tools-copied = 已复制。
 
 ## Dialogs and windows
 

@@ -257,6 +257,10 @@ fn main() -> ExitCode {
     if screenshot.is_some() && open.is_none() && std::env::var_os("RIVET_NOTES_EMPTY").is_none() {
         open = sample_vault();
     }
+    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+    if screenshot.is_none() {
+        rivet_tools::announce("notes", "rivet-notes", "Rivet Notes", env!("CARGO_PKG_VERSION"), &mcp::tools());
+    }
     let window = rivet_kit::app::Window { program: "rivet-notes", title: "Rivet Notes", icon: &gui::ICON, size: [1100.0, 720.0], min_size: [620.0, 400.0], shot_size: Some([1100.0, 700.0]), glow: false };
     match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::NotesApp::new(cc, open, shot.map(|s| s.path)))) {
         Ok(()) => ExitCode::SUCCESS,

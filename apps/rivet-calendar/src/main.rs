@@ -283,6 +283,10 @@ fn main() -> ExitCode {
         Some(rivet_xdg::instance::Claim::First(inbox)) => Some(inbox),
         Some(rivet_xdg::instance::Claim::Alone) | None => None,
     };
+    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+    if screenshot.is_none() {
+        rivet_tools::announce("calendar", "rivet-calendar", "Rivet Calendar", env!("CARGO_PKG_VERSION"), &mcp::tools());
+    }
     let window = rivet_kit::app::Window { program: "rivet-calendar", title: "Rivet Calendar", icon: &app::ICON, size: [1100.0, 740.0], min_size: [640.0, 460.0], shot_size: Some([1100.0, 720.0]), glow: false };
     match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(app::CalendarApp::new(cc, launch, shot.map(|s| s.path), inbox))) {
         Ok(()) => ExitCode::SUCCESS,

@@ -1,0 +1,18 @@
+# A copy of rivetsoft/driftpin (the commit in PINNED), kept here until that repository is
+# public: every app is built from source, and a git dependency on a private repository would
+# break those builds. Change it there, then copy it here with sync.sh (its [workspace] and
+# example stay there).
+[package]
+name = "driftpin"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Give a desktop app tools an AI assistant can use: declare each tool once, serve them over the Model Context Protocol as `yourapp mcp`, and let the person decide what assistants may do"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/rivetsoft/driftpin"
+keywords = ["mcp", "ai", "tools", "desktop", "assistant"]
+categories = ["api-bindings", "command-line-interface"]
+publish = false
+
+[dependencies]
+serde_json = "1.0.154"
