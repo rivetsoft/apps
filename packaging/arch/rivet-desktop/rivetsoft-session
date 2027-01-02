@@ -1,10 +1,10 @@
 #!/bin/sh
 # Starts the Rivetsoft desktop from the login screen: Softcore, as Rivetsoft, which brings up
 # Rivet Shell and the session's services. It runs the Softcore of whoever signs in, which Rivet
-# Manager and rivetctl keep up to date in ~/.local/bin, or else one installed for everyone.
+# Manager and rivet-tui keep up to date in ~/.local/bin, or else one installed for everyone.
 export XDG_CURRENT_DESKTOP=Rivetsoft:softcore XDG_SESSION_DESKTOP=rivetsoft
 for program in "${XDG_BIN_HOME:-$HOME/.local/bin}/softcore" /usr/local/bin/softcore /usr/bin/softcore; do
     [ -x "$program" ] && exec "$program" "$@"
 done
-echo "rivetsoft-session: Softcore isn't installed for $(id -un); install it with Rivet Manager or rivetctl" >&2
+echo "rivetsoft-session: Softcore isn't installed for $(id -un); install it with Rivet Manager or rivet-tui" >&2
 exit 1
