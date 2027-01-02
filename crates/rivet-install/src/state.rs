@@ -14,7 +14,7 @@ pub struct Row {
     pub latest: Option<(Release, Version)>,
     /// The channel it follows: its per-app channel, or the one for every app.
     pub channel: Channel,
-    /// It has a per-app channel (`rivetctl channel`).
+    /// It has a per-app channel (`rivet-tui channel`).
     pub own_channel: bool,
     /// A compositor: whether the login screen lists it.
     pub session: Option<crate::session::Status>,
@@ -155,7 +155,7 @@ pub fn rows(releases: &[Release], channel: Channel) -> Vec<Row> {
     rows_of(releases, channel, false)
 }
 
-/// The same, held apps included (`rivetctl --held`).
+/// The same, held apps included (`rivet-tui --held`).
 pub fn rows_held(releases: &[Release], channel: Channel) -> Vec<Row> {
     rows_of(releases, channel, true)
 }
@@ -193,7 +193,7 @@ fn rows_of(releases: &[Release], channel: Channel, held: bool) -> Vec<Row> {
         .map(|((entry, offered), (installed, packaged))| {
             let mine = own.get(&entry.id).copied();
             let channel = mine.unwrap_or(channel);
-            // An app that needs a newer Rivet Manager or rivetctl is listed with nothing to install.
+            // An app that needs a newer Rivet Manager or rivet-tui is listed with nothing to install.
             let latest = catalog::latest(&entry, releases, channel).filter(|_| offered && entry.needs_client.is_none()).map(|(r, v)| (r.clone(), v));
             let pinned = installed.as_ref().and(pins.get(&entry.id).cloned());
             // Checks pretend what's installed, so nothing of theirs was cut off. A backup from
@@ -369,7 +369,7 @@ mod tests {
     }
 
     /// An app whose install was cut off is offered again though its program says it's the
-    /// newest, so Update All, the tray and rivetctl update put it right.
+    /// newest, so Update All, the tray and rivet-tui update put it right.
     #[test]
     fn an_app_cut_off_halfway_goes_in_again() {
         let cut = |have: &str| {
@@ -414,7 +414,7 @@ mod tests {
         assert!(!listed(&cinema, Channel::Stable, false) && !listed(&cinema, Channel::Pre, false));
         assert!(!edge.iter().any(|i| ["mail"].contains(&i.as_str()))); // Released now: on every channel.
         for c in [Channel::Stable, Channel::Pre, Channel::Edge] {
-            for id in ["rivetctl", "reader", "longshot", "cinema"] {
+            for id in ["tui", "reader", "longshot", "cinema"] {
                 assert!(ids(c).contains(&id.to_string()), "{id} on {c:?}");
             }
             // Installed for everyone by its own install.sh: never offered, held apps or not.

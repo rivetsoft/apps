@@ -65,7 +65,7 @@ On openSUSE the module is in `/usr/lib64/security` and greetd's PAM file is
 
 ## Rivet Manager and the packages
 
-As on Fedora: apps from these packages are the system's, and Rivet Manager and rivetctl leave
+As on Fedora: apps from these packages are the system's, and Rivet Manager and rivet-tui leave
 their updates to apt or zypper ([fedora.md](fedora.md#rivet-manager-and-the-packages)).
 
 ## How they're made

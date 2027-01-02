@@ -1230,7 +1230,7 @@ impl eframe::App for ViceApp {
         self.look.set_style(self.s.look.style);
         let choice = self.s.look.choice();
         self.look.frame(&ctx, &choice, self.live());
-        rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
+        rivet_look::crash::show_unseen(&ctx, rivet_app::crash());
         let appmenu = self.appmenu.clone();
         appmenu.keys(&ctx);
         appmenu.frame(&ctx, |m| self.menus(m, &ctx));

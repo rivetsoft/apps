@@ -454,8 +454,13 @@ say "This machine is a Rivet computer at version $version."
         assert_eq!(apps[1], App { dir: "rivet-files", package: "rivet-files", program: "rivet-files", name: "Rivet Files", window: true });
         assert!(apps.iter().any(|a| a.program == "rivetctl" && !a.window), "rivetctl runs in a terminal");
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        // An app renamed since its last release is still built from that one, in its old folder:
+        // apps.sh knows the name it had.
+        let apps_sh = std::fs::read_to_string(root.join("utilities/lib/apps.sh")).unwrap();
+        let commits = commits();
         for a in &apps {
-            assert!(root.join("apps").join(a.dir).join("Cargo.toml").is_file(), "apps/{} is an app", a.dir);
+            let renamed = !commits.contains(&a.package) && apps_sh.split_whitespace().any(|w| w.strip_prefix("OLD_NAME=") == Some(a.package));
+            assert!(renamed || root.join("apps").join(a.dir).join("Cargo.toml").is_file(), "apps/{} is an app", a.dir);
         }
         let session = session();
         assert!(session.iter().any(|s| s.program == SESSION_PROGRAM) && session.iter().any(|s| s.program == "softcore"), "{session:?}");

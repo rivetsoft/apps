@@ -1,7 +1,7 @@
-//! Where Rivet Manager and rivetctl keep their files: ~/.config/rivet-manager, ~/.cache/rivet-manager
+//! Where Rivet Manager and rivet-tui keep their files: ~/.config/rivet-manager, ~/.cache/rivet-manager
 //! and ~/.local/share/rivet-manager. Rivet Manager was called Rivet Welcome, whose folders were
 //! named rivet-welcome. [migrate] moves them over and leaves each old name as a link to the new
-//! folder, so an older rivetctl or Rivet Welcome still reads the same settings and takes the same
+//! folder, so an older rivet-tui or Rivet Welcome still reads the same settings and takes the same
 //! install locks. Until then, the old folders are read where they are.
 
 use std::path::{Path, PathBuf};
@@ -48,7 +48,7 @@ pub fn old_tray_autostart() -> PathBuf {
     rivet_xdg::places::config_home().join("autostart/rivet-welcome-tray.desktop")
 }
 
-/// Moves the Rivet Welcome folders to their new names, once. Run by Rivet Manager and rivetctl
+/// Moves the Rivet Welcome folders to their new names, once. Run by Rivet Manager and rivet-tui
 /// when they start, never by a check. A folder that can't be moved is read where it is.
 pub fn migrate() {
     for base in [rivet_xdg::places::config_home(), rivet_xdg::places::cache_home(), rivet_xdg::places::data_home()] {
@@ -82,7 +82,7 @@ mod tests {
         assert_eq!(pick(&base), base.join("rivet-manager"));
         assert_eq!(std::fs::read_to_string(base.join("rivet-manager/settings")).unwrap(), "channel=edge\n");
         assert!(std::fs::symlink_metadata(base.join("rivet-welcome")).unwrap().file_type().is_symlink());
-        assert_eq!(std::fs::read_to_string(base.join("rivet-welcome/settings")).unwrap(), "channel=edge\n", "an older rivetctl reads the same file");
+        assert_eq!(std::fs::read_to_string(base.join("rivet-welcome/settings")).unwrap(), "channel=edge\n", "an older rivet-tui reads the same file");
         assert!(base.join("rivet-welcome/locks").is_dir(), "and takes the same locks");
 
         migrate_in(&base).unwrap();

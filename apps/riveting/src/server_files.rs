@@ -204,8 +204,7 @@ impl App {
             return;
         }
         let (tx, ctx, rivet, file) = (self.picked_tx.clone(), self.ctx.clone(), rivet.to_string(), file.to_string());
-        let inside = !file.is_empty() && !file.starts_with('/') && !file.split('/').any(|p| p == ".." || p.is_empty());
-        let to = if inside { crate::files_view::scratch().map(|d| d.join("computer").join(format!("server-{rivet}")).join(&file)) } else { Err("That isn't a file in its home folder.".to_string()) };
+        let to = if in_home(&file) { crate::files_view::scratch().map(|d| d.join("computer").join(format!("server-{rivet}")).join(&file)) } else { Err("That isn't a file in its home folder.".to_string()) };
         std::thread::spawn(move || {
             let name = file.rsplit('/').next().unwrap_or(&file).to_string();
             let to = match to {
@@ -379,6 +378,12 @@ impl App {
     }
 }
 
+/// Whether a path the server gives names a file in the computer's home folder, so joining it to
+/// a folder here stays in that folder: not absolute, and with no `..` or empty part.
+fn in_home(file: &str) -> bool {
+    !file.starts_with('/') && !file.split('/').any(|p| p == ".." || p.is_empty())
+}
+
 /// Fetches one file from a Rivet's computer to `to`. Err is the server's sentence.
 pub(crate) fn fetch(server: &Server, rivet: &str, file: &str, to: &Path) -> Result<(), String> {
     let path = format!("{}/content?path={}", files_path(rivet), enc(file));
@@ -400,6 +405,16 @@ pub(crate) fn put(server: &Server, rivet: &str, file: &str, bytes: &[u8]) -> Res
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_server_file_path_that_leaves_its_folder_is_refused() {
+        for file in ["/etc/passwd", "/", "..", "../notes.md", "plans/../../notes.md", "plans/..", "plans//notes.md", "plans/", ""] {
+            assert!(!in_home(file), "{file:?} is refused");
+        }
+        for file in ["notes.md", "plans/notes.md", ".config/app/settings", "..notes", "a..b/c...md"] {
+            assert!(in_home(file), "{file:?} is a file in the home folder");
+        }
+    }
 
     #[test]
     fn a_window_offers_only_what_the_server_says_this_device_may_do() {

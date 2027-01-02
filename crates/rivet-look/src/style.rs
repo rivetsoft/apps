@@ -393,7 +393,7 @@ pub fn beige(ctx: &egui::Context) -> bool {
 mod tests {
     use super::*;
 
-    /// The styles file lists every style, for tools that don't link this crate (rivet shot).
+    /// The styles file lists every style, for tools that don't link this crate (rivet-build shot).
     #[test]
     fn the_styles_file_lists_every_style() {
         let file: Vec<&str> = include_str!("../styles").lines().filter(|l| !l.is_empty() && !l.starts_with('#')).collect();

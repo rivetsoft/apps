@@ -1,6 +1,6 @@
 name: Catalog
 
-# The catalog of apps Rivet Manager and rivetctl fetch (docs/catalog.md): made by `rivet catalog`
+# The catalog of apps Rivet Manager and rivet-tui fetch (docs/catalog.md): made by `rivet-build catalog`
 # from each app's [package.metadata.rivet] and rivet.toml's [catalog], signed, and put with the
 # apps' icons on the rolling `catalog` pre-release, in place of the last one. So a new app, new
 # words or icons, or a hold lifted reach people at their next check, without a release of either.
@@ -23,7 +23,7 @@ on:
       - "rivet.toml"
       - "crates/rivet-install/catalog.json"
       - "crates/rivet-install/src/feed.rs"
-      - "apps/rivet-cli/**"
+      - "apps/rivet-build/**"
       - "utilities/lib/release_index.py"
       - ".github/workflows/catalog.yml"
   release:
@@ -74,17 +74,17 @@ jobs:
         with:
           key: catalog
 
-      - name: Install the rivet command
+      - name: Install the rivet-build command
         run: |
-          cargo install --locked --debug --path apps/rivet-cli --root "$RUNNER_TEMP/rivet-cli"
-          echo "$RUNNER_TEMP/rivet-cli/bin" >> "$GITHUB_PATH"
+          cargo install --locked --debug --path apps/rivet-build --root "$RUNNER_TEMP/rivet-build"
+          echo "$RUNNER_TEMP/rivet-build/bin" >> "$GITHUB_PATH"
 
       # The copy compiled into rivet-install says the same, so a first run offline lists the same.
       - name: The built-in copy matches the apps
-        run: rivet catalog --check
+        run: rivet-build catalog --check
 
       - name: Make the catalog and its icons
-        run: rivet catalog --publish dist/catalog
+        run: rivet-build catalog --publish dist/catalog
 
       # An Ed25519 signature of catalog.json's bytes, as catalog.json.sig (base64). The key is the
       # repository's RIVET_CATALOG_SIGNING_KEY (a PEM private key, docs/catalog.md). Once
@@ -116,7 +116,7 @@ jobs:
           if [ -n "$keys" ]; then
             case " $keys " in
               *" $public "*) echo "Signed with a key rivet-install carries." ;;
-              *) echo "::error::RIVET_CATALOG_SIGNING_KEY's public key ($public) isn't one of feed::KEYS, so Rivet Manager and rivetctl would refuse the catalog."; exit 1 ;;
+              *) echo "::error::RIVET_CATALOG_SIGNING_KEY's public key ($public) isn't one of feed::KEYS, so Rivet Manager and rivet-tui would refuse the catalog."; exit 1 ;;
             esac
           else
             echo "::notice::Signed, but rivet-install carries no key yet: add $public to feed::KEYS to require it."
@@ -131,7 +131,7 @@ jobs:
           if ! gh release view catalog >/dev/null 2>&1; then
             gh release create catalog --target "$GITHUB_SHA" --prerelease --latest=false \
               --title "Rivet app catalog" \
-              --notes "The catalog of apps Rivet Manager and rivetctl read, made from main. It describes the apps; their downloads are in their own releases. How it works: https://github.com/rivetsoft/apps/blob/main/docs/catalog.md"
+              --notes "The catalog of apps Rivet Manager and rivet-tui read, made from main. It describes the apps; their downloads are in their own releases. How it works: https://github.com/rivetsoft/apps/blob/main/docs/catalog.md"
           fi
           # Icons first, then the catalog that names them and its signature, then what it no
           # longer names.
@@ -201,7 +201,7 @@ jobs:
           rm -f "$key"
           case " $keys " in
             *" $public "*) echo "Signed with a key rivet-install carries." ;;
-            *) echo "::error::RIVET_CATALOG_SIGNING_KEY's public key ($public) isn't one of feed::KEYS, so Rivet Manager and rivetctl would pass over the index."; exit 1 ;;
+            *) echo "::error::RIVET_CATALOG_SIGNING_KEY's public key ($public) isn't one of feed::KEYS, so Rivet Manager and rivet-tui would pass over the index."; exit 1 ;;
           esac
 
       - name: Publish on the catalog release

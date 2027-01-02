@@ -14,7 +14,7 @@ on:
       - "crates/rivet-kit/**"
       - "crates/rivet-mem/**"
       - "utilities/**"
-      - "apps/rivet-cli/**"
+      - "apps/rivet-build/**"
       - "Cargo.lock"
       - ".github/workflows/welcome-e2e.yml"
       - ".github/workflows/release.yml"
@@ -28,7 +28,7 @@ on:
       - "crates/rivet-kit/**"
       - "crates/rivet-mem/**"
       - "utilities/**"
-      - "apps/rivet-cli/**"
+      - "apps/rivet-build/**"
       - "Cargo.lock"
       - ".github/workflows/welcome-e2e.yml"
       - ".github/workflows/release.yml"
@@ -51,11 +51,11 @@ jobs:
         with:
           key: welcome-e2e
 
-      # The rivet command (apps/rivet-cli; docs/cli.md), which runs the steps below.
-      - name: Install the rivet command
+      # The rivet-build command (apps/rivet-build; docs/cli.md), which runs the steps below.
+      - name: Install the rivet-build command
         run: |
-          cargo install --locked --debug --path apps/rivet-cli --root "$RUNNER_TEMP/rivet-cli"
-          echo "$RUNNER_TEMP/rivet-cli/bin" >> "$GITHUB_PATH"
+          cargo install --locked --debug --path apps/rivet-build --root "$RUNNER_TEMP/rivet-build"
+          echo "$RUNNER_TEMP/rivet-build/bin" >> "$GITHUB_PATH"
 
       - name: Build Rivet Manager
         run: cargo build --locked -p rivet-manager
@@ -74,4 +74,4 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           RIVET_MANAGER_BIN: target/debug/rivet-manager
-        run: rivet welcome-e2e --old "$RUNNER_TEMP/welcome-0.4.0/rivet-welcome-0.4.0-x86_64-linux.tar.gz"
+        run: rivet-build welcome-e2e --old "$RUNNER_TEMP/welcome-0.4.0/rivet-welcome-0.4.0-x86_64-linux.tar.gz"

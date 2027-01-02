@@ -1,9 +1,9 @@
 # System updates
 
-Rivet Manager and rivetctl update the Rivet apps. On Rivet Mixtape they also update the system
+Rivet Manager and rivet-tui update the Rivet apps. On Rivet Mixtape they also update the system
 itself; everywhere else that's another program's job, and they stay out of its way. The engine is
 `crates/rivet-install/src/system.rs`, with Manager's System view (`apps/rivet-manager/src/gui/system.rs`)
-and `rivetctl system-update` (`apps/rivetctl/src/system.rs`) as its two faces.
+and `rivet-tui system-update` (`apps/rivet-tui/src/system.rs`) as its two faces.
 
 ## Whose job it is
 
@@ -25,8 +25,8 @@ would only fill its memory.
 Where it's off, Settings, Updates names the updater found (GNOME Software, Discover, Pamac, COSMIC
 Store, Update Manager, Software Updater, AppCenter, dnfdragora, Yum Extender, Octopi, OctoPkg; the
 desktop's own first) with a button that opens it, and a switch, Update the system from Rivet
-Manager. The switch is `system_updates=` in Manager's settings file, which rivetctl reads and
-`rivetctl system-update on` and `off` write. On, the System view appears beside Apps.
+Manager. The switch is `system_updates=` in Manager's settings file, which rivet-tui reads and
+`rivet-tui system-update on` and `off` write. On, the System view appears beside Apps.
 
 ## Looking for updates
 
@@ -45,7 +45,7 @@ Looking never asks for a password and never changes the system.
 - **Flatpak.** `flatpak remote-ls --updates`, on every system that has Flatpak.
 
 What was found is kept in `~/.cache/rivet-manager/system/last-check.json`, so the window, the tray
-and rivetctl show the same thing; an update removes it.
+and rivet-tui show the same thing; an update removes it.
 
 ## Updating
 
@@ -53,7 +53,7 @@ One Update covers the packages, then Flatpak's apps.
 
 - **pacman** runs as root as one fixed command and no shell: `pacman -Syu --noconfirm`, by its
   whole path in a system folder, through `pkexec` (the window, the tray's notification) or `sudo`
-  (rivetctl in a terminal). A program in a home folder is never run as root.
+  (rivet-tui in a terminal). A program in a home folder is never run as root.
 - **A keyring first.** When `archlinux-keyring`, `cachyos-keyring`, `rivet-keyring` or another
   `-keyring` package is among the updates, `pacman -Sy --needed --noconfirm -- KEYRINGS` runs
   before the rest, since new packages may be signed with keys only the new keyring has. That is a
@@ -87,14 +87,14 @@ notification service) says how many there are and how much they download, with a
 that opens the window on its System view and starts the update. `rivet-manager --system` opens
 that view.
 
-## rivetctl
+## rivet-tui
 
 ```sh
-rivetctl system-update            # list, ask, update
-rivetctl system-update --check    # only list; ends with 2 when there are updates
-rivetctl system-update --check --json
-rivetctl system-update --yes      # don't ask first
-rivetctl system-update on         # turn it on where it's off by default (off: turn it off)
+rivet-tui system-update            # list, ask, update
+rivet-tui system-update --check    # only list; ends with 2 when there are updates
+rivet-tui system-update --check --json
+rivet-tui system-update --yes      # don't ask first
+rivet-tui system-update on         # turn it on where it's off by default (off: turn it off)
 ```
 
 ## Shell Settings

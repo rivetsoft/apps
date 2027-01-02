@@ -668,7 +668,7 @@ pub fn app_name(id: &str) -> String {
         "longshot" => "Rivet Long Shot".into(),
         "shell" => "Rivet Shell".into(),
         "softcore" => "Softcore".into(),
-        "rivetctl" => "rivetctl".into(),
+        "tui" | "rivetctl" => "Rivet Manager TUI".into(),
         _ => {
             let mut c = id.chars();
             match c.next() {
@@ -1102,7 +1102,7 @@ mod tests {
     }
 
     /// A list on this computer, its archive and its checksum, installed, updated and removed,
-    /// the way Manager and rivetctl do it, with nothing from the network.
+    /// the way Manager and rivet-tui do it, with nothing from the network.
     #[test]
     fn install_update_and_remove_from_a_list_here() {
         if Command::new("curl").arg("--version").output().is_err() || Command::new("sha256sum").arg("--version").output().is_err() {
