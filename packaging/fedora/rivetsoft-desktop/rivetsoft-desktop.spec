@@ -5,7 +5,7 @@
 # or held, change the list and raise Version.
 # rivet-files: packaging/arch/rivet-desktop
 Name:           rivetsoft-desktop
-Version:        1.4.0
+Version:        1.4.1
 Release:        1%{?dist}
 Summary:        The Rivetsoft desktop: Softcore, Rivet Shell, Rivet Greeter and Rivetsoft's apps
 License:        MIT OR Apache-2.0
@@ -44,8 +44,8 @@ Requires:       rivet-longshot
 Requires:       rivet-reader
 Requires:       rivet-cinema
 Requires:       rivet-manager
-Requires:       rivetctl
-Requires:       rivet-cli
+Requires:       rivet-tui
+Requires:       rivet-build
 # Rivetsoft's interface font, and the portal apps open files, share screens and ask through.
 # Its backends are Softcore's, Rivet Shell's and Rivet Files' (docs/portal.md).
 Requires:       google-noto-sans-fonts
@@ -117,5 +117,8 @@ install -Dpm644 greetd.toml -t %{buildroot}%{_datadir}/rivetsoft-desktop
 %{_datadir}/rivetsoft-desktop
 
 %changelog
+* Sat Jan 02 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 1.4.1-1
+- rivet-tui and rivet-build, the new names of rivetctl and rivet-cli
+
 * Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 1.4.0-1
 - The Rivetsoft desktop, as packaging/arch/rivet-desktop 1.4.0

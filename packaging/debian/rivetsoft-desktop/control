@@ -18,7 +18,7 @@ Depends: ${misc:Depends},
 # The apps.
  rivet-files, rivet-notes, rivet-edit, rivet-terminal, rivet-ftp, rivet-snip,
  rivet-vice, rivet-calendar, rivet-color, rivet-fetch, rivet-longshot,
- rivet-reader, rivet-cinema, rivet-manager, rivetctl, rivet-cli,
+ rivet-reader, rivet-cinema, rivet-manager, rivet-tui, rivet-build,
 # Rivetsoft's interface font, and the portal apps open files, share screens and
 # ask through. Its backends are Softcore's, Rivet Shell's and Rivet Files'.
  fonts-noto-core, xdg-desktop-portal

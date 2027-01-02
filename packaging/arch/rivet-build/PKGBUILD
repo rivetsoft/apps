@@ -1,21 +1,23 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
-# Written by utilities/rivet-dev arch-pkgbuild cli from utilities/lib/arch.sh: change it there.
-pkgname=rivet-cli
-pkgver=0.4.0
+# Written by utilities/rivet-dev arch-pkgbuild build from utilities/lib/arch.sh: change it there.
+pkgname=rivet-build
+pkgver=0.5.0
 pkgrel=1
-pkgdesc='The rivet command: make, run, check, picture, bundle and release Rivetsoft apps'
+pkgdesc='Make, run, check, picture, bundle and release Rivetsoft apps'
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')
 depends=('libgcc' 'glibc' 'hicolor-icon-theme' 'git')
 makedepends=('cargo')
 optdepends=('rust: build and run the apps' 'curl: fetch PDFium for apps that bundle it' 'squashfs-tools: bundle AppImages' 'github-cli: ship and publish releases')
-conflicts=('rivet-files<0.14.0')
+conflicts=('rivet-cli' 'rivet-files<0.14.0')
+replaces=('rivet-cli')
+provides=('rivet-cli')
 options=('!lto')
-_tag=rivet-cli-v0.4.0
-_dir=apps-rivet-cli-v0.4.0
+_tag=rivet-build-v0.5.0
+_dir=apps-rivet-build-v0.5.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('294f61deb7cba7ee897229561999b59add4ddd362c9d79d925c4fe2e75cdd70d')
+sha256sums=('8da1ff3da1475eebd8c6fcda255c966dc0c297ca363a250ad002ecbc75a6e1b4')
 
 prepare() {
   cd "$_dir"
@@ -31,17 +33,18 @@ build() {
   export RUSTUP_TOOLCHAIN=stable
   # arch-repo shares one target folder between the packages; on its own, each builds in its own.
   export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}"
-  cargo build --frozen --release -p rivet-cli
+  cargo build --frozen --release -p rivet-build
 }
 
 package() {
   cd "$_dir"
-  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet" "$pkgdir/usr/bin/rivet"
+  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-build" "$pkgdir/usr/bin/rivet-build"
   # A program for the terminal, so no launcher entry.
-  icon=apps/rivet-cli/data/rivet-cli-modern.svg
-  [ -f "$icon" ] || icon=apps/rivet-cli/data/rivet-cli.svg
-  install -Dm644 "$icon" "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-cli.svg"
+  icon=apps/rivet-build/data/rivet-build-modern.svg
+  [ -f "$icon" ] || icon=apps/rivet-build/data/rivet-build.svg
+  install -Dm644 "$icon" "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-build.svg"
 
-  install -Dm644 apps/rivet-cli/README.md apps/rivet-cli/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
+  ln -s rivet-build "$pkgdir/usr/bin/rivet"
+  install -Dm644 apps/rivet-build/README.md apps/rivet-build/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
 }
