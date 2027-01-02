@@ -9,7 +9,7 @@ name: Fedora packages
 #   RPMs offline and installs them in a clean Fedora.
 # - A push to main that changes a package's folder asks COPR to build that package; Run workflow
 #   asks for the ones named, or all.
-# - A release going live (rivet release live) writes that app's spec again, and its Debian folder
+# - A release going live (rivet-build release live) writes that app's spec again, and its Debian folder
 #   (packaging/debian, docs/obs.md), commits them to main and asks COPR to build it, so Fedora
 #   doesn't trail the releases. The OBS workflow writes the same two for OBS.
 # - Once a month COPR builds every package again, against Fedora's newest libraries, in case one

@@ -170,12 +170,12 @@ error-remove = { $path }を削除できませんでした: { $error }
 needs-client = { $program } { $version }以降が必要です
 withdrawn = { $version } は問題があったため取り下げられました
 
-## Settings files written by Rivet Manager and rivetctl. Clauses after "Couldn't save: ".
+## Settings files written by Rivet Manager and rivet-tui. Clauses after "Couldn't save: ".
 
 error-write = { $path }に書き込めませんでした: { $error }
 error-pin-lock = { $path }のロックを作成できませんでした: { $error }
 
-## The catalog: the list of apps Rivet Manager and rivetctl fetch. Shown by `rivetctl catalog` and in errors.
+## The catalog: the list of apps Rivet Manager and rivet-tui fetch. Shown by `rivet-tui catalog` and in errors.
 
 catalog-fetched-made = { $url }から取得（作成: { $made }、{ $signed ->
     [yes] 署名あり
@@ -198,7 +198,7 @@ catalog-garbled = カタログを解釈できませんでした（{ $detail }）
 catalog-update-note = 最新のアプリを表示するには{ $program }を更新してください
 catalog-new-blurb = Rivetsoftアプリに新しく追加されました。
 
-## The Doctor: what the installed apps do without on this computer. Rivet Manager's Doctor page and `rivetctl doctor`.
+## The Doctor: what the installed apps do without on this computer. Rivet Manager's Doctor page and `rivet-tui doctor`.
 ## Each finding has a name (a program, a library or a short label), one line on what it adds or what's wrong, and a fix.
 
 doctor-system-debian = DebianまたはUbuntu
@@ -278,7 +278,7 @@ doctor-gives-mail-a-keyring = アカウントへのサインインの維持
 doctor-gives-riveting-podman = Rivetごとの専用コンピューター
 doctor-gives-riveting-secret-tool = APIキーの保存
 doctor-gives-riveting-a-keyring = APIキーの保存
-doctor-gives-rivetctl-git = rivetctl buildによるソースからのアプリのビルド
+doctor-gives-tui-git = rivet-tui buildによるソースからのアプリのビルド
 doctor-gives-shell-matugen = 壁紙から作るデスクトップの色
 doctor-gives-shell-playerctl = パネルとロック画面の音楽コントロール
 doctor-gives-shell-wireplumber = 音量
@@ -289,7 +289,7 @@ doctor-gives-shell-networkmanager = Wi-Fiとネットワークの設定
 doctor-gives-shell-bluez = Bluetooth
 doctor-gives-shell-power-profiles-daemon = 電源モード
 
-## A build from source (rivetctl build) stopped because something isn't installed. $command is the install command.
+## A build from source (rivet-tui build) stopped because something isn't installed. $command is the install command.
 
 build-needs-compiler-command = ビルドにはCコンパイラーが必要です: { $command }
 build-needs-compiler = ビルドにはCコンパイラーが必要です。システムのパッケージからインストールしてください。

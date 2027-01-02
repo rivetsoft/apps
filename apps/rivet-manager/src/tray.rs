@@ -377,7 +377,7 @@ pub fn run() -> ExitCode {
                 restart = true;
                 break;
             }
-            // A look for system updates here, in the window or by rivetctl, or an update done.
+            // A look for system updates here, in the window or by rivet-tui, or an update done.
             let system_now = rivet_install::system::last_check_stamp(&system_env);
             if system_now != system_seen {
                 system_seen = system_now;

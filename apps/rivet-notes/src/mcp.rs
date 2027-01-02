@@ -1,7 +1,7 @@
 //! `rivet-notes mcp`: the Model Context Protocol over standard input and output, so an AI
 //! assistant (a Rivet in its computer, or any other) can find, read and write notes without a
 //! window. JSON-RPC 2.0 messages, one per line, with `initialize`, `ping`, `tools/list` and `tools/call`,
-//! as `rivetctl mcp` speaks it. Nothing but those messages goes to standard output.
+//! as `rivet-tui mcp` speaks it. Nothing but those messages goes to standard output.
 //!
 //! The vaults are the ones the person has opened in Rivet Notes, and no other folder: an
 //! assistant names one by its name or its folder. A note's path is from the top of its vault.

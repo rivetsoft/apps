@@ -80,7 +80,7 @@ Processes and 0.05% on the others. At the default of 2 seconds, measured the sam
 
 ## gaugectl, the terminal front end
 
-`apps/gaugectl` is Rivet Gauge for the terminal, drawn with ratatui the way rivetctl is. Nothing in
+`apps/gaugectl` is Rivet Gauge for the terminal, drawn with ratatui the way rivet-tui is. Nothing in
 rivet-meter knows about egui: a `Reading` is plain data, `Watch` takes any waker, and the
 actions return `io::Result`, so it runs on the crate as it is.
 
@@ -91,9 +91,9 @@ It's a program of its own and not `rivet-gauge --tui`, for three reasons:
 - Rivet Gauge links the window's libraries (xkbcommon when it's built), so one program would
   need them installed to draw in a terminal, on a server or over SSH, which is where a terminal
   monitor is wanted most. gaugectl depends on rivet-meter, libc and ratatui.
-- Rivet Gauge's words are translated (`i18n = true`); the terminal's are English, as rivetctl's
+- Rivet Gauge's words are translated (`i18n = true`); the terminal's are English, as rivet-tui's
   are, and stay out of its catalogs.
-- It's what Rivet Manager and rivetctl already do: two programs on one crate that never disagree.
+- It's what Rivet Manager and rivet-tui already do: two programs on one crate that never disagree.
 
 | Page | What it has |
 | --- | --- |
@@ -103,7 +103,7 @@ It's a program of its own and not `rivet-gauge --tui`, for three reasons:
 
 The mouse clicks a page, a column heading, a process, a line of a dialog or a key along the
 bottom, and the wheel moves through the list; `--no-mouse` leaves it to the terminal. Colors are
-the terminal's own, the few rivetctl uses (cyan keys, gray for what's secondary, yellow for a
+the terminal's own, the few rivet-tui uses (cyan keys, gray for what's secondary, yellow for a
 warning, a gray bar on the chosen row). With `NO_COLOR` set there are none: the chosen row is
 reversed and the keys are bold, and a test holds every page and dialog to that.
 
