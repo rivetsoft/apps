@@ -683,7 +683,7 @@
     {
       "id": "build",
       "title": "Rivet Build",
-      "blurb": "The rivet-build command: make, run, check, picture, bundle and release Rivetsoft apps",
+      "blurb": "Make, run, check, picture, bundle and release Rivetsoft apps",
       "kind": "command",
       "category": "utility",
       "bin": "rivet-build",

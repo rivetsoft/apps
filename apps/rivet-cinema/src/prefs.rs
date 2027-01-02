@@ -157,12 +157,12 @@ impl PlayApp {
             p.set_double("sub-scale", s.sub_scale);
         }
         if keys_changed && self.live() {
-            self.settings.save();
+            self.settings.save_soon();
         }
         if !shown.open {
             self.prefs.open = false;
             if self.live() {
-                self.settings.save();
+                self.settings.save_soon();
             }
         }
     }

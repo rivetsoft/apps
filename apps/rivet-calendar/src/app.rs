@@ -729,7 +729,7 @@ impl CalendarApp {
         let mut s = if checking { Settings::default() } else { Settings::load() };
         // Checks: RIVET_CALENDAR_VIEW=day|week|month|agenda.
         if let Some(v) = std::env::var("RIVET_CALENDAR_VIEW").ok().filter(|_| checking) {
-            s.view = View::from(&v);
+            s.view = View::parse(&v).unwrap_or_default();
         }
         // Checks: RIVET_CALENDAR_SIDEBAR=hidden hides the sidebar.
         s.show_sidebar &= !(checking && std::env::var_os("RIVET_CALENDAR_SIDEBAR").is_some_and(|v| v == "hidden"));

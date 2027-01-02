@@ -244,3 +244,18 @@ prefs-menubar = Show the menu bar
 prefs-statusbar = Show the status bar
 # Under the app's name on the About page.
 about-line = Read PDFs and comics.
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = Serve its tools to AI assistants, on standard input and output
+prefs-tools-about = What AI assistants can use, and when they ask
+tool-read_document = Read about a document
+tool-read_document-about = See how many pages a document has, its title and author, and its outline with page numbers.
+tool-read_pages = Read pages as text
+tool-read_pages-about = Get the text of a PDF's pages, the same text that copying from the window gives.
+tool-search_document = Search a document
+tool-search_document-about = Find words in a PDF, with the page and the surrounding words for each match.
+tool-list_recent = List recent documents
+tool-list_recent-about = See the documents opened lately, latest first, and the page each was left at.
+tool-open_document = Open a document
+tool-open_document-about = Show a document in a Rivet Reader window, on a given page or where the person left it.

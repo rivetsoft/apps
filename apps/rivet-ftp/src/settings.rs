@@ -5,8 +5,6 @@
 use rivet_i18n::t;
 use rivet_look::live::Appearance;
 
-pub const PROGRAM: &str = "rivet-ftp";
-
 /// One thing on the toolbar. The quick-connect field and the menu button can be moved but
 /// not removed; the menu button shows only while the menu bar is hidden.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -189,45 +187,73 @@ pub fn parse_toolbar(v: &str) -> Vec<Tool> {
 }
 
 /// What to do when a file being sent is already there.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, rivet_app::Keyed)]
 pub enum OnExists {
+    #[default]
     Ask,
     Replace,
     Skip,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, rivet_app::Settings)]
+#[settings(program = "rivet-ftp", words)]
 pub struct Settings {
     /// The style, light or dark, the accent, the desktop's colors and the text size.
+    #[look]
     pub look: Appearance,
+    #[menubar]
     pub show_menubar: bool,
+    #[key("show_sidebar", default = true)]
     pub show_sidebar: bool,
+    #[key("show_queue", default = true)]
     pub show_queue: bool,
+    #[key("show_hidden")]
     pub show_hidden: bool,
+    #[key("on_exists")]
     pub on_exists: OnExists,
     /// Double-clicking a file sends it to the other side.
+    #[key("double_click_sends", default = true)]
     pub double_click_sends: bool,
+    #[key("confirm_delete", default = true)]
     pub confirm_delete: bool,
+    #[key("clear_finished")]
     pub clear_finished: bool,
     /// Transfer speed limit in Kbit/s; 0 is off.
+    #[key("speed_limit_kbit")]
     pub speed_limit_kbit: u32,
     /// Start the local pane where it was last time (else the home folder).
+    #[key("remember_local", default = true)]
     pub remember_local: bool,
+    #[key("last_local")]
     pub last_local: String,
     /// Desktop app id of the editor for server files; empty: the default app for each type.
+    #[key("editor")]
     pub editor: String,
+    #[key("toolbar", default = Tool::default_layout(), with = toolbar)]
     pub toolbar: Vec<Tool>,
     /// Sidebar categories shown folded up.
+    #[key("collapsed", with = rivet_app::settings::units)]
     pub collapsed: Vec<String>,
     /// Each action's keys, with the person's changes (`keys.ID=` lines).
+    #[keys(crate::keys::ALL)]
     pub keys: rivet_look::keys::Keymap,
     /// The file as it was read, so keys this version doesn't know are written back unchanged.
-    file: rivet_xdg::settings::Settings,
+    #[file]
+    file: rivet_app::settings::File,
 }
 
-impl Default for Settings {
-    fn default() -> Self {
-        Settings::from_file(rivet_xdg::settings::Settings::default())
+/// The toolbar's tools by id, with commas between ([parse_toolbar]).
+mod toolbar {
+    use rivet_app::settings::File;
+
+    use super::Tool;
+
+    pub fn read(file: &File, key: &str) -> Option<Vec<Tool>> {
+        file.get(key).map(super::parse_toolbar)
+    }
+
+    pub fn write(tools: &[Tool], file: &mut File, key: &str) {
+        file.set(key, tools.iter().map(|t| t.id()).collect::<Vec<_>>().join(","));
     }
 }
 
@@ -239,67 +265,6 @@ pub fn hold() {
 /// Whether settings, passwords and keys are left alone (screenshot runs and checks).
 pub fn held() -> bool {
     rivet_xdg::settings::held()
-}
-
-impl Settings {
-    pub fn load() -> Settings {
-        Settings::from_file(rivet_xdg::settings::Settings::load(PROGRAM))
-    }
-
-    fn from_file(f: rivet_xdg::settings::Settings) -> Settings {
-        Settings {
-            look: Appearance::load(&f),
-            show_menubar: rivet_menu::bar::shown(f.get(rivet_menu::bar::KEY), PROGRAM),
-            show_sidebar: f.flag("show_sidebar", true),
-            show_queue: f.flag("show_queue", true),
-            show_hidden: f.flag("show_hidden", false),
-            on_exists: match f.get("on_exists") {
-                Some("replace") => OnExists::Replace,
-                Some("skip") => OnExists::Skip,
-                _ => OnExists::Ask,
-            },
-            double_click_sends: f.flag("double_click_sends", true),
-            confirm_delete: f.flag("confirm_delete", true),
-            clear_finished: f.flag("clear_finished", false),
-            speed_limit_kbit: f.value("speed_limit_kbit", 0),
-            remember_local: f.flag("remember_local", true),
-            last_local: f.text_or("last_local", ""),
-            editor: f.text_or("editor", ""),
-            toolbar: f.get("toolbar").map(parse_toolbar).unwrap_or_else(Tool::default_layout),
-            // Names are kept apart by the unit separator, which no one types.
-            collapsed: f.text_or("collapsed", "").split('\u{1f}').filter(|x| !x.is_empty()).map(str::to_string).collect(),
-            keys: rivet_look::keys::Keymap::load(crate::keys::ALL, &f),
-            file: f,
-        }
-    }
-
-    pub fn save(&mut self) {
-        let on_exists = match self.on_exists {
-            OnExists::Ask => "ask",
-            OnExists::Replace => "replace",
-            OnExists::Skip => "skip",
-        };
-        let f = &mut self.file;
-        self.look.store(f);
-        self.keys.store(f);
-        f.set(rivet_menu::bar::KEY, self.show_menubar);
-        f.set("show_sidebar", self.show_sidebar);
-        f.set("show_queue", self.show_queue);
-        f.set("show_hidden", self.show_hidden);
-        f.set("on_exists", on_exists);
-        f.set("double_click_sends", self.double_click_sends);
-        f.set("confirm_delete", self.confirm_delete);
-        f.set("clear_finished", self.clear_finished);
-        f.set("speed_limit_kbit", self.speed_limit_kbit);
-        f.set("remember_local", self.remember_local);
-        f.set("last_local", self.last_local.replace('\n', ""));
-        f.set("editor", self.editor.replace('\n', ""));
-        f.set("toolbar", self.toolbar.iter().map(|t| t.id()).collect::<Vec<_>>().join(","));
-        f.set("collapsed", self.collapsed.iter().map(|c| c.replace(['\n', '\u{1f}'], " ")).collect::<Vec<_>>().join("\u{1f}"));
-        if let Err(e) = self.file.save(PROGRAM) {
-            eprintln!("{PROGRAM}: {}", t!("error-settings", error = e.to_string()));
-        }
-    }
 }
 
 #[cfg(test)]

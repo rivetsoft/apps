@@ -2,7 +2,7 @@
 Type=Application
 Name=Rivet Build
 GenericName=App Developer Tool
-Comment=The rivet-build command: make, run, check, picture, bundle and release Rivetsoft apps
+Comment=Make, run, check, picture, bundle and release Rivetsoft apps
 Exec=rivet
 Icon=rivet-build
 Terminal=true

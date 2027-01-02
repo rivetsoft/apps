@@ -173,3 +173,18 @@ prefs-window = ウィンドウ
 prefs-menubar = メニューバーを表示
 prefs-statusbar = ステータスバーを表示
 about-line = PDFやコミックを読む。
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = 標準入出力で AI アシスタントにツールを提供する
+prefs-tools-about = AI アシスタントが使えるものと、確認するタイミング
+tool-read_document = 文書の情報を読む
+tool-read_document-about = 文書のページ数、タイトル、作成者と、ページ番号付きの目次を表示します。
+tool-read_pages = ページをテキストとして読む
+tool-read_pages-about = PDF のページのテキストを取得します。ウィンドウからコピーしたときと同じテキストです。
+tool-search_document = 文書を検索
+tool-search_document-about = PDF 内の語句を探し、見つかった箇所のページと前後の語句を表示します。
+tool-list_recent = 最近の文書を一覧
+tool-list_recent-about = 最近開いた文書を新しい順に、それぞれ最後に見たページとともに表示します。
+tool-open_document = 文書を開く
+tool-open_document-about = 文書を Rivet Reader のウィンドウに表示します。指定したページ、または前回のページを開きます。

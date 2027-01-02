@@ -278,7 +278,7 @@ fn main() -> ExitCode {
     }
     let launch = app::Launch { date, event, open: args.first().map(|a| app::Launch::resolve(a, None)) };
     // One window: a later launch hands its day, event, feed or file to the one open, and exits.
-    let inbox = match screenshot.is_none().then(|| rivet_xdg::instance::claim(settings::PROGRAM, &launch.message())) {
+    let inbox = match screenshot.is_none().then(|| rivet_xdg::instance::claim(settings::Settings::PROGRAM, &launch.message())) {
         Some(rivet_xdg::instance::Claim::Handed) => return ExitCode::SUCCESS,
         Some(rivet_xdg::instance::Claim::First(inbox)) => Some(inbox),
         Some(rivet_xdg::instance::Claim::Alone) | None => None,

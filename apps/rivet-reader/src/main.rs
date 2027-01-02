@@ -5,6 +5,7 @@
 
 mod gui;
 mod keys;
+mod mcp;
 mod places;
 mod prefs;
 mod settings;
@@ -21,7 +22,8 @@ pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Re
 
 /// `rivet-reader --help`: each command with what it does, lined up after it.
 fn help() -> String {
-    let rows = [("rivet-reader", t!("help-open-empty")), ("rivet-reader FILE", t!("help-open-file")), ("rivet-reader --install-desktop-entry", t!("help-desktop-entry")), ("rivet-reader -h, --help", t!("help-help")), ("rivet-reader -V, --version", t!("help-version"))];
+    let rows =
+        [("rivet-reader", t!("help-open-empty")), ("rivet-reader FILE", t!("help-open-file")), ("rivet-reader mcp", t!("help-mcp")), ("rivet-reader --install-desktop-entry", t!("help-desktop-entry")), ("rivet-reader -h, --help", t!("help-help")), ("rivet-reader -V, --version", t!("help-version"))];
     let (col, under) = (34, 32);
     let mut out = format!("{}\n\n{}\n", t!("help-title"), t!("help-usage"));
     for (cmd, what) in rows {
@@ -82,6 +84,12 @@ fn main() -> ExitCode {
             screenshot = Some(PathBuf::from(args.remove(i)));
         }
     }
+    // Its tools for AI assistants, with no window.
+    if args.first().map(String::as_str) == Some("mcp") {
+        rivet_xdg::settings::hold();
+        mcp::app().serve();
+        return ExitCode::SUCCESS;
+    }
     let mut file = None;
     for a in &args {
         match a.as_str() {
@@ -118,6 +126,10 @@ fn main() -> ExitCode {
     }
     if screenshot.is_none() {
         rivet_xdg::crash::install(CRASH);
+    }
+    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+    if screenshot.is_none() {
+        rivet_tools::announce("reader", "rivet-reader", "Rivet Reader", env!("CARGO_PKG_VERSION"), &mcp::tools());
     }
     let window = rivet_kit::app::Window { program: "rivet-reader", title: "Rivet Reader", icon: &gui::ICON, size: [1100.0, 780.0], min_size: [560.0, 400.0], shot_size: Some([1100.0, 760.0]), glow: false };
     match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::DocsApp::new(cc, file, shot.map(|s| s.path)))) {

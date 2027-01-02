@@ -94,6 +94,10 @@ A value is anything with `rivet_app::settings::Value`: `bool`, the numbers, `Str
 nothing after `=`). A type written its own way implements `settings::Text` (Calc's base is written
 `HEX`), and one-off rules take `with = module`.
 
+A list kept on one line takes `with = rivet_app::settings::commas`, or `settings::units` for paths
+and names a person gives. `#[look(with = path)]` reads the look through a function of the app's,
+for older files that mean more (Calendar was dark until light was picked).
+
 `#[derive(rivet_app::Keyed)]` on an enum of plain variants writes `ALL`, `name` and `parse`. A
 variant is written as its name in snake case, or `#[key("word")]`; a word never changes once
 shipped.
