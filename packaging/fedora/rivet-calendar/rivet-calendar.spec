@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec calendar from utilities/lib/fedora.sh: change it there.
-%global tag rivet-calendar-v0.7.3
-%global top apps-rivet-calendar-v0.7.3
+%global tag rivet-calendar-v0.8.0
+%global top apps-rivet-calendar-v0.8.0
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,7 +8,7 @@
 %global _target_dir target
 
 Name:           rivet-calendar
-Version:        0.7.3
+Version:        0.8.0
 Release:        1%{?dist}
 Summary:        Your events by day, week or month, from plain folders or online accounts
 License:        MIT OR Apache-2.0
@@ -87,5 +87,5 @@ install -Dpm644 apps/rivet-calendar/data/rivet-calendar-modern.svg %{buildroot}%
 
 
 %changelog
-* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.7.3-1
-- rivet-calendar-v0.7.3 (apps/rivet-calendar/CHANGELOG.md)
+* Sat Jan 02 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.8.0-1
+- rivet-calendar-v0.8.0 (apps/rivet-calendar/CHANGELOG.md)
