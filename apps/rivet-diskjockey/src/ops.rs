@@ -60,7 +60,9 @@ impl From<std::io::Error> for Fail {
             Some(libc::EBUSY) => Fail::Busy,
             // The device went away: unplugged, or its reader was.
             Some(libc::ENODEV | libc::ENXIO | libc::ESHUTDOWN) => Fail::Gone,
-            Some(libc::EIO | libc::ENOMEDIUM) => Fail::Io,
+            Some(libc::EIO) => Fail::Io,
+            #[cfg(target_os = "linux")]
+            Some(libc::ENOMEDIUM) => Fail::Io,
             _ => Fail::Other(e.to_string()),
         }
     }
