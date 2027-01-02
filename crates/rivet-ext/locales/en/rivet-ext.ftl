@@ -66,7 +66,7 @@ formatter-said = { $program }: { $why }
 not-text = { $program } printed something that isn't text
 
 ## Installing plugins from the plugin list (Rivet Shell's Settings and rivet-shell plugin, Rivet
-## Manager's Plugins view, rivetctl plugin). Some are shown after "Couldn't install X:" and so
+## Manager's Plugins view, rivet-tui plugin). Some are shown after "Couldn't install X:" and so
 ## start in lowercase, as Rivet Shell's always have.
 
 # Under a plugin that was taken back from the list. $reason is the list's own sentence, in English.

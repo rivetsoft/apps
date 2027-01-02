@@ -119,7 +119,7 @@ pack() { # APP VERSION PROGRAM-FILE [INSTALLER-FILE]
             cp utilities/lib/install.sh apps/rivet-files/data/rivet-files.desktop "$stage/"
             cp -R apps/rivet-files/data/icons "$stage/icons"
         else
-            sed "s/@BIN@/$BIN/g; s/@TITLE@/$TITLE/g; s/@LAUNCHER@/$LAUNCHER/g" utilities/lib/install-app.sh > "$stage/install.sh"
+            sed "s/@BIN@/$BIN/g; s/@TITLE@/$TITLE/g; s/@LAUNCHER@/$LAUNCHER/g; s/@OLD_BIN@/$OLD_BIN/g" utilities/lib/install-app.sh > "$stage/install.sh"
         fi
         chmod +x "$stage/install.sh"
         tar -C "$WORK/stage" -czf "$SRV/dl/$name.tar.gz" "$name"
@@ -404,9 +404,9 @@ echo "$out" | grep -q "not updated here" || fail "it didn't say why it left Rive
 ok "Rivet Terminal in $SYS is left alone"
 
 # ---------------------------------------------------------------------------------------------
-step "Rivet Manager waits its turn behind an older Rivet Welcome or rivetctl"
+step "Rivet Manager waits its turn behind an older Rivet Welcome or rivet-tui"
 mkdir -p "$XDG_CACHE_HOME/rivet-welcome/locks"
-# Holds Rivet Edit's lock as an older Rivet Welcome or rivetctl would, by the folder's old name,
+# Holds Rivet Edit's lock as an older Rivet Welcome or rivet-tui would, by the folder's old name,
 # until it's stopped.
 python3 -c 'import fcntl, sys, time; f = open(sys.argv[1], "w"); fcntl.flock(f, fcntl.LOCK_EX); time.sleep(30)'     "$XDG_CACHE_HOME/rivet-welcome/locks/edit.lock" &
 LOCKER=$!
@@ -432,7 +432,7 @@ fi
 
 # ---------------------------------------------------------------------------------------------
 step "An app kept at its version is left out of updates until it's let go"
-# rivetctl pin, or Keep This Version in the window, writes these lines. Rivet Notes has 0.3.0
+# rivet-tui pin, or Keep This Version in the window, writes these lines. Rivet Notes has 0.3.0
 # waiting from the step before, and is kept at 0.2.0 throughout.
 printf 'edit=0.3.0\nnotes=0.2.0\n' > "$XDG_CONFIG_HOME/rivet-manager/pins"
 pack edit 0.3.1 "$(fake edit 0.3.1)"; publish edit 0.3.1 stable
@@ -500,6 +500,63 @@ rivet-manager remove files
 expect_version rivet-files none
 expect_no_entry rivet-files
 expect_version rivet 1.0.0
+ok "another program called rivet is left alone"
+rm "$BIN/rivet"
+
+# ---------------------------------------------------------------------------------------------
+step "An installed rivetctl and Rivet CLI update into Rivet Manager TUI and Rivet Build"
+# As their last releases under those names left them: rivetctl and rivet in ~/.local/bin, and
+# Rivet CLI kept at its version under the id it had then.
+old_tool() { rm -f "$BIN/$1"; printf '#!/bin/sh\n[ "$1" = --version ] && echo "%s"\nexit 0\n' "$2" > "$BIN/$1"; chmod +x "$BIN/$1"; }
+is_link() { [ -L "$BIN/$1" ] && [ "$(readlink "$BIN/$1")" = "$2" ] || fail "$BIN/$1 isn't a link to $2"; }
+old_tool rivetctl "rivetctl 0.11.0"
+old_tool rivet "rivet 0.4.0"
+rivet-manager list | grep "^tui " | grep -q "0.11.0" || fail "the installed rivetctl isn't found as Rivet Manager TUI: $(rivet-manager list | grep "^tui ")"
+rivet-manager list | grep "^build " | grep -q "0.4.0" || fail "the installed rivet isn't found as Rivet Build: $(rivet-manager list | grep "^build ")"
+ok "found as Rivet Manager TUI 0.11.0 and Rivet Build 0.4.0"
+pack tui 0.12.0 "$(fake tui 0.12.0)"; publish tui 0.12.0 stable
+pack build 0.5.0 "$(fake build 0.5.0)"; publish build 0.5.0 pre
+# A rivetctl from before the rename finds its update under its old tag, runs the new installer
+# and then asks rivetctl its version.
+mkdir -p "$WORK/unpacked"
+tar -C "$WORK/unpacked" -xzf "$SRV/dl/rivet-tui-0.12.0-$ARCH-linux.tar.gz"
+sh "$WORK/unpacked/rivet-tui-0.12.0-$ARCH-linux/install.sh" >/dev/null
+expect_version rivetctl 0.12.0
+expect_version rivet-tui 0.12.0
+is_link rivetctl rivet-tui
+ok "the installer leaves rivetctl as a link to rivet-tui, for a rivetctl from before"
+# This one updates both from their new tags, and a version kept for cli is kept for build.
+rm -f "$BIN/rivetctl" "$BIN/rivet-tui"
+old_tool rivetctl "rivetctl 0.11.0"
+mkdir -p "$XDG_CONFIG_HOME/rivet-manager"
+echo "cli=0.4.0" >> "$XDG_CONFIG_HOME/rivet-manager/pins"
+rivet-manager list | grep "^build " | grep -q "kept at this version" || fail "Rivet CLI's kept version isn't Rivet Build's: $(rivet-manager list | grep "^build ")"
+rivet-manager update
+expect_version rivet-tui 0.12.0
+is_link rivetctl rivet-tui
+expect_version rivet 0.4.0
+ok "rivetctl became rivet-tui, and Rivet Build stayed at the version Rivet CLI was kept at"
+sed -i '/^cli=/d; /^build=/d' "$XDG_CONFIG_HOME/rivet-manager/pins"
+rivet-manager update
+expect_version rivet-build 0.5.0
+expect_version rivet 0.5.0
+is_link rivet rivet-build
+rivet-manager list | grep "^tui " | grep -q "0.12.0" || fail "Rivet Manager TUI isn't listed at 0.12.0"
+ok "rivet became rivet-build, and both old names run the new programs"
+# Removing them takes the old names too. Another program called rivet is never taken for
+# Rivet Build, installed over or removed with it.
+rivet-manager remove tui
+{ [ ! -e "$BIN/rivet-tui" ] && [ ! -L "$BIN/rivetctl" ]; } || fail "rivet-tui or its old name is still in $BIN"
+rm -f "$BIN/rivet"
+printf '#!/bin/sh\necho "Rivet Files 0.12.0, not for updating"\n' > "$BIN/rivet"
+chmod +x "$BIN/rivet"
+pack build 0.5.1 "$(fake build 0.5.1)"; publish build 0.5.1 pre
+rivet-manager update build
+expect_version rivet-build 0.5.1
+[ ! -L "$BIN/rivet" ] || fail "another program called rivet was replaced by a link"
+rivet-manager remove build
+expect_version rivet-build none
+[ -x "$BIN/rivet" ] && [ ! -L "$BIN/rivet" ] || fail "another program called rivet was removed"
 ok "another program called rivet is left alone"
 rm "$BIN/rivet"
 

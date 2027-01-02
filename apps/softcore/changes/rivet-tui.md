@@ -1,0 +1,1 @@
+- `softcore doctor` names `rivet-tui`, as rivetctl is called now.

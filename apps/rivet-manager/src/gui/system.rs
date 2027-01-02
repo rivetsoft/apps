@@ -1,7 +1,7 @@
 //! The System view: the system's own updates, on Rivet Mixtape or where the person turned them
 //! on. What would change with its size, one Update button for the packages and Flatpak's apps,
 //! and what to know before and after: a restart, snapshots to go back to, settings files to
-//! merge. It works through rivet-install's system, the same as `rivetctl system-update`.
+//! merge. It works through rivet-install's system, the same as `rivet-tui system-update`.
 //! Elsewhere there's only a card on Settings, Updates, naming the system's own updater.
 
 use std::sync::mpsc::{Receiver, Sender, channel};

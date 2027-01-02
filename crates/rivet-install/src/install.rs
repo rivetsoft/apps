@@ -176,7 +176,7 @@ pub fn start(e: &Entry, r: &Release, saw: Option<&Version>, wake: impl Fn() + Se
 /// when the program holding it ends however it ends.
 pub struct Lock(#[allow(dead_code)] std::fs::File);
 
-/// The app's lock, or why it can't be had (another Rivet Manager, or rivetctl, is working on
+/// The app's lock, or why it can't be had (another Rivet Manager, or rivet-tui, is working on
 /// that app). The lock file names the program holding it, so the other can say who.
 pub fn lock(id: &str) -> Result<Lock, String> {
     let dir = crate::paths::cache().join("locks");
@@ -232,7 +232,7 @@ pub fn run(e: &Entry, r: &Release, set: &dyn Fn(Stage)) -> Result<Version, Strin
 }
 
 /// The same for an install or update picked from a list made before the app's lock was taken
-/// (the window's, the tray's, rivetctl's), where `saw` was installed: once the lock is taken it
+/// (the window's, the tray's, rivet-tui's), where `saw` was installed: once the lock is taken it
 /// looks again, and installs nothing over an app kept at another version since, or over a newer
 /// version installed in the meantime.
 pub fn update(e: &Entry, r: &Release, saw: Option<&Version>, set: &dyn Fn(Stage)) -> Result<Version, String> {
@@ -770,7 +770,7 @@ impl Backup {
     /// Keep what the app has now, before a job that installs `to`.
     pub fn take(e: &Entry, to: Option<&Version>) -> Result<Backup, String> {
         let into = backup_dir(&e.id);
-        // A job before this one stopped before it was over (its window closed, rivetctl
+        // A job before this one stopped before it was over (its window closed, rivet-tui
         // stopped, or putting things back failed): what's here now may be half of an install,
         // so what that job kept is what this one goes back to. It's this job's backup now.
         if let Some(mut b) = Backup::load(&into) {
@@ -783,7 +783,7 @@ impl Backup {
         // Installed under the program's old name (Rivet Files' `rivet`), which the update takes away.
         let old = local::old_program(e).filter(|_| !bin.is_file());
         // Installed under the app's name from before a rename (Rivet Welcome), which runs it too.
-        let was = e.was.as_deref().map(|w| local::bin_home().join(w)).filter(|p| p.is_file());
+        let was = local::program_before(e).filter(|p| p.is_file());
         let program = [Some(bin.clone()).filter(|p| p.is_file()), old, was].into_iter().flatten().next();
         let existed = program.is_some();
         let files = if existed { local::installed_files(e) } else { Vec::new() };

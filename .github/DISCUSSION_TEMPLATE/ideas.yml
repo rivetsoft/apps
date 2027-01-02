@@ -44,7 +44,7 @@ body:
         - Rivet Recap
         - Riveting
         - Burrow Bubble
-        - rivetctl
+        - rivet-tui
         - Something new
     validations:
       required: true

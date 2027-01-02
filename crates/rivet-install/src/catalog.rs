@@ -3,8 +3,8 @@
 //! here the day it's released, even before the catalog names it.
 //!
 //! The catalog is fetched (`feed`) and kept in the cache folder, so a new app, a new blurb or icon,
-//! or a hold lifted reaches people without a release of Rivet Manager or rivetctl. This program
-//! carries a copy of its own, `catalog.json` beside this crate (`rivet catalog` writes it from the
+//! or a hold lifted reaches people without a release of Rivet Manager or rivet-tui. This program
+//! carries a copy of its own, `catalog.json` beside this crate (`rivet-build catalog` writes it from the
 //! apps' metadata), for the first run and for whenever the fetched one can't be used. A fetched
 //! catalog only describes apps: what's downloaded still comes from the releases, checked against
 //! their sums, and it can't change the names of an app this program knows (`vet`). docs/catalog.md
@@ -88,11 +88,13 @@ pub struct Entry {
     pub was: Option<String>,
     /// Its program's name before only the program was renamed (Rivet Files' was `rivet`): an
     /// install from then is found and updated, and the old program goes once the new one is in.
+    /// With `was`, it's the program the app had under that name (Rivet Build's `rivet`), which
+    /// stays as a link to the new one.
     pub bin_was: Option<String>,
     /// The systems it builds and runs on (`linux`, `freebsd`), and it isn't listed on another
     /// (Softcore: its session, DRM and input code are Linux's). Empty for any.
     pub os: Vec<String>,
-    /// The oldest Rivet Manager or rivetctl (whichever this is) that can install it, when this
+    /// The oldest Rivet Manager or rivet-tui (whichever this is) that can install it, when this
     /// one is older: it's listed, but not installed or updated until this program is.
     pub needs_client: Option<Version>,
     /// Versions pulled for a bug or security hole (`yanked`): never offered or installed.
@@ -120,6 +122,20 @@ impl Entry {
         let n = name.trim().to_lowercase();
         let before = self.was.as_deref().is_some_and(|w| n == w || w.strip_prefix("rivet-") == Some(n.as_str()) || n == w.replace('-', " "));
         before || self.id == n || self.bin == n || self.dist == n || self.title.to_lowercase() == n
+    }
+
+    /// Its program's name before the app was renamed (`was`): its own when the program had
+    /// another name than the app (`bin_was`: Rivet Build was rivet-cli, and its program `rivet`),
+    /// else the app's old name (rivet-welcome, rivetctl).
+    pub fn bin_before(&self) -> Option<&str> {
+        let was = self.was.as_deref()?;
+        Some(self.bin_was.as_deref().unwrap_or(was))
+    }
+
+    /// The app as it was before it was renamed: its program then, and the name of its launcher
+    /// entry and icon.
+    pub fn before(&self) -> Option<Entry> {
+        Some(Entry { bin: self.bin_before()?.to_string(), dist: self.was.clone()?, ..self.clone() })
     }
 
     /// Whether it builds and runs on the system `os`.
@@ -223,6 +239,16 @@ fn safe_prefix(s: &str) -> bool {
     s == "v" || s.strip_suffix("-v").is_some_and(safe_name)
 }
 
+/// An app's id now, from the one it had before it was renamed: what a pin or a per-app channel
+/// written then names (rivetctl is `tui` now, and Rivet CLI, `cli`, is `build`).
+pub fn id_now(id: &str) -> &str {
+    match id {
+        "rivetctl" => "tui",
+        "cli" => "build",
+        id => id,
+    }
+}
+
 /// This program's minimum in a `min_client` table, when this program is older than it.
 fn needs(min_client: Option<&Value>, app: &str, version: &str) -> Option<Version> {
     let want = Version::parse(min_client?.get(app)?.as_str()?)?;
@@ -230,7 +256,7 @@ fn needs(min_client: Option<&Value>, app: &str, version: &str) -> Option<Version
     (have < want).then_some(want)
 }
 
-/// Reads a catalog for the program `host` (its id, "manager" or "rivetctl", and its version).
+/// Reads a catalog for the program `host` (its id, "manager" or "rivet-tui", and its version).
 /// `icon` gives an icon's text, from the cache or the built-in copy, when it's at hand.
 pub fn parse(json: &str, host: (&str, &str), icon: &dyn Fn(&IconRef) -> Option<Arc<str>>) -> Result<Catalog, Unusable> {
     let v: Value = serde_json::from_str(json).map_err(|e| Unusable::Bad(e.to_string()))?;
@@ -437,7 +463,7 @@ pub fn os() -> &'static str {
 }
 
 /// Whether every released app has a download for this system. On Linux they do. FreeBSD has
-/// downloads (alpha) for most, so there an app with none is built from source (`rivetctl build`).
+/// downloads (alpha) for most, so there an app with none is built from source (`rivet-tui build`).
 pub fn builds_here() -> bool {
     os() == "linux"
 }
@@ -535,7 +561,7 @@ pub fn with_discovered(releases: &[Release]) -> Vec<Entry> {
     discovered(releases, false)
 }
 
-/// The same, with the held apps too when `held` (`rivetctl --held`).
+/// The same, with the held apps too when `held` (`rivet-tui --held`).
 pub fn discovered(releases: &[Release], held: bool) -> Vec<Entry> {
     let mut out = known();
     for r in releases {
@@ -705,6 +731,29 @@ mod tests {
         assert_eq!(latest(&manager, &list, Channel::Pre).map(|(_, v)| v.to_string()), None, "Rivet Manager updates from its own releases");
     }
 
+    /// rivetctl is Rivet Manager TUI and Rivet CLI is Rivet Build: found by their old names, their
+    /// old releases never taken for another app, and updated from the new tags only.
+    #[test]
+    fn rivetctl_and_rivet_cli_are_known_by_their_old_names() {
+        let (tui, build) = (entry_of("tui"), entry_of("build"));
+        for n in ["tui", "rivet-tui", "Rivet Manager TUI", "rivetctl"] {
+            assert!(tui.named(n), "{n}");
+        }
+        for n in ["build", "rivet-build", "Rivet Build", "cli", "rivet-cli", "Rivet CLI"] {
+            assert!(build.named(n), "{n}");
+        }
+        assert!(!build.named("rivet") && !entry_of("files").named("cli"));
+        assert_eq!((tui.bin_before(), build.bin_before(), entry_of("manager").bin_before(), entry_of("files").bin_before()), (Some("rivetctl"), Some("rivet"), Some("rivet-welcome"), None));
+        assert_eq!(build.before().map(|b| (b.bin, b.dist)), Some(("rivet".to_string(), "rivet-cli".to_string())));
+        assert_eq!((id_now("rivetctl"), id_now("cli"), id_now("notes")), ("tui", "build", "notes"));
+        assert!(build.utility && !tui.utility);
+        let list = vec![release("rivetctl-v0.12.0", false, &["rivetctl-0.12.0-ARCH-linux.tar.gz"]), release("rivet-cli-v0.5.0", true, &["rivet-cli-0.5.0-ARCH-linux.tar.gz"]), release("rivet-tui-v0.12.0", false, &["rivet-tui-0.12.0-ARCH-linux.tar.gz"])];
+        let all = discovered(&list, true);
+        assert!(!all.iter().any(|e| e.id == "rivetctl" || e.id == "rivet-cli"), "{all:?}");
+        assert_eq!(latest(&tui, &list, Channel::Stable).map(|(r, v)| (r.tag.clone(), v.to_string())), Some(("rivet-tui-v0.12.0".into(), "0.12.0".into())));
+        assert_eq!(latest(&build, &list, Channel::Pre).map(|(_, v)| v.to_string()), None, "Rivet Build updates from its own releases");
+    }
+
     #[test]
     fn edge_builds_come_from_the_rolling_release() {
         let notes = entry_of("notes");
@@ -751,9 +800,7 @@ mod tests {
             let (prefix, bin, dist) = match id {
                 "files" => ("v".to_string(), "rivet-files".to_string(), "rivet-files".to_string()),
                 "fetch" => ("rivet-fetch-v".to_string(), "rivetfetch".to_string(), "rivet-fetch".to_string()),
-                "rivetctl" => ("rivetctl-v".to_string(), "rivetctl".to_string(), "rivetctl".to_string()),
                 "gaugectl" => ("gaugectl-v".to_string(), "gaugectl".to_string(), "gaugectl".to_string()),
-                "cli" => ("rivet-cli-v".to_string(), "rivet".to_string(), "rivet-cli".to_string()),
                 "riveting" => ("riveting-v".to_string(), "riveting".to_string(), "riveting".to_string()),
                 "softcore" => ("softcore-v".to_string(), "softcore".to_string(), "softcore".to_string()),
                 _ => (format!("rivet-{id}-v"), format!("rivet-{id}"), format!("rivet-{id}")),
@@ -979,7 +1026,7 @@ mod tests {
     #[test]
     fn an_app_can_need_a_newer_client() {
         let json = r#"{"schema": 1, "apps": [
-            {"id": "clock", "title": "Rivet Clock", "kind": "app", "bin": "rivet-clock", "dist": "rivet-clock", "tag_prefix": "rivet-clock-v", "min_client": {"manager": "1.0.0", "rivetctl": "0.2.0"}},
+            {"id": "clock", "title": "Rivet Clock", "kind": "app", "bin": "rivet-clock", "dist": "rivet-clock", "tag_prefix": "rivet-clock-v", "min_client": {"manager": "1.0.0", "tui": "0.2.0"}},
             {"id": "dock", "title": "Rivet Dock", "kind": "applet", "bin": "rivet-dock", "dist": "rivet-dock", "tag_prefix": "rivet-dock-v", "min_client": {"manager": "2.0.0"}},
             {"id": "odd", "title": "Odd", "kind": "applet", "bin": "odd", "dist": "odd", "tag_prefix": "odd-v"}
         ]}"#;
@@ -989,8 +1036,8 @@ mod tests {
         let dock = c.apps.iter().find(|e| e.id == "dock").unwrap();
         assert_eq!((dock.kind, dock.needs_client.clone()), (Kind::App, Version::parse("2.0.0")));
         assert!(c.apps.iter().all(|e| e.id != "odd"), "an unknown kind with no minimum is left out");
-        // rivetctl 0.2.0 is new enough for Clock.
-        let ctl = super::parse(json, ("rivetctl", "0.2.0"), &|_| None).unwrap();
+        // rivet-tui 0.2.0 is new enough for Clock.
+        let ctl = super::parse(json, ("tui", "0.2.0"), &|_| None).unwrap();
         assert!(ctl.apps.iter().find(|e| e.id == "clock").unwrap().needs_client.is_none());
         // And Rivet Manager 1.0.0 reads it as a plain app.
         let new = super::parse(json, ("manager", "1.0.0"), &|_| None).unwrap();
@@ -1002,7 +1049,7 @@ mod tests {
     }
 
     /// A new app published in the catalog shows up with its own name, words and icon, before
-    /// its first release and after, with no new Rivet Manager or rivetctl.
+    /// its first release and after, with no new Rivet Manager or rivet-tui.
     #[test]
     fn a_new_app_appears_from_the_catalog_alone() {
         if !crate::in_its_own_process("catalog::tests::a_new_app_appears_from_the_catalog_alone", &[("RIVET_WELCOME_INSTALLED", "".as_ref())]) {
@@ -1036,7 +1083,7 @@ mod tests {
         if !crate::in_its_own_process("catalog::tests::an_app_needing_a_newer_client_is_listed_without_an_install", &[("RIVET_WELCOME_INSTALLED", "".as_ref())]) {
             return;
         }
-        let json = r#"{"schema": 1, "apps": [{"id": "clock", "title": "Rivet Clock", "kind": "app", "bin": "rivet-clock", "dist": "rivet-clock", "tag_prefix": "rivet-clock-v", "min_client": {"manager": "99.0.0", "rivetctl": "99.0.0"}}]}"#;
+        let json = r#"{"schema": 1, "apps": [{"id": "clock", "title": "Rivet Clock", "kind": "app", "bin": "rivet-clock", "dist": "rivet-clock", "tag_prefix": "rivet-clock-v", "min_client": {"manager": "99.0.0", "tui": "99.0.0"}}]}"#;
         set_current(vet(super::parse(json, host_pair(), &|_| None).unwrap(), &builtin()));
         let list = vec![release("rivet-clock-v0.1.0", true, &["rivet-clock-0.1.0-ARCH-linux.tar.gz"])];
         let rows = crate::state::rows(&list, Channel::Stable);

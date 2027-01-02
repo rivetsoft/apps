@@ -1,0 +1,1 @@
+- **Your comments stay put.** Rivet Long Shot keeps the comments and blank lines you write in its settings file while it's closed. Saving used to throw them out.

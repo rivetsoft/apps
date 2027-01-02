@@ -191,12 +191,12 @@ error-remove = impossible de supprimer { $path } : { $error }
 needs-client = Nécessite { $program } { $version } ou plus récent
 withdrawn = { $version } a été retirée à cause d’un problème
 
-## Settings files written by Rivet Manager and rivetctl. Clauses after "Couldn’t save: ".
+## Settings files written by Rivet Manager and rivet-tui. Clauses after "Couldn’t save: ".
 
 error-write = impossible d’écrire { $path } : { $error }
 error-pin-lock = impossible de créer le verrou de { $path } : { $error }
 
-## The catalog: the list of apps Rivet Manager and rivetctl fetch. Shown by `rivetctl catalog` and in errors.
+## The catalog: the list of apps Rivet Manager and rivet-tui fetch. Shown by `rivet-tui catalog` and in errors.
 
 catalog-fetched-made = téléchargé depuis { $url } (créé le { $made }, { $signed ->
     [yes] signé
@@ -228,7 +228,7 @@ catalog-garbled = le catalogue était incompréhensible ({ $detail })
 catalog-update-note = Mettez { $program } à jour pour voir les dernières apps
 catalog-new-blurb = Nouveau dans les apps Rivetsoft.
 
-## The Doctor: what the installed apps do without on this computer. Rivet Manager’s Doctor page and `rivetctl doctor`.
+## The Doctor: what the installed apps do without on this computer. Rivet Manager’s Doctor page and `rivet-tui doctor`.
 ## Each finding has a name (a program, a library or a short label), one line on what it adds or what’s wrong, and a fix.
 
 doctor-system-debian = Debian ou Ubuntu
@@ -308,7 +308,7 @@ doctor-gives-mail-a-keyring = Rester connecté à vos comptes
 doctor-gives-riveting-podman = Un ordinateur à soi pour chaque Rivet
 doctor-gives-riveting-secret-tool = Retenir les clés d’API
 doctor-gives-riveting-a-keyring = Retenir les clés d’API
-doctor-gives-rivetctl-git = Compiler les apps depuis les sources avec rivetctl build
+doctor-gives-tui-git = Compiler les apps depuis les sources avec rivet-tui build
 doctor-gives-shell-matugen = Les couleurs du bureau tirées de votre fond d’écran
 doctor-gives-shell-playerctl = Les commandes de musique sur le panneau et l’écran de verrouillage
 doctor-gives-shell-wireplumber = Le volume
@@ -319,7 +319,7 @@ doctor-gives-shell-networkmanager = Le Wi-Fi et les réglages réseau
 doctor-gives-shell-bluez = Le Bluetooth
 doctor-gives-shell-power-profiles-daemon = Les modes d’énergie
 
-## A build from source (rivetctl build) stopped because something isn’t installed. $command is the install command.
+## A build from source (rivet-tui build) stopped because something isn’t installed. $command is the install command.
 
 build-needs-compiler-command = La compilation nécessite un compilateur C : { $command }
 build-needs-compiler = La compilation nécessite un compilateur C. Installez-le depuis les paquets de votre système.

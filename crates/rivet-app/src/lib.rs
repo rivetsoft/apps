@@ -148,7 +148,7 @@ pub fn crash() -> &'static rivet_xdg::crash::App {
     CRASH.get_or_init(|| rivet_xdg::crash::App { name: "", id: "", state: "", version: "", repo: "" })
 }
 
-/// Set by `rivet check`: the program prints what its words are missing in each language, one
+/// Set by `rivet-build check`: the program prints what its words are missing in each language, one
 /// line each, and exits (1 when there's any), instead of starting.
 pub const CHECK_WORDS: &str = "RIVET_CHECK_WORDS";
 
@@ -203,7 +203,7 @@ pub fn run(app: App) -> ExitCode {
     if let Some(words) = app.words {
         rivet_i18n::register(words);
     }
-    // rivet check's translations step: every language has every word, and nothing else runs.
+    // rivet-build check's translations step: every language has every word, and nothing else runs.
     if std::env::var_os(CHECK_WORDS).is_some() {
         let problems = app.words.map(rivet_i18n::Catalog::problems).unwrap_or_default();
         for p in &problems {
