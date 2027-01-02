@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.1
+
+- **Straight columns.** `rivet-tui list` makes its name column as wide as the longest name, so Rivet Manager TUI's row lines up with the rest.
+
 ## 0.12.0
 
 - **rivetctl is now Rivet Manager TUI.** It's still Rivet Manager in the terminal, and its program is `rivet-tui`. Update an installed rivetctl, with `rivetctl update` or Rivet Manager, and it becomes this one, keeping your per-app channels and any apps you've held at a version. The `rivetctl` command keeps working for now and reminds you of the new name. If an AI app uses its tools, the command is now `rivet-tui mcp`.

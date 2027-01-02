@@ -5149,7 +5149,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-tui"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "libc",
  "ratatui",
