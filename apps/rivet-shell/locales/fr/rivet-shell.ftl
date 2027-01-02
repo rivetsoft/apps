@@ -722,6 +722,14 @@ quick-play = Lecture
 quick-next = Suivant
 quick-up-days = Allumé depuis { $days } j { $hours } h
 quick-up-hours = Allumé depuis { $hours } h { $minutes } min
+quick-back = Retour
+quick-outputs = Sorties audio
+quick-command-hint = Tapez un réglage : wifi off, vol 30, dark
+quick-command-turn-on = Activer { $what }
+quick-command-turn-off = Désactiver { $what }
+quick-command-volume = Régler le volume à { $level } %
+quick-command-brightness = Régler la luminosité à { $level } %
+quick-command-nothing = Rien ne correspond à « { $query } »
 
 ## Wi-Fi and Bluetooth radios
 

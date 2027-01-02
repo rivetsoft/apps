@@ -14,7 +14,7 @@ use crate::glyph;
 use crate::sys::Net;
 use crate::ui::{Act, Kit, Model, Popup, PopupKind, one_line, ui_font};
 
-const HEAD: f32 = 56.0;
+pub(crate) const HEAD: f32 = 56.0;
 /// The person's picture in the title row, across.
 const AVATAR: f32 = 38.0;
 const FOLD: f32 = 30.0;
@@ -29,17 +29,17 @@ pub const PAD: f32 = 18.0;
 
 /// A toggle: what it is, whether it's on, and what clicking does.
 /// A toggle's symbol: where, its color, and whether it's on.
-type Draw = fn(&egui::Painter, Pos2, Color32, bool);
+pub(crate) type Draw = fn(&egui::Painter, Pos2, Color32, bool);
 
-struct Toggle {
-    title: &'static str,
-    sub: String,
-    on: bool,
-    glyph: Draw,
-    act: Act,
+pub(crate) struct Toggle {
+    pub title: &'static str,
+    pub sub: String,
+    pub on: bool,
+    pub glyph: Draw,
+    pub act: Act,
 }
 
-fn toggles(m: &Model) -> Vec<Toggle> {
+pub(crate) fn toggles(m: &Model) -> Vec<Toggle> {
     let st = m.status;
     let ex = m.extra;
     let mut t = Vec::new();
@@ -145,6 +145,9 @@ fn sections(m: &Model, ctx: &egui::Context) -> Vec<(Section, bool)> {
 
 /// Quick settings' height for what it shows.
 pub fn height(m: &Model, ctx: &egui::Context) -> f32 {
+    if m.s.quick_style != crate::config::QuickStyle::Classic {
+        return crate::quick_alt::height(m, ctx);
+    }
     let mut h = 2.0 * PAD + HEAD;
     for (section, folded) in sections(m, ctx) {
         h += FOLD + GAP;
@@ -205,7 +208,7 @@ pub fn tool_button(ui: &mut egui::Ui, r: Rect, id: &str, tip: &str, draw: &dyn F
 
 /// A thin slider like the apps' zoom slider: a fine track, the part up to the value in the
 /// accent colour, an outlined handle. Returns the new value while it's dragged.
-fn slider(ui: &mut egui::Ui, which: u8, value: u32, drag: &mut Option<(u8, u32)>, accent: Color32, width: f32) -> Option<u32> {
+pub(crate) fn slider(ui: &mut egui::Ui, which: u8, value: u32, drag: &mut Option<(u8, u32)>, accent: Color32, width: f32) -> Option<u32> {
     let v = ui.visuals().clone();
     let (r, resp) = ui.allocate_exact_size(Vec2::new(width, 24.0), Sense::click_and_drag());
     let resp = resp.role(
@@ -270,15 +273,57 @@ fn slider_row(ui: &mut egui::Ui, which: u8, value: u32, muted: bool, draw: &dyn 
     slider(&mut child, which, value, drag, accent, sr.width())
 }
 
+/// Quick settings' width, by its style.
+pub fn width(m: &Model) -> f32 {
+    crate::quick_alt::width(m)
+}
+
 pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut Model, kit: &mut Kit) {
-    let v = ui.visuals().clone();
+    if m.s.quick_style != crate::config::QuickStyle::Classic {
+        return crate::quick_alt::quick_settings(ui, drag, m, kit);
+    }
     let accent = kit.accent(m.s);
     use crate::style::Slot;
     let (toggle, slide, playing) = (kit.tone(m.s, Slot::Toggle), kit.tone(m.s, Slot::Slider), kit.tone(m.s, Slot::Dot));
-    let (fg, weak) = (v.text_color(), v.weak_text_color());
-    let w = ui.available_width();
     let mut acts: Vec<Act> = Vec::new();
     ui.spacing_mut().item_spacing.y = 0.0;
+    title_row(ui, m, kit, &mut acts);
+    for (section, _) in sections(m, ui.ctx()) {
+        ui.add_space(GAP);
+        if !heading(ui, section.name(), None, &mut acts) {
+            continue;
+        }
+        match section {
+            Section::SoundDisplay => {
+                if let Some((vol, muted)) = m.status.volume
+                    && let Some(nv) = slider_row(ui, 0, vol, muted, &|p, c, col| glyph::speaker(p, c, muted, col), Some((Act::Mute, if muted { t!("quick-unmute") } else { t!("quick-mute") })), drag, slide, &mut acts)
+                {
+                    acts.push(Act::SetVolume(nv));
+                }
+                if let Some(b) = m.status.brightness
+                    && let Some(nv) = slider_row(ui, 1, b, false, &|p, c, col| glyph::sun(p, c, col), None, drag, slide, &mut acts)
+                {
+                    acts.push(Act::SetBrightness(nv));
+                }
+            }
+            Section::Toggles => toggle_tiles(ui, m, 2, toggle, accent, &mut acts),
+            Section::Media => {
+                let Some(md) = m.status.media.clone() else { continue };
+                media_row(ui, &md, playing, &mut acts);
+            }
+        }
+        ui.add_space(8.0);
+    }
+    m.acts.extend(acts);
+}
+
+
+/// The title row: who (their picture and name), how long up; settings and power as toolbar buttons.
+pub(crate) fn title_row(ui: &mut egui::Ui, m: &Model, kit: &mut Kit, acts: &mut Vec<Act>) {
+    let v = ui.visuals().clone();
+    let accent = kit.accent(m.s);
+    let (fg, weak) = (v.text_color(), v.weak_text_color());
+    let w = ui.available_width();
     // ---- the title row: who (their picture and name), how long up; settings and power as
     // toolbar buttons
     let (r, _) = ui.allocate_exact_size(Vec2::new(w, HEAD), Sense::hover());
@@ -314,39 +359,12 @@ pub fn quick_settings(ui: &mut egui::Ui, drag: &mut Option<(u8, u32)>, m: &mut M
     }
     // A hairline under the title, as under the apps' toolbars.
     p.line_segment([Pos2::new(r.left(), r.bottom() - 1.0), Pos2::new(r.right(), r.bottom() - 1.0)], Stroke::new(1.0, mix(v.panel_fill, fg, 0.08)));
-    for (section, _) in sections(m, ui.ctx()) {
-        ui.add_space(GAP);
-        if !heading(ui, section.name(), None, &mut acts) {
-            continue;
-        }
-        match section {
-            Section::SoundDisplay => {
-                if let Some((vol, muted)) = m.status.volume
-                    && let Some(nv) = slider_row(ui, 0, vol, muted, &|p, c, col| glyph::speaker(p, c, muted, col), Some((Act::Mute, if muted { t!("quick-unmute") } else { t!("quick-mute") })), drag, slide, &mut acts)
-                {
-                    acts.push(Act::SetVolume(nv));
-                }
-                if let Some(b) = m.status.brightness
-                    && let Some(nv) = slider_row(ui, 1, b, false, &|p, c, col| glyph::sun(p, c, col), None, drag, slide, &mut acts)
-                {
-                    acts.push(Act::SetBrightness(nv));
-                }
-            }
-            Section::Toggles => toggle_tiles(ui, m, 2, toggle, accent, &mut acts),
-            Section::Media => {
-                let Some(md) = m.status.media.clone() else { continue };
-                media_row(ui, &md, playing, &mut acts);
-            }
-        }
-        ui.add_space(8.0);
-    }
-    m.acts.extend(acts);
 }
 
 /// Aged Beige's fill for a toggle that is on: `tone`, deepened toward the style's darkest edge on
 /// the light face (lifted toward white on the dark one) as far as it takes to stand 3 to 1 off the
 /// face of one that is off.
-fn beige_held(v: &egui::Visuals, tone: Color32) -> Color32 {
+pub(crate) fn beige_held(v: &egui::Visuals, tone: Color32) -> Color32 {
     let c = rivet_look::beige::of(v);
     let toward = if c.dark_mode { Color32::WHITE } else { c.dark };
     (0..=20).map(|i| mix(tone, toward, i as f32 * 0.05)).find(|f| rivet_look::theme::contrast(*f, c.face) >= 3.0).unwrap_or(toward)

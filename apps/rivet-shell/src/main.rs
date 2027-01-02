@@ -63,6 +63,8 @@ mod power_ui;
 mod printers;
 mod profile;
 mod quick;
+mod quick_alt;
+mod quick_free;
 mod radio;
 mod region;
 mod settings_app;

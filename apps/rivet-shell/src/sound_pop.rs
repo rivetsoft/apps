@@ -113,7 +113,7 @@ fn volume_row(ui: &mut egui::Ui, t: Target, d: &Device, input: bool, drag: &mut 
 }
 
 /// A device's symbol.
-fn dev_glyph(p: &egui::Painter, c: Pos2, kind: DevKind, col: Color32) {
+pub(crate) fn dev_glyph(p: &egui::Painter, c: Pos2, kind: DevKind, col: Color32) {
     // check-app: allow (headphones, screens and the like: the shell's own devices, which glyphs has no symbols for)
     let s = Stroke::new(1.5, col);
     match kind {

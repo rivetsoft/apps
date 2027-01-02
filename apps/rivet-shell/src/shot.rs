@@ -433,6 +433,14 @@ impl ShotApp {
         if let (Some((a, b)), Some(p)) = (std::env::var("RIVET_SHELL_SIZE").ok().and_then(|v| v.split_once(':').map(|(a, b)| (a.parse().ok(), b.parse().ok()))), s.panels.first_mut()) {
             (p.size, p.spacing) = (a, b);
         }
+        // RIVET_SHELL_QUICK_STYLE=tiles: how quick settings is laid out; RIVET_SHELL_QUICK_PAGE=wifi
+        // (bluetooth, sound): the Pills layout opened on that page.
+        if let Ok(q) = std::env::var("RIVET_SHELL_QUICK_STYLE") {
+            s.quick_style = crate::config::QuickStyle::from(&q);
+        }
+        if let Ok(p) = std::env::var("RIVET_SHELL_QUICK_PAGE") {
+            crate::quick_alt::open_page(&cc.egui_ctx, crate::quick_alt::Page::from(&p));
+        }
         // RIVET_SHELL_QUICK=toggles: the quick settings item's symbol.
         if let Ok(q) = std::env::var("RIVET_SHELL_QUICK") {
             s.quick_icon = crate::config::QuickIcon::from(&q);

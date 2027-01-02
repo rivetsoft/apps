@@ -675,6 +675,14 @@ quick-play = 播放
 quick-next = 下一首
 quick-up-days = 已运行 { $days } 天 { $hours } 小时
 quick-up-hours = 已运行 { $hours } 小时 { $minutes } 分钟
+quick-back = 返回
+quick-outputs = 声音输出
+quick-command-hint = 输入设置：wifi off、vol 30、dark
+quick-command-turn-on = 打开{ $what }
+quick-command-turn-off = 关闭{ $what }
+quick-command-volume = 将音量设为 { $level }%
+quick-command-brightness = 将亮度设为 { $level }%
+quick-command-nothing = 没有与“{ $query }”匹配的内容
 
 ## Wi-Fi and Bluetooth radios
 

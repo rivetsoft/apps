@@ -484,6 +484,55 @@ impl QuickIcon {
     }
 }
 
+/// How quick settings is laid out. Hidden while the other layouts are explored: only
+/// `quick_style=` in the settings file (or RIVET_SHELL_QUICK_STYLE for pictures) picks one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum QuickStyle {
+    /// Folding sections: sliders, a two-column grid of toggles, what's playing.
+    #[default]
+    Classic,
+    /// A grid of tiles in different sizes.
+    Tiles,
+    /// Big rounded toggles, each list on a page of its own inside the card.
+    Pills,
+    /// A tall card down the side of the screen, with the notifications under the controls.
+    Sidebar,
+    /// A short, wide strip of round keys, faders and a tape counter.
+    Switchboard,
+    /// A pill over the top panel that grows in place into the controls.
+    Island,
+    /// A ring round the pointer, with rings of networks and outputs beyond it.
+    Radial,
+    /// The whole screen as a toy desk: a radio, a lamp, a cassette, a meter.
+    Desk,
+    /// Settings typed as words ("wifi off", "vol 30"), with the state as chips.
+    Command,
+}
+
+impl QuickStyle {
+    pub const ALL: [QuickStyle; 9] = [QuickStyle::Classic, QuickStyle::Tiles, QuickStyle::Pills, QuickStyle::Sidebar, QuickStyle::Switchboard, QuickStyle::Island, QuickStyle::Radial, QuickStyle::Desk, QuickStyle::Command];
+    /// Drawn without the popup's card, over the whole screen.
+    pub fn free(self) -> bool {
+        matches!(self, QuickStyle::Island | QuickStyle::Radial | QuickStyle::Desk | QuickStyle::Command)
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            QuickStyle::Classic => "classic",
+            QuickStyle::Tiles => "tiles",
+            QuickStyle::Pills => "pills",
+            QuickStyle::Sidebar => "sidebar",
+            QuickStyle::Switchboard => "switchboard",
+            QuickStyle::Island => "island",
+            QuickStyle::Radial => "radial",
+            QuickStyle::Desk => "desk",
+            QuickStyle::Command => "command",
+        }
+    }
+    pub fn from(v: &str) -> QuickStyle {
+        QuickStyle::ALL.into_iter().find(|w| w.name() == v).unwrap_or_default()
+    }
+}
+
 /// The launcher item's symbol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum LauncherIcon {
@@ -1126,6 +1175,8 @@ pub struct Settings {
     pub launcher_icon: LauncherIcon,
     /// The quick settings item's symbol.
     pub quick_icon: QuickIcon,
+    /// How quick settings is laid out (hidden; see [`QuickStyle`]).
+    pub quick_style: QuickStyle,
     pub launcher_custom: String,
     /// The app menu item: the Rivet menu's symbol, the custom one (an icon's name, or a
     /// picture's path), and the widest the item gets before menus move into »
@@ -1397,6 +1448,7 @@ impl Default for Settings {
             tray_color: TrayColor::Own,
             launcher_icon: LauncherIcon::Grid,
             quick_icon: QuickIcon::Sliders,
+            quick_style: QuickStyle::Classic,
             launcher_custom: String::new(),
             appmenu_icon: RivetIcon::Rivet,
             appmenu_custom: String::new(),
@@ -1768,6 +1820,7 @@ impl Settings {
                 "tray_color" => self.tray_color = TrayColor::from(v),
                 "launcher_icon" => self.launcher_icon = LauncherIcon::from(v),
                 "quick_icon" => self.quick_icon = QuickIcon::from(v),
+                "quick_style" => self.quick_style = QuickStyle::from(v),
                 "launcher_custom" => self.launcher_custom = v.to_string(),
                 "appmenu_icon" => self.appmenu_icon = RivetIcon::from(v),
                 "appmenu_custom" => self.appmenu_custom = v.to_string(),
@@ -2009,6 +2062,9 @@ impl Settings {
         t.push_str(&format!("timezone_auto={}\n", self.timezone_auto));
         t.push_str(&format!("font={}\nlauncher_font={}\n", font_name(&self.font), font_name(&self.launcher_font)));
         t.push_str(&format!("quick_icon={}\n", self.quick_icon.name()));
+        if self.quick_style != QuickStyle::Classic {
+            t.push_str(&format!("quick_style={}\n", self.quick_style.name()));
+        }
         t.push_str(&format!("launcher_icon={}\nlauncher_custom={}\n", self.launcher_icon.name(), self.launcher_custom.replace('\n', "")));
         t.push_str(&format!("appmenu_icon={}\nappmenu_custom={}\nappmenu_width={}\n", self.appmenu_icon.name(), self.appmenu_custom.replace('\n', ""), self.appmenu_width));
         t.push_str(&format!("wallpaper_dirs={}\n", self.wallpaper_dirs.iter().map(|d| d.replace(['\t', '\n'], " ")).collect::<Vec<_>>().join("\t")));

@@ -722,6 +722,14 @@ quick-play = Abspielen
 quick-next = Weiter
 quick-up-days = Läuft seit { $days } T. { $hours } Std.
 quick-up-hours = Läuft seit { $hours } Std. { $minutes } Min.
+quick-back = Zurück
+quick-outputs = Tonausgänge
+quick-command-hint = Einstellung tippen: wifi off, vol 30, dark
+quick-command-turn-on = { $what } einschalten
+quick-command-turn-off = { $what } ausschalten
+quick-command-volume = Lautstärke auf { $level } % stellen
+quick-command-brightness = Helligkeit auf { $level } % stellen
+quick-command-nothing = Nichts passt zu „{ $query }“
 
 ## Wi-Fi and Bluetooth radios
 

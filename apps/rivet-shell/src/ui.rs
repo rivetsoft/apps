@@ -1713,6 +1713,8 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
     match &mut pop.kind {
         PopupKind::Hud { edit, query, pick, card, opened } => return crate::board::hud(ui, edit, query, pick, card, *opened, m, kit),
         PopupKind::WidgetEdit => return crate::board::desktop_edit(ui, m, kit),
+        // Quick settings laid out without a card draw over the whole screen themselves.
+        PopupKind::Control { .. } if m.s.quick_style.free() => return crate::quick_free::show(ui, pop, m, kit),
         _ => {}
     }
     let v = ui.visuals().clone();
@@ -1759,7 +1761,7 @@ pub fn popup(ui: &mut egui::Ui, pop: &mut Popup, m: &mut Model, kit: &mut Kit) {
         }
         PopupKind::Calendar { month, day } => Vec2::new(300.0, calendar_height(m, *month, *day)),
         PopupKind::Power { .. } => crate::power_ui::size(m.s, m, full, ui.ctx()),
-        PopupKind::Control { .. } => Vec2::new(408.0, crate::quick::height(m, ui.ctx()).min(full.height() - inset - MARGIN - 8.0)),
+        PopupKind::Control { .. } => Vec2::new(crate::quick::width(m), crate::quick::height(m, ui.ctx()).min(full.height() - inset - MARGIN - 8.0)),
         PopupKind::Downloads => Vec2::new(crate::places_pop::WIDTH, crate::places_pop::height(crate::places_pop::newest().len()) + 12.0),
         PopupKind::TrashMenu { confirm } => Vec2::new(if *confirm { 280.0 } else { 220.0 }, crate::places_pop::trash_height(*confirm)),
         PopupKind::DockMenu { app, pinned } => Vec2::new(220.0, if *pinned { 190.0 } else { 116.0 } + if closable(m, app).is_empty() { 0.0 } else { 34.0 } + 34.0 * crate::plugins::slots_in(&m.extra.plugins, "app", &[("app", app)]).len() as f32),
