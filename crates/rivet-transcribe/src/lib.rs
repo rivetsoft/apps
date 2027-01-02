@@ -112,6 +112,26 @@ pub fn parse_openai(json: &str) -> Result<Transcript, String> {
     Ok(Transcript { language, segments })
 }
 
+/// A value for curl's config (`-K -`): in double quotes, with what needs it escaped. curl reads
+/// its config a line at a time, so a line break is written as `\n` and the value stays one
+/// option; other control characters, which curl has no escape for, are left out.
+pub(crate) fn quoted(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
 /// Shift every time by `offset_ms`, for a slice cut from a longer recording.
 pub fn shift(mut t: Transcript, offset_ms: u64) -> Transcript {
     for s in &mut t.segments {
@@ -124,6 +144,13 @@ pub fn shift(mut t: Transcript, offset_ms: u64) -> Transcript {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_curl_value_stays_one_option() {
+        let v = quoted("hello\n--output /x\r\n\"q\" \\ \t\u{0}end");
+        assert_eq!(v, "\"hello\\n--output /x\\r\\n\\\"q\\\" \\\\ \\tend\"");
+        assert!(!v.contains('\n') && !v.contains('\r') && !v.chars().any(char::is_control));
+    }
 
     #[test]
     fn reads_whisper_and_drops_sound_tags() {

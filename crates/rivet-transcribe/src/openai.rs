@@ -5,7 +5,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use crate::{Transcript, clean, parse_openai};
+use crate::{Transcript, clean, parse_openai, quoted};
 
 /// Post one file. `base` is the server, such as `https://api.openai.com/v1` (no trailing slash
 /// needed). `key` may be empty for a server that doesn't ask for one.
@@ -45,19 +45,6 @@ pub fn transcribe(base: &str, key: &str, model: &str, audio: &Path, language: &s
         return Err(if code == 401 { "The service refused the key. Check it in Preferences.".into() } else { format!("The service didn't transcribe the audio. {msg}") });
     }
     parse_openai(body).map(clean)
-}
-
-fn quoted(s: &str) -> String {
-    let mut out = String::from("\"");
-    for c in s.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            _ => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }
 
 #[cfg(test)]
