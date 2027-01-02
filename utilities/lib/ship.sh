@@ -53,6 +53,12 @@ for a in $LIST; do
         echo "$TAG is already tagged: run utilities/rivet-dev bump $APP_ID first." >&2
         exit 1
     fi
+    # A version it had under its name before a rename is released too: the numbers carry on.
+    if [ -n "$OLD_NAME" ] && { git rev-parse -q --verify "refs/tags/$OLD_NAME-v$VERSION" >/dev/null || [ -n "$(git ls-remote origin "refs/tags/$OLD_NAME-v$VERSION")" ]; }; then
+        [ -n "$ALL" ] && continue
+        echo "$TITLE $VERSION was released as $OLD_NAME-v$VERSION: run utilities/rivet-dev bump $APP_ID first." >&2
+        exit 1
+    fi
     grep -q "^## $VERSION\$" "$APP/CHANGELOG.md" || {
         echo "$APP/CHANGELOG.md has no section for $VERSION: run utilities/rivet-dev bump $APP_ID first." >&2
         exit 1

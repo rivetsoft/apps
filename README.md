@@ -69,7 +69,7 @@ From the easiest way to the most hands-on:
 1. **Rivet Manager.** Download Rivet Manager's AppImage from its
    [latest release](https://rivetsoft.org/releases/?app=welcome), make it executable and run it, then install
    the apps you want from its list. They go in `~/.local/bin` and your launcher, with no
-   password, and Rivet Manager tells you when there are updates. rivetctl, its terminal twin, also
+   password, and Rivet Manager tells you when there are updates. rivet-tui, its terminal twin, also
    installs Softcore and Rivet Shell, which your login screen then lists as Rivetsoft. Steps on the site:
    [Install](https://rivetsoft.org/docs/getting-started/install/).
 2. **Arch Linux.** Every released app is a package in Rivetsoft's signed pacman repository, updated
@@ -115,7 +115,7 @@ Released, each with its own version and changelog:
 | <img src="crates/rivet-icons/data/rivet-icons.svg" width="64" alt=""> | Rivet&nbsp;Icons | **Your icons, but they match.** Your apps on matching icon tiles, in your desktop's colors. | Alpha | [README](crates/rivet-icons/README.md) |
 | <img src="crates/rivet-cursor/data/rivet-cursors.svg" width="64" alt=""> | Rivet&nbsp;Cursors | **Get the point. In four styles.** Modern, Retro, Glass and Beige cursor themes for any desktop. | Alpha | [README](crates/rivet-cursor/README.md) |
 | <img src="apps/rivet-manager/data/rivet-manager.svg" width="64" alt=""> | Rivet&nbsp;Manager | **Easy app management… with an app!** Install and update Rivetsoft's apps, with a tray icon for what's new. | Alpha | [README](apps/rivet-manager/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/welcome/) |
-| <img src="apps/rivetctl/data/rivetctl.svg" width="64" alt=""> | rivetctl | **Easy app management… without the app.** Install, update and build Rivetsoft's apps from the terminal. | Stable | [README](apps/rivetctl/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/rivetctl/) |
+| <img src="apps/rivet-tui/data/rivet-tui.svg" width="64" alt=""> | Rivet Manager TUI | **Easy app management… without the app.** Rivet Manager in the terminal: install, update and build Rivetsoft's apps. | Stable | [README](apps/rivet-tui/README.md)&nbsp;·&nbsp;[site](https://rivetsoft.org/rivet-tui/) |
 
 ### Not released yet
 
@@ -161,7 +161,7 @@ online.
 - [Development](docs/development.md): building, checking and the layout of this repository
 - [Making a new app](docs/new-app.md): the generator, the conformance check and the step-by-step, so a new app matches the rest
 
-Follow along: [Bluesky](https://bsky.app/profile/rivetsoft.org) · [X](https://x.com/rivetsoft) · [YouTube](https://www.youtube.com/@rivetsoft)
+Follow along: [Discord](https://discord.gg/MJ39vuUZ6u) · [Bluesky](https://bsky.app/profile/rivetsoft.org) · [X](https://x.com/rivetsoft) · [YouTube](https://www.youtube.com/@rivetsoft)
 
 ## License
 

@@ -4,7 +4,7 @@
 //! with the icons it names, each checked against its sha256. When it carries a public key, this
 //! program only takes a catalog signed with it (`catalog.json.sig`, an Ed25519 signature of the
 //! file's bytes). A catalog it can't use (no answer, a bad signature, a newer format, or one that
-//! needs a newer Rivet Manager or rivetctl) leaves the last good one in place, and without one,
+//! needs a newer Rivet Manager or rivet-tui) leaves the last good one in place, and without one,
 //! the built-in copy is used (catalog::current). docs/catalog.md has the whole of it.
 
 use std::path::{Path, PathBuf};
@@ -51,7 +51,7 @@ pub enum Outcome {
     NeedsClient(Option<String>),
 }
 
-/// Where the catalog in use came from, for `rivetctl doctor` and Rivet Manager's About.
+/// Where the catalog in use came from, for `rivet-tui doctor` and Rivet Manager's About.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Origin {
     /// The fetched one is in use (else the built-in copy).
@@ -256,7 +256,7 @@ pub struct Feed {
     pub url: String,
     pub dir: PathBuf,
     pub keys: Vec<[u8; 32]>,
-    /// The program's id ("manager", "rivetctl") and version, which min_client is held to.
+    /// The program's id ("manager", "rivet-tui") and version, which min_client is held to.
     pub host: (String, String),
 }
 
@@ -851,11 +851,11 @@ pub(crate) mod tests {
         assert_eq!(f.refresh(true, 2), Ok(Outcome::NeedsClient(None)));
         assert_eq!(f.load().unwrap().generated.as_deref(), Some("2026-12-22T07:00:00Z"));
         assert!(f.origin().needs.is_some());
-        // One that needs a newer Rivet Manager; rivetctl's minimum is its own.
-        publish(&s, 1, json!({ "generated": "later", "min_client": { "manager": "1.2.0", "rivetctl": "0.1.0" } }));
+        // One that needs a newer Rivet Manager; rivet-tui's minimum is its own.
+        publish(&s, 1, json!({ "generated": "later", "min_client": { "manager": "1.2.0", "tui": "0.1.0" } }));
         assert_eq!(f.refresh(true, 3), Ok(Outcome::NeedsClient(Some("1.2.0".into()))));
         assert_eq!(f.load().unwrap().generated.as_deref(), Some("2026-12-22T07:00:00Z"), "the last good one");
-        let ctl = Feed { host: ("rivetctl".into(), "0.5.0".into()), dir: f.dir.join("ctl"), ..f.clone() };
+        let ctl = Feed { host: ("tui".into(), "0.5.0".into()), dir: f.dir.join("ctl"), ..f.clone() };
         assert_eq!(ctl.refresh(true, 3), Ok(Outcome::Updated));
         // Once this program is new enough, it's taken.
         let newer = Feed { host: ("manager".into(), "1.2.0".into()), ..f.clone() };

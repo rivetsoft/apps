@@ -139,7 +139,7 @@ flowchart LR
   spell --> Notes
   usage --> Shell & Riveting
   lock --> Shell & Greeter
-  install --> Manager & rivetctl
+  install --> Manager & rivet-tui
 ```
 
 The rule that keeps this healthy: **before writing something an app needs, look in the crates;
@@ -246,7 +246,7 @@ without an error. An app with no shell, or the shell with none of the apps, stil
 ## Anatomy of a Rivetsoft app window
 
 Every Rivetsoft app is built from the same parts. The pictures below are drawn by the crates
-themselves (`rivet doc-pictures`, from `utilities/gallery`), so they show what the parts look
+themselves (`rivet-build doc-pictures`, from `utilities/gallery`), so they show what the parts look
 like today, with each part numbered and the call that draws it. [Components](components.md) shows
 each part on its own, in light and dark.
 

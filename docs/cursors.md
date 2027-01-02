@@ -130,7 +130,7 @@ system's, and `install` and `remove` never touch a folder without it.
 An installed theme can't follow the desktop's accent, so Retro's shadow and the busy ring are in
 Rivet Shell's default orange, or the color `--accent` names.
 
-`softcore install` (which Rivet Manager and rivetctl run) installs Rivet's four in
+`softcore install` (which Rivet Manager and rivet-tui run) installs Rivet's four in
 `~/.local/share/icons`, and `softcore install --system` in `/usr/share/icons` (`/usr/local/share` isn't
 where Xcursor looks). `softcore uninstall` takes them away. On Arch, a Softcore release with
 `rivet-cursors` makes a second package from the same build, `rivet-cursors`, with the program and the
@@ -148,7 +148,7 @@ To use one elsewhere, pick it in the desktop's settings, or set `XCURSOR_THEME=R
 ## Its own download, beside Softcore or Arch's package
 
 `rivet-cursors` has releases of its own (`rivet-cursors-vX.Y.Z`, alpha), so Rivet Manager and
-rivetctl install, update and remove the program in `~/.local/bin`, with no root.
+rivet-tui install, update and remove the program in `~/.local/bin`, with no root.
 
 - **With Softcore.** `softcore install` installs Rivet's four themes in the same folders, and
   writes them the same way, so whichever ran last wins. `softcore uninstall` and `rivet-cursors
@@ -163,7 +163,7 @@ rivetctl install, update and remove the program in `~/.local/bin`, with no root.
 ## Follow-ups
 
 - **The plugins list and Manager.** `rivetsoft/plugins`' check (`scripts/lib/apps.mjs`) and
-  `rivet-install`'s `plugins::APPS` (Manager's Plugins view and `rivetctl plugin`) know only `notes`,
+  `rivet-install`'s `plugins::APPS` (Manager's Plugins view and `rivet-tui plugin`) know only `notes`,
   `edit` and `files`. Both need `softcore`, and the check needs `cursor` among its kinds (a name and a
   folder inside the plugin), before a cursor theme can be listed and installed from there. Until then,
   a theme installs by copying its folder into `~/.local/share/rivet-plugins/`.
