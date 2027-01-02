@@ -1854,6 +1854,8 @@ mod tests {
     /// Preferences takes the keyboard while it's open, and Esc closes it and gives it back.
     #[test]
     fn esc_closes_preferences_while_a_pane_has_the_keyboard() {
+        // A crash report not shown yet would open over the pane and take the keyboard.
+        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
         let dir = std::env::temp_dir().join(format!("rivet-term-prefs-{}", std::process::id()));

@@ -47,6 +47,9 @@ pub fn install(app: App) {
     std::panic::set_hook(Box::new(move |info| {
         let thread = std::thread::current().name().unwrap_or("unnamed").to_string();
         let what = info.payload().downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| info.payload().downcast_ref::<String>().cloned()).unwrap_or_else(|| "(no message)".into());
+        if closed_pipe(&what) {
+            return previous(info);
+        }
         let place = info.location().map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column())).unwrap_or_else(|| "unknown".into());
         let stack = std::backtrace::Backtrace::force_capture();
         if let Some(app) = APP.get()
@@ -56,6 +59,12 @@ pub fn install(app: App) {
         }
         previous(info);
     }));
+}
+
+/// Whether the panic is only `println!` finding nobody reading (`--help | head`, or a program
+/// that asked for the version and ended first). That isn't a crash to show the person.
+fn closed_pipe(what: &str) -> bool {
+    what.starts_with("failed printing to std") && what.contains("os error 32")
 }
 
 /// The stack from where the panic was raised: the panic machinery's own frames dropped, and at
@@ -385,6 +394,13 @@ fn encode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nobody_reading_is_not_a_crash() {
+        assert!(closed_pipe("failed printing to stdout: Broken pipe (os error 32)"));
+        assert!(!closed_pipe("failed printing to stdout: No space left on device (os error 28)"));
+        assert!(!closed_pipe("called `Result::unwrap()` on an `Err` value: Broken pipe (os error 32)"));
+    }
 
     #[test]
     fn stack_starts_at_app_code() {
