@@ -1,0 +1,25 @@
+[package]
+name = "rivet-app"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "The Rivetsoft app layer: one call that starts an app (its arguments, words, crash reports, AI Tools and window), one derive for its settings, and the fixtures its tests share"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+# #[derive(Settings)] and #[derive(Keyed)].
+rivet-app-macros = { path = "../rivet-app-macros" }
+# The window, --screenshot drawn in memory, and the allocator's setup.
+rivet-kit = { path = "../rivet-kit", features = ["window"] }
+# The look every app's settings keep, the keys, and the app's icon.
+rivet-look = { path = "../rivet-look" }
+# The settings file, crash reports, the launcher entry and the session put back after a login.
+rivet-xdg = { path = "../rivet-xdg" }
+# PROGRAM mcp, and the AI Tools switches kept in the settings.
+rivet-tools = { path = "../rivet-tools" }
+# The in-window menu bar's switch (#[menubar]).
+rivet-menu = { path = "../rivet-menu" }
+# The app's words, registered before anything is shown.
+rivet-i18n = { path = "../rivet-i18n" }
+eframe = { version = "0.37.0", default-features = false }

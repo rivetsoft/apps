@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use crate::{Segment, Transcript, clean};
+use crate::{Segment, Transcript, clean, quoted as quote};
 
 const WAIT: Duration = Duration::from_secs(2);
 const GIVE_UP: Duration = Duration::from_secs(15 * 60);
@@ -124,19 +124,6 @@ fn curl(cfg: &str) -> Result<(u16, String), String> {
     let text = String::from_utf8_lossy(&out.stdout);
     let (body, status) = text.rsplit_once('\n').unwrap_or((text.as_ref(), ""));
     Ok((status.trim().parse().unwrap_or(0), body.to_string()))
-}
-
-fn quote(s: &str) -> String {
-    let mut out = String::from("\"");
-    for c in s.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            _ => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }
 
 /// Turn a service's own speaker id into Speaker 1, Speaker 2, in the order they first speak.

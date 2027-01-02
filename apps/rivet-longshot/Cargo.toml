@@ -13,6 +13,8 @@ name = "rivet-longshot"
 path = "src/main.rs"
 
 [dependencies]
+# The Rivetsoft app layer: its settings in one place each (docs/app-layer.md).
+rivet-app = { path = "../../crates/rivet-app" }
 rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
 rivet-look = { path = "../../crates/rivet-look" }
 rivet-menu = { path = "../../crates/rivet-menu" }

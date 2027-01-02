@@ -13,6 +13,8 @@ name = "rivet-vice"
 path = "src/main.rs"
 
 [dependencies]
+# The Rivetsoft app layer: its settings in one place each (docs/app-layer.md).
+rivet-app = { path = "../../crates/rivet-app" }
 # Listing, extracting and compressing: the same code Rivet Files' Compress and Extract use.
 rivet-archive = { path = "../../crates/rivet-archive" }
 rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }

@@ -20,47 +20,8 @@ Usage:
 /// The app's icon in each style, for the window, the launcher and the About page.
 pub const ICON: rivet_look::app_icon::AppIcon = rivet_look::app_icon::AppIcon { program: "{{program}}", retro: include_str!("../data/{{program}}.svg"), modern: include_str!("../data/{{program}}-modern.svg") };
 
-/// Crash reports: kept on this computer only, with personal details taken out, and shown once
-/// on the next start.
-pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "{{title}}", id: "{{id}}", state: "{{program}}", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
-
+/// Everything every app does the same (the allocator, crash reports, --help, --version,
+/// --install-desktop-entry, mcp, --screenshot) is rivet_app::run's (docs/app-layer.md).
 fn main() -> ExitCode {
-    rivet_kit::mem::alloc::setup();
-    rivet_xdg::crash::install(CRASH);
-    let mut args: Vec<String> = std::env::args().skip(1).collect();
-    let screenshot = rivet_kit::app::screenshot_arg(&mut args);
-    match args.first().map(String::as_str) {
-        Some("-h" | "--help" | "help") => {
-            println!("{HELP}");
-            return ExitCode::SUCCESS;
-        }
-        Some("-V" | "--version" | "version") => {
-            println!("{{program}} {}", env!("CARGO_PKG_VERSION"));
-            return ExitCode::SUCCESS;
-        }
-        Some("mcp") => {
-            rivet_xdg::settings::hold();
-            mcp::app().serve();
-            return ExitCode::SUCCESS;
-        }
-        Some("--install-desktop-entry") => {
-            return match rivet_xdg::launch::install_entry("{{program}}", include_str!("../data/{{program}}.desktop"), ICON.desktop()) {
-                Ok(p) => {
-                    println!("Added {}", p.display());
-                    ExitCode::SUCCESS
-                }
-                Err(e) => {
-                    eprintln!("{{program}}: {e}");
-                    ExitCode::FAILURE
-                }
-            };
-        }
-        Some(other) => {
-            eprintln!("{{program}}: unknown option {other}\n\n{HELP}");
-            return ExitCode::FAILURE;
-        }
-        None => {}
-    }
-    let window = rivet_kit::app::Window { program: "{{program}}", title: "{{title}}", icon: &ICON, size: [1100.0, 720.0], min_size: [560.0, 400.0], shot_size: None, glow: false };
-    rivet_kit::app::run(&window, screenshot, |cc, shot| Box::new(app::App::new(cc, shot)))
+    rivet_app::App::new("{{program}}", "{{title}}", &ICON, rivet_app::meta!(), |cc, shot, _| Box::new(app::App::new(cc, shot))).help(HELP).desktop(include_str!("../data/{{program}}.desktop")).size([1100.0, 720.0], [560.0, 400.0]).tools(mcp::app).run()
 }
