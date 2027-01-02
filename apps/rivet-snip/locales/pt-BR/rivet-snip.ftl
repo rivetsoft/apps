@@ -215,3 +215,18 @@ record-missing-window = Para gravar uma janela é preciso ter o GStreamer com o 
 record-missing-region = Para gravar uma região é preciso ter o wf-recorder e o slurp.
 record-missing-sound = Para gravar som é preciso ter o ffmpeg.
 record-missing-pipewire = Para gravar som é preciso ter o pw-record, do PipeWire.
+
+## AI tools
+
+help-mcp = Oferecer suas ferramentas a assistentes de IA pela entrada e saída padrão
+prefs-tools-about = O que assistentes de IA podem usar e quando perguntam
+tool-list_captures = Listar capturas e gravações
+tool-list_captures-about = As capturas e gravações de tela salvas neste computador, as mais recentes primeiro.
+tool-take_screenshot = Fazer uma captura de tela
+tool-take_screenshot-about = Salvar uma imagem da tela inteira com as outras capturas.
+tool-open_picture = Abrir uma imagem no Rivet Snip
+tool-open_picture-about = Abrir uma imagem na janela do Rivet Snip para a pessoa recortar e anotar.
+tool-start_recording = Gravar a tela
+tool-start_recording-about = Gravar a tela, ou uma janela ou área que a pessoa escolher, com som se for pedido.
+tool-stop_recording = Parar de gravar a tela
+tool-stop_recording-about = Encerrar a gravação em andamento do Rivet Snip e salvá-la em Vídeos.

@@ -215,3 +215,18 @@ record-missing-window = 录制窗口需要带 PipeWire 插件的 GStreamer，或
 record-missing-region = 录制区域需要 wf-recorder 和 slurp。
 record-missing-sound = 录制声音需要 ffmpeg。
 record-missing-pipewire = 录制声音需要 PipeWire 的 pw-record。
+
+## AI tools
+
+help-mcp = 通过标准输入输出向 AI 助手提供工具
+prefs-tools-about = AI 助手可以使用什么，以及何时询问
+tool-list_captures = 列出截图和录屏
+tool-list_captures-about = 保存在这台电脑上的截图和录屏，最新的在前。
+tool-take_screenshot = 截图
+tool-take_screenshot-about = 将整个屏幕的图片与其他截图保存在一起。
+tool-open_picture = 在 Rivet Snip 中打开图片
+tool-open_picture-about = 在 Rivet Snip 窗口中打开图片，供用户裁剪和标注。
+tool-start_recording = 录制屏幕
+tool-start_recording-about = 录制屏幕，或用户选择的窗口或区域；需要时可同时录音。
+tool-stop_recording = 停止录制屏幕
+tool-stop_recording-about = 结束 Rivet Snip 正在进行的录制，并保存到“视频”。

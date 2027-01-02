@@ -33,6 +33,8 @@ pub struct Settings {
     pub record_webm: bool,
     /// Each action's keys, the person's changes kept as `keys.ID=` lines.
     pub keys: rivet_look::keys::Keymap,
+    /// What AI assistants may do with the app's tools: the AI Tools page.
+    pub ai: rivet_tools::Switches,
     /// The file as it was read, so keys this version doesn't know are written back unchanged.
     file: rivet_xdg::settings::Settings,
 }
@@ -65,6 +67,7 @@ impl Settings {
             record_computer: file.flag("record_computer_sound", false),
             record_webm: file.flag("record_webm", false),
             keys: rivet_look::keys::Keymap::load(crate::keys::ALL, &file),
+            ai: rivet_tools::Switches::from_file(&file),
             file,
         }
     }
@@ -84,6 +87,7 @@ impl Settings {
         self.file.set("record_computer_sound", self.record_computer);
         self.file.set("record_webm", self.record_webm);
         self.keys.store(&mut self.file);
+        self.ai.store(&mut self.file);
     }
 
     pub fn save(&mut self) {

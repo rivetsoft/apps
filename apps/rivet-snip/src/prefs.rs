@@ -11,16 +11,18 @@ use crate::gui::SnipApp;
 pub enum Page {
     #[default]
     Appearance,
+    Tools,
     Keyboard,
     About,
 }
 
 impl Page {
-    pub const ALL: &[Page] = &[Page::Appearance, Page::Keyboard, Page::About];
+    pub const ALL: &[Page] = &[Page::Appearance, Page::Tools, Page::Keyboard, Page::About];
 
     fn label(self) -> &'static str {
         match self {
             Page::Appearance => "Appearance",
+            Page::Tools => "AI Tools",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -34,6 +36,7 @@ impl Page {
     fn about(self) -> &'static str {
         match self {
             Page::Appearance => crate::t!("prefs-appearance-about"),
+            Page::Tools => crate::t!("prefs-tools-about"),
             Page::Keyboard => crate::t!("prefs-keyboard-about"),
             Page::About => "",
         }
@@ -42,12 +45,13 @@ impl Page {
     fn icons(self) -> &'static [&'static str] {
         match self {
             Page::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
+            Page::Tools => &["system-run-symbolic", "applications-system-symbolic"],
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
     }
 
-    /// The page RIVET_SNIP_PREFS names in screenshot runs: appearance, keyboard or about.
+    /// The page RIVET_SNIP_PREFS names in screenshot runs: appearance, AI Tools, keyboard or about.
     pub fn from_name(n: &str) -> Page {
         Page::ALL.iter().copied().find(|p| p.label().eq_ignore_ascii_case(n)).unwrap_or_default()
     }
@@ -81,12 +85,15 @@ impl SnipApp {
         let page = self.prefs.page;
         let app_icon = rivet_look::app_icon::texture(ctx, &crate::gui::ICON, 192);
         let palette = self.look.palette().cloned();
-        let before = self.s.look;
+        let before = (self.s.look, self.s.ai.clone());
         let mut keys_changed = false;
         let mut win = std::mem::replace(&mut self.prefs.win, WinState::new(48, Vec2::ZERO));
         let shown = prefs::show(ctx, &mut win, &tabs, Page::ALL.iter().position(|p| *p == page).unwrap_or(0), page != Page::About, |ui| match page {
             Page::Appearance => {
                 prefs::appearance(ui, palette.as_ref(), &mut self.s.look);
+            }
+            Page::Tools => {
+                prefs::tools(ui, "Rivet Snip", "snip", &crate::mcp::tools(), &mut self.s.ai);
             }
             Page::Keyboard => {
                 keys_changed = rivet_look::keys::page(ui, "snip-keys", &mut self.s.keys, crate::keys::FIXED);
@@ -100,7 +107,7 @@ impl SnipApp {
         if !shown.open {
             self.prefs.open = false;
         }
-        if keys_changed || self.s.look != before {
+        if keys_changed || (self.s.look, &self.s.ai) != (before.0, &before.1) {
             self.s.save();
         }
     }

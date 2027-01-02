@@ -295,3 +295,7 @@ Not built yet: trashing (`mail_trash_message`, destroys, always asks), and attac
 ### Cinema (built, January 2027)
 
 `cinema_now_playing`, `cinema_list_queue` [reads]. `cinema_play_files`, `cinema_control_playback` [changes, window]. Through the running window's D-Bus service: MPRIS, and `org.rivetsoft.Cinema` for the queue.
+
+### Snip (built, January 2027)
+
+`snip_list_captures` [reads]: the saved screenshots and recordings, newest first. `snip_take_screenshot` [changes, window]: the whole screen, saved with the other screenshots and answered as a file, with `open` to mark it up. `snip_open_picture` [changes, window]. `snip_start_recording`, `snip_stop_recording` [changes, window]: the recording is `rivet-snip record`'s own, so its stop control shows while it runs. The microphone and the computer's sound are recorded only when asked for, and the question the person gets says so.
