@@ -330,7 +330,7 @@ of the two you checked.
 ## Conventions
 
 **Code**
-- Rust 2024, `rustfmt` with long lines; match the file you are in.
+- Rust 2024, formatted with `cargo fmt` (long lines, from `rustfmt.toml`); CI checks it.
 - Comments say what a thing is for or why it is so, in plain sentences, as the surrounding
   code does. No comments that restate the line.
 - No new toolkit dependencies (GTK, Qt). Prefer a small amount of code over a large crate; a
