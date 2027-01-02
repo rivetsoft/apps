@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- **Your comments stay put.** Rivet Cinema keeps the comments and blank lines you write in its settings file while it's closed. Saving used to throw them out.
+- **Tools for AI assistants.** An AI app can see what is playing and what is in the queue, play files or add them to the queue, and pause, skip or seek. The new AI Tools page in Preferences has a switch for each tool, and a change asks you first. The command is `rivet-cinema mcp`.
+- **One line for the AI tools in Rivetsoft's apps.** `rivet-cinema mcp --all` gives an AI app the tools of each Rivetsoft app on this computer that has them. An AppImage has to have been started once to be found. Each app still follows its own AI Tools switches and asks before a change unless you turn that off. Anything that deletes or ends something always asks.
+- **Copy MCP setup.** The AI Tools page in Preferences copies the lines your AI app's settings need, with the command that works for this copy of the app. Choose this app alone, or Rivetsoft's apps that have AI tools.
+
 ## 0.3.2
 
 - The style choice in Preferences wraps onto a second row in a narrow window instead of being cut off.
