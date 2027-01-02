@@ -421,25 +421,22 @@ fn main() -> ExitCode {
         None => {}
     }
     let raise = Arc::new(AtomicBool::new(false));
-    if screenshot.is_some() {
-        let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
-            let (w, h) = v.split_once('x')?;
-            Some([w.parse().ok()?, h.parse().ok()?])
-        });
-        rivet_kit::headless::run(size.unwrap_or([1000.0, 720.0]), move |cc| Box::new(gui::ManagerApp::new(cc, screenshot, raise, goto)));
-        return ExitCode::SUCCESS;
-    }
     // One window: a second start brings the first forward instead.
     let ctx_slot: Arc<std::sync::Mutex<Option<eframe::egui::Context>>> = Arc::default();
-    let _bus = zbus::blocking::connection::Builder::session().and_then(|b| b.serve_at(WINDOW_PATH, Raise(raise.clone(), ctx_slot.clone(), goto.clone()))).and_then(|b| b.build()).ok().and_then(|conn| {
-        use zbus::fdo::{RequestNameFlags, RequestNameReply};
-        match conn.request_name_with_flags(WINDOW_NAME, RequestNameFlags::DoNotQueue.into()) {
-            Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner) => Some(Ok(conn)),
-            // zbus answers a name someone else holds with NameTaken, not Exists.
-            Ok(_) | Err(zbus::Error::NameTaken) => Some(Err(conn)),
-            Err(_) => None,
-        }
-    });
+    let _bus = screenshot
+        .is_none()
+        .then(|| {
+            zbus::blocking::connection::Builder::session().and_then(|b| b.serve_at(WINDOW_PATH, Raise(raise.clone(), ctx_slot.clone(), goto.clone()))).and_then(|b| b.build()).ok().and_then(|conn| {
+                use zbus::fdo::{RequestNameFlags, RequestNameReply};
+                match conn.request_name_with_flags(WINDOW_NAME, RequestNameFlags::DoNotQueue.into()) {
+                    Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner) => Some(Ok(conn)),
+                    // zbus answers a name someone else holds with NameTaken, not Exists.
+                    Ok(_) | Err(zbus::Error::NameTaken) => Some(Err(conn)),
+                    Err(_) => None,
+                }
+            })
+        })
+        .flatten();
     if let Some(Err(conn)) = &_bus {
         let _ = match goto.load(Ordering::Relaxed) {
             0 => conn.call_method(Some(WINDOW_NAME), WINDOW_PATH, Some("io.github.ulinaaron.RivetManager1"), "Show", &()),
@@ -448,24 +445,14 @@ fn main() -> ExitCode {
         println!("{}", t!("cli-already-open"));
         return ExitCode::SUCCESS;
     }
-    let glass = rivet_kit::glass::see_through("rivet-manager");
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Manager").with_app_id("rivet-manager").with_inner_size([1000.0, 720.0]).with_min_inner_size([520.0, 380.0]).with_transparent(glass);
-    if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
-        viewport = viewport.with_icon(icon);
-    }
-    let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    rivet_kit::gui_libs::require();
-    match eframe::run_native(
-        "Rivet Manager",
-        options,
-        Box::new(move |cc| {
-            if let Ok(mut c) = ctx_slot.lock() {
-                *c = Some(cc.egui_ctx.clone());
-            }
-            let app: Box<dyn eframe::App> = Box::new(gui::ManagerApp::new(cc, None, raise, goto));
-            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
-        }),
-    ) {
+    let window = rivet_kit::app::Window { program: "rivet-manager", title: "Rivet Manager", icon: &gui::ICON, size: [1000.0, 720.0], min_size: [520.0, 380.0], shot_size: None, glow: false };
+    let open = rivet_kit::app::open(&window, screenshot, move |cc, shot| {
+        if let Ok(mut c) = ctx_slot.lock() {
+            *c = Some(cc.egui_ctx.clone());
+        }
+        Box::new(gui::ManagerApp::new(cc, shot.map(|s| s.path), raise, goto))
+    });
+    match open {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{}", t!("cli-window-failed", error = e.to_string()));

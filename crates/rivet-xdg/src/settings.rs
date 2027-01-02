@@ -1,7 +1,8 @@
 //! An app's settings file: plain `key=value` lines in `~/.config/rivet-APP/settings`, the format
 //! every Rivet app keeps. A person can edit it by hand. Keys the app doesn't know are kept as they
-//! were when it saves, so a file written by a newer version loses nothing, and lines that aren't
-//! `key=value` are skipped. Screenshot runs call [hold] first, so a check never writes anyone's file.
+//! were when it saves, so a file written by a newer version loses nothing, and so are comments,
+//! blank lines and other lines that aren't `key=value`, where they were. Screenshot runs call
+//! [hold] first, so a check never writes anyone's file.
 
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -60,7 +61,28 @@ fn with_key(text: &str, key: &str, value: &str) -> String {
 /// The lines of one settings file, in the order they were read or set.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Settings {
-    lines: Vec<(String, String)>,
+    lines: Vec<Line>,
+}
+
+/// One line of the file: a setting, or a line kept as it was (a comment, a blank line).
+#[derive(Clone, Debug, PartialEq)]
+enum Line {
+    /// The key, the value, and the line as it was read, until the value is set.
+    Set(String, String, Option<String>),
+    Other(String),
+}
+
+impl Line {
+    fn key(&self) -> Option<&str> {
+        match self {
+            Line::Set(k, _, _) => Some(k),
+            Line::Other(_) => None,
+        }
+    }
+
+    fn is(&self, key: &str) -> bool {
+        self.key() == Some(key)
+    }
 }
 
 impl Settings {
@@ -75,37 +97,55 @@ impl Settings {
 
     pub fn parse(text: &str) -> Settings {
         let mut s = Settings::default();
-        for line in text.lines() {
-            let line = line.trim();
-            if line.starts_with('#') {
-                continue;
-            }
-            if let Some((k, v)) = line.split_once('=') {
-                s.lines.push((k.trim().to_string(), v.trim().to_string()));
+        for raw in text.lines() {
+            let line = raw.trim();
+            match line.split_once('=') {
+                Some((k, v)) if !line.starts_with('#') => s.lines.push(Line::Set(k.trim().to_string(), v.trim().to_string(), Some(raw.to_string()))),
+                _ => s.lines.push(Line::Other(raw.to_string())),
             }
         }
         s
     }
 
+    /// The file's text: every line as it was read, with the settings that were set written anew.
     pub fn text(&self) -> String {
-        self.lines.iter().map(|(k, v)| format!("{k}={v}\n")).collect()
+        let mut out = String::new();
+        for line in &self.lines {
+            match line {
+                Line::Set(_, _, Some(raw)) | Line::Other(raw) => out.push_str(raw),
+                Line::Set(k, v, None) => {
+                    out.push_str(k);
+                    out.push('=');
+                    out.push_str(v);
+                }
+            }
+            out.push('\n');
+        }
+        out
+    }
+
+    fn settings(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.lines.iter().filter_map(|l| match l {
+            Line::Set(k, v, _) => Some((k.as_str(), v.as_str())),
+            Line::Other(_) => None,
+        })
     }
 
     /// The text of `key`, if it's set (the last line, when it's set more than once).
     pub fn get(&self, key: &str) -> Option<&str> {
-        self.lines.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+        self.settings().filter(|(k, _)| *k == key).last().map(|(_, v)| v)
     }
 
     /// Every value of a key set on more than one line (`room=`, `room=`), in order.
     pub fn all<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a str> + 'a {
-        self.lines.iter().filter(move |(k, _)| k == key).map(|(_, v)| v.as_str())
+        self.settings().filter(move |(k, _)| *k == key).map(|(_, v)| v)
     }
 
     /// The keys, each once, in the order they first appear.
     pub fn keys(&self) -> Vec<&str> {
         let mut out: Vec<&str> = Vec::new();
-        for (k, _) in &self.lines {
-            if !out.contains(&k.as_str()) {
+        for (k, _) in self.settings() {
+            if !out.contains(&k) {
                 out.push(k);
             }
         }
@@ -114,7 +154,7 @@ impl Settings {
 
     /// Every line, in order, as key and value.
     pub fn lines(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.lines.iter().map(|(k, v)| (k.as_str(), v.as_str()))
+        self.settings()
     }
 
     /// `key` read as a number (or anything else that parses), or `default` when it's missing or
@@ -146,16 +186,22 @@ impl Settings {
     /// Set `key` to these values, a line each, where its first line was (at the end when it's
     /// new); none takes it out.
     pub fn set_all<V: std::fmt::Display>(&mut self, key: &str, values: impl IntoIterator<Item = V>) {
-        let at = self.lines.iter().position(|(k, _)| k == key).unwrap_or(self.lines.len());
-        self.lines.retain(|(k, _)| k != key);
+        let values: Vec<String> = values.into_iter().map(|v| v.to_string().replace(['\n', '\r'], " ")).collect();
+        // A line whose value doesn't change is kept as it was written.
+        let old: Vec<&str> = self.all(key).collect();
+        if old == values {
+            return;
+        }
+        let at = self.lines.iter().position(|l| l.is(key)).unwrap_or(self.lines.len());
+        self.lines.retain(|l| !l.is(key));
         let at = at.min(self.lines.len());
-        let new: Vec<(String, String)> = values.into_iter().map(|v| (key.to_string(), v.to_string().replace(['\n', '\r'], " "))).collect();
+        let new = values.into_iter().map(|v| Line::Set(key.to_string(), v, None));
         self.lines.splice(at..at, new);
     }
 
     /// Add one more line for `key`, after the others.
     pub fn add(&mut self, key: &str, value: impl std::fmt::Display) {
-        self.lines.push((key.to_string(), value.to_string().replace(['\n', '\r'], " ")));
+        self.lines.push(Line::Set(key.to_string(), value.to_string().replace(['\n', '\r'], " "), None));
     }
 
     /// Set every `key=value` line of `text`, keeping the keys it doesn't mention: for an app
@@ -169,7 +215,7 @@ impl Settings {
     }
 
     pub fn remove(&mut self, key: &str) {
-        self.lines.retain(|(k, _)| k != key);
+        self.lines.retain(|l| !l.is(key));
     }
 
     /// Write the file of `program`, whole or not at all. Does nothing after [hold].
@@ -210,7 +256,25 @@ mod tests {
         assert_eq!(s.value("sound", 5u32), 5, "a value that doesn't parse gives the default");
         s.set("sound", false);
         s.set("theme", "dark\nsneaky=1");
-        assert_eq!(s.text(), "sound=false\nfrom_a_newer_version=7\nvolume=40\ntheme=dark sneaky=1\n");
+        assert_eq!(s.text(), "# a comment\nsound=false\nfrom_a_newer_version=7\nnot a setting\nvolume = 40\ntheme=dark sneaky=1\n");
+    }
+
+    #[test]
+    fn a_hand_edited_file_keeps_its_comments_through_a_save() {
+        let by_hand = "# Rivet Notes\n\n# Where new notes go:\nfolder = ~/Notes   \n# theme=dark, some day\ntheme=light\nroom=a\n  # rooms I use\nroom=b\nold=1\n";
+        // What save writes is text(); the held test stops writes for the whole test process.
+        let mut s = Settings::parse(by_hand);
+        assert_eq!(s.text(), by_hand, "a save that changes nothing changes no line");
+        s.set("folder", "~/Notes");
+        s.set("theme", "dark");
+        s.set_all("room", ["c"]);
+        s.remove("old");
+        s.set("new", 2);
+        let saved = s.text();
+        assert_eq!(saved, "# Rivet Notes\n\n# Where new notes go:\nfolder = ~/Notes   \n# theme=dark, some day\ntheme=dark\nroom=c\n  # rooms I use\nnew=2\n");
+        let again = Settings::parse(&saved);
+        assert_eq!(again.get("theme"), Some("dark"));
+        assert_eq!(again.keys(), ["folder", "theme", "room", "new"]);
     }
 
     #[test]

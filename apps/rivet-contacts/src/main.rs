@@ -154,6 +154,6 @@ fn main() -> ExitCode {
         }
     };
     let (import, open) = app::wanted(&args, None);
-    let window = rivet_kit::app::Window { program: settings::PROGRAM, title: "Rivet Contacts", icon: &app::ICON, size: [1100.0, 720.0], min_size: [420.0, 480.0] };
+    let window = rivet_kit::app::Window { program: settings::PROGRAM, title: "Rivet Contacts", icon: &app::ICON, size: [1100.0, 720.0], min_size: [420.0, 480.0], shot_size: None, glow: false };
     rivet_kit::app::run(&window, screenshot, move |cc, shot| Box::new(app::ContactsApp::new(cc, import, open, shot, inbox)))
 }

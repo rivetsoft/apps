@@ -178,28 +178,9 @@ fn main() -> ExitCode {
     }
     if screenshot.is_some() {
         store::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
-        let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
-            let (w, h) = v.split_once('x')?;
-            Some([w.parse().ok()?, h.parse().ok()?])
-        });
-        rivet_kit::headless::run(size.unwrap_or([960.0, 680.0]), move |cc| Box::new(gui::ColorApp::new(cc, start, screenshot)));
-        return ExitCode::SUCCESS;
     }
-    let glass = rivet_kit::glass::see_through("rivet-color");
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Color").with_app_id("rivet-color").with_inner_size([960.0, 680.0]).with_min_inner_size([680.0, 460.0]).with_transparent(glass);
-    if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
-        viewport = viewport.with_icon(icon);
-    }
-    let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    rivet_kit::gui_libs::require();
-    match eframe::run_native(
-        "Rivet Color",
-        options,
-        Box::new(move |cc| {
-            let app: Box<dyn eframe::App> = Box::new(gui::ColorApp::new(cc, start, None));
-            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
-        }),
-    ) {
+    let window = rivet_kit::app::Window { program: "rivet-color", title: "Rivet Color", icon: &gui::ICON, size: [960.0, 680.0], min_size: [680.0, 460.0], shot_size: None, glow: false };
+    match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::ColorApp::new(cc, start, shot.map(|s| s.path)))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => fail(t!("error-window", error = e.to_string())),
     }

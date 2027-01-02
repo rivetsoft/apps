@@ -255,7 +255,7 @@ pub fn run(app: App) -> ExitCode {
     if app.files && files.is_empty() && screenshot.is_none() {
         files = rivet_xdg::session::restore(app.program).unwrap_or_default();
     }
-    let window = rivet_kit::app::Window { program: app.program, title: app.title, icon: app.icon, size: app.size, min_size: app.min_size };
+    let window = rivet_kit::app::Window { program: app.program, title: app.title, icon: app.icon, size: app.size, min_size: app.min_size, shot_size: None, glow: false };
     let make = app.window;
     rivet_kit::app::run(&window, screenshot, move |cc, shot| make(cc, shot, files))
 }

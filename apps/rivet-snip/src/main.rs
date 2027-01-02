@@ -153,56 +153,37 @@ fn main() -> ExitCode {
         i += 1;
     }
     if screenshot.is_some() {
-        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         // A check may be given a picture of its own; otherwise the window draws a sample one.
         if from_stdin {
             start.picture = Some(capture::stdin().map_err(|e| t!("cant-open-picture", error = e)));
         } else if let Some(file) = &start.source {
             start.picture = Some(capture::open(file).map_err(|e| format!("{e}.")));
         }
-        let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
-            let (w, h) = v.split_once('x')?;
-            Some([w.parse().ok()?, h.parse().ok()?])
-        });
-        rivet_kit::headless::run(size.unwrap_or([1100.0, 700.0]), move |cc| Box::new(gui::SnipApp::new(cc, start, screenshot)));
-        return ExitCode::SUCCESS;
-    }
-    // The picture is read before the window opens, so a screenshot never has the window in it.
-    if take {
-        if delay > 0.0 {
-            std::thread::sleep(std::time::Duration::from_secs_f32(delay));
+    } else {
+        // The picture is read before the window opens, so a screenshot never has the window in it.
+        if take {
+            if delay > 0.0 {
+                std::thread::sleep(std::time::Duration::from_secs_f32(delay));
+            }
+            start.picture = Some(capture::screen().map_err(|e| t!("cant-take-screenshot", error = e)));
+            start.source = None;
+            // A picture of the whole screen is most often wanted for one part of it.
+            start.crop_first = true;
+        } else if from_stdin {
+            start.picture = Some(capture::stdin().map_err(|e| t!("cant-open-picture", error = e)));
+            start.source = None;
+        } else if from_clipboard {
+            start.picture = Some(capture::clipboard().map_err(|e| t!("cant-open-clipboard", error = e)));
+            start.source = None;
+        } else if let Some(file) = &start.source {
+            start.picture = Some(capture::open(file).map_err(|e| format!("{e}.")));
         }
-        start.picture = Some(capture::screen().map_err(|e| t!("cant-take-screenshot", error = e)));
-        start.source = None;
-        // A picture of the whole screen is most often wanted for one part of it.
-        start.crop_first = true;
-    } else if from_stdin {
-        start.picture = Some(capture::stdin().map_err(|e| t!("cant-open-picture", error = e)));
-        start.source = None;
-    } else if from_clipboard {
-        start.picture = Some(capture::clipboard().map_err(|e| t!("cant-open-clipboard", error = e)));
-        start.source = None;
-    } else if let Some(file) = &start.source {
-        start.picture = Some(capture::open(file).map_err(|e| format!("{e}.")));
+        if start.source.is_none() {
+            start.replace = false;
+        }
     }
-    if start.source.is_none() {
-        start.replace = false;
-    }
-    let glass = rivet_kit::glass::see_through("rivet-snip");
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Snip").with_app_id("rivet-snip").with_inner_size([1100.0, 760.0]).with_min_inner_size([640.0, 420.0]).with_transparent(glass);
-    if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
-        viewport = viewport.with_icon(icon);
-    }
-    let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    rivet_kit::gui_libs::require();
-    match eframe::run_native(
-        "Rivet Snip",
-        options,
-        Box::new(move |cc| {
-            let app: Box<dyn eframe::App> = Box::new(gui::SnipApp::new(cc, start, None));
-            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
-        }),
-    ) {
+    let window = rivet_kit::app::Window { program: "rivet-snip", title: "Rivet Snip", icon: &gui::ICON, size: [1100.0, 760.0], min_size: [640.0, 420.0], shot_size: Some([1100.0, 700.0]), glow: false };
+    match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::SnipApp::new(cc, start, shot.map(|s| s.path)))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-snip: {}", t!("error-window", error = e.to_string()));

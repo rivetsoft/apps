@@ -77,7 +77,7 @@ struct App {
 }
 
 fn open(screen: Screen, size: [f32; 2], screenshot: Option<PathBuf>) -> ExitCode {
-    let w = Window { program: "rivet-snip", title: "Rivet Snip", icon: &crate::gui::ICON, size, min_size: size };
+    let w = Window { program: "rivet-snip", title: "Rivet Snip", icon: &crate::gui::ICON, size, min_size: size, shot_size: None, glow: false };
     rivet_kit::app::run(&w, screenshot, move |_, shot| Box::new(App::new(screen, shot)))
 }
 
@@ -155,7 +155,7 @@ pub fn saved(file: PathBuf, screenshot: Option<PathBuf>) -> ExitCode {
         v.to = v.length.unwrap_or(0.0);
         Some((Tools::default(), Some(look_around())))
     };
-    let w = Window { program: "rivet-snip", title: "Rivet Snip", icon: &crate::gui::ICON, size, min_size: [460.0, 190.0] };
+    let w = Window { program: "rivet-snip", title: "Rivet Snip", icon: &crate::gui::ICON, size, min_size: [460.0, 190.0], shot_size: None, glow: false };
     rivet_kit::app::run(&w, screenshot, move |_, shot| {
         let mut app = App::new(Screen::Saved(Box::new(v)), shot);
         app.tools = tools;
