@@ -1,4 +1,6 @@
-# snapset
+# Snapset
+
+**Screenshot tests that don't need a screen.**
 
 Headless screenshot tests for [egui](https://github.com/emilk/egui). Snapset draws a widget, a
 screen or a whole `eframe` app in memory, with no display and no GPU, compares it with a
