@@ -13,7 +13,7 @@ help-pages =
     Priorität ändern, als Liste oder Baum), Ressourcen (Prozessor, Arbeitsspeicher, Datenträger,
     Netzwerk und Grafik der letzten Minute), Dateisysteme (der Platz auf jedem) und Autostart-Apps.
 cli-added = { $path } hinzugefügt
-cli-unknown-option = unbekannte Option { $option }
+error-unknown-option = unbekannte Option { $option }
 heading-this-computer = Dieser Computer
 section-processes = Prozesse
 section-resources = Ressourcen

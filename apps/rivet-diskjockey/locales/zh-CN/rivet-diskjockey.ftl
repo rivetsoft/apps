@@ -13,7 +13,7 @@ help-desktop-entry = 为当前用户将 Rivet Disk Jockey 添加到应用启动�
 help-mcp = 通过标准输入输出向 AI 助手提供工具
 help-version = 显示版本
 cli-added = 已添加 { $path }
-cli-unknown-option = 未知选项 { $option }
+error-unknown-option = 未知选项 { $option }
 
 ## Menus, tooltips and keys
 

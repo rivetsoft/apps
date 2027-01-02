@@ -13,7 +13,7 @@ help-pages =
     リストまたはツリー)、リソース (直近 1 分のプロセッサー、メモリ、ディスク、ネットワーク、グラフィックス)、
     ファイルシステム (それぞれの容量)、スタートアップアプリ。
 cli-added = { $path } を追加しました
-cli-unknown-option = 不明なオプション { $option }
+error-unknown-option = 不明なオプション { $option }
 heading-this-computer = このコンピューター
 section-processes = プロセス
 section-resources = リソース

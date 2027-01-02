@@ -695,7 +695,7 @@ impl SnipApp {
     /// The keys, while no text mark, question or Quick Actions has them; the tools' letters
     /// and Delete only while no text field has the keyboard.
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        if self.typing.is_some() || self.prompt.is_some() || self.quick.is_some() || rivet_look::crash::showing(ctx, &crate::CRASH) {
+        if self.typing.is_some() || self.prompt.is_some() || self.quick.is_some() || rivet_look::crash::showing(ctx, rivet_app::crash()) {
             return;
         }
         if self.appmenu.keys(ctx) {
@@ -1501,7 +1501,7 @@ impl eframe::App for SnipApp {
         self.look.set_style(self.s.look.style);
         self.look.frame(&ctx, &c, self.shot.is_none());
         if !self.checking {
-            rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
+            rivet_look::crash::show_unseen(&ctx, rivet_app::crash());
             if !self.drops {
                 self.drops = true;
                 rivet_kit::wldrop::start_for(frame, &ctx);

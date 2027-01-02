@@ -14,7 +14,7 @@ help-version = Print the version
 # $path is the file that was written.
 cli-added = Added { $path }
 # $option is what was typed.
-cli-unknown-option = unknown option { $option }
+error-unknown-option = unknown option { $option }
 
 ## Menus, tooltips and keys
 

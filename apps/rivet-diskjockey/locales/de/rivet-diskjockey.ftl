@@ -13,7 +13,7 @@ help-desktop-entry = Rivet Disk Jockey für diesen Benutzer in den App-Starter a
 help-mcp = Die Werkzeuge für KI-Assistenten über Standardeingabe und -ausgabe anbieten
 help-version = Die Version ausgeben
 cli-added = { $path } hinzugefügt
-cli-unknown-option = unbekannte Option { $option }
+error-unknown-option = unbekannte Option { $option }
 
 ## Menus, tooltips and keys
 

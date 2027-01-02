@@ -13,7 +13,7 @@ help-desktop-entry = このユーザーのアプリランチャーにRivet Disk 
 help-mcp = 標準入出力でAIアシスタントにツールを提供します
 help-version = バージョンを表示します
 cli-added = { $path }を追加しました
-cli-unknown-option = 不明なオプション{ $option }
+error-unknown-option = 不明なオプション{ $option }
 
 ## Menus, tooltips and keys
 
