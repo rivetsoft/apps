@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, ci/shared-portable]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -230,7 +230,7 @@ jobs:
             for job in $(seq "$of"); do
               # Dealt out like cards, so the slow ones are spread over the jobs.
               apps=$(echo "$list" | tr ' ' '\n' | awk -v job="$job" -v of="$of" '(NR - 1) % of == job - 1' | paste -sd' ')
-              [ "$PULL_REQUEST" = true ] && deps=$apps || deps=$all
+              deps=$all
               jobs="$jobs${jobs:+,}{\"apps\":\"$apps\",\"deps\":\"$deps\",\"glibc\":\"$glibc\"}"
             done
           done
@@ -393,7 +393,7 @@ jobs:
         id: cache
         with:
           key: portable-glibc-${{ matrix.job.glibc }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: true
 
       - name: Cache Zig and bundled library packages
         uses: actions/cache@v4
