@@ -4383,10 +4383,12 @@ name = "rivet-color"
 version = "0.5.2"
 dependencies = [
  "eframe",
+ "rivet-app",
  "rivet-i18n",
  "rivet-kit",
  "rivet-look",
  "rivet-menu",
+ "rivet-tools",
  "rivet-xdg",
  "serde_json",
  "smithay-client-toolkit 0.20.0",
@@ -4456,6 +4458,7 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "libc",
+ "rivet-app",
  "rivet-i18n",
  "rivet-kit",
  "rivet-look",
@@ -4622,6 +4625,7 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "libc",
+ "rivet-app",
  "rivet-i18n",
  "rivet-kit",
  "rivet-look",
@@ -4785,7 +4789,9 @@ dependencies = [
  "rivet-look",
  "rivet-media",
  "rivet-menu",
+ "rivet-tools",
  "rivet-xdg",
+ "serde_json",
 ]
 
 [[package]]
@@ -4955,6 +4961,7 @@ name = "rivet-reader"
 version = "0.3.3"
 dependencies = [
  "eframe",
+ "rivet-app",
  "rivet-doc",
  "rivet-i18n",
  "rivet-kit",
@@ -5042,6 +5049,7 @@ dependencies = [
  "eframe",
  "image",
  "libc",
+ "rivet-app",
  "rivet-capture",
  "rivet-i18n",
  "rivet-kit",

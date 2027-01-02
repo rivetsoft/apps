@@ -188,3 +188,16 @@ details-folder = Pasta
 prefs-appearance-about = Cores, estilo e tamanho do texto
 prefs-keyboard-about = As teclas e o que elas fazem
 about-line = Veja as imagens de uma pasta
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = Oferecer suas ferramentas a assistentes de IA pela entrada e saída padrão
+prefs-tools-about = O que assistentes de IA podem usar e quando perguntam
+tool-list_pictures = Listar as imagens de uma pasta
+tool-list_pictures-about = Ver as imagens de uma pasta, na ordem em que o Rivet Long Shot as percorre, com o tamanho de cada uma e quando foi alterada.
+tool-read_details = Ler os detalhes de uma imagem
+tool-read_details-about = Ver o tamanho em pixels, o formato, as cores e os quadros de uma imagem, e o que a câmera salvou: data, câmera, lente, exposição e local.
+tool-turn_picture = Girar ou espelhar uma imagem
+tool-turn_picture-about = Girar uma imagem um quarto de volta ou de cabeça para baixo, ou espelhá-la, e salvar a mudança no arquivo.
+tool-open_picture = Abrir uma imagem
+tool-open_picture-about = Mostrar uma imagem em uma janela do Rivet Long Shot, com o resto da pasta para percorrer.

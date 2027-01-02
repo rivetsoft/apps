@@ -4,119 +4,71 @@
 
 use rivet_look::live::Appearance;
 
-pub const PROGRAM: &str = "rivet-reader";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, rivet_app::Keyed)]
 pub enum DarkPages {
     /// Dark pages when the desktop is dark.
+    #[default]
     Auto,
     On,
     Off,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, rivet_app::Keyed)]
 pub enum Side {
+    #[default]
     Pages,
     Outline,
     Hidden,
 }
 
-impl Side {
-    pub fn key(self) -> &'static str {
-        match self {
-            Side::Pages => "pages",
-            Side::Outline => "outline",
-            Side::Hidden => "hidden",
-        }
-    }
-
-    pub fn from_key(k: &str) -> Option<Side> {
-        match k {
-            "pages" => Some(Side::Pages),
-            "outline" => Some(Side::Outline),
-            "hidden" => Some(Side::Hidden),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, rivet_app::Settings)]
+#[settings(program = "rivet-reader", words)]
 pub struct Settings {
+    #[key("view", default = true, with = view)]
     pub continuous: bool,
+    #[key("dark_pages")]
     pub dark_pages: DarkPages,
+    #[key("sidebar")]
     pub sidebar: Side,
+    #[look]
     pub look: Appearance,
     /// The in-window menu bar; off by default, so the toolbar's menu button holds the menus.
+    #[menubar]
     pub show_menubar: bool,
     /// The bar along the bottom with the page and the zoom; on by default.
+    #[key("show_statusbar", default = true)]
     pub show_statusbar: bool,
     /// The keys, with the person's own (`keys.ID=` lines).
+    #[keys(crate::keys::ALL)]
     pub keys: rivet_look::keys::Keymap,
     /// The file as it was read, so keys this version doesn't know are written back unchanged.
-    file: rivet_xdg::settings::Settings,
+    #[file]
+    file: rivet_app::settings::File,
 }
 
-impl Default for Settings {
-    fn default() -> Self {
-        Settings::from_file(rivet_xdg::settings::Settings::default())
+/// Pages one under the other ("continuous") or one at a time ("single").
+mod view {
+    use rivet_app::settings::File;
+
+    pub fn read(file: &File, key: &str) -> Option<bool> {
+        Some(file.get(key)? != "single")
+    }
+
+    pub fn write(continuous: &bool, file: &mut File, key: &str) {
+        file.set(key, if *continuous { "continuous" } else { "single" });
     }
 }
 
+#[cfg(test)]
 impl Settings {
-    pub fn load() -> Settings {
-        Settings::from_file(rivet_xdg::settings::Settings::load(PROGRAM))
-    }
-
-    #[cfg(test)]
     pub fn parse(text: &str) -> Settings {
-        Settings::from_file(rivet_xdg::settings::Settings::parse(text))
-    }
-
-    fn from_file(file: rivet_xdg::settings::Settings) -> Settings {
-        let dark_pages = match file.get("dark_pages") {
-            Some("on") => DarkPages::On,
-            Some("off") => DarkPages::Off,
-            _ => DarkPages::Auto,
-        };
-        Settings {
-            continuous: file.get("view") != Some("single"),
-            dark_pages,
-            sidebar: file.get("sidebar").and_then(Side::from_key).unwrap_or(Side::Pages),
-            look: Appearance::load(&file),
-            show_menubar: rivet_menu::bar::shown(file.get(rivet_menu::bar::KEY), PROGRAM),
-            show_statusbar: file.flag("show_statusbar", true),
-            keys: rivet_look::keys::Keymap::load(crate::keys::ALL, &file),
-            file,
-        }
+        Settings::from_file(rivet_app::settings::File::parse(text))
     }
 
     /// The file as it is written, keys this version doesn't know included.
-    #[cfg(test)]
     pub fn text(&mut self) -> String {
         self.store();
         self.file.text()
-    }
-
-    fn store(&mut self) {
-        let dark = match self.dark_pages {
-            DarkPages::Auto => "auto",
-            DarkPages::On => "on",
-            DarkPages::Off => "off",
-        };
-        self.file.set("view", if self.continuous { "continuous" } else { "single" });
-        self.file.set("dark_pages", dark);
-        self.file.set("sidebar", self.sidebar.key());
-        self.look.store(&mut self.file);
-        self.file.set(rivet_menu::bar::KEY, self.show_menubar);
-        self.file.set("show_statusbar", self.show_statusbar);
-        self.keys.store(&mut self.file);
-    }
-
-    pub fn save(&mut self) {
-        self.store();
-        if let Err(e) = self.file.save(PROGRAM) {
-            eprintln!("{PROGRAM}: {}", crate::t!("error-settings", error = e.to_string()));
-        }
     }
 }
 

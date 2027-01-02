@@ -85,7 +85,8 @@ pub struct Settings {
 
 It writes `Settings::PROGRAM`, `Settings::SYNCED` (the keys marked `sync`), `load`, `from_file`,
 `store` (into the file in memory), `save` (store and write; never in screenshot runs, nor while
-`hold = FLAG` is set), `file` and `Default`. A value that's missing or doesn't parse is the
+`hold = FLAG` is set), `file` and `Default`. With `reload` beside the program, `save` reads the file
+again first, for a file another program writes too (Color's `format`, which the panel sets). A value that's missing or doesn't parse is the
 field's default. Lines this version doesn't know are written back where they were.
 
 A value is anything with `rivet_app::settings::Value`: `bool`, the numbers, `String`, `PathBuf`, a
