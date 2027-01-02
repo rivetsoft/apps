@@ -164,15 +164,27 @@ write_debian() {
         echo "Depends: $(commas '${shlibs:Depends}' '${misc:Depends}' $DDEPS)"
         [ -z "$DRECS" ] || echo "Recommends: $(commas $DRECS)"
         [ -z "$DSUGS" ] || echo "Suggests: $(commas $DSUGS)"
-        # A package under the name it had before a rename (fedora.sh's OBSOLETES): this one
-        # takes its place on an upgrade.
+        # A package under the name it had before a rename (fedora.sh's OBSOLETES): its files are
+        # this one's now. apt never swaps a package for one of another name, so an empty package
+        # under the old name, below, brings this one in on an upgrade.
         if [ -n "$OBSOLETES" ]; then
-            echo "Provides: $(commas $OBSOLETES)"
-            echo "Replaces: $(commas $OBSOLETES)"
-            echo "Breaks: $(commas $OBSOLETES)"
+            old=
+            for p in $OBSOLETES; do old="$old${old:+, }$p (<< \${source:Version})"; done
+            echo "Replaces: $old"
+            echo "Breaks: $old"
         fi
         echo "Description: $DESC"
         printf '%s\n' "$desc"
+        for p in $OBSOLETES; do
+            echo
+            echo "Package: $p"
+            echo "Section: oldlibs"
+            echo "Architecture: all"
+            echo "Depends: $(commas '${misc:Depends}' "$DIST_NAME (>= \${source:Version})")"
+            echo "Description: Renamed to $DIST_NAME (empty package)"
+            echo " $p is $DIST_NAME now. This empty package brings $DIST_NAME in on an"
+            echo " upgrade, and can be removed afterwards."
+        done
         for p in $subs; do
             # Its summary and description, from the spec's %package and %description.
             case "$p" in

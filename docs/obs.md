@@ -82,6 +82,11 @@ One OBS package per released app, plus `rivetsoft-desktop` and `rivet-wallpapers
 - **openSUSE Tumbleweed:** the Fedora spec itself (`packaging/fedora`). What differs on openSUSE
   (package names, greetd's account) is behind `%if 0%{?suse_version}`.
 
+An app that was renamed also makes an empty Debian package under its old name (`rivetctl`,
+`rivet-cli`), which depends on the new one. apt doesn't swap a package for one of another name,
+as dnf, zypper and pacman do, so that package is what brings the new one in with `apt upgrade`;
+it can be removed afterwards. Keep it for as long as somebody may still have the old package.
+
 Both build the release tag's source archive (checked against `packaging/fedora/<package>/sources`)
 with every crate vendored, offline. `utilities/rivet-dev obs-source PKG DIR` makes what OBS builds
 from: the spec, the `.dsc`, and the tarballs they share (`PKG_VERSION.orig.tar.gz`, the archive;
