@@ -1294,7 +1294,7 @@ mod tests {
         let did = ok(&ctx, "draft", json!({ "to": "sam@example.org", "subject": "Hi" }))["structuredContent"]["draft"].as_str().unwrap().to_string();
         let off = app(&ctx).with_switches(Switches { ask: false, ..Switches::default() });
         let r = off.call("mail_mark", &json!({ "ids": [q4], "read": true }), &mut rivet_tools::server::NoAsker).unwrap();
-        assert_eq!(r["isError"], false, "with Ask before a change off, a change goes ahead");
+        assert_eq!(r["isError"], false, "with Ask first off, a change goes ahead");
         let mut yes = Person(Some(true), Vec::new());
         let args = json!({ "draft": did, "recipients": ["sam@example.org"], "subject": "Hi" });
         let r = off.call("mail_send", &args, &mut rivet_tools::server::NoAsker).unwrap();

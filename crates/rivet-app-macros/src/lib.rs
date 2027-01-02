@@ -25,7 +25,8 @@ use syn::{Data, DeriveInput, Expr, ExprLit, Fields, Lit, LitStr, Path, Token, pa
 ///
 /// It writes `Self::PROGRAM`, `Self::SYNCED`, `load`, `from_file`, `store`, `save`, `file`
 /// and `Default`, from `#[settings(program = "rivet-name")]` on the struct; add `words` to say a
-/// failed save in the app's own words (`error-settings` in its catalog), and `hold = FLAG` for an
+/// failed save in the app's own words (`error-settings` in its catalog), `reload` to read the file
+/// again before saving, so what another program wrote in it meanwhile is kept, and `hold = FLAG` for an
 /// `AtomicBool` that stops saving while it's set.
 #[proc_macro_derive(Settings, attributes(settings, key, section, look, ai, menubar, keys, file))]
 pub fn derive_settings(input: TokenStream) -> TokenStream {
@@ -199,6 +200,7 @@ fn settings(input: DeriveInput) -> syn::Result<Tokens> {
         return Err(syn::Error::new_spanned(ty, "Settings is for a struct with named fields"));
     };
     let (mut program, mut words, mut hold) = (None, false, None);
+    let mut reload = false;
     for a in &input.attrs {
         if a.path().is_ident("settings") {
             a.parse_nested_meta(|m| {
@@ -208,11 +210,14 @@ fn settings(input: DeriveInput) -> syn::Result<Tokens> {
                 } else if m.path.is_ident("words") {
                     words = true;
                     Ok(())
+                } else if m.path.is_ident("reload") {
+                    reload = true;
+                    Ok(())
                 } else if m.path.is_ident("hold") {
                     hold = Some(m.value()?.parse::<Expr>()?);
                     Ok(())
                 } else {
-                    Err(m.error("#[settings(program = \"rivet-name\", words, hold = FLAG)]"))
+                    Err(m.error("#[settings(program = \"rivet-name\", words, reload, hold = FLAG)]"))
                 }
             })?;
         }
@@ -283,6 +288,18 @@ fn settings(input: DeriveInput) -> syn::Result<Tokens> {
         return Err(syn::Error::new(Span::call_site(), "Settings needs a #[file] field (rivet_app::settings::File), so lines this version doesn't know are kept"));
     };
     let held = hold.map(|h| quote!(if #h.load(::std::sync::atomic::Ordering::Relaxed) { return; })).unwrap_or_default();
+    let before = if reload {
+        quote! {
+            #held
+            self.#file = ::rivet_app::settings::File::load(#program);
+            self.store();
+        }
+    } else {
+        quote! {
+            self.store();
+            #held
+        }
+    };
     let failed = if words { quote!(::std::eprintln!("{}: {}", #program, crate::I18N.format("error-settings", &{ let mut a = ::rivet_i18n::FluentArgs::new(); a.set("error", ::rivet_i18n::arg(e.to_string())); a }))) } else { quote!(::std::eprintln!("{}: couldn't save the settings: {e}", #program)) };
     let (imp, tyg, wher) = input.generics.split_for_impl();
     Ok(quote! {
@@ -311,8 +328,7 @@ fn settings(input: DeriveInput) -> syn::Result<Tokens> {
 
             /// Writes the file; nothing is written in screenshot runs.
             pub fn save(&mut self) {
-                self.store();
-                #held
+                #before
                 if let ::core::result::Result::Err(e) = self.#file.save(#program) {
                     #failed
                 }
