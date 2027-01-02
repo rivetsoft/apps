@@ -61,7 +61,7 @@ rivet-build check all --fast           # every app
 
 It prints one list of findings, each with its file, line and fix: the app's
 `[package.metadata.rivet]`, the format of the files you changed, a changelog fragment when `src/`
-changed, every word in every language, clippy, and `check-app`'s rules ([the steps](cli.md#the-steps-of-rivet-check)).
+changed, every word in every language, clippy, and `check-app`'s rules ([the steps](cli.md#the-steps-of-rivet-build-check)).
 `check-app` reads an app's code
 and files and lists what drifts from the crates and from Rivet's words,
 one line each (`FILE:LINE: RULE: what`), then the fix for each rule:

@@ -110,6 +110,12 @@ command (`OLD_BIN`: `rivetctl`, `rivet`) as a link to the new program where the 
 and never touches a `rivet` that is something else. No pattern of the Release workflow matches
 `rivetctl-v`, and it passes over `rivet-cli-v`. The old releases under those tags stay where they are.
 
+The Linux packages take the new names with the first release under them, when `[rivet]` carries
+`rivet-tui` and `rivet-build` in place of `rivetctl` and `rivet-cli`. Change the names in
+`rivet-desktop`'s and `rivetsoft-desktop`'s depends and in `crates/rivet-computer/image/contents`
+then: until they're changed, the computer image's build stops, since `[rivet]` no longer has a
+package by the old name.
+
 ## Softcore
 
 Softcore goes through the same steps (`bump softcore`, `ship softcore`, `live softcore`), and

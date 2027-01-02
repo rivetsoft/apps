@@ -250,7 +250,7 @@ fn manifest(ws: &Workspace, args: &[String]) -> Result<ExitCode> {
         }
         return Ok(ExitCode::SUCCESS);
     }
-    println!("{:<14} {:<16} {:<16} {:<11} {:<10} {:<9} FOLDER", "APP", "NAME", "PROGRAM", "KIND", "CHANNEL", "VERSION");
+    println!("{:<14} {:<17} {:<17} {:<11} {:<10} {:<9} FOLDER", "APP", "NAME", "PROGRAM", "KIND", "CHANNEL", "VERSION");
     for p in picked {
         let r = &p.meta.release;
         let channel = match (r.channel, r.held) {
@@ -260,7 +260,7 @@ fn manifest(ws: &Workspace, args: &[String]) -> Result<ExitCode> {
             (project::Channel::Stable, _) => "stable",
             (project::Channel::Alpha, _) => "alpha",
         };
-        println!("{:<14} {:<16} {:<16} {:<11} {:<10} {:<9} {}", p.meta.id, p.meta.name, p.meta.program, p.meta.kind.word(), channel, p.version, p.rel);
+        println!("{:<14} {:<17} {:<17} {:<11} {:<10} {:<9} {}", p.meta.id, p.meta.name, p.meta.program, p.meta.kind.word(), channel, p.version, p.rel);
     }
     Ok(ExitCode::SUCCESS)
 }

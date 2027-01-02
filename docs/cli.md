@@ -41,7 +41,7 @@ run in. In a repository of one app, the name is left out.
 | --- | --- |
 | `rivet-build new NAME --line "…" [--kind gui]` | A new app in `apps/` from the shared crates, with its metadata, held back from release. It passes `rivet-build check` as made. Only `gui` has a template so far. |
 | `rivet-build dev [APP] [--release] [-- ARGS]` | `cargo run` for the app's program. |
-| `rivet-build check [APP… \| all] [--fast] [--shots] [--json] [--skip STEP,…] [--base REF] [--strict]` | Everything to run before a push, as one list of findings, each with its file, line and fix ([The steps of `rivet-build check`](#the-steps-of-rivet-check)). `--json` prints the same list as JSON; every run also writes it to `target/rivet-check/findings.json`. |
+| `rivet-build check [APP… \| all] [--fast] [--shots] [--json] [--skip STEP,…] [--base REF] [--strict]` | Everything to run before a push, as one list of findings, each with its file, line and fix ([The steps of `rivet-build check`](#the-steps-of-rivet-build-check)). `--json` prints the same list as JSON; every run also writes it to `target/rivet-check/findings.json`. |
 | `rivet-build shot APP [OUT.png] [VAR=VALUE…] [-- ARGS]` | One picture at 1280x800 with sample data in a throwaway home folder, or with no `OUT.png` the app's README pictures from its scenes. `rivet-build shot readme` makes the main README's. |
 | `rivet-build bundle APP [--format F] [--platform P] [--dry-run]` | A bundle on this computer: an AppImage by default (see [Bundles](#bundles-and-platforms)). |
 | `rivet-build release APP --dry-run` | What releasing the app would do from where it is: its version, last tag, downloads, each step with the command for it, the workspace's targets, and the notes. Changes nothing. |
@@ -157,7 +157,7 @@ drawn by every scene with `styles = "all"` without changing any app's metadata.
 
 The id is lowercase; the program is one the package builds; the icon and desktop file are in
 `data/`; a `gui` app has both; the kind matches what it builds with; tags end in `-v` (or are `v`,
-Rivet Files'); `edge-while-held` is only for a held app; each system dependency is one `rivet
+Rivet Files'); `edge-while-held` is only for a held app; each system dependency is one `rivet-build
 doctor` knows; scenes are `.png`, have `{style}` when they have styles, and only terminal programs
 take arguments; no two apps share a name; and each release target's workflow exists.
 
@@ -207,7 +207,7 @@ The targets are this repository's **internal release targets**: what happens aft
 GitHub release, and only here. Ours are the website's rebuild, Rivet Manager's catalog and
 channels, the Arch repository and its signing, Rivet Files' AUR recipe, and the
 nightly edge builds. They run as they always have (`rivet-build release live`, and the GitHub workflows a
-published release starts); `rivet.toml` names them so `rivet-build release APP --dry-run` and `rivet
+published release starts); `rivet.toml` names them so `rivet-build release APP --dry-run` and `rivet-build
 release targets` can say what will happen. A held app gets none, and one on edge while held gets
 the edge builds only.
 
@@ -248,7 +248,7 @@ Cargo finds each crate by name inside the repository. crates.io can come later; 
 it. Styles for `styles = "all"` come from the `styles` file in the rivet-look checkout Cargo
 fetched.
 
-What works outside the repository today: `rivet-build dev`, `rivet-build check` (the metadata), `rivet
+What works outside the repository today: `rivet-build dev`, `rivet-build check` (the metadata), `rivet-build
 doctor`, `rivet-build manifest`, `rivet-build release --dry-run` and `rivet-build plugin pack`. The rest say they
 need Rivetsoft's workspace for now, until their scripts are in Rust and the crates have tags.
 

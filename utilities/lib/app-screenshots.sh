@@ -96,8 +96,6 @@ e=$(printf '\033')
 p() { printf '%s[1;32mrivet%s[0m@%s[1;34mdemo%s[0m %s[36m~/apps%s[0m %s[1;35m>%s[0m %s' "$e" "$e" "$e" "$e" "$e" "$e" "$e" "$e" "$1"; }
 cd "$REPO"
 printf '\033]0;apps\007'
-p 'rivet-build --version'; echo
-rivet-build --version
 p 'rivet-build manifest'; echo
 rivet-build manifest
 p ''

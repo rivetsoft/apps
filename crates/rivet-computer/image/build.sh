@@ -59,7 +59,8 @@ case "$mode" in
                 echo "RELEASES has no version of $package. Is it in the [rivet] repository?" >&2
                 exit 1
             fi
-            tag=$(. "$apps_sh" && app_select "$package" && printf '%s' "$TAG_PREFIX$version")
+            # A release from before its app was renamed has its tag under the old name.
+            tag=$(. "$apps_sh" && app_select "$package" && { [ "$package" != "$OLD_NAME" ] || TAG_PREFIX=$OLD_NAME-v; } && printf '%s' "$TAG_PREFIX$version")
             bundle=$(. "$apps_sh" && app_select "$package" && printf '%s' "$BUNDLE")
             echo "Building $package $version from $tag"
             src=$work/$package
