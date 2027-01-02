@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.0
+
+- rivetctl is Rivet Manager TUI now (`rivet-tui`), listed right after Rivet Manager, and Rivet CLI is Rivet Build (`rivet-build`), listed under Utilities. An installed rivetctl or Rivet CLI is found under its old name and updates into the new one; `rivetctl` and `rivet` go on running them.
+- **Your comments stay put.** Rivet Manager keeps the comments and blank lines you write in its settings file when it saves. Saving used to throw them out.
+
 ## 0.13.0
 
 - **Plays nice with dnf, apt and pacman.** Rivet Manager asks rpm, dpkg or pacman which apps your system's packages installed, and leaves those to them. When its own copy of an app sits in front of a package's on the Stable channel, it stops updating that copy and says to remove it. On Alpha or Edge, which the packages don't carry, it offers that channel's newer version beside the package.
