@@ -13,6 +13,8 @@ name = "rivet-diskjockey"
 path = "src/main.rs"
 
 [dependencies]
+# The Rivetsoft app layer: its settings in one place each (docs/app-layer.md).
+rivet-app = { path = "../../crates/rivet-app" }
 # The window, --screenshot drawn in memory, and the allocator's setup.
 rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
 # The look: colors, fonts, icons, the toolbar, the sidebar, Preferences.

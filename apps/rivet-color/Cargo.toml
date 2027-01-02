@@ -13,6 +13,8 @@ name = "rivet-color"
 path = "src/main.rs"
 
 [dependencies]
+# The Rivetsoft app layer: its settings in one place each (docs/app-layer.md).
+rivet-app = { path = "../../crates/rivet-app" }
 rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
 rivet-look = { path = "../../crates/rivet-look" }
 # Its tools for AI assistants (`rivet-color mcp`) and the AI Tools page: docs/app-tools.md.
