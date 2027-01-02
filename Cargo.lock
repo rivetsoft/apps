@@ -4220,6 +4220,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "rivet-app"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "rivet-app-macros",
+ "rivet-i18n",
+ "rivet-kit",
+ "rivet-look",
+ "rivet-menu",
+ "rivet-tools",
+ "rivet-xdg",
+]
+
+[[package]]
+name = "rivet-app-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "rivet-archive"
 version = "0.1.0"
 dependencies = [
@@ -4270,6 +4293,7 @@ dependencies = [
  "num-integer",
  "num-rational",
  "num-traits",
+ "rivet-app",
  "rivet-kit",
  "rivet-look",
  "rivet-menu",
@@ -4745,6 +4769,7 @@ dependencies = [
  "eframe",
  "image",
  "kamadak-exif",
+ "rivet-app",
  "rivet-i18n",
  "rivet-kit",
  "rivet-look",
@@ -5096,6 +5121,7 @@ name = "rivet-vice"
 version = "0.5.3"
 dependencies = [
  "eframe",
+ "rivet-app",
  "rivet-archive",
  "rivet-i18n",
  "rivet-kit",

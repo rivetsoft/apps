@@ -15,24 +15,13 @@ const ROOT_DIGITS: u32 = 40;
 const PI: &str = "3.1415926535897932384626433832795028841971";
 const E: &str = "2.7182818284590452353602874713526624977572";
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, rivet_app::Keyed)]
 pub enum Angle {
     #[default]
+    #[key("deg")]
     Degrees,
+    #[key("rad")]
     Radians,
-}
-
-impl Angle {
-    pub fn name(self) -> &'static str {
-        match self {
-            Angle::Degrees => "deg",
-            Angle::Radians => "rad",
-        }
-    }
-
-    pub fn parse(s: &str) -> Option<Angle> {
-        [Angle::Degrees, Angle::Radians].into_iter().find(|a| a.name() == s)
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

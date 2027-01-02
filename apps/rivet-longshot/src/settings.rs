@@ -2,80 +2,37 @@
 //! lines by `rivet_xdg::settings`, so keys this version doesn't know are written back as they
 //! were. Checks (screenshot runs) never save.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 use rivet_look::live::Appearance;
-
-pub const PROGRAM: &str = "rivet-longshot";
 
 /// Blue, the accent before one was picked.
 const ACCENT: [u8; 3] = [0x00, 0x84, 0xb8];
 
 pub static NO_SAVE: AtomicBool = AtomicBool::new(false);
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, rivet_app::Settings)]
+#[settings(program = "rivet-longshot", words, hold = NO_SAVE)]
 pub struct Settings {
+    #[look(accent = ACCENT)]
     pub look: Appearance,
     /// The details panel is open.
+    #[key("details")]
     pub details: bool,
     /// The strip of thumbnails along the bottom is shown.
+    #[key("strip", default = true)]
     pub strip: bool,
     /// Seconds each picture stays up in a slideshow.
+    #[key("slideshow_seconds", default = 5, range = 1..=600)]
     pub slideshow_seconds: u32,
+    #[menubar]
     pub show_menubar: bool,
     /// The keys, with the person's own (`keys.ID=` lines).
+    #[keys(crate::keys::ALL)]
     pub keys: rivet_look::keys::Keymap,
     /// The file as it was read, so keys this version doesn't know are written back unchanged.
-    file: rivet_xdg::settings::Settings,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Settings::from_file(rivet_xdg::settings::Settings::default())
-    }
-}
-
-impl Settings {
-    pub fn load() -> Settings {
-        Settings::from_file(rivet_xdg::settings::Settings::load(PROGRAM))
-    }
-
-    fn from_file(file: rivet_xdg::settings::Settings) -> Settings {
-        let mut look = Appearance::load(&file);
-        if file.get("accent").is_none() {
-            look.accent = ACCENT;
-        }
-        Settings {
-            look,
-            details: file.flag("details", false),
-            strip: file.flag("strip", true),
-            slideshow_seconds: file.value("slideshow_seconds", 5u32).clamp(1, 600),
-            show_menubar: rivet_menu::bar::shown(file.get(rivet_menu::bar::KEY), PROGRAM),
-            keys: rivet_look::keys::Keymap::load(crate::keys::ALL, &file),
-            file,
-        }
-    }
-
-    fn store(&mut self) {
-        self.look.store(&mut self.file);
-        self.file.set("details", self.details);
-        self.file.set("strip", self.strip);
-        self.file.set("slideshow_seconds", self.slideshow_seconds);
-        if self.file.get(rivet_menu::bar::KEY).is_some() || self.show_menubar != rivet_menu::bar::default_for(PROGRAM) {
-            self.file.set(rivet_menu::bar::KEY, self.show_menubar);
-        }
-        self.keys.store(&mut self.file);
-    }
-
-    pub fn save(&mut self) {
-        self.store();
-        if NO_SAVE.load(Ordering::Relaxed) {
-            return;
-        }
-        if let Err(e) = self.file.save(PROGRAM) {
-            eprintln!("{PROGRAM}: {}", crate::t!("error-settings", error = e.to_string()));
-        }
-    }
+    #[file]
+    file: rivet_app::settings::File,
 }
 
 #[cfg(test)]
