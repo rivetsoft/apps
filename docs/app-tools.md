@@ -81,7 +81,7 @@ rivet-tui's own tools are the controller's, so they have no prefix (`list_apps`,
 
 ### Reads, changes and the person's OK
 
-| Effect | Ask before a change on (default) | Ask before a change off |
+| Effect | Ask first on (default) | Ask first off |
 | --- | --- | --- |
 | Reads | Runs | Runs |
 | Reads something private | Asks first | Runs |
@@ -92,7 +92,7 @@ rivet-tui's own tools are the controller's, so they have no prefix (`list_apps`,
 
 Asking goes through the AI program, with MCP's **elicitation** (`elicitation/create`), when the program declared it can ask in `initialize` (`capabilities.elicitation`). The question names the app, the change and its arguments, such as "Let an AI assistant write a note in Rivet Notes?". Accept runs the tool. Decline or cancel leaves things unchanged, and the assistant is told the person said no.
 
-A program that can't ask gets a refusal saying so. For a change, the person can turn off Ask before a change. For a tool that destroys something, they make the change in the app itself.
+A program that can't ask gets a refusal saying so. For a change or a private read, the person can turn off Ask first. For a tool that destroys something, they make the change in the app itself.
 
 **Controllers ask once.** rivet-tui does the asking itself, with its own client, before it runs the app's server. It then runs the server with `RIVET_TOOLS_ASKED=1`, so the app doesn't ask a second time.
 
@@ -100,13 +100,13 @@ A Rivet's computer is the Rivet's own container, and the person decides which to
 
 Elicitation is the standard way for a tool server to ask the person through the program the person is using. rivet-integrations' ask before a change, where Riveting's window asks over a socket, is the right shape for Riveting's own Rivets. Phase 2 connects the two (see Riveting below).
 
-rivet-tui's own tools that change the computer (install, update, pin, remove, and the plugin tools) keep their `confirm: true` dry-run first. `confirm` is the assistant's own word, though, and an assistant can be talked into giving it by a page or a file it read. So a call with `confirm: true` also asks the person through elicitation when the assistant's program supports it, under the same switches as an app's tools: a change asks while Ask before a change is on in Rivet Manager's AI Tools, and a tool that destroys (remove_app, remove_plugin) always asks. With a program that can't ask, `confirm: true` alone goes ahead, as it always has.
+rivet-tui's own tools that change the computer (install, update, pin, remove, and the plugin tools) keep their `confirm: true` dry-run first. `confirm` is the assistant's own word, though, and an assistant can be talked into giving it by a page or a file it read. So a call with `confirm: true` also asks the person through elicitation when the assistant's program supports it, under the same switches as an app's tools: a change asks while Ask first is on in Rivet Manager's AI Tools, and a tool that destroys (remove_app, remove_plugin) always asks. With a program that can't ask, `confirm: true` alone goes ahead, as it always has.
 
 ### The AI Tools page
 
 `rivet_look::prefs::tools(ui, app, id, &tools, &mut switches)` draws the whole page from the declarations, so an app writes no interface of its own:
 
-- **Access**: Let AI tools use *App* (the main switch), and Ask before a change.
+- **Access**: Let AI tools use *App* (the main switch), and Ask first.
 - **Tools**: one row per tool, showing its title, the first sentence of its description, a tag (Reads, Asks first or Changes, Always asks), and its own switch. A tool that destroys something can still be turned off, but it can never skip the ask.
 
 The page sits before Keyboard in Notes, Files, Calendar, Edit, Bookmarks and Mail. Rivet Manager's Settings shows it for rivet-tui's own tools, which are declared in `rivet_install::tools` so that Manager and rivet-tui list them from one place.

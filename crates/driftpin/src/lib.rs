@@ -80,10 +80,10 @@ pub enum Effect {
     /// Only reads: it changes nothing anywhere.
     Reads,
     /// Only reads, but what it reads can hold something private (a terminal's output, the
-    /// clipboard). Asks first while Ask before a change is on.
+    /// clipboard). Asks first while Ask first is on.
     ReadsPrivate,
     /// Makes or changes something that can be changed back (a new note, a moved file). Asks
-    /// first while Ask before a change is on.
+    /// first while Ask first is on.
     Changes,
     /// Loses or sends something that can't be taken back (replaces a file's text, trashes,
     /// sends a message). Always asks first.
