@@ -1,9 +1,9 @@
 //! The tray in the panel (apps' icons, in their colours or recoloured to the panel's) and the
 //! menu an icon opens (its app's own rows, submenus opened in place).
 
+use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
-use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
 use rivet_look::theme::r_sm;
 

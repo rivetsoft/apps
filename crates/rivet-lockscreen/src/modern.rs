@@ -9,8 +9,8 @@ use rivet_look::a11y::{Access, Role};
 use rivet_look::fonts::ui_font;
 
 use crate::face::{Kit, LockAct, Track, View, fit, glyph, split_time, time_part};
-use rivet_look::ink;
 use rivet_i18n::t;
+use rivet_look::ink;
 
 /// How see-through cards are, as the shell's widgets.
 const CARD: f32 = 0.86;

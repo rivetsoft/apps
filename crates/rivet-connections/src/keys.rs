@@ -55,12 +55,7 @@ pub fn list() -> Vec<SshKey> {
 /// The private keys in a folder, sorted by name.
 pub fn list_in(dir: &Path, agent: &[String]) -> Vec<SshKey> {
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
-    let mut keys: Vec<SshKey> = rd
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.is_file() && p.extension().is_none_or(|x| x != "pub"))
-        .filter_map(|p| read_key(&p, agent))
-        .collect();
+    let mut keys: Vec<SshKey> = rd.flatten().map(|e| e.path()).filter(|p| p.is_file() && p.extension().is_none_or(|x| x != "pub")).filter_map(|p| read_key(&p, agent)).collect();
     keys.sort_by(|a, b| a.name.cmp(&b.name));
     keys
 }
@@ -73,17 +68,7 @@ fn read_key(path: &Path, agent: &[String]) -> Option<SshKey> {
     }
     let pub_path = PathBuf::from(format!("{}.pub", path.display()));
     let public = std::fs::read_to_string(&pub_path).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-    let mut key = SshKey {
-        path: path.to_path_buf(),
-        name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-        kind: String::new(),
-        bits: 0,
-        comment: String::new(),
-        fingerprint: String::new(),
-        public: public.clone(),
-        passphrase: has_passphrase(&text),
-        in_agent: false,
-    };
+    let mut key = SshKey { path: path.to_path_buf(), name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), kind: String::new(), bits: 0, comment: String::new(), fingerprint: String::new(), public: public.clone(), passphrase: has_passphrase(&text), in_agent: false };
     // The comment and type are in the public key line: "ssh-ed25519 AAAA… me@host".
     if let Some(p) = &public {
         let mut parts = p.splitn(3, ' ');

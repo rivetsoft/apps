@@ -299,14 +299,7 @@ pub fn parse(json: &str, host: (&str, &str), icon: &dyn Fn(&IconRef) -> Option<A
         }
         apps.push(e);
     }
-    Ok(Catalog {
-        schema,
-        generated: text(&v, "generated"),
-        commit: text(&v, "commit"),
-        needs_client: needs(v.get("min_client"), host.0, host.1),
-        apps,
-        icons,
-    })
+    Ok(Catalog { schema, generated: text(&v, "generated"), commit: text(&v, "commit"), needs_client: needs(v.get("min_client"), host.0, host.1), apps, icons })
 }
 
 /// A built-in icon by its file name.
@@ -421,9 +414,7 @@ pub fn known() -> Vec<Entry> {
 pub fn tag_version(prefix: &str, tag: &str) -> Option<Version> {
     let rest = tag.strip_prefix(prefix)?;
     // `v` (Rivet Files) mustn't take `rivet-notes-v…`: the rest has to start with a digit.
-    rest.starts_with(|c: char| c.is_ascii_digit())
-        .then(|| Version::parse(rest))
-        .flatten()
+    rest.starts_with(|c: char| c.is_ascii_digit()).then(|| Version::parse(rest)).flatten()
 }
 
 /// Where this app's package is in a checkout of rivetsoft/apps.
@@ -471,10 +462,7 @@ fn archive_on<'a>(e: &Entry, r: &'a Release, os: &str) -> Option<(&'a Asset, Opt
     let version = r.tag.strip_prefix(&e.tag_prefix)?;
     let name = format!("{}-{version}{}", e.dist, archive_tail(os));
     let a = r.assets.iter().find(|a| a.name == name)?;
-    let sum = r
-        .assets
-        .iter()
-        .find(|s| s.name == format!("{}.sha256", a.name));
+    let sum = r.assets.iter().find(|s| s.name == format!("{}.sha256", a.name));
     Some((a, sum))
 }
 
@@ -504,30 +492,19 @@ fn edge_archive<'a>(e: &Entry, r: &'a Release, os: &str) -> Option<(&'a Asset, O
             v.edge().is_some().then_some((a, v))
         })
         .max_by(|x, y| x.1.cmp(&y.1))?;
-    let sum = r
-        .assets
-        .iter()
-        .find(|s| s.name == format!("{}.sha256", a.name));
+    let sum = r.assets.iter().find(|s| s.name == format!("{}.sha256", a.name));
     Some((a, sum, v))
 }
 
 /// The version of this entry a release holds: from its tag, or an edge build's from its archive.
 pub fn release_version(e: &Entry, r: &Release) -> Option<Version> {
-    if r.tag == edge_tag(e) {
-        edge_archive(e, r, os()).map(|(_, _, v)| v)
-    } else {
-        tag_version(&e.tag_prefix, &r.tag)
-    }
+    if r.tag == edge_tag(e) { edge_archive(e, r, os()).map(|(_, _, v)| v) } else { tag_version(&e.tag_prefix, &r.tag) }
 }
 
 /// What this entry's channel offers. Stable: the newest full release, or the newest alpha of an
 /// app with no full release yet. Pre: the newest release. Edge: the edge build, or the newest
 /// release of an app that has no edge build.
-pub fn latest<'a>(
-    e: &Entry,
-    releases: &'a [Release],
-    channel: Channel,
-) -> Option<(&'a Release, Version)> {
+pub fn latest<'a>(e: &Entry, releases: &'a [Release], channel: Channel) -> Option<(&'a Release, Version)> {
     if channel == Channel::Edge
         && let Some(r) = releases.iter().find(|r| r.tag == edge_tag(e))
         && let Some(v) = release_version(e, r)
@@ -535,22 +512,9 @@ pub fn latest<'a>(
         return Some((r, v));
     }
     let pre = channel != Channel::Stable;
-    let mine: Vec<(&'a Release, Version)> = releases
-        .iter()
-        .filter_map(|r| Some((r, tag_version(&e.tag_prefix, &r.tag)?)))
-        .filter(|(r, v)| archive(e, r).is_some() && !e.yanked.contains(v))
-        .collect();
-    let newest = |stable_only: bool| {
-        mine.iter()
-            .filter(|(r, _)| !(stable_only && r.prerelease))
-            .max_by(|a, b| a.1.cmp(&b.1))
-            .cloned()
-    };
-    if pre {
-        newest(false)
-    } else {
-        newest(true).or_else(|| newest(false))
-    }
+    let mine: Vec<(&'a Release, Version)> = releases.iter().filter_map(|r| Some((r, tag_version(&e.tag_prefix, &r.tag)?))).filter(|(r, v)| archive(e, r).is_some() && !e.yanked.contains(v)).collect();
+    let newest = |stable_only: bool| mine.iter().filter(|(r, _)| !(stable_only && r.prerelease)).max_by(|a, b| a.1.cmp(&b.1)).cloned();
+    if pre { newest(false) } else { newest(true).or_else(|| newest(false)) }
 }
 
 /// "Rivet Clock" from "rivet-clock" (when its release has no better name).
@@ -559,9 +523,7 @@ fn title_from(stem: &str) -> String {
         .filter(|w| !w.is_empty())
         .map(|w| {
             let mut c = w.chars();
-            c.next()
-                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
-                .unwrap_or_default()
+            c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
         })
         .collect::<Vec<_>>()
         .join(" ")
@@ -587,14 +549,7 @@ pub fn discovered(releases: &[Release], held: bool) -> Vec<Entry> {
             continue;
         }
         // The release's name without its version: "Rivet Clock 0.1.0" → "Rivet Clock".
-        let title = r
-            .name
-            .trim()
-            .strip_suffix(&v.to_string())
-            .map(str::trim)
-            .filter(|t| !t.is_empty())
-            .map(String::from)
-            .unwrap_or_else(|| title_from(stem));
+        let title = r.name.trim().strip_suffix(&v.to_string()).map(str::trim).filter(|t| !t.is_empty()).map(String::from).unwrap_or_else(|| title_from(stem));
         let mut e = Entry::bare(stem, title, prefix);
         // No catalog vouches for it, so a signature has to: anyone who can make a release
         // could otherwise make an app.
@@ -616,48 +571,24 @@ mod tests {
     fn tags_belong_to_their_app() {
         assert_eq!(tag_version("v", "v0.7.0"), Version::parse("0.7.0"));
         assert_eq!(tag_version("v", "rivet-notes-v0.2.0"), None);
-        assert_eq!(
-            tag_version("rivet-notes-v", "rivet-notes-v0.2.0"),
-            Version::parse("0.2.0")
-        );
+        assert_eq!(tag_version("rivet-notes-v", "rivet-notes-v0.2.0"), Version::parse("0.2.0"));
         assert_eq!(tag_version("rivet-notes-v", "rivet-notes-vx"), None);
     }
 
     #[test]
     fn latest_is_the_newest_installable() {
-        let list = parse(include_str!(
-            "../../../apps/rivet-manager/data/demo-releases.json"
-        ))
-        .unwrap();
+        let list = parse(include_str!("../../../apps/rivet-manager/data/demo-releases.json")).unwrap();
         let k = known();
         let files = k.iter().find(|e| e.id == "files").unwrap();
         let (r, v) = latest(files, &list, Channel::Stable).unwrap();
-        assert_eq!(
-            (r.tag.as_str(), v.to_string()),
-            ("v0.14.1", "0.14.1".to_string())
-        );
+        assert_eq!((r.tag.as_str(), v.to_string()), ("v0.14.1", "0.14.1".to_string()));
         let shell = k.iter().find(|e| e.id == "shell").unwrap();
         let unreleased: Vec<Release> = list.iter().filter(|r| !r.tag.starts_with("rivet-shell-v")).cloned().collect();
         assert!(latest(shell, &unreleased, Channel::Stable).is_none());
     }
 
     fn release(tag: &str, pre: bool, assets: &[&str]) -> Release {
-        Release {
-            tag: tag.into(),
-            name: tag.into(),
-            prerelease: pre,
-            published: "2026-11-27T00:00:00Z".into(),
-            url: String::new(),
-            notes: String::new(),
-            assets: assets
-                .iter()
-                .map(|n| Asset {
-                    name: n.replace("ARCH", arch()),
-                    url: format!("https://example.com/{n}"),
-                    size: 10,
-                })
-                .collect(),
-        }
+        Release { tag: tag.into(), name: tag.into(), prerelease: pre, published: "2026-11-27T00:00:00Z".into(), url: String::new(), notes: String::new(), assets: assets.iter().map(|n| Asset { name: n.replace("ARCH", arch()), url: format!("https://example.com/{n}"), size: 10 }).collect() }
     }
 
     fn entry_of(id: &str) -> Entry {
@@ -668,32 +599,20 @@ mod tests {
     fn tags_of_every_kind() {
         // Rivet Files' plain tags never take another app's, nor a word after the v.
         assert_eq!(tag_version("v", "v0.11.0"), Version::parse("0.11.0"));
-        assert_eq!(
-            tag_version("v", "v1.0.0-rc.1"),
-            Version::parse("1.0.0-rc.1")
-        );
+        assert_eq!(tag_version("v", "v1.0.0-rc.1"), Version::parse("1.0.0-rc.1"));
         assert_eq!(tag_version("v", "rivet-welcome-v0.4.0"), None);
         assert_eq!(tag_version("v", "vnext"), None);
         // An app's prefix doesn't take a longer app's name that starts the same way.
         assert_eq!(tag_version("rivet-edit-v", "rivet-editor-v1.0.0"), None);
-        assert_eq!(
-            tag_version("rivet-fetch-v", "rivet-fetch-v0.1.0"),
-            Version::parse("0.1.0")
-        );
+        assert_eq!(tag_version("rivet-fetch-v", "rivet-fetch-v0.1.0"), Version::parse("0.1.0"));
         assert_eq!(tag_version("rivet-notes-v", "rivet-notes-v"), None);
-        assert_eq!(
-            tag_version("rivet-notes-v", "rivet-notes-v0.4"),
-            Version::parse("0.4.0")
-        );
+        assert_eq!(tag_version("rivet-notes-v", "rivet-notes-v0.4"), Version::parse("0.4.0"));
     }
 
     #[test]
     fn a_yanked_version_is_never_offered() {
         let mut notes = entry_of("notes");
-        let list = vec![
-            release("rivet-notes-v0.4.1", false, &["rivet-notes-0.4.1-ARCH-linux.tar.gz"]),
-            release("rivet-notes-v0.4.2", false, &["rivet-notes-0.4.2-ARCH-linux.tar.gz"]),
-        ];
+        let list = vec![release("rivet-notes-v0.4.1", false, &["rivet-notes-0.4.1-ARCH-linux.tar.gz"]), release("rivet-notes-v0.4.2", false, &["rivet-notes-0.4.2-ARCH-linux.tar.gz"])];
         notes.yanked = vec![Version::parse("0.4.2").unwrap()];
         for c in Channel::ALL {
             assert_eq!(latest(&notes, &list, c).unwrap().0.tag, "rivet-notes-v0.4.1");
@@ -715,32 +634,15 @@ mod tests {
     #[test]
     fn archives_are_matched_by_exact_name() {
         let notes = entry_of("notes");
-        let r = release(
-            "rivet-notes-v0.4.2",
-            false,
-            &[
-                "rivet-notes-0.4.2-ARCH-linux.tar.gz",
-                "rivet-notes-0.4.2-ARCH-linux.tar.gz.sha256",
-                "Rivet_Notes-0.4.2-ARCH.AppImage",
-            ],
-        );
+        let r = release("rivet-notes-v0.4.2", false, &["rivet-notes-0.4.2-ARCH-linux.tar.gz", "rivet-notes-0.4.2-ARCH-linux.tar.gz.sha256", "Rivet_Notes-0.4.2-ARCH.AppImage"]);
         let (a, sum) = archive(&notes, &r).unwrap();
         assert_eq!(a.name, format!("rivet-notes-0.4.2-{}-linux.tar.gz", arch()));
         assert_eq!(sum.unwrap().name, format!("{}.sha256", a.name));
         // No checksum published: found, with nothing to check it against.
-        let r = release(
-            "rivet-notes-v0.4.2",
-            false,
-            &["rivet-notes-0.4.2-ARCH-linux.tar.gz"],
-        );
+        let r = release("rivet-notes-v0.4.2", false, &["rivet-notes-0.4.2-ARCH-linux.tar.gz"]);
         assert!(archive(&notes, &r).unwrap().1.is_none());
         // Another app's archive, another version's, or another computer's is never taken.
-        for wrong in [
-            "rivet-edit-0.4.2-ARCH-linux.tar.gz",
-            "rivet-notes-0.4.1-ARCH-linux.tar.gz",
-            "rivet-notes-0.4.2-sparc-linux.tar.gz",
-            "rivet-notes-0.4.2-ARCH-linux.tar.xz",
-        ] {
+        for wrong in ["rivet-edit-0.4.2-ARCH-linux.tar.gz", "rivet-notes-0.4.1-ARCH-linux.tar.gz", "rivet-notes-0.4.2-sparc-linux.tar.gz", "rivet-notes-0.4.2-ARCH-linux.tar.xz"] {
             let r = release("rivet-notes-v0.4.2", false, &[wrong]);
             assert!(archive(&notes, &r).is_none(), "{wrong}");
         }
@@ -770,31 +672,11 @@ mod tests {
         let ftp = entry_of("ftp");
         let manager = entry_of("manager");
         let list = vec![
-            release(
-                "rivet-manager-v0.5.0-beta.1",
-                true,
-                &["rivet-manager-0.5.0-beta.1-ARCH-linux.tar.gz"],
-            ),
-            release(
-                "rivet-manager-v0.4.0",
-                false,
-                &["rivet-manager-0.4.0-ARCH-linux.tar.gz"],
-            ),
-            release(
-                "rivet-manager-v0.3.1",
-                true,
-                &["rivet-manager-0.3.1-ARCH-linux.tar.gz"],
-            ),
-            release(
-                "rivet-ftp-v0.4.2",
-                true,
-                &["rivet-ftp-0.4.2-ARCH-linux.tar.gz"],
-            ),
-            release(
-                "rivet-ftp-v0.4.1",
-                true,
-                &["rivet-ftp-0.4.1-ARCH-linux.tar.gz"],
-            ),
+            release("rivet-manager-v0.5.0-beta.1", true, &["rivet-manager-0.5.0-beta.1-ARCH-linux.tar.gz"]),
+            release("rivet-manager-v0.4.0", false, &["rivet-manager-0.4.0-ARCH-linux.tar.gz"]),
+            release("rivet-manager-v0.3.1", true, &["rivet-manager-0.3.1-ARCH-linux.tar.gz"]),
+            release("rivet-ftp-v0.4.2", true, &["rivet-ftp-0.4.2-ARCH-linux.tar.gz"]),
+            release("rivet-ftp-v0.4.1", true, &["rivet-ftp-0.4.1-ARCH-linux.tar.gz"]),
             // Newest, but its archive isn't up yet: not offered.
             release("rivet-ftp-v0.5.0", true, &[]),
         ];
@@ -841,43 +723,20 @@ mod tests {
                     "rivet-notes-0.9.0-ARCH-linux.tar.gz",
                 ],
             ),
-            release(
-                "rivet-notes-v0.4.0",
-                false,
-                &["rivet-notes-0.4.0-ARCH-linux.tar.gz"],
-            ),
-            release(
-                "rivet-files-edge",
-                true,
-                &["rivet-files-0.11.1-edge.20261127.g3333333-ARCH-linux.tar.gz"],
-            ),
+            release("rivet-notes-v0.4.0", false, &["rivet-notes-0.4.0-ARCH-linux.tar.gz"]),
+            release("rivet-files-edge", true, &["rivet-files-0.11.1-edge.20261127.g3333333-ARCH-linux.tar.gz"]),
             release("v0.11.0", false, &["rivet-files-0.11.0-ARCH-linux.tar.gz"]),
         ];
         let v = |e: &Entry, c| latest(e, &list, c).map(|(_, v)| v.to_string());
-        assert_eq!(
-            v(&notes, Channel::Edge).as_deref(),
-            Some("0.4.1-edge.20261127.g2222222")
-        );
+        assert_eq!(v(&notes, Channel::Edge).as_deref(), Some("0.4.1-edge.20261127.g2222222"));
         assert_eq!(v(&notes, Channel::Stable).as_deref(), Some("0.4.0"));
         assert_eq!(v(&notes, Channel::Pre).as_deref(), Some("0.4.0"));
-        assert_eq!(
-            v(&files, Channel::Edge).as_deref(),
-            Some("0.11.1-edge.20261127.g3333333")
-        );
+        assert_eq!(v(&files, Channel::Edge).as_deref(), Some("0.11.1-edge.20261127.g3333333"));
         let (a, sum) = archive(&notes, &list[0]).unwrap();
-        assert_eq!(
-            a.name,
-            format!(
-                "rivet-notes-0.4.1-edge.20261127.g2222222-{}-linux.tar.gz",
-                arch()
-            )
-        );
+        assert_eq!(a.name, format!("rivet-notes-0.4.1-edge.20261127.g2222222-{}-linux.tar.gz", arch()));
         assert!(sum.is_some());
         // An edge release is never taken for an app of its own.
-        assert_eq!(
-            with_discovered(&list).len(),
-            known().iter().filter(|e| !e.held && !e.system).count()
-        );
+        assert_eq!(with_discovered(&list).len(), known().iter().filter(|e| !e.held && !e.system).count());
     }
 
     /// Every app utilities/rivet-dev releases is listed here by name, under the tag, archive and
@@ -885,138 +744,60 @@ mod tests {
     #[test]
     fn every_released_app_is_known() {
         let script = include_str!("../../../utilities/lib/apps.sh");
-        let line = script
-            .lines()
-            .find_map(|l| l.strip_prefix("ALL_APPS="))
-            .expect("ALL_APPS in apps.sh");
+        let line = script.lines().find_map(|l| l.strip_prefix("ALL_APPS=")).expect("ALL_APPS in apps.sh");
         let k = known();
         for id in line.trim_matches('"').split_whitespace() {
-            let e = k
-                .iter()
-                .find(|e| e.id == id)
-                .unwrap_or_else(|| panic!("{id} is released but Rivet Manager doesn't list it"));
+            let e = k.iter().find(|e| e.id == id).unwrap_or_else(|| panic!("{id} is released but Rivet Manager doesn't list it"));
             let (prefix, bin, dist) = match id {
-                "files" => (
-                    "v".to_string(),
-                    "rivet-files".to_string(),
-                    "rivet-files".to_string(),
-                ),
-                "fetch" => (
-                    "rivet-fetch-v".to_string(),
-                    "rivetfetch".to_string(),
-                    "rivet-fetch".to_string(),
-                ),
-                "rivetctl" => (
-                    "rivetctl-v".to_string(),
-                    "rivetctl".to_string(),
-                    "rivetctl".to_string(),
-                ),
-                "gaugectl" => (
-                    "gaugectl-v".to_string(),
-                    "gaugectl".to_string(),
-                    "gaugectl".to_string(),
-                ),
-                "cli" => (
-                    "rivet-cli-v".to_string(),
-                    "rivet".to_string(),
-                    "rivet-cli".to_string(),
-                ),
-                "riveting" => (
-                    "riveting-v".to_string(),
-                    "riveting".to_string(),
-                    "riveting".to_string(),
-                ),
-                "softcore" => (
-                    "softcore-v".to_string(),
-                    "softcore".to_string(),
-                    "softcore".to_string(),
-                ),
-                _ => (
-                    format!("rivet-{id}-v"),
-                    format!("rivet-{id}"),
-                    format!("rivet-{id}"),
-                ),
+                "files" => ("v".to_string(), "rivet-files".to_string(), "rivet-files".to_string()),
+                "fetch" => ("rivet-fetch-v".to_string(), "rivetfetch".to_string(), "rivet-fetch".to_string()),
+                "rivetctl" => ("rivetctl-v".to_string(), "rivetctl".to_string(), "rivetctl".to_string()),
+                "gaugectl" => ("gaugectl-v".to_string(), "gaugectl".to_string(), "gaugectl".to_string()),
+                "cli" => ("rivet-cli-v".to_string(), "rivet".to_string(), "rivet-cli".to_string()),
+                "riveting" => ("riveting-v".to_string(), "riveting".to_string(), "riveting".to_string()),
+                "softcore" => ("softcore-v".to_string(), "softcore".to_string(), "softcore".to_string()),
+                _ => (format!("rivet-{id}-v"), format!("rivet-{id}"), format!("rivet-{id}")),
             };
-            assert_eq!(
-                (e.tag_prefix.as_str(), e.bin.as_str(), e.dist.as_str()),
-                (prefix.as_str(), bin.as_str(), dist.as_str()),
-                "{id}"
-            );
+            assert_eq!((e.tag_prefix.as_str(), e.bin.as_str(), e.dist.as_str()), (prefix.as_str(), bin.as_str(), dist.as_str()), "{id}");
         }
         // And nothing else is listed.
         assert_eq!(k.len(), line.trim_matches('"').split_whitespace().count());
         // Held apps (HOLD=1 on their line in apps.sh) are the ones held here.
-        let held: Vec<&str> = script
-            .lines()
-            .filter(|l| l.contains("HOLD=1"))
-            .filter_map(|l| l.split("APP_ID=").nth(1)?.split_whitespace().next())
-            .collect();
+        let held: Vec<&str> = script.lines().filter(|l| l.contains("HOLD=1")).filter_map(|l| l.split("APP_ID=").nth(1)?.split_whitespace().next()).collect();
         for e in &k {
             assert_eq!(e.held, held.contains(&e.id.as_str()), "{} held", e.id);
         }
         // And the held apps whose edge builds still go out (EDGE_WHILE_HELD=1) are those here.
-        let edge: Vec<&str> = script
-            .lines()
-            .filter(|l| l.contains("EDGE_WHILE_HELD=1") && l.contains("APP_ID="))
-            .filter_map(|l| l.split("APP_ID=").nth(1)?.split_whitespace().next())
-            .collect();
+        let edge: Vec<&str> = script.lines().filter(|l| l.contains("EDGE_WHILE_HELD=1") && l.contains("APP_ID=")).filter_map(|l| l.split("APP_ID=").nth(1)?.split_whitespace().next()).collect();
         for e in &k {
-            assert_eq!(
-                e.edge_while_held,
-                edge.contains(&e.id.as_str()),
-                "{} edge while held",
-                e.id
-            );
+            assert_eq!(e.edge_while_held, edge.contains(&e.id.as_str()), "{} edge while held", e.id);
             assert!(e.held || !e.edge_while_held, "{} isn't held", e.id);
         }
         assert!(with_discovered(&[]).iter().all(|e| !e.held));
         // And the apps installed for everyone (SYSTEM=1) are those here, never offered.
-        let system: Vec<&str> = script
-            .lines()
-            .filter(|l| l.contains("SYSTEM=1") && l.contains("APP_ID="))
-            .filter_map(|l| l.split("APP_ID=").nth(1)?.split_whitespace().next())
-            .collect();
+        let system: Vec<&str> = script.lines().filter(|l| l.contains("SYSTEM=1") && l.contains("APP_ID=")).filter_map(|l| l.split("APP_ID=").nth(1)?.split_whitespace().next()).collect();
         for e in &k {
-            assert_eq!(
-                e.system,
-                system.contains(&e.id.as_str()),
-                "{} installed for everyone",
-                e.id
-            );
+            assert_eq!(e.system, system.contains(&e.id.as_str()), "{} installed for everyone", e.id);
         }
         assert!(with_discovered(&[]).iter().all(|e| !e.system));
     }
 
     #[test]
     fn new_apps_are_found() {
-        let mut list = parse(include_str!(
-            "../../../apps/rivet-manager/data/demo-releases.json"
-        ))
-        .unwrap();
+        let mut list = parse(include_str!("../../../apps/rivet-manager/data/demo-releases.json")).unwrap();
         let mut r = list[1].clone();
         r.tag = "rivet-clock-v0.1.0".into();
         r.name = "Rivet Clock 0.1.0".into();
-        r.assets = vec![Asset {
-            name: format!("rivet-clock-0.1.0-{}-linux.tar.gz", arch()),
-            url: "u".into(),
-            size: 1,
-        }];
+        r.assets = vec![Asset { name: format!("rivet-clock-0.1.0-{}-linux.tar.gz", arch()), url: "u".into(), size: 1 }];
         list.push(r.clone());
         // Without an archive for this computer it isn't offered.
         let mut other = r.clone();
         other.tag = "rivet-paint-v0.1.0".into();
-        other.assets = vec![Asset {
-            name: "rivet-paint-0.1.0-sparc-linux.tar.gz".into(),
-            url: "u".into(),
-            size: 1,
-        }];
+        other.assets = vec![Asset { name: "rivet-paint-0.1.0-sparc-linux.tar.gz".into(), url: "u".into(), size: 1 }];
         list.push(other);
         let all = with_discovered(&list);
         let clock = all.iter().find(|e| e.id == "rivet-clock").unwrap();
-        assert_eq!(
-            (clock.title.as_str(), clock.bin.as_str()),
-            ("Rivet Clock", "rivet-clock")
-        );
+        assert_eq!((clock.title.as_str(), clock.bin.as_str()), ("Rivet Clock", "rivet-clock"));
         assert!(all.iter().all(|e| e.id != "rivet-paint"));
         assert_eq!(all.iter().filter(|e| e.id == "notes").count(), 1);
         assert_eq!(title_from("rivet-big-clock"), "Rivet Big Clock");
@@ -1041,27 +822,13 @@ mod tests {
         let order: Vec<String> = known().into_iter().map(|e| e.id).collect();
         let shell = order.iter().position(|i| i == "shell").unwrap();
         assert_eq!(order[shell + 1], "softcore");
-        let list = vec![
-            release(
-                "softcore-v0.1.0",
-                true,
-                &[
-                    "softcore-0.1.0-ARCH-linux.tar.gz",
-                    "softcore-0.1.0-ARCH-linux.tar.gz.sha256",
-                ],
-            ),
-            release("softcore-v0.2.0", true, &[]),
-        ];
+        let list = vec![release("softcore-v0.1.0", true, &["softcore-0.1.0-ARCH-linux.tar.gz", "softcore-0.1.0-ARCH-linux.tar.gz.sha256"]), release("softcore-v0.2.0", true, &[])];
         let (a, sum) = archive(&sc, &list[0]).unwrap();
         assert_eq!(a.name, format!("softcore-0.1.0-{}-linux.tar.gz", arch()));
         assert!(sum.is_some());
         // Only pre-releases so far: every channel offers the newest one with a download.
         for c in Channel::ALL {
-            assert_eq!(
-                latest(&sc, &list, c).map(|(_, v)| v.to_string()).as_deref(),
-                Some("0.1.0"),
-                "{c:?}"
-            );
+            assert_eq!(latest(&sc, &list, c).map(|(_, v)| v.to_string()).as_deref(), Some("0.1.0"), "{c:?}");
         }
         // Its tags are its own, and never found again as a new app.
         assert_eq!(tag_version("softcore-v", "rivet-shell-v0.1.0"), None);

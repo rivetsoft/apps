@@ -5,7 +5,6 @@
 // Parts of a profile Softcore doesn't use yet are read too, and checked by the tests.
 #![cfg_attr(not(test), allow(dead_code))]
 
-
 /// One channel's tone curve: from 0 to 1 of signal to 0 to 1 of light.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Curve {

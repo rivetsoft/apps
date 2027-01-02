@@ -60,7 +60,16 @@ fn demo() -> Vec<Output> {
         })
     };
     let modes = |w, h, rates: &[u32]| rates.iter().map(|&mhz| Mode { w, h, mhz }).collect::<Vec<_>>();
-    let out = |name: &str, what: &str, modes: Vec<Mode>, scale: f32, x: i32, on: bool| Output { name: name.into(), what: what.into(), preferred: modes[0], vrr_supported: name == "DP-1", color: color(name), gamma_by: None, now: Display { name: name.into(), on, mode: Some(modes[0]), scale, pos: (x, 0), rotate: 0, flip: false, vrr: false, vrr_full: false, hdr: None, sdr_white: None, icc: None }, modes };
+    let out = |name: &str, what: &str, modes: Vec<Mode>, scale: f32, x: i32, on: bool| Output {
+        name: name.into(),
+        what: what.into(),
+        preferred: modes[0],
+        vrr_supported: name == "DP-1",
+        color: color(name),
+        gamma_by: None,
+        now: Display { name: name.into(), on, mode: Some(modes[0]), scale, pos: (x, 0), rotate: 0, flip: false, vrr: false, vrr_full: false, hdr: None, sdr_white: None, icc: None },
+        modes,
+    };
     let mut a = modes(2560, 1440, &[143973, 119998, 59951]);
     a.extend(modes(1920, 1080, &[120000, 60000]));
     vec![out("DP-1", "Dell Inc. AW2725DM", a, 1.0, 0, true), out("DP-2", "LG Electronics LG ULTRAFINE", modes(3840, 2160, &[59996, 30000]), 1.25, 2560, true), out("eDP-1", "BOE 0x0A59", modes(1920, 1200, &[60003, 48003]), 1.0, 5632, false)]
@@ -310,37 +319,52 @@ impl SettingsApp {
                 let mut sizes: Vec<(u32, u32)> = o.modes.iter().map(|m| (m.w, m.h)).collect();
                 sizes.sort_by_key(|s| std::cmp::Reverse((s.0 * s.1, s.0)));
                 sizes.dedup();
-                egui::ComboBox::from_id_salt("display-res").selected_text(format!("{} × {}", mode.w, mode.h)).width(170.0).show_ui(ui, |ui| {
-                    for (w, h) in sizes {
-                        let own = if (w, h) == (o.preferred.w, o.preferred.h) { t!("set-displays-its-own") } else { "" };
-                        if ui.selectable_label((w, h) == (mode.w, mode.h), format!("{w} × {h}{own}")).clicked() && (w, h) != (mode.w, mode.h) {
-                            // The fastest rate it has at that size.
-                            d.mode = o.modes.iter().copied().filter(|m| (m.w, m.h) == (w, h)).max_by_key(|m| m.mhz);
+                egui::ComboBox::from_id_salt("display-res")
+                    .selected_text(format!("{} × {}", mode.w, mode.h))
+                    .width(170.0)
+                    .show_ui(ui, |ui| {
+                        for (w, h) in sizes {
+                            let own = if (w, h) == (o.preferred.w, o.preferred.h) { t!("set-displays-its-own") } else { "" };
+                            if ui.selectable_label((w, h) == (mode.w, mode.h), format!("{w} × {h}{own}")).clicked() && (w, h) != (mode.w, mode.h) {
+                                // The fastest rate it has at that size.
+                                d.mode = o.modes.iter().copied().filter(|m| (m.w, m.h) == (w, h)).max_by_key(|m| m.mhz);
+                            }
                         }
-                    }
-                }).response.accessible_name(t!("set-displays-resolution"));
+                    })
+                    .response
+                    .accessible_name(t!("set-displays-resolution"));
                 ui.end_row();
                 ui.label(t!("set-displays-refresh-rate"));
                 let mut rates: Vec<Mode> = o.modes.iter().copied().filter(|m| (m.w, m.h) == (mode.w, mode.h)).collect();
                 rates.sort_by_key(|m| std::cmp::Reverse(m.mhz));
                 rates.dedup_by_key(|m| (m.mhz as f32 / 10.0).round() as u32);
-                egui::ComboBox::from_id_salt("display-rate").selected_text(t!("set-displays-hz", hz = rivet_i18n::fmt::decimal(mode.hz() as f64, 2))).width(170.0).show_ui(ui, |ui| {
-                    for m in rates {
-                        if ui.selectable_label(m == mode, t!("set-displays-hz", hz = rivet_i18n::fmt::decimal(m.hz() as f64, 2))).clicked() {
-                            d.mode = Some(m);
+                egui::ComboBox::from_id_salt("display-rate")
+                    .selected_text(t!("set-displays-hz", hz = rivet_i18n::fmt::decimal(mode.hz() as f64, 2)))
+                    .width(170.0)
+                    .show_ui(ui, |ui| {
+                        for m in rates {
+                            if ui.selectable_label(m == mode, t!("set-displays-hz", hz = rivet_i18n::fmt::decimal(m.hz() as f64, 2))).clicked() {
+                                d.mode = Some(m);
+                            }
                         }
-                    }
-                }).response.accessible_name(t!("set-displays-refresh-rate"));
+                    })
+                    .response
+                    .accessible_name(t!("set-displays-refresh-rate"));
                 ui.end_row();
                 ui.label(t!("set-displays-scale"));
                 ui.horizontal(|ui| {
-                    egui::ComboBox::from_id_salt("display-scale").selected_text(format!("{:.0}%", d.scale * 100.0)).width(90.0).show_ui(ui, |ui| {
-                        for s in displays::scales(d.scale) {
-                            if ui.selectable_label((s - d.scale).abs() < 0.005, format!("{:.0}%", s * 100.0)).clicked() {
-                                d.scale = s;
+                    egui::ComboBox::from_id_salt("display-scale")
+                        .selected_text(format!("{:.0}%", d.scale * 100.0))
+                        .width(90.0)
+                        .show_ui(ui, |ui| {
+                            for s in displays::scales(d.scale) {
+                                if ui.selectable_label((s - d.scale).abs() < 0.005, format!("{:.0}%", s * 100.0)).clicked() {
+                                    d.scale = s;
+                                }
                             }
-                        }
-                    }).response.accessible_name(t!("set-displays-scale"));
+                        })
+                        .response
+                        .accessible_name(t!("set-displays-scale"));
                     let (w, h) = d.size(o.preferred);
                     hint(ui, &t!("set-displays-looks-like", w = format!("{w:.0}"), h = format!("{h:.0}")));
                 });

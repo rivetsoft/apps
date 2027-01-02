@@ -26,15 +26,55 @@ const MAX_ANIMATION_BYTES: usize = 768 << 20;
 
 /// The endings of the files a viewer shows, in lowercase.
 pub const EXTENSIONS: &[&str] = &[
-    "png", "apng", "jpg", "jpeg", "jpe", "jfif", "webp", "gif", "tif", "tiff", "bmp", "dib", "ico", "tga", "qoi", "pnm", "pbm", "pgm", "ppm", "pam", "svg", "svgz", "heic", "heif", "hif", "avif", "jxl",
-    // Camera raw files.
+    "png", "apng", "jpg", "jpeg", "jpe", "jfif", "webp", "gif", "tif", "tiff", "bmp", "dib", "ico", "tga", "qoi", "pnm", "pbm", "pgm", "ppm", "pam", "svg", "svgz", "heic", "heif", "hif", "avif", "jxl", // Camera raw files.
     "dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "srf", "sr2", "orf", "rw2", "raf", "pef", "srw", "rwl", "3fr", "erf", "kdc", "mrw", "x3f", "iiq",
 ];
 
 /// The kinds of file a viewer opens, as the desktop names them (for a `.desktop` file's
 /// `MimeType=`, and for asking which app opens pictures).
 pub const MIME_TYPES: &[&str] = &[
-    "image/png", "image/apng", "image/vnd.mozilla.apng", "image/jpeg", "image/pjpeg", "image/webp", "image/gif", "image/tiff", "image/bmp", "image/x-bmp", "image/x-ms-bmp", "image/x-icon", "image/vnd.microsoft.icon", "image/x-tga", "image/x-targa", "image/qoi", "image/x-portable-anymap", "image/x-portable-bitmap", "image/x-portable-graymap", "image/x-portable-pixmap", "image/svg+xml", "image/svg+xml-compressed", "image/heic", "image/heif", "image/heic-sequence", "image/avif", "image/jxl", "image/x-adobe-dng", "image/x-canon-cr2", "image/x-canon-cr3", "image/x-canon-crw", "image/x-nikon-nef", "image/x-nikon-nrw", "image/x-sony-arw", "image/x-sony-srf", "image/x-sony-sr2", "image/x-olympus-orf", "image/x-panasonic-rw2", "image/x-fuji-raf", "image/x-pentax-pef", "image/x-samsung-srw", "image/x-dcraw",
+    "image/png",
+    "image/apng",
+    "image/vnd.mozilla.apng",
+    "image/jpeg",
+    "image/pjpeg",
+    "image/webp",
+    "image/gif",
+    "image/tiff",
+    "image/bmp",
+    "image/x-bmp",
+    "image/x-ms-bmp",
+    "image/x-icon",
+    "image/vnd.microsoft.icon",
+    "image/x-tga",
+    "image/x-targa",
+    "image/qoi",
+    "image/x-portable-anymap",
+    "image/x-portable-bitmap",
+    "image/x-portable-graymap",
+    "image/x-portable-pixmap",
+    "image/svg+xml",
+    "image/svg+xml-compressed",
+    "image/heic",
+    "image/heif",
+    "image/heic-sequence",
+    "image/avif",
+    "image/jxl",
+    "image/x-adobe-dng",
+    "image/x-canon-cr2",
+    "image/x-canon-cr3",
+    "image/x-canon-crw",
+    "image/x-nikon-nef",
+    "image/x-nikon-nrw",
+    "image/x-sony-arw",
+    "image/x-sony-srf",
+    "image/x-sony-sr2",
+    "image/x-olympus-orf",
+    "image/x-panasonic-rw2",
+    "image/x-fuji-raf",
+    "image/x-pentax-pef",
+    "image/x-samsung-srw",
+    "image/x-dcraw",
 ];
 
 /// Whether this file is something a viewer shows, from its name.
@@ -89,11 +129,7 @@ impl Orient {
     /// This, and then `next`.
     pub fn then(self, next: Orient) -> Orient {
         // A mirror before a turn is the same as the turn the other way before the mirror.
-        if self.mirror {
-            Orient { turns: (self.turns + 4 - next.turns % 4) % 4, mirror: !next.mirror }
-        } else {
-            Orient { turns: (self.turns + next.turns) % 4, mirror: next.mirror }
-        }
+        if self.mirror { Orient { turns: (self.turns + 4 - next.turns % 4) % 4, mirror: !next.mirror } } else { Orient { turns: (self.turns + next.turns) % 4, mirror: next.mirror } }
     }
 
     pub fn turned_right(self) -> Orient {
@@ -337,18 +373,7 @@ fn svg(bytes: &[u8], max_side: u32) -> Result<Picture, String> {
     let mut pixmap = resvg::tiny_skia::Pixmap::new(pw, ph).ok_or(t!("drawing-too-big"))?;
     resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
     let image = egui::ColorImage::from_rgba_premultiplied([pw as usize, ph as usize], pixmap.data());
-    Ok(Picture {
-        frames: vec![Frame { image, delay: Duration::ZERO }],
-        width: w.round() as u32,
-        height: h.round() as u32,
-        format: t!("format-svg").into(),
-        orient: Orient::NONE,
-        color: None,
-        alpha: true,
-        vector: true,
-        exif: Vec::new(),
-        note: None,
-    })
+    Ok(Picture { frames: vec![Frame { image, delay: Duration::ZERO }], width: w.round() as u32, height: h.round() as u32, format: t!("format-svg").into(), orient: Orient::NONE, color: None, alpha: true, vector: true, exif: Vec::new(), note: None })
 }
 
 fn has(bin: &str) -> Option<PathBuf> {
@@ -377,18 +402,24 @@ fn outside(path: &Path, ext: &str, max_side: u32) -> Result<Picture, String> {
     // libheif's and libjxl's own tools write a file.
     let own: &[&str] = if ext == "jxl" { &["djxl"] } else { &["heif-dec", "heif-convert"] };
     for tool in own {
-        if png.is_none() && let Some(t) = has(tool) {
+        if png.is_none()
+            && let Some(t) = has(tool)
+        {
             png = to_file(t);
         }
     }
     for magick in ["magick", "convert"] {
-        if png.is_none() && let Some(t) = has(magick) {
+        if png.is_none()
+            && let Some(t) = has(magick)
+        {
             let mut c = Command::new(t);
             c.arg(format!("{}[0]", path.display())).arg("png:-");
             png = piped(c);
         }
     }
-    if png.is_none() && let Some(t) = has("ffmpeg") {
+    if png.is_none()
+        && let Some(t) = has("ffmpeg")
+    {
         let mut c = Command::new(t);
         c.args(["-v", "error", "-i"]).arg(path).args(["-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "-"]);
         png = piped(c);
@@ -512,11 +543,7 @@ fn trim_num(f: f64) -> String {
 /// "2026:05:14 18:42:07" → "2026-05-14 18:42"
 fn tidy_date(d: &str) -> String {
     let d = d.trim();
-    if d.len() >= 16 && d.as_bytes()[4] == b':' && d.as_bytes()[7] == b':' {
-        format!("{}-{}-{} {}", &d[0..4], &d[5..7], &d[8..10], &d[11..16])
-    } else {
-        d.to_string()
-    }
+    if d.len() >= 16 && d.as_bytes()[4] == b':' && d.as_bytes()[7] == b':' { format!("{}-{}-{} {}", &d[0..4], &d[5..7], &d[8..10], &d[11..16]) } else { d.to_string() }
 }
 
 #[cfg(test)]

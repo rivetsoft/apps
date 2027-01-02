@@ -22,8 +22,7 @@ fn mime_roots() -> Vec<PathBuf> {
     if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
         v.push(home.join(".local/share/mime"));
     }
-    let dd = std::env::var("XDG_DATA_DIRS").ok().filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    let dd = std::env::var("XDG_DATA_DIRS").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     for d in dd.split(':') {
         let p = PathBuf::from(d).join("mime");
         if !v.contains(&p) {
@@ -41,17 +40,7 @@ fn mime_roots() -> Vec<PathBuf> {
 
 impl MimeDb {
     pub fn load() -> Self {
-        let mut db = MimeDb {
-            ext: HashMap::new(),
-            literal: HashMap::new(),
-            patterns: Vec::new(),
-            pattern_fix: Vec::new(),
-            generic_icons: HashMap::new(),
-            icons: HashMap::new(),
-            parents: HashMap::new(),
-            comments: Default::default(),
-            roots: mime_roots(),
-        };
+        let mut db = MimeDb { ext: HashMap::new(), literal: HashMap::new(), patterns: Vec::new(), pattern_fix: Vec::new(), generic_icons: HashMap::new(), icons: HashMap::new(), parents: HashMap::new(), comments: Default::default(), roots: mime_roots() };
         let roots = db.roots.clone();
         for root in roots.iter().rev() {
             if let Ok(t) = std::fs::read_to_string(root.join("globs2")) {
@@ -64,13 +53,14 @@ impl MimeDb {
                     let w: u32 = w.parse().unwrap_or(50);
                     let glob_l = glob.to_lowercase();
                     if let Some(e) = glob_l.strip_prefix("*.")
-                        && !e.contains(['*', '?', '[']) {
-                            let entry = db.ext.entry(e.to_string()).or_insert((w, mime.to_string()));
-                            if w > entry.0 {
-                                *entry = (w, mime.to_string());
-                            }
-                            continue;
+                        && !e.contains(['*', '?', '['])
+                    {
+                        let entry = db.ext.entry(e.to_string()).or_insert((w, mime.to_string()));
+                        if w > entry.0 {
+                            *entry = (w, mime.to_string());
                         }
+                        continue;
+                    }
                     if !glob_l.contains(['*', '?', '[']) {
                         db.literal.insert(glob_l, mime.to_string());
                     } else {
@@ -248,10 +238,11 @@ impl MimeDb {
             let p = r.join(format!("{mime}.xml"));
             if let Ok(t) = std::fs::read_to_string(&p)
                 && let Some(start) = t.find("<comment>")
-                    && let Some(end) = t[start..].find("</comment>") {
-                        desc = Some(decode_xml(&t[start + 9..start + end]));
-                        break;
-                    }
+                && let Some(end) = t[start..].find("</comment>")
+            {
+                desc = Some(decode_xml(&t[start + 9..start + end]));
+                break;
+            }
         }
         let d = desc.unwrap_or_else(|| match mime {
             "inode/directory" => rivet_i18n::t!("folder").into(),

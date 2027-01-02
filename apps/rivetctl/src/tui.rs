@@ -21,9 +21,7 @@ use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{
-    Block, Cell, Clear, Gauge, Paragraph, Row as TableRow, Table, TableState, Wrap,
-};
+use ratatui::widgets::{Block, Cell, Clear, Gauge, Paragraph, Row as TableRow, Table, TableState, Wrap};
 use ratatui::{DefaultTerminal, Frame};
 use rivet_install::channel::{self, Channel};
 use rivet_install::install::Stage;
@@ -89,16 +87,10 @@ impl Progress {
         }
         let words: Vec<&str> = t.split_whitespace().collect();
         match words.as_slice() {
-            ["Compiling", name, ..] | ["Checking", name, ..] => {
-                self.step = format!("Compiling {name}")
-            }
-            ["Downloaded", name, ..] if !name.chars().all(|c| c.is_ascii_digit()) => {
-                self.step = format!("Downloading {name}")
-            }
+            ["Compiling", name, ..] | ["Checking", name, ..] => self.step = format!("Compiling {name}"),
+            ["Downloaded", name, ..] if !name.chars().all(|c| c.is_ascii_digit()) => self.step = format!("Downloading {name}"),
             ["Finished", ..] => self.step = "Installing".into(),
-            _ if t.ends_with('…') && !t.starts_with("warning") => {
-                self.step = t.trim_end_matches('…').to_string()
-            }
+            _ if t.ends_with('…') && !t.starts_with("warning") => self.step = t.trim_end_matches('…').to_string(),
             _ => {}
         }
         self.log.push(line.to_string());
@@ -119,32 +111,16 @@ fn error_lines(log: &[String]) -> Vec<String> {
         // A build script's own directives and cargo's framing say nothing about why.
         Some(i) => log[i..]
             .iter()
-            .take_while(|l| {
-                !l.starts_with("Putting back") && !l.starts_with("warning: build failed")
-            })
+            .take_while(|l| !l.starts_with("Putting back") && !l.starts_with("warning: build failed"))
             .filter(|l| {
                 let t = l.trim_start();
-                ![
-                    "cargo:",
-                    "--- stdout",
-                    "--- stderr",
-                    "process didn't exit successfully",
-                    "note: run with `RUST_BACKTRACE",
-                ]
-                .iter()
-                .any(|p| t.starts_with(p))
+                !["cargo:", "--- stdout", "--- stderr", "process didn't exit successfully", "note: run with `RUST_BACKTRACE"].iter().any(|p| t.starts_with(p))
             })
             .take(12)
             .cloned()
             .collect(),
         None => {
-            let tail: Vec<String> = log
-                .iter()
-                .rev()
-                .filter(|l| !l.starts_with("Putting back"))
-                .take(8)
-                .cloned()
-                .collect();
+            let tail: Vec<String> = log.iter().rev().filter(|l| !l.starts_with("Putting back")).take(8).cloned().collect();
             tail.into_iter().rev().collect()
         }
     }
@@ -161,11 +137,7 @@ fn tilde(path: &std::path::Path) -> String {
 /// "2:05", or "1:02:05" past the hour.
 fn clock(d: Duration) -> String {
     let s = d.as_secs();
-    if s >= 3600 {
-        format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
-    } else {
-        format!("{}:{:02}", s / 60, s % 60)
-    }
+    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
 /// An app that didn't build.
@@ -234,10 +206,7 @@ fn load(tx: &Sender<Msg>, held: bool, from: Option<Vec<rivet_install::releases::
 
 impl Ui {
     fn rows(&self) -> Vec<&Row> {
-        self.world
-            .as_ref()
-            .map(|w| apps::ordered(&w.rows))
-            .unwrap_or_default()
+        self.world.as_ref().map(|w| apps::ordered(&w.rows)).unwrap_or_default()
     }
 
     fn current(&self) -> Option<&Row> {
@@ -251,11 +220,7 @@ impl Ui {
         if ids.is_empty() {
             return;
         }
-        let at = self
-            .selected
-            .as_ref()
-            .and_then(|s| ids.iter().position(|i| i == s))
-            .unwrap_or(0) as isize;
+        let at = self.selected.as_ref().and_then(|s| ids.iter().position(|i| i == s)).unwrap_or(0) as isize;
         let to = (at + d).clamp(0, ids.len() as isize - 1) as usize;
         self.selected = Some(ids[to].clone());
     }
@@ -276,16 +241,8 @@ impl Ui {
             };
             let out = match apps::install(&r, &set) {
                 Ok(Done::Installed(v)) => Ok(format!("Installed {} {}.", r.entry.title, v.label())),
-                Ok(Done::Already(v)) => Ok(format!(
-                    "{} {} is already installed.",
-                    r.entry.title,
-                    v.label()
-                )),
-                Ok(Done::Kept(v)) => Ok(format!(
-                    "{} is kept at {}; press p to let it update.",
-                    r.entry.title,
-                    v.label()
-                )),
+                Ok(Done::Already(v)) => Ok(format!("{} {} is already installed.", r.entry.title, v.label())),
+                Ok(Done::Kept(v)) => Ok(format!("{} is kept at {}; press p to let it update.", r.entry.title, v.label())),
                 Err(e) => Err(format!("{}: {e}", r.entry.title)),
             };
             let _ = tx.send(Msg::Finished(r.entry.id.clone(), out));
@@ -297,46 +254,21 @@ impl Ui {
         if self.building.is_some() {
             return;
         }
-        let rows: Vec<Row> = if self.marked.is_empty() {
-            self.current().cloned().into_iter().collect()
-        } else {
-            self.rows()
-                .into_iter()
-                .filter(|r| self.marked.contains(&r.entry.id))
-                .cloned()
-                .collect()
-        };
+        let rows: Vec<Row> = if self.marked.is_empty() { self.current().cloned().into_iter().collect() } else { self.rows().into_iter().filter(|r| self.marked.contains(&r.entry.id)).cloned().collect() };
         if rows.is_empty() {
             return;
         }
         if let Some(r) = rows.iter().find(|r| self.jobs.contains_key(&r.entry.id)) {
-            self.note = format!(
-                "{} is being installed; build it once that's done.",
-                r.entry.title
-            );
+            self.note = format!("{} is being installed; build it once that's done.", r.entry.title);
             return;
         }
         self.start_build(rows.into_iter().map(|r| r.entry).collect(), "main");
     }
 
     fn start_build(&mut self, entries: Vec<rivet_install::catalog::Entry>, reference: &str) {
-        let progress = Arc::new(Mutex::new(Progress {
-            since: Some(Instant::now()),
-            ..Progress::default()
-        }));
+        let progress = Arc::new(Mutex::new(Progress { since: Some(Instant::now()), ..Progress::default() }));
         let cancel = build::Cancel::default();
-        self.building = Some(Building {
-            queue: entries
-                .iter()
-                .map(|e| (e.id.clone(), e.title.clone()))
-                .collect(),
-            reference: reference.to_string(),
-            progress: progress.clone(),
-            cancel: cancel.clone(),
-            back: 0,
-            built: Vec::new(),
-            failed: None,
-        });
+        self.building = Some(Building { queue: entries.iter().map(|e| (e.id.clone(), e.title.clone())).collect(), reference: reference.to_string(), progress: progress.clone(), cancel: cancel.clone(), back: 0, built: Vec::new(), failed: None });
         let (tx, reference) = (self.tx.clone(), reference.to_string());
         std::thread::spawn(move || {
             for (i, e) in entries.iter().enumerate() {
@@ -351,9 +283,7 @@ impl Ui {
                 if let Some(d) = path.parent() {
                     let _ = std::fs::create_dir_all(d);
                 }
-                let mut file = std::fs::File::create(&path)
-                    .ok()
-                    .map(std::io::BufWriter::new);
+                let mut file = std::fs::File::create(&path).ok().map(std::io::BufWriter::new);
                 let mut log = |l: &str| {
                     if let Some(f) = file.as_mut() {
                         let _ = writeln!(f, "{l}");
@@ -463,11 +393,7 @@ impl Ui {
             }
             KeyCode::Char('h') => {
                 self.held = !self.held;
-                self.note = if self.held {
-                    "Showing the apps held back from release.".into()
-                } else {
-                    "Held apps hidden.".into()
-                };
+                self.note = if self.held { "Showing the apps held back from release.".into() } else { "Held apps hidden.".into() };
                 self.refresh();
             }
             KeyCode::Char('R') | KeyCode::F(5) => {
@@ -482,48 +408,24 @@ impl Ui {
             KeyCode::Enter | KeyCode::Char('i') | KeyCode::Char('u') => {
                 if let Some(r) = self.current().cloned() {
                     if let (Some(p), Some(_)) = (&r.pinned, r.available()) {
-                        self.note = format!(
-                            "{} is kept at {}; press p to let it update.",
-                            r.entry.title,
-                            p.label()
-                        );
-                    } else if r.installed.is_some()
-                        && r.update().is_none()
-                        && r.install_copy().is_none()
-                    {
+                        self.note = format!("{} is kept at {}; press p to let it update.", r.entry.title, p.label());
+                    } else if r.installed.is_some() && r.update().is_none() && r.install_copy().is_none() {
                         self.note = format!("{} is up to date.", r.entry.title);
                     } else if let Some(needs) = r.needs_client() {
                         self.note = format!("{}: {needs}. Update rivetctl first: rivetctl update rivetctl.", r.entry.title);
                     } else if r.latest.is_none() && !rivet_install::catalog::builds_here() {
                         self.note = format!("{} has no download for this system; press b to build it from source.", r.entry.title);
                     } else if r.latest.is_none() {
-                        self.note = format!(
-                            "{} has nothing released on the {} channel yet.",
-                            r.entry.title,
-                            r.channel.name()
-                        );
+                        self.note = format!("{} has nothing released on the {} channel yet.", r.entry.title, r.channel.name());
                     } else {
                         self.start(&r);
                     }
                 }
             }
             KeyCode::Char('U') => {
-                let ups: Vec<Row> = self
-                    .world
-                    .as_ref()
-                    .map(|w| {
-                        rivet_install::state::updates(&w.rows)
-                            .into_iter()
-                            .cloned()
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let ups: Vec<Row> = self.world.as_ref().map(|w| rivet_install::state::updates(&w.rows).into_iter().cloned().collect()).unwrap_or_default();
                 if ups.is_empty() {
-                    self.note = self
-                        .world
-                        .as_ref()
-                        .map(|w| apps::up_to_date(&w.rows))
-                        .unwrap_or_else(|| "Every app is up to date.".into());
+                    self.note = self.world.as_ref().map(|w| apps::up_to_date(&w.rows)).unwrap_or_else(|| "Every app is up to date.".into());
                 }
                 for r in ups {
                     self.start(&r);
@@ -534,11 +436,7 @@ impl Ui {
                     self.dialog = match &r.installed {
                         Some(i) if i.ours => Some(Dialog::Remove(r.entry.id.clone())),
                         Some(i) => {
-                            self.note = format!(
-                                "{} can't be removed here: {}.",
-                                r.entry.title,
-                                i.left_alone()
-                            );
+                            self.note = format!("{} can't be removed here: {}.", r.entry.title, i.left_alone());
                             None
                         }
                         None => {
@@ -558,13 +456,7 @@ impl Ui {
                             None => format!("{} updates again.", r.entry.title),
                         })
                     } else {
-                        apps::pin_app(w, &r, None, &|_| {}).map(|v| {
-                            format!(
-                                "{} stays at {} until you press p again.",
-                                r.entry.title,
-                                v.label()
-                            )
-                        })
+                        apps::pin_app(w, &r, None, &|_| {}).map(|v| format!("{} stays at {} until you press p again.", r.entry.title, v.label()))
                     };
                     self.note = done.unwrap_or_else(|e| format!("{}: {e}.", r.entry.title));
                     self.refresh();
@@ -572,14 +464,7 @@ impl Ui {
             }
             KeyCode::Char('c') => {
                 if let Some(r) = self.current() {
-                    let at = if r.own_channel {
-                        Channel::ALL
-                            .iter()
-                            .position(|c| *c == r.channel)
-                            .unwrap_or(0)
-                    } else {
-                        3
-                    };
+                    let at = if r.own_channel { Channel::ALL.iter().position(|c| *c == r.channel).unwrap_or(0) } else { 3 };
                     self.dialog = Some(Dialog::Channel(r.entry.id.clone(), at));
                 }
             }
@@ -592,12 +477,8 @@ impl Ui {
         match d {
             Dialog::Help => self.dialog = None,
             Dialog::Menu(at) => match code {
-                KeyCode::Up | KeyCode::Char('k') => {
-                    self.dialog = Some(Dialog::Menu(at.saturating_sub(1)))
-                }
-                KeyCode::Down | KeyCode::Char('j') => {
-                    self.dialog = Some(Dialog::Menu((at + 1).min(MENU.len() - 1)))
-                }
+                KeyCode::Up | KeyCode::Char('k') => self.dialog = Some(Dialog::Menu(at.saturating_sub(1))),
+                KeyCode::Down | KeyCode::Char('j') => self.dialog = Some(Dialog::Menu((at + 1).min(MENU.len() - 1))),
                 KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('m') => self.dialog = None,
                 KeyCode::Enter => {
                     self.dialog = None;
@@ -614,33 +495,23 @@ impl Ui {
                     self.dialog = None;
                     if let Some(r) = self.rows().into_iter().find(|r| r.entry.id == id).cloned() {
                         self.note = match apps::remove(&r) {
-                            Ok(()) => format!(
-                                "Removed {}. Its settings and documents are still there.",
-                                r.entry.title
-                            ),
+                            Ok(()) => format!("Removed {}. Its settings and documents are still there.", r.entry.title),
                             Err(e) => format!("{}: {e}", r.entry.title),
                         };
                         self.refresh();
                     }
                 }
-                KeyCode::Esc | KeyCode::Char('k') | KeyCode::Char('n') | KeyCode::Char('q') => {
-                    self.dialog = None
-                }
+                KeyCode::Esc | KeyCode::Char('k') | KeyCode::Char('n') | KeyCode::Char('q') => self.dialog = None,
                 _ => {}
             },
             Dialog::Channel(id, at) => match code {
-                KeyCode::Up | KeyCode::Char('k') => {
-                    self.dialog = Some(Dialog::Channel(id, at.saturating_sub(1)))
-                }
-                KeyCode::Down | KeyCode::Char('j') => {
-                    self.dialog = Some(Dialog::Channel(id, (at + 1).min(3)))
-                }
+                KeyCode::Up | KeyCode::Char('k') => self.dialog = Some(Dialog::Channel(id, at.saturating_sub(1))),
+                KeyCode::Down | KeyCode::Char('j') => self.dialog = Some(Dialog::Channel(id, (at + 1).min(3))),
                 KeyCode::Esc | KeyCode::Char('q') => self.dialog = None,
                 KeyCode::Enter => {
                     self.dialog = None;
                     let pick = Channel::ALL.get(at).copied();
-                    let Some(r) = self.rows().into_iter().find(|r| r.entry.id == id).cloned()
-                    else {
+                    let Some(r) = self.rows().into_iter().find(|r| r.entry.id == id).cloned() else {
                         return;
                     };
                     if let Err(e) = channel::set_own(&id, pick) {
@@ -655,10 +526,7 @@ impl Ui {
                     let name = now.as_ref().map(|n| n.channel.name()).unwrap_or("");
                     self.note = match pick {
                         Some(_) => format!("{} follows {name} now.", r.entry.title),
-                        None => format!(
-                            "{} follows Rivet Manager's channel ({name}) again.",
-                            r.entry.title
-                        ),
+                        None => format!("{} follows Rivet Manager's channel ({name}) again.", r.entry.title),
                     };
                     // Installed: move it to what the channel offers now.
                     if let Some(n) = now.filter(|n| n.installed.is_some() && n.update().is_some()) {
@@ -692,10 +560,7 @@ impl Ui {
                 {
                     self.note = format!("{n}: press u on rivetctl.");
                 }
-                let first = w
-                    .rows
-                    .first()
-                    .map(|_| apps::ordered(&w.rows)[0].entry.id.clone());
+                let first = w.rows.first().map(|_| apps::ordered(&w.rows)[0].entry.id.clone());
                 self.world = Some(w);
                 if self.current().is_none() {
                     self.selected = first;
@@ -719,53 +584,31 @@ impl Ui {
                         }
                         let short = commit.get(..7).unwrap_or(&commit);
                         self.note = match b.built.as_slice() {
-                            [(t, v)] => format!(
-                                "Built and installed {t} {v} from {} ({short}).",
-                                b.reference
-                            ),
-                            all => format!(
-                                "Built and installed {} apps from {} ({short}).",
-                                all.len(),
-                                b.reference
-                            ),
+                            [(t, v)] => format!("Built and installed {t} {v} from {} ({short}).", b.reference),
+                            all => format!("Built and installed {} apps from {} ({short}).", all.len(), b.reference),
                         };
                         self.building = None;
                         self.marked.clear();
                         self.refresh();
                     }
                     Err(_) if b.cancel.asked() => {
-                        self.note = format!(
-                            "Stopped building {title}. What was installed before is still there."
-                        );
+                        self.note = format!("Stopped building {title}. What was installed before is still there.");
                         self.building = None;
                         self.refresh();
                     }
                     Err(e) => {
                         let log = b.progress.lock().map(|p| p.log.clone()).unwrap_or_default();
-                        let missing = rivet_install::doctor::build_missing(
-                            &log,
-                            rivet_install::doctor::Manager::here(),
-                        )
-                        .or_else(|| {
-                            e.starts_with("building from source needs")
-                                .then(|| e.clone())
-                        });
+                        let missing = rivet_install::doctor::build_missing(&log, rivet_install::doctor::Manager::here()).or_else(|| e.starts_with("building from source needs").then(|| e.clone()));
                         // The error is on screen above it, not "above" in a terminal.
                         let mut said = e.replace("; the lines above say why", "");
                         if let Some(c) = said.get_mut(..1) {
                             c.make_ascii_uppercase();
                         }
-                        let rest: Vec<&str> =
-                            b.queue.iter().skip(i + 1).map(|q| q.1.as_str()).collect();
+                        let rest: Vec<&str> = b.queue.iter().skip(i + 1).map(|q| q.1.as_str()).collect();
                         if !rest.is_empty() {
                             said = format!("{said}. Not built: {}", rest.join(", "));
                         }
-                        b.failed = Some(Failed {
-                            title,
-                            said: format!("{said}."),
-                            error: error_lines(&log),
-                            missing,
-                        });
+                        b.failed = Some(Failed { title, said: format!("{said}."), error: error_lines(&log), missing });
                         b.back = 0;
                         self.refresh();
                     }
@@ -786,30 +629,15 @@ fn accent() -> Style {
 fn centered(area: Rect, w: u16, h: u16) -> Rect {
     let w = w.min(area.width);
     let h = h.min(area.height);
-    Rect {
-        x: area.x + (area.width - w) / 2,
-        y: area.y + (area.height - h) / 2,
-        width: w,
-        height: h,
-    }
+    Rect { x: area.x + (area.width - w) / 2, y: area.y + (area.height - h) / 2, width: w, height: h }
 }
 
 fn draw_build(f: &mut Frame, ui: &Ui, b: &Building) {
     let p = b.progress.lock();
     let Ok(p) = p else { return };
-    let [top, step, rest, keys] = Layout::vertical([
-        Constraint::Length(2),
-        Constraint::Length(2),
-        Constraint::Min(4),
-        Constraint::Length(1),
-    ])
-    .areas(f.area());
+    let [top, step, rest, keys] = Layout::vertical([Constraint::Length(2), Constraint::Length(2), Constraint::Min(4), Constraint::Length(1)]).areas(f.area());
     let title = b.queue.get(p.at).map(|q| q.1.as_str()).unwrap_or("");
-    let mut head = vec![
-        Span::styled(" rivetctl ", accent()),
-        Span::raw(" Build from Source   "),
-        Span::styled(title.to_string(), Style::new().add_modifier(Modifier::BOLD)),
-    ];
+    let mut head = vec![Span::styled(" rivetctl ", accent()), Span::raw(" Build from Source   "), Span::styled(title.to_string(), Style::new().add_modifier(Modifier::BOLD))];
     if b.queue.len() > 1 {
         head.push(Span::raw(format!("  {} of {}", p.at + 1, b.queue.len())));
     }
@@ -822,73 +650,27 @@ fn draw_build(f: &mut Frame, ui: &Ui, b: &Building) {
     f.render_widget(Paragraph::new(Line::from(head)), top);
 
     let log_area = if let Some(fail) = &b.failed {
-        let [s, e, l] = Layout::vertical([
-            Constraint::Length(0),
-            Constraint::Length(fail.error.len() as u16 + 3 + u16::from(fail.missing.is_some())),
-            Constraint::Min(3),
-        ])
-        .areas(rest);
+        let [s, e, l] = Layout::vertical([Constraint::Length(0), Constraint::Length(fail.error.len() as u16 + 3 + u16::from(fail.missing.is_some())), Constraint::Min(3)]).areas(rest);
         let _ = s;
         let _ = step;
         let red = Style::new().fg(Color::Red);
-        let mut body: Vec<Line> = fail
-            .error
-            .iter()
-            .map(|l| Line::styled(format!(" {l}"), red))
-            .collect();
+        let mut body: Vec<Line> = fail.error.iter().map(|l| Line::styled(format!(" {l}"), red)).collect();
         body.push(Line::styled(format!(" {}", fail.said), dim()));
         if let Some(m) = &fail.missing {
-            body.push(Line::styled(
-                format!(" {m}"),
-                Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD),
-            ));
+            body.push(Line::styled(format!(" {m}"), Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD)));
         }
-        f.render_widget(
-            Paragraph::new(body).block(Block::bordered().border_style(red).title(Span::styled(
-                format!(" {} didn't build ", fail.title),
-                red.add_modifier(Modifier::BOLD),
-            ))),
-            e,
-        );
-        f.render_widget(
-            Paragraph::new(Line::styled(
-                format!(
-                    " Whole log: {}",
-                    tilde(&build::log_path(&b.queue[p.at.min(b.queue.len() - 1)].0))
-                ),
-                dim(),
-            )),
-            step,
-        );
+        f.render_widget(Paragraph::new(body).block(Block::bordered().border_style(red).title(Span::styled(format!(" {} didn't build ", fail.title), red.add_modifier(Modifier::BOLD)))), e);
+        f.render_widget(Paragraph::new(Line::styled(format!(" Whole log: {}", tilde(&build::log_path(&b.queue[p.at.min(b.queue.len() - 1)].0))), dim())), step);
         l
     } else {
-        let [text, bar] =
-            Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(step);
-        let doing = if b.cancel.asked() {
-            "Stopping the build".to_string()
-        } else {
-            p.step.clone()
-        };
-        f.render_widget(
-            Paragraph::new(Line::from(vec![Span::styled(
-                format!(" {doing}…"),
-                accent(),
-            )])),
-            text,
-        );
+        let [text, bar] = Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(step);
+        let doing = if b.cancel.asked() { "Stopping the build".to_string() } else { p.step.clone() };
+        f.render_widget(Paragraph::new(Line::from(vec![Span::styled(format!(" {doing}…"), accent())])), text);
         let (ratio, label) = match p.count {
-            Some((n, of)) if of > 0 => {
-                (f64::from(n) / f64::from(of), format!("{n} of {of} crates"))
-            }
+            Some((n, of)) if of > 0 => (f64::from(n) / f64::from(of), format!("{n} of {of} crates")),
             _ => (0.0, String::new()),
         };
-        f.render_widget(
-            Gauge::default()
-                .ratio(ratio.clamp(0.0, 1.0))
-                .label(label)
-                .gauge_style(Style::new().fg(Color::Cyan).bg(Color::Black)),
-            bar,
-        );
+        f.render_widget(Gauge::default().ratio(ratio.clamp(0.0, 1.0)).label(label).gauge_style(Style::new().fg(Color::Cyan).bg(Color::Black)), bar);
         rest
     };
 
@@ -908,30 +690,11 @@ fn draw_build(f: &mut Frame, ui: &Ui, b: &Building) {
             }
         })
         .collect();
-    let where_ = if b.back > 0 {
-        format!(" Log, {} lines up ", b.back)
-    } else {
-        " Log ".to_string()
-    };
-    f.render_widget(
-        Paragraph::new(shown).block(Block::bordered().border_style(dim()).title(where_)),
-        log_area,
-    );
+    let where_ = if b.back > 0 { format!(" Log, {} lines up ", b.back) } else { " Log ".to_string() };
+    f.render_widget(Paragraph::new(shown).block(Block::bordered().border_style(dim()).title(where_)), log_area);
 
     let mut ks: Vec<Span> = Vec::new();
-    let hints: &[(&str, &str)] = if b.failed.is_some() {
-        &[
-            ("l", "Open Log"),
-            ("Up, Down", "Scroll"),
-            ("Enter", "Back to the List"),
-        ]
-    } else {
-        &[
-            ("Esc", "Stop Building"),
-            ("Up, Down", "Scroll"),
-            ("End", "Follow"),
-        ]
-    };
+    let hints: &[(&str, &str)] = if b.failed.is_some() { &[("l", "Open Log"), ("Up, Down", "Scroll"), ("Enter", "Back to the List")] } else { &[("Esc", "Stop Building"), ("Up, Down", "Scroll"), ("End", "Follow")] };
     for (k, what) in hints {
         ks.push(Span::styled(format!(" {k} "), accent()));
         ks.push(Span::raw(format!("{what}  ")));
@@ -947,39 +710,21 @@ fn draw(f: &mut Frame, ui: &Ui) {
         draw_build(f, ui, b);
         return;
     }
-    let [top, list, detail, keys] = Layout::vertical([
-        Constraint::Length(2),
-        Constraint::Min(4),
-        Constraint::Length(4),
-        Constraint::Length(1),
-    ])
-    .areas(f.area());
+    let [top, list, detail, keys] = Layout::vertical([Constraint::Length(2), Constraint::Min(4), Constraint::Length(4), Constraint::Length(1)]).areas(f.area());
     let Some(w) = &ui.world else {
         f.render_widget(Paragraph::new("Reading the releases…").style(dim()), list);
         return;
     };
     let ups = rivet_install::state::updates(&w.rows).len();
-    let mut head = vec![
-        Span::styled(" rivetctl ", accent()),
-        Span::raw(format!(
-            " Rivetsoft's apps   Channel: {}",
-            channel::default().name()
-        )),
-    ];
+    let mut head = vec![Span::styled(" rivetctl ", accent()), Span::raw(format!(" Rivetsoft's apps   Channel: {}", channel::default().name()))];
     if ups > 0 {
-        head.push(Span::styled(
-            format!("   {ups} update{}", if ups == 1 { "" } else { "s" }),
-            Style::new().fg(Color::Yellow),
-        ));
+        head.push(Span::styled(format!("   {ups} update{}", if ups == 1 { "" } else { "s" }), Style::new().fg(Color::Yellow)));
     }
     if ui.held {
         head.push(Span::styled("   Held apps shown", dim()));
     }
     if !ui.marked.is_empty() {
-        head.push(Span::styled(
-            format!("   {} marked, b builds them", ui.marked.len()),
-            accent(),
-        ));
+        head.push(Span::styled(format!("   {} marked, b builds them", ui.marked.len()), accent()));
     }
     f.render_widget(Paragraph::new(Line::from(head)), top);
 
@@ -990,35 +735,19 @@ fn draw(f: &mut Frame, ui: &Ui) {
         let cat = apps::category(&r.entry);
         if cat != group {
             group = cat;
-            lines.push(
-                TableRow::new(vec![Cell::from(Line::from(Span::styled(
-                    cat,
-                    Style::new().add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
-                )))])
-                .top_margin(u16::from(!lines.is_empty())),
-            );
+            lines.push(TableRow::new(vec![Cell::from(Line::from(Span::styled(cat, Style::new().add_modifier(Modifier::BOLD | Modifier::UNDERLINED))))]).top_margin(u16::from(!lines.is_empty())));
         }
         if ui.selected.as_ref() == Some(&r.entry.id) {
             select = Some(lines.len());
         }
         let [s, a, e] = w.offered(&r.entry);
         let have = match &r.installed {
-            Some(i) if i.ours => Span::styled(
-                apps::short(i.version.as_ref()),
-                Style::new().fg(Color::Green),
-            ),
-            Some(i) => Span::styled(
-                format!("{} elsewhere", apps::short(i.version.as_ref())),
-                dim(),
-            ),
+            Some(i) if i.ours => Span::styled(apps::short(i.version.as_ref()), Style::new().fg(Color::Green)),
+            Some(i) => Span::styled(format!("{} elsewhere", apps::short(i.version.as_ref())), dim()),
             None => Span::styled("-", dim()),
         };
         let offer = |v: Option<&rivet_install::releases::Version>, c: Channel| {
-            let style = if c == r.channel {
-                Style::new().add_modifier(Modifier::BOLD)
-            } else {
-                dim()
-            };
+            let style = if c == r.channel { Style::new().add_modifier(Modifier::BOLD) } else { dim() };
             Span::styled(apps::short(v), style)
         };
         let status = if let Some(p) = ui.jobs.get(&r.entry.id) {
@@ -1027,10 +756,7 @@ fn draw(f: &mut Frame, ui: &Ui) {
         } else if r.interrupted.is_some() && r.update().is_some() {
             Span::styled("Reinstall", Style::new().fg(Color::Yellow))
         } else if let Some((_, v)) = r.update() {
-            Span::styled(
-                format!("Update to {}", v.short()),
-                Style::new().fg(Color::Yellow),
-            )
+            Span::styled(format!("Update to {}", v.short()), Style::new().fg(Color::Yellow))
         } else if let (Some(_), Some((_, v))) = (&r.pinned, r.available()) {
             Span::styled(format!("Kept, {} waits", v.short()), dim())
         } else if r.pinned.is_some() {
@@ -1040,73 +766,26 @@ fn draw(f: &mut Frame, ui: &Ui) {
         } else {
             Span::raw("")
         };
-        let mut name = if ui.marked.contains(&r.entry.id) {
-            vec![
-                Span::styled("✓ ", accent()),
-                Span::styled(
-                    r.entry.title.clone(),
-                    Style::new().add_modifier(Modifier::BOLD),
-                ),
-            ]
-        } else {
-            vec![Span::raw(format!("  {}", r.entry.title))]
-        };
+        let mut name = if ui.marked.contains(&r.entry.id) { vec![Span::styled("✓ ", accent()), Span::styled(r.entry.title.clone(), Style::new().add_modifier(Modifier::BOLD))] } else { vec![Span::raw(format!("  {}", r.entry.title))] };
         if r.own_channel {
             name.push(Span::styled("  (per-app channel)", dim()));
         }
-        lines.push(TableRow::new(vec![
-            Cell::from(Line::from(name)),
-            Cell::from(have),
-            Cell::from(offer(s.as_ref(), Channel::Stable)),
-            Cell::from(offer(a.as_ref(), Channel::Pre)),
-            Cell::from(offer(e.as_ref(), Channel::Edge)),
-            Cell::from(status),
-        ]));
+        lines.push(TableRow::new(vec![Cell::from(Line::from(name)), Cell::from(have), Cell::from(offer(s.as_ref(), Channel::Stable)), Cell::from(offer(a.as_ref(), Channel::Pre)), Cell::from(offer(e.as_ref(), Channel::Edge)), Cell::from(status)]));
     }
-    let widths = [
-        Constraint::Min(28),
-        Constraint::Length(16),
-        Constraint::Length(12),
-        Constraint::Length(12),
-        Constraint::Length(14),
-        Constraint::Length(22),
-    ];
+    let widths = [Constraint::Min(28), Constraint::Length(16), Constraint::Length(12), Constraint::Length(12), Constraint::Length(14), Constraint::Length(22)];
     let header = TableRow::new(["App", "Installed", "Stable", "Alpha", "Edge", ""]).style(dim());
-    let table = Table::new(lines, widths)
-        .header(header)
-        .row_highlight_style(Style::new().bg(Color::Indexed(238)))
-        .block(Block::bordered().border_style(dim()));
+    let table = Table::new(lines, widths).header(header).row_highlight_style(Style::new().bg(Color::Indexed(238))).block(Block::bordered().border_style(dim()));
     let mut state = TableState::default().with_selected(select);
     f.render_stateful_widget(table, list, &mut state);
 
     if let Some(r) = ui.current() {
-        let [text, bar] =
-            Layout::vertical([Constraint::Length(3), Constraint::Length(1)]).areas(detail);
-        let follows = if r.own_channel {
-            format!("Follows {} (per-app channel).", r.channel.name())
-        } else {
-            format!("Follows {}.", r.channel.name())
-        };
-        let mut l = vec![
-            Line::from(vec![
-                Span::styled(
-                    format!(" {}", r.entry.title),
-                    Style::new().add_modifier(Modifier::BOLD),
-                ),
-                Span::styled(format!("  {}", r.entry.bin), dim()),
-            ]),
-            Line::from(format!(" {}", apps::blurb(&r.entry))),
-        ];
+        let [text, bar] = Layout::vertical([Constraint::Length(3), Constraint::Length(1)]).areas(detail);
+        let follows = if r.own_channel { format!("Follows {} (per-app channel).", r.channel.name()) } else { format!("Follows {}.", r.channel.name()) };
+        let mut l = vec![Line::from(vec![Span::styled(format!(" {}", r.entry.title), Style::new().add_modifier(Modifier::BOLD)), Span::styled(format!("  {}", r.entry.bin), dim())]), Line::from(format!(" {}", apps::blurb(&r.entry)))];
         let where_ = match &r.installed {
-            Some(i) if !i.ours => format!(
-                " {follows} Installed {}, so it's updated there.",
-                i.origin()
-            ),
+            Some(i) if !i.ours => format!(" {follows} Installed {}, so it's updated there.", i.origin()),
             _ => match &r.pinned {
-                Some(v) => format!(
-                    " {follows} Kept at {}: press p to let it update.",
-                    v.label()
-                ),
+                Some(v) => format!(" {follows} Kept at {}: press p to let it update.", v.label()),
                 None => format!(" {follows}"),
             },
         };
@@ -1114,67 +793,26 @@ fn draw(f: &mut Frame, ui: &Ui) {
         f.render_widget(Paragraph::new(l).wrap(Wrap { trim: false }), text);
         if let Some(p) = ui.jobs.get(&r.entry.id) {
             let s = p.lock().map(|s| s.clone()).unwrap_or(Stage::Installing);
-            f.render_widget(
-                Gauge::default()
-                    .ratio(f64::from(s.fraction()).clamp(0.0, 1.0))
-                    .label(s.label())
-                    .gauge_style(Style::new().fg(Color::Cyan).bg(Color::Black)),
-                bar,
-            );
+            f.render_widget(Gauge::default().ratio(f64::from(s.fraction()).clamp(0.0, 1.0)).label(s.label()).gauge_style(Style::new().fg(Color::Cyan).bg(Color::Black)), bar);
         } else if !ui.note.is_empty() {
             f.render_widget(Paragraph::new(format!(" {}", ui.note)), bar);
         }
     }
 
-    let hint = |k: &'static str, what: &'static str| {
-        [
-            Span::styled(format!(" {k} "), accent()),
-            Span::raw(format!("{what}  ")),
-        ]
-    };
+    let hint = |k: &'static str, what: &'static str| [Span::styled(format!(" {k} "), accent()), Span::raw(format!("{what}  "))];
     let mut ks: Vec<Span> = Vec::new();
-    for (k, what) in [
-        ("Enter", "Install"),
-        ("U", "Update All"),
-        ("b", "Build"),
-        ("c", "Channel"),
-        ("p", "Keep"),
-        ("r", "Remove"),
-        ("h", "Held"),
-        ("m", "Menu"),
-        ("?", "Help"),
-        ("q", "Quit"),
-    ] {
+    for (k, what) in [("Enter", "Install"), ("U", "Update All"), ("b", "Build"), ("c", "Channel"), ("p", "Keep"), ("r", "Remove"), ("h", "Held"), ("m", "Menu"), ("?", "Help"), ("q", "Quit")] {
         ks.extend(hint(k, what));
     }
     f.render_widget(Paragraph::new(Line::from(ks)), keys);
 
     match &ui.dialog {
         Some(Dialog::Remove(id)) => {
-            let title = w
-                .rows
-                .iter()
-                .find(|r| &r.entry.id == id)
-                .map(|r| r.entry.title.as_str())
-                .unwrap_or(id);
+            let title = w.rows.iter().find(|r| &r.entry.id == id).map(|r| r.entry.title.as_str()).unwrap_or(id);
             let area = centered(f.area(), 66, 7);
             f.render_widget(Clear, area);
-            let body = vec![
-                Line::from(""),
-                Line::from(" Its program, launcher entry and icons go. Its settings and"),
-                Line::from(" documents stay."),
-                Line::from(""),
-                Line::from(vec![
-                    Span::styled(" r ", accent()),
-                    Span::raw("Remove   "),
-                    Span::styled(" Esc ", accent()),
-                    Span::raw("Keep It"),
-                ]),
-            ];
-            f.render_widget(
-                Paragraph::new(body).block(Block::bordered().title(format!(" Remove {title}? "))),
-                area,
-            );
+            let body = vec![Line::from(""), Line::from(" Its program, launcher entry and icons go. Its settings and"), Line::from(" documents stay."), Line::from(""), Line::from(vec![Span::styled(" r ", accent()), Span::raw("Remove   "), Span::styled(" Esc ", accent()), Span::raw("Keep It")])];
+            f.render_widget(Paragraph::new(body).block(Block::bordered().title(format!(" Remove {title}? "))), area);
         }
         Some(Dialog::Channel(id, at)) => {
             let Some(r) = w.rows.iter().find(|r| &r.entry.id == id) else {
@@ -1189,64 +827,30 @@ fn draw(f: &mut Frame, ui: &Ui) {
             for (i, name) in names.iter().enumerate() {
                 let v = apps::short(offered[i].as_ref());
                 let line = format!("  {name:<10} {v}");
-                body.push(if i == *at {
-                    Line::styled(line, Style::new().bg(Color::Indexed(238)))
-                } else {
-                    Line::from(line)
-                });
+                body.push(if i == *at { Line::styled(line, Style::new().bg(Color::Indexed(238))) } else { Line::from(line) });
             }
             let follow = format!("  Follow Rivet Manager ({})", default.name());
-            body.push(if *at == 3 {
-                Line::styled(follow, Style::new().bg(Color::Indexed(238)))
-            } else {
-                Line::from(follow)
-            });
+            body.push(if *at == 3 { Line::styled(follow, Style::new().bg(Color::Indexed(238))) } else { Line::from(follow) });
             body.push(Line::from(""));
-            body.push(Line::styled(
-                " Edge is built from the newest code every night and can break.",
-                dim(),
-            ));
-            body.push(Line::from(vec![
-                Span::styled(" Enter ", accent()),
-                Span::raw("Switch   "),
-                Span::styled(" Esc ", accent()),
-                Span::raw("Cancel"),
-            ]));
-            f.render_widget(
-                Paragraph::new(body)
-                    .block(Block::bordered().title(format!(" Channel for {} ", r.entry.title))),
-                area,
-            );
+            body.push(Line::styled(" Edge is built from the newest code every night and can break.", dim()));
+            body.push(Line::from(vec![Span::styled(" Enter ", accent()), Span::raw("Switch   "), Span::styled(" Esc ", accent()), Span::raw("Cancel")]));
+            f.render_widget(Paragraph::new(body).block(Block::bordered().title(format!(" Channel for {} ", r.entry.title))), area);
         }
         Some(Dialog::Menu(at)) => {
-            let title = ui
-                .current()
-                .map(|r| r.entry.title.clone())
-                .unwrap_or_default();
+            let title = ui.current().map(|r| r.entry.title.clone()).unwrap_or_default();
             let area = centered(f.area(), 40, MENU.len() as u16 + 4);
             f.render_widget(Clear, area);
             let mut body = vec![Line::from("")];
             for (i, (what, k)) in MENU.iter().enumerate() {
                 let what = match *k {
-                    KeyCode::Char(' ')
-                        if ui.selected.as_ref().is_some_and(|s| ui.marked.contains(s)) =>
-                    {
-                        "Unmark"
-                    }
+                    KeyCode::Char(' ') if ui.selected.as_ref().is_some_and(|s| ui.marked.contains(s)) => "Unmark",
                     KeyCode::Char('b') if !ui.marked.is_empty() => "Build Marked from Source",
                     _ => what,
                 };
                 let line = format!("  {what:<28}{:>6} ", key_name(*k));
-                body.push(if i == *at {
-                    Line::styled(line, Style::new().bg(Color::Indexed(238)))
-                } else {
-                    Line::from(line)
-                });
+                body.push(if i == *at { Line::styled(line, Style::new().bg(Color::Indexed(238))) } else { Line::from(line) });
             }
-            f.render_widget(
-                Paragraph::new(body).block(Block::bordered().title(format!(" {title} "))),
-                area,
-            );
+            f.render_widget(Paragraph::new(body).block(Block::bordered().title(format!(" {title} "))), area);
         }
         Some(Dialog::Help) => {
             let area = centered(f.area(), 64, 20);
@@ -1267,21 +871,12 @@ fn draw(f: &mut Frame, ui: &Ui) {
             ];
             let mut body = vec![Line::from("")];
             for (k, what) in rows {
-                body.push(Line::from(vec![
-                    Span::styled(format!("  {k:<12}"), accent()),
-                    Span::raw(what),
-                ]));
+                body.push(Line::from(vec![Span::styled(format!("  {k:<12}"), accent()), Span::raw(what)]));
             }
             body.push(Line::from(""));
-            body.push(Line::styled(
-                "  Rivet Manager sees every change made here.",
-                dim(),
-            ));
+            body.push(Line::styled("  Rivet Manager sees every change made here.", dim()));
             body.push(Line::styled("  Press any key to close.", dim()));
-            f.render_widget(
-                Paragraph::new(body).block(Block::bordered().title(" Keys ")),
-                area,
-            );
+            f.render_widget(Paragraph::new(body).block(Block::bordered().title(" Keys ")), area);
         }
         None => {}
     }
@@ -1332,39 +927,18 @@ pub fn run(held: bool) -> ExitCode {
     rivet_install::session::ask_in_window();
     // SAFETY: isatty only looks at the descriptors.
     if unsafe { libc::isatty(0) != 1 || libc::isatty(1) != 1 } {
-        eprintln!(
-            "rivetctl: the full-screen list needs a terminal; see rivetctl --help for the commands"
-        );
+        eprintln!("rivetctl: the full-screen list needs a terminal; see rivetctl --help for the commands");
         return ExitCode::FAILURE;
     }
     let (tx, rx) = channel();
-    let mut ui = Ui {
-        world: None,
-        held,
-        selected: std::env::var("RIVETCTL_SELECT").ok(),
-        jobs: HashMap::new(),
-        dialog: None,
-        note: String::new(),
-        checking: false,
-        quit_asked: false,
-        marked: BTreeSet::new(),
-        building: None,
-        open_log: None,
-        tx,
-    };
+    let mut ui = Ui { world: None, held, selected: std::env::var("RIVETCTL_SELECT").ok(), jobs: HashMap::new(), dialog: None, note: String::new(), checking: false, quit_asked: false, marked: BTreeSet::new(), building: None, open_log: None, tx };
     load(&ui.tx, held, None);
     // Checks: a dialog open, or an app half downloaded, once the list is in.
     if let Ok(Msg::World(w)) = rx.recv_timeout(Duration::from_secs(30)) {
         ui.take(Msg::World(w));
     }
     if let Ok(id) = std::env::var("RIVETCTL_JOB") {
-        ui.jobs.insert(
-            id,
-            Arc::new(Mutex::new(Stage::Downloading {
-                got: 4_200_000,
-                total: 9_800_000,
-            })),
-        );
+        ui.jobs.insert(id, Arc::new(Mutex::new(Stage::Downloading { got: 4_200_000, total: 9_800_000 })));
     }
     let id = ui.selected.clone().unwrap_or_default();
     ui.dialog = match std::env::var("RIVETCTL_DIALOG").as_deref() {
@@ -1383,7 +957,9 @@ pub fn run(held: bool) -> ExitCode {
         apps::stop().cancel();
         eprintln!("rivetctl: stopping the build and putting back what was installed…");
         let mut left = compiling.len();
-        while left > 0 && let Ok(m) = rx.recv_timeout(Duration::from_secs(60)) {
+        while left > 0
+            && let Ok(m) = rx.recv_timeout(Duration::from_secs(60))
+        {
             if matches!(&m, Msg::Finished(id, _) if compiling.contains(&id)) {
                 left -= 1;
             }
@@ -1417,25 +993,9 @@ mod tests {
     use ratatui::backend::TestBackend;
 
     fn ui() -> Ui {
-        let list = rivet_install::releases::parse(include_str!(
-            "../../rivet-manager/data/demo-releases.json"
-        ))
-        .unwrap();
+        let list = rivet_install::releases::parse(include_str!("../../rivet-manager/data/demo-releases.json")).unwrap();
         let (tx, _rx) = channel();
-        let mut u = Ui {
-            world: None,
-            held: false,
-            selected: None,
-            jobs: HashMap::new(),
-            dialog: None,
-            note: String::new(),
-            checking: false,
-            quit_asked: false,
-            marked: BTreeSet::new(),
-            building: None,
-            open_log: None,
-            tx,
-        };
+        let mut u = Ui { world: None, held: false, selected: None, jobs: HashMap::new(), dialog: None, note: String::new(), checking: false, quit_asked: false, marked: BTreeSet::new(), building: None, open_log: None, tx };
         let mut w = World::from(list, None, false);
         // Not what this computer happens to have.
         for r in &mut w.rows {
@@ -1449,24 +1009,14 @@ mod tests {
         let mut t = Terminal::new(TestBackend::new(110, 40)).unwrap();
         t.draw(|f| draw(f, u)).unwrap();
         let buf = t.backend().buffer().clone();
-        (0..buf.area.height)
-            .map(|y| {
-                (0..buf.area.width)
-                    .map(|x| buf[(x, y)].symbol().to_string())
-                    .collect::<String>()
-                    + "\n"
-            })
-            .collect()
+        (0..buf.area.height).map(|y| (0..buf.area.width).map(|x| buf[(x, y)].symbol().to_string()).collect::<String>() + "\n").collect()
     }
 
     #[test]
     fn lists_apps_by_category_and_moves() {
         let mut u = ui();
         let s = screen(&u);
-        assert!(
-            s.contains("Files and documents") && s.contains("Rivet Files") && s.contains("Stable"),
-            "{s}"
-        );
+        assert!(s.contains("Files and documents") && s.contains("Rivet Files") && s.contains("Stable"), "{s}");
         let first = u.selected.clone().unwrap();
         u.key(KeyCode::Down, KeyModifiers::NONE);
         assert_ne!(u.selected.as_ref(), Some(&first));
@@ -1496,37 +1046,17 @@ mod tests {
 
     /// A build on screen, as the building thread would have left it.
     fn building(u: &mut Ui, log: &[&str], failed: Option<&str>) {
-        let mut p = Progress {
-            since: Some(Instant::now()),
-            ..Progress::default()
-        };
+        let mut p = Progress { since: Some(Instant::now()), ..Progress::default() };
         for l in log {
             p.take(l);
         }
-        u.building = Some(Building {
-            queue: vec![
-                ("fetch".into(), "Rivet Fetch".into()),
-                ("snip".into(), "Rivet Snip".into()),
-            ],
-            reference: "main".into(),
-            progress: Arc::new(Mutex::new(p)),
-            cancel: build::Cancel::default(),
-            back: 0,
-            built: Vec::new(),
-            failed: None,
-        });
+        u.building = Some(Building { queue: vec![("fetch".into(), "Rivet Fetch".into()), ("snip".into(), "Rivet Snip".into())], reference: "main".into(), progress: Arc::new(Mutex::new(p)), cancel: build::Cancel::default(), back: 0, built: Vec::new(), failed: None });
         if let Some(e) = failed {
             u.take(Msg::Built(0, Err(e.into())));
         }
     }
 
-    const CARGO: [&str; 5] = [
-        "Getting the newest source…",
-        "Building Rivet Fetch from main (97fe667)…",
-        "   Compiling libc v0.2.191",
-        "   Compiling wayland-client v0.31.11",
-        "    Building [=========>             ] 41/112: wayland-client, libc(build)",
-    ];
+    const CARGO: [&str; 5] = ["Getting the newest source…", "Building Rivet Fetch from main (97fe667)…", "   Compiling libc v0.2.191", "   Compiling wayland-client v0.31.11", "    Building [=========>             ] 41/112: wayland-client, libc(build)"];
 
     #[test]
     fn follows_cargo() {
@@ -1546,16 +1076,7 @@ mod tests {
 
     #[test]
     fn error_lines_are_cargos_first_error() {
-        let log: Vec<String> = [
-            "   Compiling a v1",
-            "warning: unused",
-            "error[E0308]: mismatched types",
-            " --> src/main.rs:3:5",
-            "error: could not compile `a`",
-            "Putting back what was installed before…",
-        ]
-        .map(String::from)
-        .to_vec();
+        let log: Vec<String> = ["   Compiling a v1", "warning: unused", "error[E0308]: mismatched types", " --> src/main.rs:3:5", "error: could not compile `a`", "Putting back what was installed before…"].map(String::from).to_vec();
         assert_eq!(error_lines(&log), log[2..5].to_vec());
         let none: Vec<String> = ["one", "two"].map(String::from).to_vec();
         assert_eq!(error_lines(&none), none);
@@ -1571,10 +1092,7 @@ mod tests {
         u.key(KeyCode::Char('m'), KeyModifiers::NONE);
         assert_eq!(u.dialog, Some(Dialog::Menu(0)));
         let s = screen(&u);
-        assert!(
-            s.contains("Build Marked from Source") && s.contains("Install or Update"),
-            "{s}"
-        );
+        assert!(s.contains("Build Marked from Source") && s.contains("Install or Update"), "{s}");
         u.key(KeyCode::Down, KeyModifiers::NONE);
         assert_eq!(u.dialog, Some(Dialog::Menu(1)));
         u.key(KeyCode::Esc, KeyModifiers::NONE);
@@ -1586,18 +1104,8 @@ mod tests {
         let mut u = ui();
         building(&mut u, &CARGO, None);
         let s = screen(&u);
-        assert!(
-            s.contains("Build from Source")
-                && s.contains("Rivet Fetch  1 of 2")
-                && s.contains("from main"),
-            "{s}"
-        );
-        assert!(
-            s.contains("Compiling wayland-client…")
-                && s.contains("41 of 112 crates")
-                && s.contains("Compiling libc v0.2.191"),
-            "{s}"
-        );
+        assert!(s.contains("Build from Source") && s.contains("Rivet Fetch  1 of 2") && s.contains("from main"), "{s}");
+        assert!(s.contains("Compiling wayland-client…") && s.contains("41 of 112 crates") && s.contains("Compiling libc v0.2.191"), "{s}");
         u.key(KeyCode::Up, KeyModifiers::NONE);
         assert!(screen(&u).contains("Log, 1 lines up"));
         assert!(u.key(KeyCode::Esc, KeyModifiers::NONE));
@@ -1611,33 +1119,12 @@ mod tests {
     fn shows_a_failed_build() {
         let mut u = ui();
         let mut log = CARGO.to_vec();
-        log.extend([
-            "error: failed to run custom build command for `smithay-client-toolkit v0.20.0`",
-            "  The system library `xkbcommon` required by crate `smithay-client-toolkit` was not found.",
-            "Putting back what was installed before…",
-        ]);
-        building(
-            &mut u,
-            &log,
-            Some(
-                "Rivet Fetch didn't build from main (97fe667); the lines above say why. Nothing was left installed",
-            ),
-        );
+        log.extend(["error: failed to run custom build command for `smithay-client-toolkit v0.20.0`", "  The system library `xkbcommon` required by crate `smithay-client-toolkit` was not found.", "Putting back what was installed before…"]);
+        building(&mut u, &log, Some("Rivet Fetch didn't build from main (97fe667); the lines above say why. Nothing was left installed"));
         let s = screen(&u);
-        assert!(
-            s.contains("Rivet Fetch didn't build") && s.contains("The system library `xkbcommon`"),
-            "{s}"
-        );
-        assert!(
-            s.contains("Building needs the development files for xkbcommon")
-                && s.contains("Whole log: ~/"),
-            "{s}"
-        );
-        assert!(
-            s.contains("Nothing was left installed. Not built: Rivet Snip")
-                && !s.contains("lines above"),
-            "{s}"
-        );
+        assert!(s.contains("Rivet Fetch didn't build") && s.contains("The system library `xkbcommon`"), "{s}");
+        assert!(s.contains("Building needs the development files for xkbcommon") && s.contains("Whole log: ~/"), "{s}");
+        assert!(s.contains("Nothing was left installed. Not built: Rivet Snip") && !s.contains("lines above"), "{s}");
         u.key(KeyCode::Char('l'), KeyModifiers::NONE);
         assert_eq!(u.open_log, Some(build::log_path("fetch")));
         u.key(KeyCode::Enter, KeyModifiers::NONE);
@@ -1671,11 +1158,7 @@ mod tests {
         std::fs::write(dir.join("building.txt"), screen(&u)).unwrap();
         let mut log = CARGO.to_vec();
         log.extend(["error: failed to run custom build command for `smithay-client-toolkit v0.20.0`", "  The system library `xkbcommon` required by crate `smithay-client-toolkit` was not found."]);
-        building(
-            &mut u,
-            &log,
-            Some("Rivet Fetch didn't build from main (97fe667); the lines above say why"),
-        );
+        building(&mut u, &log, Some("Rivet Fetch didn't build from main (97fe667); the lines above say why"));
         std::fs::write(dir.join("failed.txt"), screen(&u)).unwrap();
     }
 }

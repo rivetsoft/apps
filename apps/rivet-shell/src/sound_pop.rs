@@ -2,9 +2,9 @@
 //! choose from, the same for the microphone, and each app playing with its own volume and the
 //! output it plays on. Read and changed through audio.rs.
 
+use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
-use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
 
 use crate::audio::{Audio, DevKind, Device, Job, Target};
@@ -113,7 +113,8 @@ fn volume_row(ui: &mut egui::Ui, t: Target, d: &Device, input: bool, drag: &mut 
 }
 
 /// A device's symbol.
-fn dev_glyph(p: &egui::Painter, c: Pos2, kind: DevKind, col: Color32) { // check-app: allow (headphones, screens and the like: the shell's own devices, which glyphs has no symbols for)
+fn dev_glyph(p: &egui::Painter, c: Pos2, kind: DevKind, col: Color32) {
+    // check-app: allow (headphones, screens and the like: the shell's own devices, which glyphs has no symbols for)
     let s = Stroke::new(1.5, col);
     match kind {
         DevKind::Speaker => glyph::speaker(p, c, false, col),
@@ -149,7 +150,13 @@ fn device_rows(ui: &mut egui::Ui, list: &[Device], input: bool, accent: Color32,
         let sub = if d.sub.is_empty() { if d.default { t!("sound-pop-in-use") } else { "" } } else { d.sub.as_str() };
         let (r, resp) = row(ui, d.default, &d.label, sub, None, 8.0);
         dev_glyph(ui.painter(), Pos2::new(r.left() + 17.0, r.center().y), d.kind, if d.default { accent } else { v.text_color() });
-        let tip = if d.default { t!("sound-pop-in-use") } else if input { t!("sound-pop-use-this-microphone") } else { t!("sound-pop-play-sound-here") };
+        let tip = if d.default {
+            t!("sound-pop-in-use")
+        } else if input {
+            t!("sound-pop-use-this-microphone")
+        } else {
+            t!("sound-pop-play-sound-here")
+        };
         if resp.described(tip).on_hover_text(tip).clicked() && !d.default {
             acts.push(Act::Audio(Job::Default { input, name: d.name.clone() }));
         }

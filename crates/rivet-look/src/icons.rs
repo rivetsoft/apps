@@ -77,15 +77,10 @@ pub fn icon_base_dirs() -> Vec<PathBuf> {
     let mut v = Vec::new();
     if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
         v.push(home.join(".icons"));
-        let data_home = std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".local/share"));
+        let data_home = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".local/share"));
         v.push(data_home.join("icons"));
     }
-    let data_dirs = std::env::var("XDG_DATA_DIRS")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "/usr/local/share:/usr/share".to_string());
+    let data_dirs = std::env::var("XDG_DATA_DIRS").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".to_string());
     for d in data_dirs.split(':') {
         if !d.is_empty() {
             let p = PathBuf::from(d).join("icons");
@@ -121,9 +116,10 @@ fn read_ini_value(path: &Path, section: &str, key: &str) -> Option<String> {
         }
         if in_section
             && let Some((k, v)) = line.split_once('=')
-                && k.trim() == key {
-                    return Some(v.trim().trim_matches('"').to_string());
-                }
+            && k.trim() == key
+        {
+            return Some(v.trim().trim_matches('"').to_string());
+        }
     }
     None
 }
@@ -131,22 +127,17 @@ fn read_ini_value(path: &Path, section: &str, key: &str) -> Option<String> {
 /// Work out which icon theme the desktop is using, without linking any toolkit.
 pub fn detect_system_theme() -> String {
     if let Ok(t) = std::env::var("RIVET_ICON_THEME")
-        && !t.is_empty() {
-            return t;
-        }
+        && !t.is_empty()
+    {
+        return t;
+    }
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join(".config"));
+    let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".config"));
     let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_lowercase();
 
     // Ask the desktop's settings store through its command-line tool (read only).
     let try_gsettings = |schema: &str| -> Option<String> {
-        let out = std::process::Command::new("gsettings")
-            .args(["get", schema, "icon-theme"])
-            .stderr(std::process::Stdio::null())
-            .output()
-            .ok()?;
+        let out = std::process::Command::new("gsettings").args(["get", schema, "icon-theme"]).stderr(std::process::Stdio::null()).output().ok()?;
         if !out.status.success() {
             return None;
         }
@@ -155,18 +146,21 @@ pub fn detect_system_theme() -> String {
     };
 
     if desktop.contains("kde")
-        && let Some(t) = read_ini_value(&config.join("kdeglobals"), "Icons", "Theme") {
-            return t;
-        }
+        && let Some(t) = read_ini_value(&config.join("kdeglobals"), "Icons", "Theme")
+    {
+        return t;
+    }
     if (desktop.contains("cinnamon") || desktop.contains("x-cinnamon"))
-        && let Some(t) = try_gsettings("org.cinnamon.desktop.interface") {
-            return t;
-        }
+        && let Some(t) = try_gsettings("org.cinnamon.desktop.interface")
+    {
+        return t;
+    }
     for f in ["gtk-3.0/settings.ini", "gtk-4.0/settings.ini"] {
         if let Some(t) = read_ini_value(&config.join(f), "Settings", "gtk-icon-theme-name")
-            && !t.is_empty() {
-                return t;
-            }
+            && !t.is_empty()
+        {
+            return t;
+        }
     }
     if let Some(t) = read_ini_value(&config.join("kdeglobals"), "Icons", "Theme") {
         return t;
@@ -239,9 +233,10 @@ pub fn installed_themes() -> Vec<String> {
                         continue; // cursor-only theme
                     }
                     if let Some(n) = p.file_name().and_then(|n| n.to_str())
-                        && !names.iter().any(|x: &String| x == n) {
-                            names.push(n.to_string());
-                        }
+                        && !names.iter().any(|x: &String| x == n)
+                    {
+                        names.push(n.to_string());
+                    }
                 }
             }
         }
@@ -251,11 +246,7 @@ pub fn installed_themes() -> Vec<String> {
 }
 
 fn load_theme(name: &str) -> Option<Theme> {
-    let roots: Vec<PathBuf> = icon_base_dirs()
-        .into_iter()
-        .map(|b| b.join(name))
-        .filter(|p| p.is_dir())
-        .collect();
+    let roots: Vec<PathBuf> = icon_base_dirs().into_iter().map(|b| b.join(name)).filter(|p| p.is_dir()).collect();
     let index = roots.iter().map(|r| r.join("index.theme")).find(|p| p.is_file())?;
     let text = std::fs::read_to_string(&index).ok()?;
 
@@ -269,10 +260,7 @@ fn load_theme(name: &str) -> Option<Theme> {
             continue;
         }
         if let Some((k, v)) = line.split_once('=') {
-            sections
-                .entry(cur.clone())
-                .or_default()
-                .insert(k.trim().to_string(), v.trim().to_string());
+            sections.entry(cur.clone()).or_default().insert(k.trim().to_string(), v.trim().to_string());
         }
     }
     let head = sections.get("Icon Theme").cloned().unwrap_or_default();
@@ -297,20 +285,9 @@ fn load_theme(name: &str) -> Option<Theme> {
             Some("Scalable") => DirKind::Scalable,
             _ => DirKind::Threshold,
         };
-        dirs.push(ThemeDir {
-            path: dn,
-            size,
-            scale: num("Scale").unwrap_or(1),
-            min: num("MinSize").unwrap_or(size),
-            max: num("MaxSize").unwrap_or(size),
-            threshold: num("Threshold").unwrap_or(2),
-            kind,
-        });
+        dirs.push(ThemeDir { path: dn, size, scale: num("Scale").unwrap_or(1), min: num("MinSize").unwrap_or(size), max: num("MaxSize").unwrap_or(size), threshold: num("Threshold").unwrap_or(2), kind });
     }
-    let inherits = head
-        .get("Inherits")
-        .map(|s| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect())
-        .unwrap_or_default();
+    let inherits = head.get("Inherits").map(|s| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_default();
     Some(Theme { roots, dirs, inherits, index: None })
 }
 
@@ -461,9 +438,7 @@ impl IconTheme {
             Self::build_index(theme);
         }
         let hits = theme.index.as_ref()?.get(name)?;
-        let path = |&(di, ri, ei): &(u16, u8, u8)| {
-            theme.roots[ri as usize].join(&theme.dirs[di as usize].path).join(format!("{name}.{}", EXTS[ei as usize]))
-        };
+        let path = |&(di, ri, ei): &(u16, u8, u8)| theme.roots[ri as usize].join(&theme.dirs[di as usize].path).join(format!("{name}.{}", EXTS[ei as usize]));
         // An exact size match first (in the theme's own directory order), else the closest size.
         if let Some(h) = hits.iter().filter(|h| dir_matches(&theme.dirs[h.0 as usize], size)).min_by_key(|h| (h.0, h.1, h.2)) {
             return Some(path(h));
@@ -552,10 +527,7 @@ impl IconTheme {
                 return Some(t.clone());
             }
             let fill = if symbolic || mask { egui::Color32::WHITE } else { colors.for_key(key) };
-            let t = font
-                .svg(ch, fill)
-                .and_then(|svg| render_svg(svg.as_bytes(), px))
-                .map(|img| ctx.load_texture(format!("nerd:{}:{px}", k.0), img, egui::TextureOptions::LINEAR));
+            let t = font.svg(ch, fill).and_then(|svg| render_svg(svg.as_bytes(), px)).map(|img| ctx.load_texture(format!("nerd:{}:{px}", k.0), img, egui::TextureOptions::LINEAR));
             self.nerd_tex.insert(k, t.clone());
             return Some(t);
         }
@@ -724,8 +696,7 @@ impl IconTheme {
         if let Some(t) = self.textures.get(&key) {
             return t.clone();
         }
-        let tex = load_image_file(path, px)
-            .map(|img| ctx.load_texture(format!("iconp:{}:{px}", key.0), img, egui::TextureOptions::LINEAR));
+        let tex = load_image_file(path, px).map(|img| ctx.load_texture(format!("iconp:{}:{px}", key.0), img, egui::TextureOptions::LINEAR));
         self.textures.insert(key, tex.clone());
         tex
     }
@@ -804,16 +775,9 @@ pub fn load_image_file(path: &Path, px: u32) -> Option<egui::ColorImage> {
         render_svg(&data, px)
     } else {
         let img = image::load_from_memory(&data).ok()?;
-        let img = if img.width() != px || img.height() != px {
-            img.resize(px, px, image::imageops::FilterType::Triangle)
-        } else {
-            img
-        };
+        let img = if img.width() != px || img.height() != px { img.resize(px, px, image::imageops::FilterType::Triangle) } else { img };
         let rgba = img.to_rgba8();
-        Some(egui::ColorImage::from_rgba_unmultiplied(
-            [rgba.width() as usize, rgba.height() as usize],
-            rgba.as_raw(),
-        ))
+        Some(egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()))
     }
 }
 

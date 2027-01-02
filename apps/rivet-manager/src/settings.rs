@@ -131,13 +131,7 @@ mod tests {
             assert_eq!(Settings::parse(&line).channel, c);
         }
         assert_eq!(Settings::parse("prereleases=true").channel, Channel::Pre);
-        assert_eq!(
-            Settings::parse("prereleases=false").channel,
-            Channel::Stable
-        );
-        assert_eq!(
-            Settings::parse("channel=edge\nprereleases=false").channel,
-            Channel::Edge
-        );
+        assert_eq!(Settings::parse("prereleases=false").channel, Channel::Stable);
+        assert_eq!(Settings::parse("channel=edge\nprereleases=false").channel, Channel::Edge);
     }
 }

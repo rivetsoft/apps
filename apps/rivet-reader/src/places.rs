@@ -41,27 +41,13 @@ pub fn parse(text: &str) -> Vec<Place> {
             if f.len() < 9 {
                 return None;
             }
-            Some(Place {
-                path: PathBuf::from(f[0]),
-                size: f[1].parse().ok()?,
-                modified: f[2].parse().ok()?,
-                page: f[3].parse().ok()?,
-                zoom: f[4].to_string(),
-                continuous: f[5] != "single",
-                rotation: f[6].parse::<u8>().ok()? % 4,
-                sidebar: f[7].to_string(),
-                opened: f[8].parse().unwrap_or(0),
-            })
+            Some(Place { path: PathBuf::from(f[0]), size: f[1].parse().ok()?, modified: f[2].parse().ok()?, page: f[3].parse().ok()?, zoom: f[4].to_string(), continuous: f[5] != "single", rotation: f[6].parse::<u8>().ok()? % 4, sidebar: f[7].to_string(), opened: f[8].parse().unwrap_or(0) })
         })
         .collect()
 }
 
 pub fn text(places: &[Place]) -> String {
-    places
-        .iter()
-        .filter(|p| !p.path.to_string_lossy().contains(['\t', '\n']))
-        .map(|p| format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n", p.path.display(), p.size, p.modified, p.page, p.zoom, if p.continuous { "continuous" } else { "single" }, p.rotation, p.sidebar, p.opened))
-        .collect()
+    places.iter().filter(|p| !p.path.to_string_lossy().contains(['\t', '\n'])).map(|p| format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n", p.path.display(), p.size, p.modified, p.page, p.zoom, if p.continuous { "continuous" } else { "single" }, p.rotation, p.sidebar, p.opened)).collect()
 }
 
 /// Where this file was left, if it was opened before. If it changed since, only the page.

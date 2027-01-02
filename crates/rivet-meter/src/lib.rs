@@ -15,9 +15,9 @@
 //! empty, so readouts hide themselves.
 
 mod act;
-mod history;
 #[cfg(target_os = "freebsd")]
 mod freebsd;
+mod history;
 #[cfg(target_os = "linux")]
 mod linux;
 mod tree;

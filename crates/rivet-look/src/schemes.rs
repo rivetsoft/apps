@@ -96,16 +96,7 @@ impl Scheme {
 
     /// The code colors.
     pub fn colors(&self) -> Colors {
-        Colors {
-            text: rgb(self.fg),
-            keyword: rgb(self.keyword),
-            string: rgb(self.string),
-            number: rgb(self.number),
-            comment: rgb(self.comment),
-            function: rgb(self.function),
-            type_: rgb(self.type_),
-            punct: rgb(self.punct),
-        }
+        Colors { text: rgb(self.fg), keyword: rgb(self.keyword), string: rgb(self.string), number: rgb(self.number), comment: rgb(self.comment), function: rgb(self.function), type_: rgb(self.type_), punct: rgb(self.punct) }
     }
 
     /// The scheme as a desktop palette, in the form the color files take (`palette::load` reads
@@ -165,11 +156,42 @@ mod tests {
     #[test]
     fn every_asked_for_scheme_is_here() {
         for n in [
-            "One Dark", "One Light", "Dracula", "Monokai", "Solarized Dark", "Solarized Light", "Nord", "Gruvbox Dark", "Gruvbox Light",
-            "Catppuccin Latte", "Catppuccin Frappé", "Catppuccin Macchiato", "Catppuccin Mocha", "Tokyo Night", "GitHub Light", "GitHub Dark",
-            "GitHub Dark Dimmed", "Rosé Pine", "Rosé Pine Moon", "Rosé Pine Dawn", "Everforest", "Ayu Dark", "Ayu Mirage", "Ayu Light",
-            "Material", "Palenight", "Kanagawa", "Night Owl", "Light Owl", "VS Code Dark Modern", "VS Code Light Modern", "JetBrains Darcula",
-            "Xcode Light", "Xcode Dark", "High Contrast Dark", "High Contrast Light",
+            "One Dark",
+            "One Light",
+            "Dracula",
+            "Monokai",
+            "Solarized Dark",
+            "Solarized Light",
+            "Nord",
+            "Gruvbox Dark",
+            "Gruvbox Light",
+            "Catppuccin Latte",
+            "Catppuccin Frappé",
+            "Catppuccin Macchiato",
+            "Catppuccin Mocha",
+            "Tokyo Night",
+            "GitHub Light",
+            "GitHub Dark",
+            "GitHub Dark Dimmed",
+            "Rosé Pine",
+            "Rosé Pine Moon",
+            "Rosé Pine Dawn",
+            "Everforest",
+            "Ayu Dark",
+            "Ayu Mirage",
+            "Ayu Light",
+            "Material",
+            "Palenight",
+            "Kanagawa",
+            "Night Owl",
+            "Light Owl",
+            "VS Code Dark Modern",
+            "VS Code Light Modern",
+            "JetBrains Darcula",
+            "Xcode Light",
+            "Xcode Dark",
+            "High Contrast Dark",
+            "High Contrast Light",
         ] {
             assert!(Scheme::by_name(n).is_some(), "{n}");
         }

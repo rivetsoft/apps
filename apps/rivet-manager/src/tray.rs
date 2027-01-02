@@ -19,9 +19,9 @@ use zbus::zvariant::Value;
 use rivet_i18n::t;
 
 use crate::settings::Settings;
-use rivet_install::build::{self, Cancel};
 use crate::state::{self, Row};
 use crate::{local, releases};
+use rivet_install::build::{self, Cancel};
 
 /// Only one tray at a time.
 pub const BUS_NAME: &str = "io.github.ulinaaron.RivetManager.Tray";

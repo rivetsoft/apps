@@ -1,8 +1,8 @@
 //! The Settings window's sidebar: the pages in groups, each with a symbol drawn in the accent
 //! colour (in the text's colour on the chosen page), and the line under a page's title.
 
-use rivet_i18n::t;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use rivet_look::icons::IconTheme;
 use rivet_look::ink::{self, Halftone, Sticker};
@@ -355,7 +355,17 @@ pub(super) fn overview(ui: &mut egui::Ui, query: &mut String, accent: Color32, i
         let focused = ui.memory(|m| m.focused());
         let dir = ui.input_mut(|i| {
             let k = |i: &mut egui::InputState, key| i.consume_key(egui::Modifiers::NONE, key);
-            if k(i, egui::Key::ArrowLeft) { Some(Vec2::new(-1.0, 0.0)) } else if k(i, egui::Key::ArrowRight) { Some(Vec2::new(1.0, 0.0)) } else if k(i, egui::Key::ArrowUp) { Some(Vec2::new(0.0, -1.0)) } else if k(i, egui::Key::ArrowDown) { Some(Vec2::new(0.0, 1.0)) } else { None }
+            if k(i, egui::Key::ArrowLeft) {
+                Some(Vec2::new(-1.0, 0.0))
+            } else if k(i, egui::Key::ArrowRight) {
+                Some(Vec2::new(1.0, 0.0))
+            } else if k(i, egui::Key::ArrowUp) {
+                Some(Vec2::new(0.0, -1.0))
+            } else if k(i, egui::Key::ArrowDown) {
+                Some(Vec2::new(0.0, 1.0))
+            } else {
+                None
+            }
         });
         match (focused.and_then(|f| tiles.iter().find(|t| t.2 == f)), dir) {
             (Some(&(_, from, _)), Some(d)) => {

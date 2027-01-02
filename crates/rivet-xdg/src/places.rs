@@ -53,11 +53,7 @@ pub fn host_data_dirs() -> Vec<PathBuf> {
     if !in_flatpak() {
         return Vec::new();
     }
-    ["/run/host/usr/local/share", "/run/host/usr/share", "/run/host/share"]
-        .into_iter()
-        .map(PathBuf::from)
-        .filter(|p| p.is_dir())
-        .collect()
+    ["/run/host/usr/local/share", "/run/host/usr/share", "/run/host/share"].into_iter().map(PathBuf::from).filter(|p| p.is_dir()).collect()
 }
 
 #[derive(Clone, Debug)]
@@ -109,16 +105,8 @@ pub fn special_folder_icon(path: &Path, dirs: &UserDirs) -> Option<&'static str>
     if path == Path::new("/") {
         return Some("drive-harddisk");
     }
-    let pairs: [(&Option<PathBuf>, &'static str); 8] = [
-        (&dirs.desktop, "user-desktop"),
-        (&dirs.documents, "folder-documents"),
-        (&dirs.download, "folder-download"),
-        (&dirs.music, "folder-music"),
-        (&dirs.pictures, "folder-pictures"),
-        (&dirs.videos, "folder-videos"),
-        (&dirs.templates, "folder-templates"),
-        (&dirs.public, "folder-publicshare"),
-    ];
+    let pairs: [(&Option<PathBuf>, &'static str); 8] =
+        [(&dirs.desktop, "user-desktop"), (&dirs.documents, "folder-documents"), (&dirs.download, "folder-download"), (&dirs.music, "folder-music"), (&dirs.pictures, "folder-pictures"), (&dirs.videos, "folder-videos"), (&dirs.templates, "folder-templates"), (&dirs.public, "folder-publicshare")];
     for (p, icon) in pairs {
         if p.as_deref() == Some(path) {
             return Some(icon);
@@ -142,12 +130,14 @@ pub fn percent_decode(s: &str) -> String {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len()
-            && let Some(v) = std::str::from_utf8(&bytes[i + 1..i + 3]).ok().and_then(|x| u8::from_str_radix(x, 16).ok()) {
-                out.push(v);
-                i += 3;
-                continue;
-            }
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Some(v) = std::str::from_utf8(&bytes[i + 1..i + 3]).ok().and_then(|x| u8::from_str_radix(x, 16).ok())
+        {
+            out.push(v);
+            i += 3;
+            continue;
+        }
         out.push(bytes[i]);
         i += 1;
     }
@@ -283,12 +273,14 @@ fn unescape_mount(s: &str) -> String {
     let b = s.as_bytes();
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'\\' && i + 3 < b.len()
-            && let Some(v) = std::str::from_utf8(&b[i + 1..i + 4]).ok().and_then(|x| u8::from_str_radix(x, 8).ok()) {
-                out.push(v);
-                i += 4;
-                continue;
-            }
+        if b[i] == b'\\'
+            && i + 3 < b.len()
+            && let Some(v) = std::str::from_utf8(&b[i + 1..i + 4]).ok().and_then(|x| u8::from_str_radix(x, 8).ok())
+        {
+            out.push(v);
+            i += 4;
+            continue;
+        }
         out.push(b[i]);
         i += 1;
     }
@@ -329,11 +321,7 @@ fn visible_mounts(table: Vec<(String, String, String)>, home: &Path) -> Vec<Moun
     for (device, mp, fstype) in table {
         let (device, fstype) = (device.as_str(), fstype.as_str());
         let network = fstype.starts_with("nfs") || ["cifs", "smb3", "smbfs", "fuse.rclone", "fusefs.rclone"].contains(&fstype) || fstype.starts_with("fuse.sshfs") || fstype.starts_with("fusefs.sshfs");
-        let user_visible = network
-            || mp.starts_with("/media/")
-            || mp.starts_with("/run/media/")
-            || mp.starts_with("/mnt/")
-            || (device.starts_with("/dev/") && (mp == "/home" || mp.starts_with("/data")));
+        let user_visible = network || mp.starts_with("/media/") || mp.starts_with("/run/media/") || mp.starts_with("/mnt/") || (device.starts_with("/dev/") && (mp == "/home" || mp.starts_with("/data")));
         // Skip the partition holding the home folder; it is already reachable as Home.
         if !user_visible || mp.starts_with("/run/media/") && mp.matches('/').count() < 4 || home.starts_with(&mp) {
             continue;
@@ -375,9 +363,10 @@ pub fn disk_space(path: &Path) -> Option<(u64, u64)> {
     let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let cache = guard.get_or_insert_with(HashMap::new);
     if let Some((t, v)) = cache.get(path)
-        && t.elapsed() < Duration::from_secs(5) {
-            return *v;
-        }
+        && t.elapsed() < Duration::from_secs(5)
+    {
+        return *v;
+    }
     let v = disk_space_now(path);
     cache.insert(path.to_path_buf(), (Instant::now(), v));
     v
@@ -408,10 +397,7 @@ pub fn recent_files() -> Vec<PathBuf> {
         let href = &rest[..end];
         let Some(p) = href.strip_prefix("file://") else { continue };
         let path = PathBuf::from(percent_decode(&p.replace("&amp;", "&")));
-        let modified = chunk
-            .find("modified=\"")
-            .map(|i| chunk[i + 10..].split('"').next().unwrap_or("").to_string())
-            .unwrap_or_default();
+        let modified = chunk.find("modified=\"").map(|i| chunk[i + 10..].split('"').next().unwrap_or("").to_string()).unwrap_or_default();
         if path.exists() && !items.iter().any(|(_, x)| *x == path) {
             items.push((modified, path));
         }

@@ -71,9 +71,7 @@ fn tool_for(archive: &Path) -> Result<Tool, String> {
 /// `--no-wildcards`); the BSDs' and macOS's `tar` is bsdtar, which goes the bsdtar way.
 fn gnu_tar() -> bool {
     static GNU: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *GNU.get_or_init(|| {
-        has("tar") && Command::new("tar").arg("--version").stdin(Stdio::null()).stderr(Stdio::null()).output().is_ok_and(|o| says_gnu_tar(&String::from_utf8_lossy(&o.stdout)))
-    })
+    *GNU.get_or_init(|| has("tar") && Command::new("tar").arg("--version").stdin(Stdio::null()).stderr(Stdio::null()).output().is_ok_and(|o| says_gnu_tar(&String::from_utf8_lossy(&o.stdout))))
 }
 
 /// Whether `tar --version` printed GNU tar's first line.
