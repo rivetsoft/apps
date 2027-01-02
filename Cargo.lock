@@ -5060,7 +5060,7 @@ dependencies = [
 
 [[package]]
 name = "rivet-snip"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "eframe",
  "image",
