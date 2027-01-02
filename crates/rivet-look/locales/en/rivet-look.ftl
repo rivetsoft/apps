@@ -138,7 +138,7 @@ tools-let-use-about = Assistants you connect can use the tools below, with the w
 # Switch.
 tools-ask = Ask before a change
 # Under that switch.
-tools-ask-about = Your AI app asks you before a tool changes anything.
+tools-ask-about = Your AI app asks you before a tool changes anything or reads something private.
 # Card title: the list of tools.
 tools-tools = Tools
 # A small tag beside a tool that only reads. Keep it to one or two words.

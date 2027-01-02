@@ -180,8 +180,8 @@ about-emulation = ターミナルエミュレーションはalacritty_terminal�
 
 prefs-tools-about = AI アシスタントが使えるものと、確認するタイミング
 tool-list_sessions = 開いているターミナルを一覧
-tool-list_sessions-about = Rivet Terminalで開いているターミナル。それぞれの番号、ウィンドウとタブ、フォルダー、実行中のプログラム。
+tool-list_sessions-about = Rivet Terminal で開いているターミナルを、番号、ウィンドウ、タブ、フォルダー、実行中のものとともに表示します。
 tool-read_output = ターミナルの出力を読む
-tool-read_output-about = ターミナルに表示されている最後の行と、その上にスクロールして消えた内容。
+tool-read_output-about = ターミナルの最後の行を読みます。スクロールして見えなくなった部分も含みます。
 tool-run_command = 新しいタブでコマンドを実行
-tool-run_command-about = Rivet Terminalで新しいタブを開き、ユーザーのシェルでコマンドを実行します。ユーザーはその様子を見られます。
+tool-run_command-about = Rivet Terminal で新しいタブを開き、ユーザーのシェルで見える形でコマンドを実行します。

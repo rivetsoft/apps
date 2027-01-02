@@ -84,8 +84,11 @@ rivet-tui's own tools are the controller's, so they have no prefix (`list_apps`,
 | Effect | Ask before a change on (default) | Ask before a change off |
 | --- | --- | --- |
 | Reads | Runs | Runs |
+| Reads something private | Asks first | Runs |
 | Changes | Asks first | Runs |
 | Destroys | Always asks | Always asks |
+
+**Reads something private** (`Tool::reads_private`) is for a tool that changes nothing but can show a password or a key: a terminal's output, the clipboard, notifications, what is in a window. AI programs are still told it is read-only (`readOnlyHint`), and `driftpin/private` in its `_meta` tells a controller built on Driftpin to ask. One built before the kind existed doesn't ask, and gets the app's refusal with none of the text.
 
 Asking goes through the AI program, with MCP's **elicitation** (`elicitation/create`), when the program declared it can ask in `initialize` (`capabilities.elicitation`). The question names the app, the change and its arguments, such as "Let an AI assistant write a note in Rivet Notes?". Accept runs the tool. Decline or cancel leaves things unchanged, and the assistant is told the person said no.
 
@@ -266,7 +269,7 @@ Not built yet: trashing (`mail_trash_message`, destroys, always asks), and attac
 
 ### Terminal (built, January 2027)
 
-`terminal_list_sessions` [reads], `terminal_read_output` [reads]: what a terminal shows, with its scrollback, up to 2,000 lines. `terminal_run_command` [destroys, always asks, window]: types a command into a new tab of the person's shell, where they see it, and answers with the new terminal's number as soon as it's started. These are window actions: `rivet-terminal mcp` asks the running Rivet Terminal over its instance socket (`ask=sessions`, `ask=output`, `ask=run`), and the window answers in its next frame. With no Rivet Terminal open the reads say so; `run_command` opens one.
+`terminal_list_sessions` [reads], `terminal_read_output` [reads something private, asks first]: what a terminal shows, with its scrollback, up to 2,000 lines. `terminal_run_command` [destroys, always asks, window]: types a command into a new tab of the person's shell, where they see it, and answers with the new terminal's number as soon as it's started. These are window actions: `rivet-terminal mcp` asks the running Rivet Terminal over its instance socket (`ask=sessions`, `ask=output`, `ask=run`), and the window answers in its next frame. With no Rivet Terminal open the reads say so; `run_command` opens one.
 
 ### Reader (built, January 2027)
 

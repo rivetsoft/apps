@@ -657,7 +657,8 @@ pub fn tools(ui: &mut egui::Ui, app: &str, id: &str, tools: &[rivet_tools::Tool]
             let (title, about) = tool_words(t);
             let row = crate::widgets::switch_row_with(ui, &mut on, s.on, title, &about, |ui| {
                 let (word, color) = match t.effect {
-                    Effect::Reads => (t!("tools-reads"), status.info),
+                    Effect::ReadsPrivate if s.ask => (t!("tools-asks-first"), status.warning),
+                    Effect::Reads | Effect::ReadsPrivate => (t!("tools-reads"), status.info),
                     Effect::Changes if s.ask => (t!("tools-asks-first"), status.warning),
                     Effect::Changes => (t!("tools-changes"), status.warning),
                     Effect::Destroys => (t!("tools-always-asks"), status.danger),
