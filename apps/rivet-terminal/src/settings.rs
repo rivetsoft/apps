@@ -37,6 +37,8 @@ pub struct Settings {
     pub confirm_close: bool,
     /// Each action's keys, with the person's changes (`keys.ID=` lines).
     pub keys: rivet_look::keys::Keymap,
+    /// What AI assistants may do with the app's tools: the AI Tools page.
+    pub ai: rivet_tools::Switches,
 }
 
 impl Default for Settings {
@@ -85,6 +87,7 @@ impl Settings {
             visual_bell: f.flag("visual_bell", true),
             confirm_close: f.flag("confirm_close", true),
             keys: rivet_look::keys::Keymap::load(crate::keys::ALL, f).ctrl_needs_shift(),
+            ai: rivet_tools::Switches::from_file(f),
         }
     }
 
@@ -107,6 +110,7 @@ impl Settings {
         f.set("visual_bell", self.visual_bell);
         f.set("confirm_close", self.confirm_close);
         self.keys.store(&mut f);
+        self.ai.store(&mut f);
         if let Err(e) = f.save(PROGRAM) {
             eprintln!("{PROGRAM}: couldn't save the settings: {e}");
         }

@@ -5,6 +5,7 @@
 mod gui;
 mod instance;
 mod keys;
+mod mcp;
 mod settings;
 
 rivet_i18n::catalog!("rivet-terminal");
@@ -116,6 +117,12 @@ fn main() -> ExitCode {
             screenshot = Some(PathBuf::from(args.remove(i)));
         }
     }
+    // Its tools for AI assistants, with no window.
+    if args.first().map(String::as_str) == Some("mcp") {
+        rivet_xdg::settings::hold();
+        mcp::app().serve();
+        return ExitCode::SUCCESS;
+    }
     let mut start = Start::default();
     let mut separate = false;
     let mut i = 0;
@@ -171,6 +178,8 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         inbox = if separate { None } else { instance::listen() };
+        // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+        rivet_tools::announce("terminal", "rivet-terminal", "Rivet Terminal", env!("CARGO_PKG_VERSION"), &mcp::tools());
     }
     let window = rivet_kit::app::Window { program: "rivet-terminal", title: "Rivet Terminal", icon: &gui::ICON, size: [960.0, 620.0], min_size: [420.0, 260.0], shot_size: Some([1100.0, 700.0]), glow: false };
     match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::Windows::new(gui::TermApp::new(cc, start, shot.map(|s| s.path), inbox)))) {

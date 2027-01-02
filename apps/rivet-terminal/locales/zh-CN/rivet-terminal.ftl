@@ -14,6 +14,7 @@ help =
                                         运行 PROGRAM 而不是 shell（-e 之后的全部内容）
       rivet-terminal --separate         打开一个不加入已运行的 Rivet Terminal 的窗口
                                         （其标签页和窗格无法移到其他窗口）
+      rivet-terminal mcp                通过标准输入输出向 AI 助手提供工具
       rivet-terminal --install-desktop-entry
                                         将 Rivet Terminal 添加到应用启动器（仅当前用户）
       rivet-terminal -h, --help         此帮助
@@ -174,3 +175,13 @@ cloud-settings = 让 Terminal 的外观、字体和按键在每台已配对的�
 keys-plain-ctrl = 普通的 Ctrl+字母会发送给终端中的程序，所以 Terminal 自己的按键使用 Ctrl+Shift。
 about-line = 带标签页和分屏窗格的终端，采用 Rivetsoft 应用的外观。
 about-emulation = 终端模拟由 alacritty_terminal（Apache-2.0）提供。
+
+## AI tools: the Preferences page, and each tool's title and first sentence
+
+prefs-tools-about = AI 助手可以使用什么，以及何时询问
+tool-list_sessions = 列出打开的终端
+tool-list_sessions-about = Rivet Terminal 中打开的终端：各自的编号、窗口和标签页、所在文件夹以及正在运行的程序。
+tool-read_output = 读取终端输出
+tool-read_output-about = 终端显示的最后几行，以及已滚动到上方的内容。
+tool-run_command = 在新标签页中运行命令
+tool-run_command-about = 在 Rivet Terminal 中打开新标签页，并在用户的 shell 中运行命令，用户可以看到。

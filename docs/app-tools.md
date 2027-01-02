@@ -264,9 +264,9 @@ Not built yet: trashing (`mail_trash_message`, destroys, always asks), and attac
 
 **Two ways for a Rivet to reach mail, calendars and contacts, both kept.** On a desktop, Riveting can give its Rivets the Rivet apps' tools through rivetctl: mail, calendar and contacts from Rivet Mail, Calendar and Contacts, with the person's switches and asks from those apps, and no Gmail or Google keys of Riveting's own. That route is an option beside Riveting's direct integrations (Gmail, Google Calendar and Composio), not in place of them: the person picks either, or both, for each Rivet. The direct integrations keep working everywhere they work today, on a desktop and on Burrow Bubble, where a Rivet can't reach the desktop's apps. Both avenues stay open. Wiring rivetctl into Riveting comes in phase 2, along with routing a Rivet computer's changes to the shared folder through Riveting's ask before a change.
 
-### Terminal
+### Terminal (built, January 2027)
 
-`terminal_list_sessions` [reads], `terminal_read_output` [reads]: what a tab shows, from its scrollback. `terminal_run_command` [destroys, always asks]: runs a command in a new tab the person can see. These are window actions through the instance socket.
+`terminal_list_sessions` [reads], `terminal_read_output` [reads]: what a terminal shows, with its scrollback, up to 2,000 lines. `terminal_run_command` [destroys, always asks, window]: types a command into a new tab of the person's shell, where they see it, and answers with the new terminal's number as soon as it's started. These are window actions: `rivet-terminal mcp` asks the running Rivet Terminal over its instance socket (`ask=sessions`, `ask=output`, `ask=run`), and the window answers in its next frame. With no Rivet Terminal open the reads say so; `run_command` opens one.
 
 ### Reader (built, January 2027)
 

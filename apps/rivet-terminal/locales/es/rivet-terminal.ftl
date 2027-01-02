@@ -14,6 +14,7 @@ help =
                                         Ejecuta PROGRAM en lugar del shell (todo lo que sigue a -e)
       rivet-terminal --separate         Abre una ventana que no se une a la Rivet Terminal que ya
                                         está abierta (sus pestañas y paneles no pueden pasar a las otras)
+      rivet-terminal mcp                Ofrecer sus herramientas a asistentes de IA por la entrada y salida estándar
       rivet-terminal --install-desktop-entry
                                         Añade Rivet Terminal al lanzador de apps (para este usuario)
       rivet-terminal -h, --help         Esta ayuda
@@ -174,3 +175,13 @@ cloud-settings = Mantiene la apariencia, las fuentes y las teclas de Terminal ig
 keys-plain-ctrl = Ctrl y una letra van a los programas de la terminal, así que las teclas propias de Terminal usan Ctrl+Shift.
 about-line = Una terminal con pestañas y paneles divididos, con la apariencia de las apps de Rivetsoft.
 about-emulation = Emulación de terminal por alacritty_terminal (Apache-2.0).
+
+## AI tools: the Preferences page, and each tool's title and first sentence
+
+prefs-tools-about = Qué pueden usar los asistentes de IA y cuándo preguntan
+tool-list_sessions = Listar terminales abiertos
+tool-list_sessions-about = Los terminales abiertos en Rivet Terminal: el número, la ventana y la pestaña de cada uno, su carpeta y lo que se ejecuta en él.
+tool-read_output = Leer la salida de un terminal
+tool-read_output-about = Las últimas líneas que muestra un terminal, con lo que se ha desplazado por encima.
+tool-run_command = Ejecutar un comando en una pestaña nueva
+tool-run_command-about = Abre una pestaña nueva en Rivet Terminal y ejecuta allí un comando en el shell de la persona, donde lo ve.

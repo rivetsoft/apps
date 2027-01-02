@@ -17,6 +17,9 @@ rivet-i18n = { path = "../../crates/rivet-i18n" }
 burrow-bubble-client = { path = "../../crates/burrow-bubble-client", features = ["ui"] }
 rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
 rivet-look = { path = "../../crates/rivet-look" }
+# Its tools for AI assistants (`rivet-terminal mcp`) and the AI Tools page: docs/app-tools.md.
+rivet-tools = { path = "../../crates/rivet-tools" }
+serde_json = "1.0.154"
 rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-term = { path = "../../crates/rivet-term" }
 rivet-xdg = { path = "../../crates/rivet-xdg" }
@@ -33,6 +36,7 @@ icon = "rivet-terminal"
 desktop = "rivet-terminal.desktop"
 launcher = true
 kind = "gui"
+tools = true
 i18n = true
 aliases = ["term", "rivet-terminal"]
 system-deps = ["xkbcommon"]
