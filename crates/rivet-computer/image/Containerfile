@@ -30,7 +30,7 @@ COPY utilities/lib/apps.sh crates/rivet-computer/image/build.sh /usr/local/share
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/build/target \
     set -e; \
-    CARGO_TARGET_DIR=/build/target sh /usr/local/share/rivet-build/build.sh release /usr/local/share/rivet-build/apps.sh /out app:rivet-notes:apps/rivet-notes:rivet-notes app:rivet-files:apps/rivet-files:rivet-files app:rivet-edit:apps/rivet-edit:rivet-edit app:rivet-calendar:apps/rivet-calendar:rivet-calendar app:rivet-terminal:apps/rivet-terminal:rivet-terminal app:rivet-ftp:apps/rivet-ftp:rivet-ftp app:rivet-snip:apps/rivet-snip:rivet-snip app:rivet-vice:apps/rivet-vice:rivet-vice app:rivet-color:apps/rivet-color:rivet-color app:rivet-longshot:apps/rivet-longshot:rivet-longshot app:rivet-reader:apps/rivet-reader:rivet-reader app:rivet-cinema:apps/rivet-cinema:rivet-cinema console:rivetctl:apps/rivetctl:rivetctl console:rivet-fetch:apps/rivet-fetch:rivetfetch console:rivet-cli:apps/rivet-cli:rivet session:softcore:apps/softcore:softcore session:rivet-shell:apps/rivet-shell:rivet-shell; \
+    CARGO_TARGET_DIR=/build/target sh /usr/local/share/rivet-build/build.sh release /usr/local/share/rivet-build/apps.sh /out app:rivet-notes:apps/rivet-notes:rivet-notes app:rivet-files:apps/rivet-files:rivet-files app:rivet-edit:apps/rivet-edit:rivet-edit app:rivet-calendar:apps/rivet-calendar:rivet-calendar app:rivet-terminal:apps/rivet-terminal:rivet-terminal app:rivet-ftp:apps/rivet-ftp:rivet-ftp app:rivet-snip:apps/rivet-snip:rivet-snip app:rivet-vice:apps/rivet-vice:rivet-vice app:rivet-color:apps/rivet-color:rivet-color app:rivet-longshot:apps/rivet-longshot:rivet-longshot app:rivet-reader:apps/rivet-reader:rivet-reader app:rivet-cinema:apps/rivet-cinema:rivet-cinema console:rivet-tui:apps/rivet-tui:rivet-tui console:rivet-fetch:apps/rivet-fetch:rivetfetch console:rivet-build:apps/rivet-build:rivet-build session:softcore:apps/softcore:softcore session:rivet-shell:apps/rivet-shell:rivet-shell; \
     mkdir -p /out/usr/local/lib; \
     for library in libdisplay-info.so.2; do cp -L "$(find /usr/lib -name "$library" | head -n 1)" /out/usr/local/lib/; done
 
@@ -48,7 +48,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
       (cd "packaging/arch/$package" && srcdir=$PWD pkgdir=/out bash -ec '. ./PKGBUILD; if declare -F build >/dev/null; then build; fi; package'); \
     done; \
     cp -r crates/rivet-computer/image/files/. /out/; \
-    echo 9 > /out/etc/rivet-computer-version
+    echo 10 > /out/etc/rivet-computer-version
 
 FROM scratch AS rivet
 COPY --from=releases /out/ /
@@ -79,7 +79,7 @@ COPY --link --from=rivet / /
 RUN ldconfig
 # The releases and the week it was built from, which the workflow compares before building again.
 ARG RELEASES
-LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="9" org.rivetsoft.rivet-computer.releases="$RELEASES" org.rivetsoft.rivet-computer.refreshed="$REFRESH"
+LABEL org.opencontainers.image.title="Rivet computer" org.opencontainers.image.version="10" org.rivetsoft.rivet-computer.releases="$RELEASES" org.rivetsoft.rivet-computer.refreshed="$REFRESH"
 # The first process: it passes signals on to the command and reaps what the Rivet's programs
 # leave behind, so the machine that runs the container needs no init program of its own.
 ENTRYPOINT ["/usr/bin/tini", "--"]

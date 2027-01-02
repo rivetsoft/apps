@@ -159,10 +159,10 @@ fn a_computer_gets_the_rivet_apps_from_bootstrap_and_again_when_its_version_diff
     let (code, out) = run(&c, &format!("cat {VERSION_FILE}; ls /usr/local/bin | tr '\\n' ' '; echo; timeout 5 bash -c '</dev/tcp/1.1.1.1/80' 2>/dev/null && echo online || echo offline"));
     println!("first wake with bootstrap.sh took {:?}: {}", began.elapsed(), out.replace('\n', " | "));
     assert_eq!(code, Some(0));
-    assert!(out.starts_with(VERSION) && out.contains("rivet-notes") && out.contains("rivetctl"), "{out}");
+    assert!(out.starts_with(VERSION) && out.contains("rivet-notes") && out.contains("rivet-tui"), "{out}");
     assert!(out.ends_with("offline"), "the internet was on for bootstrap.sh only");
-    let (_, out) = run(&c, "rivetctl --help 2>&1 | head -1");
-    println!("rivetctl runs: {out}");
+    let (_, out) = run(&c, "rivet-tui --help 2>&1 | head -1");
+    println!("rivet-tui runs: {out}");
     c.write_file("kept.txt", b"kept", Duration::from_secs(30)).unwrap();
     run(&c, &format!("echo 0 > {VERSION_FILE}"));
     c.sleep().unwrap();

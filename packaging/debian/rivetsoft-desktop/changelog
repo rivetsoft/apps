@@ -1,3 +1,9 @@
+rivetsoft-desktop (1.4.1-1) unstable; urgency=medium
+
+  * rivet-tui and rivet-build, the new names of rivetctl and rivet-cli
+
+ -- ulinaaron <2819298+ulinaaron@users.noreply.github.com>  Sat, 02 Jan 2027 12:00:00 -0500
+
 rivetsoft-desktop (1.4.0-1) unstable; urgency=medium
 
   * The Rivetsoft desktop, as packaging/arch/rivet-desktop 1.4.0

@@ -4238,6 +4238,7 @@ dependencies = [
  "rivet-menu",
  "rivet-tools",
  "rivet-xdg",
+ "snapset",
 ]
 
 [[package]]
@@ -5113,7 +5114,9 @@ dependencies = [
  "rivet-look",
  "rivet-menu",
  "rivet-term",
+ "rivet-tools",
  "rivet-xdg",
+ "serde_json",
 ]
 
 [[package]]
@@ -5824,10 +5827,9 @@ dependencies = [
 [[package]]
 name = "snapset"
 version = "0.1.0"
+source = "git+https://github.com/rivetsoft/snapset?rev=6570962aab6b8eda522d48c59b4c830a82822bb5#6570962aab6b8eda522d48c59b4c830a82822bb5"
 dependencies = [
- "eframe",
  "egui",
- "epaint",
  "png",
 ]
 

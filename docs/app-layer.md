@@ -115,6 +115,7 @@ fn the_window_draws_as_it_did() {
 - `fixture!()` is the package's own program with `HOME` and the XDG folders in a `TempDir`,
   removed when the test ends, even when it fails. `file` puts a file there first, `run` runs
   the program, `draw` gives its window as a picture.
-- `shot_matches(NAME)` draws the window and holds it to `tests/shots/NAME.png`: it's drawn there
-  the first time and with `RIVET_UPDATE_SHOTS=1`; later runs fail when more than 0.2% of the
-  pixels changed, and keep what they drew in the temporary folder.
+- `shot_matches(NAME)` draws the window and holds it to `tests/shots/NAME.png` with snapset's
+  `Check`: it's drawn there the first time (in CI a missing picture fails) and with
+  `SNAPSET_UPDATE=1`. Later runs fail when more than 0.2% of the pixels changed, and leave
+  `NAME.new.png` and `NAME.diff.png` (the changes in red) beside it, or in `SNAPSET_OUT`.

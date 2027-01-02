@@ -255,7 +255,7 @@ pub struct TermApp {
     /// Checks: search with the find bar's text at this frame (after the demo has drawn).
     find_at: Option<u32>,
     /// Windows asked for by later launches.
-    inbox: Option<std::sync::mpsc::Receiver<rivet_xdg::instance::Message>>,
+    inbox: Option<std::sync::mpsc::Receiver<crate::instance::Asked>>,
     flight: Option<Flight>,
     /// Quit was chosen: every window closes.
     quitting: bool,
@@ -301,7 +301,7 @@ impl TermApp {
         root.prefs_page = prefs_page;
         let inbox = inbox.map(|i| {
             let ctx = cc.egui_ctx.clone();
-            i.serve(move || ctx.request_repaint())
+            crate::instance::serve(i, move || ctx.request_repaint())
         });
         let (ended, ended_rx) = std::sync::mpsc::channel();
         let ended_rx = screenshot.is_none().then_some(ended_rx);
@@ -606,6 +606,58 @@ impl TermApp {
         std::mem::swap(&mut self.w, &mut win);
         self.pending.push(win);
         self.ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+
+    /// What `rivet-terminal mcp` asked (`crate::mcp`): the terminals open, what one shows, or a
+    /// command to run in a new tab of the first window. Every answer has `answered`.
+    fn answer(&mut self, m: &rivet_xdg::instance::Message) -> rivet_xdg::instance::Message {
+        let mut out = rivet_xdg::instance::Message::new();
+        out.push("answered", "1");
+        match m.get("ask") {
+            Some("sessions") => {
+                for (wi, w) in std::iter::once(&self.w).chain(self.others.iter().filter(|w| !w.gone)).enumerate() {
+                    for (ti, t) in w.tabs.iter().enumerate() {
+                        for (pi, p) in t.panes.iter().enumerate() {
+                            let info = crate::instance::SessionInfo { id: p.id, window: wi + 1, tab: ti + 1, title: self.pane_label(p), cwd: p.session.cwd(), running: p.session.busy().then(|| p.session.foreground()).flatten(), focused: ti == w.active && pi == t.focus };
+                            crate::instance::push_session(&mut out, &info);
+                        }
+                    }
+                }
+            }
+            Some("output") => {
+                let id = m.get("session").and_then(|s| s.parse::<u64>().ok());
+                let most = m.get("lines").and_then(|n| n.parse::<usize>().ok()).unwrap_or(200);
+                match std::iter::once(&self.w).chain(self.others.iter()).flat_map(|w| w.tabs.iter()).flat_map(|t| t.panes.iter()).find(|p| Some(p.id) == id) {
+                    Some(p) => {
+                        for line in p.session.last_lines(most) {
+                            out.push("line", line);
+                        }
+                    }
+                    None => {
+                        out.push("missing", "1");
+                    }
+                }
+            }
+            Some("run") => {
+                let (command, dir) = (m.get("run").unwrap_or_default().to_string(), m.get("dir").map(PathBuf::from));
+                // The person's shell, also in a window that was opened to run one program.
+                let program = self.w.start.program.take();
+                let before = self.w.tabs.len();
+                self.new_tab(dir.or_else(|| Some(rivet_xdg::places::home())));
+                self.w.start.program = program;
+                match self.w.tabs.get(before).and_then(|t| t.panes.first()) {
+                    Some(p) => {
+                        p.session.write(format!("{command}\r").into_bytes());
+                        out.push("session", p.id.to_string());
+                    }
+                    None => {
+                        out.push("error", "the shell couldn't be started");
+                    }
+                }
+            }
+            _ => {}
+        }
+        out
     }
 
     /// The other windows, for a menu: each one's viewport and name.
@@ -1568,9 +1620,14 @@ impl TermApp {
         });
         self.icons.set_builtin(kit);
         // Windows asked for by later launches of the program.
-        let asked: Vec<Start> = self.inbox.as_ref().map(|rx| rx.try_iter().map(|m| crate::instance::decode(&m)).collect()).unwrap_or_default();
-        for start in asked {
-            self.open_window(start, Vec::new(), Vec2::new(960.0, 620.0));
+        // Windows asked for by later launches of the program, and what its tools ask.
+        let asked: Vec<crate::instance::Asked> = self.inbox.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
+        for a in asked {
+            if a.msg.get("ask").is_some() {
+                let _ = a.reply.send(self.answer(&a.msg));
+            } else {
+                self.open_window(crate::instance::decode(&a.msg), Vec::new(), Vec2::new(960.0, 620.0));
+            }
         }
         self.others.append(&mut self.pending);
         rivet_look::crash::show_unseen(ui.ctx(), &crate::CRASH);
@@ -1797,6 +1854,8 @@ mod tests {
     /// Preferences takes the keyboard while it's open, and Esc closes it and gives it back.
     #[test]
     fn esc_closes_preferences_while_a_pane_has_the_keyboard() {
+        // A crash report not shown yet would open over the pane and take the keyboard.
+        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         let ctx = egui::Context::default();
         let cc = eframe::CreationContext::_new_kittest(ctx.clone());
         let dir = std::env::temp_dir().join(format!("rivet-term-prefs-{}", std::process::id()));

@@ -14,6 +14,7 @@ help =
                                         シェルの代わりにPROGRAMを実行（-e以降すべて）
       rivet-terminal --separate         実行中のRivet Terminalに加わらないウィンドウを開く
                                         （そのタブとペインはほかのウィンドウに移動できません）
+      rivet-terminal mcp                標準入出力で AI アシスタントにツールを提供する
       rivet-terminal --install-desktop-entry
                                         Rivet Terminalをアプリランチャーに追加（このユーザー用）
       rivet-terminal -h, --help         このヘルプ
@@ -174,3 +175,13 @@ cloud-settings = Terminalの見た目、フォント、キーをペアリング�
 keys-plain-ctrl = Ctrl+文字キーはターミナル内のプログラムに送られるため、Terminal自身のキーはCtrl+Shiftを使います。
 about-line = タブと分割ペインを備えた、Rivetsoftアプリの見た目のターミナル。
 about-emulation = ターミナルエミュレーションはalacritty_terminal（Apache-2.0）によるものです。
+
+## AI tools: the Preferences page, and each tool's title and first sentence
+
+prefs-tools-about = AI アシスタントが使えるものと、確認するタイミング
+tool-list_sessions = 開いているターミナルを一覧
+tool-list_sessions-about = Rivet Terminal で開いているターミナルを、番号、ウィンドウ、タブ、フォルダー、実行中のものとともに表示します。
+tool-read_output = ターミナルの出力を読む
+tool-read_output-about = ターミナルの最後の行を読みます。スクロールして見えなくなった部分も含みます。
+tool-run_command = 新しいタブでコマンドを実行
+tool-run_command-about = Rivet Terminal で新しいタブを開き、ユーザーのシェルで見える形でコマンドを実行します。

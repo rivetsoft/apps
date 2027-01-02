@@ -448,7 +448,7 @@ pub(crate) fn prefix(app: &App) -> &'static str {
 }
 
 /// The apps whose tools a Rivet is given: the ones with a window and tools (`tools = true` in
-/// their metadata, [rivet_tools::known]). rivetctl installs and removes
+/// their metadata, [rivet_tools::known]). rivet-tui installs and removes
 /// apps, which would take a computer away from its image's version, and its tools would ride
 /// along on every turn; a Rivet that needs it has run.
 fn tooled(computer: &Computer) -> Vec<App> {
@@ -1079,7 +1079,7 @@ mod tests {
         let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
         let with = about(&c);
         assert!(with.contains("It has these Rivet apps, by program: rivet-notes (Rivet Notes), rivet-files (Rivet Files), rivet-edit (Rivet Edit), "), "{with}");
-        assert!(with.contains(", rivetctl, rivetfetch (Rivet Fetch), rivet (Rivet CLI), rivet-bookmarks (Rivet Bookmarks). Use them through their tools first"), "{with}");
+        assert!(with.contains(", rivet-tui (Rivet Manager TUI), rivetfetch (Rivet Fetch), rivet-build (Rivet Build), rivet-bookmarks (Rivet Bookmarks). Use them through their tools first"), "{with}");
         assert!(with.contains("It also has a screen") && with.contains("Use it for what the apps' tools can't do"), "{with}");
         let plain = about(&c.with_image(crate::Image::Plain));
         assert!(!plain.contains("Rivet apps") && !plain.contains("screen"), "a plain computer mentions neither: {plain}");
@@ -1114,14 +1114,14 @@ mod tests {
     }
 
     /// A fake computer with the Rivet apps: Notes and Files have tool servers, Edit fails as one
-    /// with no display would, rivetctl prints something that isn't the protocol, and the rest
+    /// with no display would, rivet-tui prints something that isn't the protocol, and the rest
     /// have no tool server at all. Drawing a window writes a 1100×700 picture.
     fn with_apps(shot_size: &'static str) -> std::sync::Arc<crate::fake::Fake> {
         let fake = crate::fake::Fake::scripted(move |argv, input| match argv {
             ["rivet-notes", "mcp"] => app_server("rivet-notes", &["search", "write_note"], input),
             ["rivet-files", "mcp"] => app_server("rivet-files", &["list", "a tool with spaces"], input),
             ["rivet-edit", "mcp"] => crate::Ran { code: Some(1), output: "rivet-edit: there's no display to open a window on".into() },
-            ["rivetctl", "mcp"] => panic!("rivetctl's tools are never asked for"),
+            ["rivet-tui", "mcp"] => panic!("rivet-tui's tools are never asked for"),
             [_, "mcp"] => crate::Ran { code: Some(127), output: "not found".into() },
             ["sh", "-c", _, "sh", SHOT, ..] => crate::Ran { code: Some(0), output: format!("drawing\n{shot_size}") },
             ["du", ..] => crate::Ran { code: Some(0), output: "12\t/home/rivet\n".into() },
@@ -1145,17 +1145,17 @@ mod tests {
         let c = Computer::at(fake.clone(), "home", "ada", Settings { on: true, ..Settings::default() }, None);
         let list = ask(&c, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).unwrap();
         let want: Vec<&str> = ["run", "read_file", "write_file", "screenshot"].into_iter().chain(SCREEN_TOOLS).chain(BROWSER_TOOLS).chain(["notes_search", "notes_write_note", "files_list"]).collect();
-        assert_eq!(names(&list), want, "Edit, rivetctl and the apps with no tool server are left out, and so is a name that can't be a tool's");
+        assert_eq!(names(&list), want, "Edit, rivet-tui and the apps with no tool server are left out, and so is a name that can't be a tool's");
         let tools = list["result"]["tools"].as_array().unwrap();
         assert_eq!(tools[14 + BROWSER_TOOLS.len()]["description"], "Rivet Notes: search things");
         assert_eq!(
             tools[3]["inputSchema"]["properties"]["program"]["enum"],
             json!(["rivet-notes", "rivet-files", "rivet-edit", "rivet-calendar", "rivet-terminal", "rivet-ftp", "rivet-snip", "rivet-vice", "rivet-color", "rivet-longshot", "rivet-reader", "rivet-cinema", "rivet-bookmarks"]),
-            "rivetctl, rivetfetch and rivet have no window"
+            "rivet-tui, rivetfetch and rivet-build have no window"
         );
         let apps = crate::image::apps().iter().filter(|a| a.window && rivet_tools::known::by_program(a.program).is_some()).count();
         assert!(apps < crate::image::apps().iter().filter(|a| a.window).count(), "an app with no tools (Rivet Terminal) is never run to ask");
-        assert_eq!(mcp_runs(&fake), apps, "each app with a window and tools is asked once, and rivetctl never");
+        assert_eq!(mcp_runs(&fake), apps, "each app with a window and tools is asked once, and rivet-tui never");
         assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap()).len(), want.len());
         assert!(fake.calls().iter().all(|c| !c.contains(crate::image::SESSION_PROGRAM)), "listing never starts the screen");
         assert_eq!(mcp_runs(&fake), apps, "and kept while it's awake");
@@ -1250,7 +1250,7 @@ mod tests {
             assert_eq!(r["isError"], true);
             r["content"][0]["text"].as_str().unwrap().to_string()
         };
-        assert!(err(json!({"program": "rivetctl"})).starts_with("There's no app with a window called rivetctl here."));
+        assert!(err(json!({"program": "rivet-tui"})).starts_with("There's no app with a window called rivet-tui here."));
         assert!(err(json!({"program": "rivet-calendar", "open": "work.ics"})).starts_with("Rivet Calendar draws its sample data"));
         assert!(err(json!({"program": "rivet-edit", "open": "--help"})).starts_with("open is a file or folder"));
         assert!(err(json!({})).starts_with("screenshot needs a program"));
@@ -1314,7 +1314,7 @@ mod tests {
         assert_eq!(call("focus_window", json!({"id": 3})).0, "Window 3, Rivet Notes (rivet-notes), focused, at x 15, y 63, 616×656 now.");
         assert_eq!(call("focus_window", json!({"id": 9})), ("There's no window 9. list_windows says which there are.".to_string(), true, call("focus_window", json!({"id": 9})).2));
         assert_eq!(call("open_app", json!({"program": "rivet-notes", "open": "Notes"})).0, "Opened Rivet Notes: Window 3, Rivet Notes (rivet-notes), focused, at x 15, y 63, 616×656.");
-        assert!(call("open_app", json!({"program": "rivetctl"})).0.starts_with("There's no app with a window called rivetctl here."));
+        assert!(call("open_app", json!({"program": "rivet-tui"})).0.starts_with("There's no app with a window called rivet-tui here."));
         assert_eq!(call("click", json!({"x": 320, "y": 112})).0, "Clicked at 320,112.");
         assert_eq!(call("click", json!({"x": 320, "y": 112, "count": 2})).0, "Double-clicked at 320,112.");
         assert_eq!(call("click", json!({"x": 320, "y": 112, "button": "right"})).0, "Clicked the right button at 320,112.");

@@ -449,6 +449,20 @@ impl Session {
         (0..grid.screen_lines()).map(|l| (0..grid.columns()).map(|c| grid[alacritty_terminal::index::Line(l as i32)][alacritty_terminal::index::Column(c)].c).collect::<String>().trim_end().to_string()).collect()
     }
 
+    /// The last `most` lines of the scrollback and the screen together, without the blanks after
+    /// each line or the empty lines below the last one written.
+    pub fn last_lines(&self, most: usize) -> Vec<String> {
+        let term = self.term.lock();
+        let grid = term.grid();
+        let (top, bottom) = (-(grid.history_size() as i32), grid.screen_lines() as i32);
+        let from = top.max(bottom.saturating_sub(most.saturating_add(grid.screen_lines()) as i32));
+        let mut lines: Vec<String> = (from..bottom).map(|l| (0..grid.columns()).map(|c| grid[alacritty_terminal::index::Line(l)][alacritty_terminal::index::Column(c)].c).collect::<String>().trim_end().to_string()).collect();
+        while lines.last().is_some_and(String::is_empty) {
+            lines.pop();
+        }
+        lines.split_off(lines.len().saturating_sub(most))
+    }
+
     /// The program's current folder. None when the program isn't on this machine.
     pub fn cwd(&self) -> Option<PathBuf> {
         if self.pid == 0 {
