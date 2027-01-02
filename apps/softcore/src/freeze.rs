@@ -669,8 +669,8 @@ fn ask_for_sound(sound: &Arc<Mutex<Sound>>) {
     }
     let sound = sound.clone();
     let _ = std::thread::Builder::new().name("freeze-sound".into()).spawn(move || {
-        // Softcore doesn't wait for what it starts (SIGCHLD is ignored), so the answer is
-        // whatever pw-dump printed, read to its end, and only taken when it's whole JSON.
+        // The answer is whatever pw-dump printed, read to its end, and only taken when it's
+        // whole JSON.
         let pids = std::process::Command::new("pw-dump")
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())

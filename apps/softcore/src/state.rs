@@ -1295,10 +1295,13 @@ impl State {
     }
 
     pub fn spawn(&self, command: &str) {
-        let _ = self.start(command);
+        if let Some(child) = self.start(command) {
+            crate::children::when_gone(&self.handle, child, |_| {});
+        }
     }
 
-    /// Start a command as `spawn` does, and give back the program running it.
+    /// Start a command as `spawn` does, and give back the program running it, for the caller to
+    /// wait for.
     pub fn start(&self, command: &str) -> Option<std::process::Child> {
         let mut c = std::process::Command::new("sh");
         c.arg("-c").arg(command);
@@ -1341,16 +1344,6 @@ impl State {
             c.env(k, v);
         }
         c.stdin(std::process::Stdio::null());
-        // Softcore doesn't wait for what it starts (see main), and a program started that way
-        // would inherit not being able to wait for anything either: every command it ran
-        // itself would seem to fail. Give it back the usual way.
-        unsafe {
-            use std::os::unix::process::CommandExt;
-            c.pre_exec(|| {
-                libc::signal(libc::SIGCHLD, libc::SIG_DFL);
-                Ok(())
-            });
-        }
         c.spawn().inspect_err(|e| tracing::warn!("couldn't run {command:?}: {e}")).ok()
     }
 

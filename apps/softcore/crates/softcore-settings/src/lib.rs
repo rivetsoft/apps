@@ -866,9 +866,9 @@ impl Mods {
 /// The bindings Softcore starts with, as `KEYS ACTION` lines. `default_binds=false` drops
 /// them; a `bind.KEYS` line replaces one, and an empty one (`bind.Mod+E=`) removes it.
 pub const DEFAULT_BINDS: &str = "\
-Mod+Return spawn rivet-terminal
-Mod+Space spawn rivet-shell msg launcher
-Mod+E spawn rivet-files
+Mod+Return title=\"Open Rivet Terminal\" spawn rivet-terminal
+Mod+Space title=\"Open the launcher\" spawn rivet-shell msg launcher
+Mod+E title=\"Open Rivet Files\" spawn rivet-files
 Mod+Q close-window
 Mod+Left focus-column-left
 Mod+Right focus-column-right
@@ -946,12 +946,12 @@ Mod+Shift+E quit
 Mod+Alt+8 toggle-zoom
 Mod+Alt+Equal zoom-in
 Mod+Alt+Minus zoom-out
-Mod+Alt+K spawn rivet-shell msg osk
+Mod+Alt+K title=\"Show or hide the on-screen keyboard\" spawn rivet-shell msg osk
 Print screenshot
 Mod+S screenshot
 Ctrl+Print screenshot-screen
 Alt+Print screenshot-window
-Mod+Escape allow-when-locked spawn rivet-shell msg lock
+Mod+Escape allow-when-locked title=\"Lock the screen\" spawn rivet-shell msg lock
 XF86AudioRaiseVolume allow-when-locked spawn rivet-shell msg volume up
 XF86AudioLowerVolume allow-when-locked spawn rivet-shell msg volume down
 XF86AudioMute allow-when-locked spawn rivet-shell msg volume mute
