@@ -105,7 +105,17 @@ impl State {
         };
         let s = |k: &str| v.get(k).and_then(Value::as_str).map(String::from);
         let n = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
-        State { url: s("url").unwrap_or_default(), etag: s("etag"), modified: s("modified"), checked: n("checked"), fetched: n("fetched"), signed: v.get("signed").and_then(Value::as_bool).unwrap_or(false), error: s("error"), needs: s("needs"), retry: v.get("retry").and_then(Value::as_bool).unwrap_or(false) }
+        State {
+            url: s("url").unwrap_or_default(),
+            etag: s("etag"),
+            modified: s("modified"),
+            checked: n("checked"),
+            fetched: n("fetched"),
+            signed: v.get("signed").and_then(Value::as_bool).unwrap_or(false),
+            error: s("error"),
+            needs: s("needs"),
+            retry: v.get("retry").and_then(Value::as_bool).unwrap_or(false),
+        }
     }
 
     fn write(&self, dir: &Path) {

@@ -2,7 +2,6 @@
 //! extension blocks after it: its primaries, whether it takes BT.2020 and HDR signals, and how
 //! bright it gets.
 
-
 use super::Primaries;
 
 /// What the EDID says about color. Anything missing or malformed is left out.

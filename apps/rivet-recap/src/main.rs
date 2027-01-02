@@ -56,7 +56,13 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     let symbolic = data.join("icons/hicolor/symbolic/apps");
     let style = rivet_look::style::desktop();
     let text = include_str!("../data/rivet-recap.desktop").replace("Exec=rivet-recap", &format!("Exec=\"{}\"", exe.display()));
-    let files = [(entry.clone(), text.as_str()), (icon, gui::ICON.desktop()), (symbolic.join("rivet-recap-symbolic.svg"), trayicon::Shown::Idle.source_in(style)), (symbolic.join("rivet-recap-recording-symbolic.svg"), trayicon::Shown::Recording.source_in(style)), (symbolic.join("rivet-recap-transcribing-symbolic.svg"), trayicon::Shown::Transcribing.source_in(style))];
+    let files = [
+        (entry.clone(), text.as_str()),
+        (icon, gui::ICON.desktop()),
+        (symbolic.join("rivet-recap-symbolic.svg"), trayicon::Shown::Idle.source_in(style)),
+        (symbolic.join("rivet-recap-recording-symbolic.svg"), trayicon::Shown::Recording.source_in(style)),
+        (symbolic.join("rivet-recap-transcribing-symbolic.svg"), trayicon::Shown::Transcribing.source_in(style)),
+    ];
     for (p, body) in &files {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;

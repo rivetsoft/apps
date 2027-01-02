@@ -21,13 +21,7 @@ pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Re
 
 /// `rivet-reader --help`: each command with what it does, lined up after it.
 fn help() -> String {
-    let rows = [
-        ("rivet-reader", t!("help-open-empty")),
-        ("rivet-reader FILE", t!("help-open-file")),
-        ("rivet-reader --install-desktop-entry", t!("help-desktop-entry")),
-        ("rivet-reader -h, --help", t!("help-help")),
-        ("rivet-reader -V, --version", t!("help-version")),
-    ];
+    let rows = [("rivet-reader", t!("help-open-empty")), ("rivet-reader FILE", t!("help-open-file")), ("rivet-reader --install-desktop-entry", t!("help-desktop-entry")), ("rivet-reader -h, --help", t!("help-help")), ("rivet-reader -V, --version", t!("help-version"))];
     let (col, under) = (34, 32);
     let mut out = format!("{}\n\n{}\n", t!("help-title"), t!("help-usage"));
     for (cmd, what) in rows {

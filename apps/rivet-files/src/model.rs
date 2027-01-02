@@ -10,11 +10,11 @@ use std::time::{Instant, SystemTime};
 
 use crate::fsops;
 // Natural sort is shared with Rivet Long Shot, which steps through a folder in this order.
-pub use rivet_xdg::order::natural_cmp;
-use rivet_xdg::order::natural_cmp_bytes;
 use crate::mime::MimeDb;
 use crate::places;
 use crate::settings::{Settings, SortKey};
+pub use rivet_xdg::order::natural_cmp;
+use rivet_xdg::order::natural_cmp_bytes;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Location {
@@ -179,27 +179,8 @@ impl Entry {
         } else {
             db.guess(&path, is_dir, executable)
         };
-        let child_count = if is_dir {
-            std::fs::read_dir(&path).ok().map(|r| r.count())
-        } else {
-            None
-        };
-        Some(Entry {
-            hidden: name.starts_with('.') || name.ends_with('~'),
-            lower: name.to_lowercase(),
-            name,
-            is_dir,
-            is_link,
-            broken_link,
-            size: meta.len(),
-            modified: meta.modified().ok(),
-            mime,
-            mode,
-            uid: meta.uid(),
-            child_count,
-            trash_origin: None,
-            path,
-        })
+        let child_count = if is_dir { std::fs::read_dir(&path).ok().map(|r| r.count()) } else { None };
+        Some(Entry { hidden: name.starts_with('.') || name.ends_with('~'), lower: name.to_lowercase(), name, is_dir, is_link, broken_link, size: meta.len(), modified: meta.modified().ok(), mime, mode, uid: meta.uid(), child_count, trash_origin: None, path })
     }
 
     pub fn is_executable(&self) -> bool {
@@ -384,10 +365,11 @@ impl Tab {
                     return false;
                 }
                 if let Some(r) = &rule
-                    && !r.matches(e, now) {
-                        hidden_by_rule += 1;
-                        return false;
-                    }
+                    && !r.matches(e, now)
+                {
+                    hidden_by_rule += 1;
+                    return false;
+                }
                 true
             })
             .collect();
@@ -529,11 +511,7 @@ impl Tab {
         {
             return v;
         }
-        self.visible
-            .iter()
-            .map(|&i| &self.entries[i])
-            .filter(|e| self.selected.contains(&e.path))
-            .collect()
+        self.visible.iter().map(|&i| &self.entries[i]).filter(|e| self.selected.contains(&e.path)).collect()
     }
 
     pub fn selected_paths(&self) -> Vec<PathBuf> {
@@ -570,10 +548,7 @@ pub fn inspect_all(paths: Vec<PathBuf>, db: &MimeDb) -> Vec<Entry> {
     }
     let chunk = paths.len().div_ceil(threads);
     std::thread::scope(|s| {
-        let handles: Vec<_> = paths
-            .chunks(chunk)
-            .map(|part| s.spawn(move || part.iter().filter_map(|p| Entry::from_path(p.clone(), db)).collect::<Vec<_>>()))
-            .collect();
+        let handles: Vec<_> = paths.chunks(chunk).map(|part| s.spawn(move || part.iter().filter_map(|p| Entry::from_path(p.clone(), db)).collect::<Vec<_>>())).collect();
         handles.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
     })
 }

@@ -229,11 +229,7 @@ fn apply_to(text: &str, r: &Rules, index: usize, modified: Option<SystemTime>) -
             let dt: chrono::DateTime<chrono::Local> = t.into();
             // Bad format strings would panic inside chrono's Display; check them first.
             let items: Vec<chrono::format::Item> = chrono::format::StrftimeItems::new(&r.date_format).collect();
-            let stamp = if items.iter().any(|i| matches!(i, chrono::format::Item::Error)) {
-                r.date_format.clone()
-            } else {
-                dt.format_with_items(items.into_iter()).to_string()
-            };
+            let stamp = if items.iter().any(|i| matches!(i, chrono::format::Item::Error)) { r.date_format.clone() } else { dt.format_with_items(items.into_iter()).to_string() };
             put(text, char_pos(text, r.date_at, r.date_from), &stamp, false)
         }
         Mode::Number => {

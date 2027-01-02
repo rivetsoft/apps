@@ -100,11 +100,7 @@ impl Quotas {
     /// What the panel shows: the most used limit of `which` ("auto": of any provider), and
     /// its provider.
     pub fn headline(&self, which: &str) -> Option<(&Provider, &Window)> {
-        self.providers
-            .iter()
-            .filter(|p| p.state == State::Ok && (which == "auto" || p.id == which))
-            .flat_map(|p| p.windows.iter().map(move |w| (p, w)))
-            .max_by(|a, b| a.1.used.total_cmp(&b.1.used))
+        self.providers.iter().filter(|p| p.state == State::Ok && (which == "auto" || p.id == which)).flat_map(|p| p.windows.iter().map(move |w| (p, w))).max_by(|a, b| a.1.used.total_cmp(&b.1.used))
     }
 }
 
@@ -264,12 +260,7 @@ pub fn env_file() -> PathBuf {
 fn get(url: &str, headers: &[String]) -> (u16, String) {
     use std::io::Write;
     use std::process::{Command, Stdio};
-    let child = Command::new("curl")
-        .args(["-s", "-m", "15", "-w", "\n%{http_code}", "-H", "@-", "-H", "Accept: application/json", url])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn();
+    let child = Command::new("curl").args(["-s", "-m", "15", "-w", "\n%{http_code}", "-H", "@-", "-H", "Accept: application/json", url]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
     let Ok(mut child) = child else { return (0, String::new()) };
     if let Some(mut i) = child.stdin.take() {
         let _ = i.write_all(headers.join("\n").as_bytes());
@@ -483,9 +474,7 @@ impl ClaudePoll {
 fn claude_code() -> (bool, u32, bool) {
     let dir = claude_dir();
     let installed = dir.is_dir() || claude_global().is_file();
-    let sessions = std::fs::read_dir("/proc")
-        .map(|d| d.flatten().filter(|e| e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit())).filter(|e| std::fs::read_to_string(e.path().join("comm")).is_ok_and(|c| c.trim() == "claude")).count() as u32)
-        .unwrap_or(0);
+    let sessions = std::fs::read_dir("/proc").map(|d| d.flatten().filter(|e| e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit())).filter(|e| std::fs::read_to_string(e.path().join("comm")).is_ok_and(|c| c.trim() == "claude")).count() as u32).unwrap_or(0);
     let busy = sessions > 0 && {
         let since = std::time::SystemTime::now() - Duration::from_secs(120);
         let fresh = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t >= since);
@@ -666,10 +655,7 @@ fn hermes_facts(text: &str) -> Vec<(String, String)> {
         }
     }
     let get = |k: &str| found.iter().find(|f| f.0 == k).map(|f| f.1.clone()).filter(|v| !v.is_empty());
-    [("Sessions", t!("fact-sessions")), ("Messages", t!("fact-messages")), ("Tool calls", t!("fact-tool-calls")), ("Total tokens", t!("fact-tokens")), ("Active time", t!("fact-active")), ("Estimated", t!("fact-cost"))]
-        .iter()
-        .filter_map(|(k, label)| Some((label.to_string(), get(k)?)))
-        .collect()
+    [("Sessions", t!("fact-sessions")), ("Messages", t!("fact-messages")), ("Tool calls", t!("fact-tool-calls")), ("Total tokens", t!("fact-tokens")), ("Active time", t!("fact-active")), ("Estimated", t!("fact-cost"))].iter().filter_map(|(k, label)| Some((label.to_string(), get(k)?))).collect()
 }
 
 fn title(s: &str) -> String {

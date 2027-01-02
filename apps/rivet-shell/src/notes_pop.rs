@@ -3,9 +3,9 @@
 //! section of quick settings, so it can grow other parts later (a calendar, say): each part is
 //! a block under the title, with its height counted in `height`.
 
+use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
-use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
 use rivet_look::theme::{r_md, r_sm, selected_tile};
 

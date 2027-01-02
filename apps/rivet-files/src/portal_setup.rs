@@ -44,12 +44,7 @@ fn state_file() -> PathBuf {
 
 /// Desktop names from XDG_CURRENT_DESKTOP, lower-case ("niri", "gnome").
 fn desktops() -> Vec<String> {
-    std::env::var("XDG_CURRENT_DESKTOP")
-        .unwrap_or_default()
-        .split(':')
-        .map(|d| d.trim().to_lowercase())
-        .filter(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-        .collect()
+    std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().split(':').map(|d| d.trim().to_lowercase()).filter(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).collect()
 }
 
 /// The config file to edit: the first `<desktop>-portals.conf` that exists, else `portals.conf`
@@ -116,9 +111,7 @@ fn set_preferred(text: &str, key: &str, value: Option<&str>) -> String {
             done = true;
         }
     }
-    if !group_seen
-        && let Some(v) = value
-    {
+    if !group_seen && let Some(v) = value {
         if out.last().is_some_and(|l| !l.trim().is_empty()) {
             out.push(String::new());
         }
@@ -194,12 +187,7 @@ fn exec() -> Option<String> {
     }
     // This copy's path has a space: use a `rivet-files` command on PATH that runs this same program
     // (the link Preferences → System makes, for instance).
-    std::env::var_os("PATH")?
-        .to_string_lossy()
-        .split(':')
-        .map(|d| Path::new(d).join("rivet-files"))
-        .find(|c| plain(c) && c.canonicalize().is_ok_and(|r| r == exe))
-        .map(|c| format!("{} --portal", c.display()))
+    std::env::var_os("PATH")?.to_string_lossy().split(':').map(|d| Path::new(d).join("rivet-files")).find(|c| plain(c) && c.canonicalize().is_ok_and(|r| r == exe)).map(|c| format!("{} --portal", c.display()))
 }
 
 pub fn status() -> Status {
@@ -214,11 +202,7 @@ pub fn status() -> Status {
     // Rivet's own setup, or the system's: a Softcore session's conf names Rivet, and the
     // package installs rivet.portal and its service for everyone.
     let own = first.as_deref() == Some(PORTAL_NAME) && portal_file().is_file() && service_file().is_file();
-    if own || (chooses_rivet(&confs()) && portal_installed()) {
-        Status::On
-    } else {
-        Status::Off(first.or_else(|| previous_backends(&text).into_iter().find(|b| b != "*")))
-    }
+    if own || (chooses_rivet(&confs()) && portal_installed()) { Status::On } else { Status::Off(first.or_else(|| previous_backends(&text).into_iter().find(|b| b != "*"))) }
 }
 
 /// When the program Rivet was the file picker with is gone (an update renamed it `rivet-files`,
@@ -261,14 +245,7 @@ pub fn enable() -> Result<(), String> {
     let made_service = !service_file().exists();
     if !state_file().exists() {
         let old = preferred(&text, INTERFACE).unwrap_or_default();
-        let state = format!(
-            "config={}\nhad_file={}\nhad_line={}\nline={old}\nmade_portal={}\nmade_service={}\n",
-            config.display(),
-            original.is_some() as u8,
-            preferred(&text, INTERFACE).is_some() as u8,
-            made_portal as u8,
-            made_service as u8
-        );
+        let state = format!("config={}\nhad_file={}\nhad_line={}\nline={old}\nmade_portal={}\nmade_service={}\n", config.display(), original.is_some() as u8, preferred(&text, INTERFACE).is_some() as u8, made_portal as u8, made_service as u8);
         write(&state_file(), &state)?;
     }
     write(&portal_file(), &format!("[portal]\nDBusName={}\nInterfaces={INTERFACE};\n", crate::portal::BUS_NAME))?;
@@ -319,11 +296,7 @@ fn without_rivet(text: &str) -> String {
     if rest.len() == v.split(';').filter(|s| !s.trim().is_empty()).count() {
         return text.to_string();
     }
-    if rest.is_empty() {
-        set_preferred(text, INTERFACE, None)
-    } else {
-        set_preferred(text, INTERFACE, Some(&format!("{};", rest.join(";"))))
-    }
+    if rest.is_empty() { set_preferred(text, INTERFACE, None) } else { set_preferred(text, INTERFACE, Some(&format!("{};", rest.join(";")))) }
 }
 
 /// The portal reads its configuration when it starts.
@@ -339,11 +312,7 @@ fn restart_portal() {
     {
         let _ = proxy.reload_config();
     }
-    let _ = std::process::Command::new("systemctl")
-        .args(["--user", "restart", "xdg-desktop-portal.service"])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
+    let _ = std::process::Command::new("systemctl").args(["--user", "restart", "xdg-desktop-portal.service"]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
 }
 
 #[cfg(test)]

@@ -8,7 +8,7 @@ use rivet_i18n::{fmt, t};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{sync_channel, Receiver};
+use std::sync::mpsc::{Receiver, sync_channel};
 use std::time::{Duration, Instant};
 
 /// Longest edge of the preview picture, in pixels.
@@ -37,11 +37,7 @@ pub fn kind_of(mime: &str) -> Kind {
         Kind::Video
     } else if mime.starts_with("audio/") {
         Kind::Audio
-    } else if mime.starts_with("text/")
-        || ["json", "xml", "javascript", "x-shellscript", "toml", "yaml", "x-desktop", "x-perl", "x-python", "x-ruby", "sql", "x-php"]
-            .iter()
-            .any(|k| mime.ends_with(k) || mime.contains(&format!("/{k}")))
-    {
+    } else if mime.starts_with("text/") || ["json", "xml", "javascript", "x-shellscript", "toml", "yaml", "x-desktop", "x-perl", "x-python", "x-ruby", "sql", "x-php"].iter().any(|k| mime.ends_with(k) || mime.contains(&format!("/{k}"))) {
         Kind::Text
     } else {
         Kind::Other
@@ -130,7 +126,7 @@ pub fn load_px(path: &Path, mime: &str, size: u64, px: u32) -> Preview {
 
 #[cfg(feature = "doc")]
 fn document_preview(path: &Path, px: u32) -> Preview {
-    use rivet_doc::cover::{fetch, CoverError};
+    use rivet_doc::cover::{CoverError, fetch};
     let mut p = Preview::default();
     match fetch(path, px) {
         Ok(c) => {
@@ -215,24 +211,20 @@ fn text_facts(path: &Path, size: u64) -> Vec<(String, String)> {
     let words = text.split_whitespace().count();
     let chars = text.chars().count();
     let n = |x: usize| fmt::integer(x as i64);
-    let enc = if bytes.is_ascii() { "ASCII" } else if std::str::from_utf8(&bytes).is_ok() { "UTF-8" } else { t!("encoding-other") };
+    let enc = if bytes.is_ascii() {
+        "ASCII"
+    } else if std::str::from_utf8(&bytes).is_ok() {
+        "UTF-8"
+    } else {
+        t!("encoding-other")
+    };
     let ends = if bytes.windows(2).any(|w| w == b"\r\n") { "Windows (CRLF)" } else { "Unix (LF)" };
-    vec![
-        (t!("fact-lines").into(), n(lines)),
-        (t!("fact-words").into(), n(words)),
-        (t!("fact-characters").into(), n(chars)),
-        (t!("fact-encoding").into(), enc.into()),
-        (t!("fact-line-endings").into(), ends.into()),
-    ]
+    vec![(t!("fact-lines").into(), n(lines)), (t!("fact-words").into(), n(words)), (t!("fact-characters").into(), n(chars)), (t!("fact-encoding").into(), enc.into()), (t!("fact-line-endings").into(), ends.into())]
 }
 
 fn fmt_duration(secs: f64) -> String {
     let s = secs.max(0.0).round() as u64;
-    if s >= 3600 {
-        format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
-    } else {
-        format!("{}:{:02}", s / 60, s % 60)
-    }
+    if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
 
 pub fn duration_text(secs: f64) -> String {
@@ -419,12 +411,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rivet-preview-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("clip.mp4");
-        let ok = Command::new("ffmpeg")
-            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=2", "-pix_fmt", "yuv420p"])
-            .arg(&f)
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
+        let ok = Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=2", "-pix_fmt", "yuv420p"]).arg(&f).status().map(|s| s.success()).unwrap_or(false);
         if !ok {
             return; // no encoder available
         }

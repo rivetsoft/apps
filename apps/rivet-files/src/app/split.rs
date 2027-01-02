@@ -72,9 +72,7 @@ impl RivetApp {
             let right = side == 1;
             let active = right == self.split_right;
             // The inactive pane's folder is swapped in while it's drawn.
-            if !active
-                && let Some(other) = self.split.as_mut()
-            {
+            if !active && let Some(other) = self.split.as_mut() {
                 std::mem::swap(&mut self.tabs[self.active], other);
             }
             self.pane_salt = side as u8;
@@ -100,9 +98,7 @@ impl RivetApp {
                     ui.painter().rect_stroke(card, corner, Stroke::new(1.5, accent.gamma_multiply(0.7)), egui::StrokeKind::Inside);
                 }
             }
-            if !active
-                && let Some(other) = self.split.as_mut()
-            {
+            if !active && let Some(other) = self.split.as_mut() {
                 std::mem::swap(&mut self.tabs[self.active], other);
             }
         }

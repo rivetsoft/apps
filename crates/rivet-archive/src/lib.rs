@@ -147,10 +147,7 @@ pub(crate) fn seven_zip() -> Option<&'static str> {
 }
 
 /// The archive endings Rivet can open, longest first so ".tar.gz" wins over ".gz".
-const ARCHIVE_EXTS: &[&str] = &[
-    ".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst", ".tar.lz", ".tar.lzma", ".tar.z", ".tgz", ".txz", ".tbz", ".tbz2", ".tzst", ".tar",
-    ".zip", ".jar", ".7z", ".rar", ".gz", ".xz", ".bz2", ".zst", ".lz", ".lzma", ".iso", ".cab", ".deb", ".rpm",
-];
+const ARCHIVE_EXTS: &[&str] = &[".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst", ".tar.lz", ".tar.lzma", ".tar.z", ".tgz", ".txz", ".tbz", ".tbz2", ".tzst", ".tar", ".zip", ".jar", ".7z", ".rar", ".gz", ".xz", ".bz2", ".zst", ".lz", ".lzma", ".iso", ".cab", ".deb", ".rpm"];
 
 /// The archive ending of a file name, if it is an archive.
 pub fn archive_ext(name: &str) -> Option<&'static str> {
@@ -200,18 +197,9 @@ pub fn suggest_name(paths: &[PathBuf]) -> String {
     match paths {
         [one] => {
             let name = one.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            if one.is_dir() {
-                name
-            } else {
-                one.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or(name)
-            }
+            if one.is_dir() { name } else { one.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or(name) }
         }
-        _ => paths
-            .first()
-            .and_then(|p| p.parent())
-            .and_then(|d| d.file_name())
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_else(|| t!("archive-name").into()),
+        _ => paths.first().and_then(|p| p.parent()).and_then(|d| d.file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| t!("archive-name").into()),
     }
 }
 
@@ -643,7 +631,15 @@ mod tests {
             match ext {
                 ".zip" => compress(&[base.join("src/Folder")], &arc, Format::Zip, &go).unwrap(),
                 ".7z" => compress(&[base.join("src/Folder")], &arc, Format::SevenZ, &go).unwrap(),
-                _ => run({ let mut c = Command::new("tar"); c.args(["-cf"]).arg(&arc).arg("Folder").current_dir(base.join("src")); c }, &go).unwrap(),
+                _ => run(
+                    {
+                        let mut c = Command::new("tar");
+                        c.args(["-cf"]).arg(&arc).arg("Folder").current_dir(base.join("src"));
+                        c
+                    },
+                    &go,
+                )
+                .unwrap(),
             }
             let existing: Vec<String> = list(&arc, &go).unwrap().into_iter().map(|e| e.path).collect();
             let added = add(&arc, &[base.join("more/a.txt"), base.join("more/Extra")], "Folder", &existing, &go).unwrap_or_else(|e| panic!("{ext}: {e}"));

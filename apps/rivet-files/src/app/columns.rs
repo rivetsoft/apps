@@ -9,11 +9,11 @@
 use eframe::egui::{self, Align2, Color32, Id, Pos2, Rect, Sense, Stroke, Vec2};
 use std::path::{Path, PathBuf};
 
-use super::{paint_tex, r_sm, Action, DragFiles, RivetApp};
+use super::{Action, DragFiles, RivetApp, paint_tex, r_sm};
 use crate::model::{Entry, Location, Tab};
-use rivet_look::a11y::{Access, Role};
 use crate::settings::ViewMode;
 use rivet_i18n::t;
+use rivet_look::a11y::{Access, Role};
 
 /// Width of a column (the last one takes whatever room is left).
 const COL_W: f32 = 240.0;
@@ -151,43 +151,40 @@ impl RivetApp {
         let key = Id::unique((&dir, chosen.as_ref().map(|e| &e.path)));
         let changed = ui.data(|d| d.get_temp::<Id>(seen_id)) != Some(key);
         ui.data_mut(|d| d.insert_temp(seen_id, key));
-        egui::ScrollArea::horizontal()
-            .auto_shrink([false, false])
-            .id_salt(("columns", self.active, self.pane_salt))
-            .show(ui, |ui| {
-                ui.spacing_mut().item_spacing = Vec2::ZERO;
-                ui.horizontal_top(|ui| {
-                    for i in 0..count {
-                        let last = i + 1 == count;
-                        // The last column fills the rest of the window instead of leaving a gap.
-                        let used = i as f32 * (COL_W + DIVIDER);
-                        let w = if last { (full.x - used).max(COL_W) } else { COL_W };
-                        let (rect, _) = ui.allocate_exact_size(Vec2::new(w, height), Sense::hover());
-                        let mut col = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)).id_salt(("column", self.pane_salt, i)));
-                        col.set_clip_rect(rect.intersect(ui.clip_rect()));
-                        if i < parents.len() {
-                            let next = parents.get(i + 1).unwrap_or(&dir).clone();
-                            self.side_column(&mut col, ctx, &parents[i], Some(&next), z, row_h, &mut jump);
-                        } else if i == parents.len() {
-                            self.this_column(&mut col, ctx, z, row_h);
-                        } else if let Some(e) = chosen.as_ref().filter(|e| e.is_dir) {
-                            self.side_column(&mut col, ctx, &e.path, None, z, row_h, &mut jump);
-                        } else {
-                            self.file_column(&mut col, ctx);
-                        }
-                        shown.push(rect);
-                        if !last {
-                            let (line, _) = ui.allocate_exact_size(Vec2::new(DIVIDER, height), Sense::hover());
-                            let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
-                            ui.painter().vline(line.center().x, line.y_range(), Stroke::new(DIVIDER, stroke.color));
-                        }
+        egui::ScrollArea::horizontal().auto_shrink([false, false]).id_salt(("columns", self.active, self.pane_salt)).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            ui.horizontal_top(|ui| {
+                for i in 0..count {
+                    let last = i + 1 == count;
+                    // The last column fills the rest of the window instead of leaving a gap.
+                    let used = i as f32 * (COL_W + DIVIDER);
+                    let w = if last { (full.x - used).max(COL_W) } else { COL_W };
+                    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, height), Sense::hover());
+                    let mut col = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)).id_salt(("column", self.pane_salt, i)));
+                    col.set_clip_rect(rect.intersect(ui.clip_rect()));
+                    if i < parents.len() {
+                        let next = parents.get(i + 1).unwrap_or(&dir).clone();
+                        self.side_column(&mut col, ctx, &parents[i], Some(&next), z, row_h, &mut jump);
+                    } else if i == parents.len() {
+                        self.this_column(&mut col, ctx, z, row_h);
+                    } else if let Some(e) = chosen.as_ref().filter(|e| e.is_dir) {
+                        self.side_column(&mut col, ctx, &e.path, None, z, row_h, &mut jump);
+                    } else {
+                        self.file_column(&mut col, ctx);
                     }
-                });
-                if changed {
-                    let here = shown[parents.len()..].iter().fold(Rect::NOTHING, |a, r| a.union(*r));
-                    ui.scroll_to_rect(here, None);
+                    shown.push(rect);
+                    if !last {
+                        let (line, _) = ui.allocate_exact_size(Vec2::new(DIVIDER, height), Sense::hover());
+                        let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
+                        ui.painter().vline(line.center().x, line.y_range(), Stroke::new(DIVIDER, stroke.color));
+                    }
                 }
             });
+            if changed {
+                let here = shown[parents.len()..].iter().fold(Rect::NOTHING, |a, r| a.union(*r));
+                ui.scroll_to_rect(here, None);
+            }
+        });
         if self.column_cache.len() > CACHE_MAX {
             self.column_cache.clear();
         }
@@ -280,7 +277,11 @@ impl RivetApp {
                 self.click_item(vi, ctx, &resp);
                 self.dnd_item(ctx, vi, &resp);
                 let resp = resp.on_hover_text_at_pointer(self.tooltip(&e));
-                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.item_menu(ui, &e) });
+                rivet_menu::context(&resp, |menu| {
+                    if let Some(ui) = menu.ui() {
+                        self.item_menu(ui, &e)
+                    }
+                });
             }
         });
     }

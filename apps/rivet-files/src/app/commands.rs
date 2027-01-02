@@ -1,13 +1,13 @@
 //! Quick Actions (Ctrl+Shift+P): every menu command and view option in one searchable list.
 
-use rivet_look::a11y::{Access, Role};
-use rivet_i18n::t;
 use eframe::egui::{self, Align2, Color32, Id, Key, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
+use rivet_i18n::t;
+use rivet_look::a11y::{Access, Role};
 
 use super::chrome::fuzzy_score;
 use super::{Action, RivetApp, r_lg, r_sm};
-use crate::model::Location;
 use crate::keys;
+use crate::model::Location;
 use crate::places;
 use crate::settings::{SortKey, ThemeChoice, ViewMode};
 
@@ -298,25 +298,20 @@ impl RivetApp {
     pub(super) fn quick_actions(&mut self, ctx: &egui::Context) {
         if self.actions.is_none() {
             // Test hook: RIVET_ACTIONS=1 (or a query) opens it on the first frame.
-            if self.screenshot.is_some() && self.frames == 1
-                && let Ok(q) = std::env::var("RIVET_ACTIONS") {
-                    self.toggle_actions();
-                    if let Some(a) = &mut self.actions {
-                        a.query = if q == "1" { String::new() } else { q };
-                    }
+            if self.screenshot.is_some()
+                && self.frames == 1
+                && let Ok(q) = std::env::var("RIVET_ACTIONS")
+            {
+                self.toggle_actions();
+                if let Some(a) = &mut self.actions {
+                    a.query = if q == "1" { String::new() } else { q };
                 }
+            }
             if self.actions.is_none() {
                 return;
             }
         }
-        let (up, down, enter, esc) = ctx.input_mut(|i| {
-            (
-                i.consume_key(egui::Modifiers::NONE, Key::ArrowUp),
-                i.consume_key(egui::Modifiers::NONE, Key::ArrowDown),
-                i.consume_key(egui::Modifiers::NONE, Key::Enter),
-                i.consume_key(egui::Modifiers::NONE, Key::Escape),
-            )
-        });
+        let (up, down, enter, esc) = ctx.input_mut(|i| (i.consume_key(egui::Modifiers::NONE, Key::ArrowUp), i.consume_key(egui::Modifiers::NONE, Key::ArrowDown), i.consume_key(egui::Modifiers::NONE, Key::Enter), i.consume_key(egui::Modifiers::NONE, Key::Escape)));
         let mut qa = self.actions.take().unwrap();
         let q = qa.query.trim().to_string();
         let rows: Vec<Row> = if q.is_empty() {
@@ -358,7 +353,8 @@ impl RivetApp {
         let area = egui::Modal::default_area(id).anchor(Align2::CENTER_TOP, Vec2::new(0.0, top));
         let backdrop = Color32::from_black_alpha(if ctx.global_style().visuals.dark_mode { 90 } else { 50 });
         let before = qa.query.clone();
-        let r = egui::Modal::new(id).area(area).frame(frame).backdrop_color(backdrop).show(ctx, |ui| { // check-app: allow (a quick panel at the top of the window, not a dialog)
+        let r = egui::Modal::new(id).area(area).frame(frame).backdrop_color(backdrop).show(ctx, |ui| {
+            // check-app: allow (a quick panel at the top of the window, not a dialog)
             ui.set_width(w);
             let v = ui.visuals().clone();
             self.palette_field(ui, ctx, &mut qa.query, &mut qa.focus, t!("qa-hint"));

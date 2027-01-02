@@ -7,10 +7,10 @@ use std::path::PathBuf;
 
 use eframe::egui::{Pos2, Rect, Vec2};
 use smithay_client_toolkit::data_device_manager::WritePipe;
-use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::data_device_manager::data_device::{DataDeviceData, DataDeviceHandler};
 use smithay_client_toolkit::data_device_manager::data_offer::{DataOfferHandler, DragOffer};
 use smithay_client_toolkit::data_device_manager::data_source::DataSourceHandler;
+use smithay_client_toolkit::shell::WaylandSurface;
 use wayland_client::protocol::wl_data_device::WlDataDevice;
 use wayland_client::protocol::wl_data_device_manager::DndAction;
 use wayland_client::protocol::wl_data_source::WlDataSource;

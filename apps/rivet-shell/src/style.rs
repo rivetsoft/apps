@@ -6,8 +6,8 @@
 //! `look=radius=14;opacity=0.92;fill=secondary;tint=0.3;highlight=tertiary;border=true;popups=attached`;
 //! a panel's sits in its own line as `look=radius:8,fill:primary`.
 
-use rivet_i18n::t;
 use eframe::egui::{self, Color32};
+use rivet_i18n::t;
 use rivet_look::live::LiveLook;
 use rivet_look::palette::{luminance, mix};
 
@@ -116,15 +116,7 @@ pub const BASE: Resolved = Resolved { radius: 14.0, opacity: 0.92, fill: Role::S
 impl Style {
     /// This look with `o`'s values where it has them.
     pub fn over(self, o: Style) -> Style {
-        Style {
-            radius: o.radius.or(self.radius),
-            opacity: o.opacity.or(self.opacity),
-            fill: o.fill.or(self.fill),
-            tint: o.tint.or(self.tint),
-            highlight: o.highlight.or(self.highlight),
-            border: o.border.or(self.border),
-            attach: o.attach.or(self.attach),
-        }
+        Style { radius: o.radius.or(self.radius), opacity: o.opacity.or(self.opacity), fill: o.fill.or(self.fill), tint: o.tint.or(self.tint), highlight: o.highlight.or(self.highlight), border: o.border.or(self.border), attach: o.attach.or(self.attach) }
     }
 
     /// Filled in from `base` where this look leaves a value out.

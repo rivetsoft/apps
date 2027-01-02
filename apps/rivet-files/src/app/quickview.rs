@@ -16,13 +16,7 @@ impl RivetApp {
     /// Open Preview on `path`, stepping through the previewable files of the current view.
     pub(super) fn open_quick_view(&mut self, _ctx: &egui::Context, path: PathBuf) {
         let t = self.tab();
-        let items: Vec<Item> = t
-            .visible
-            .iter()
-            .map(|&i| &t.entries[i])
-            .filter(|e| Self::quick_viewable(e))
-            .map(|e| Item { path: e.path.clone(), name: e.name.clone(), mime: e.mime.clone(), size: e.size, ready: true })
-            .collect();
+        let items: Vec<Item> = t.visible.iter().map(|&i| &t.entries[i]).filter(|e| Self::quick_viewable(e)).map(|e| Item { path: e.path.clone(), name: e.name.clone(), mime: e.mime.clone(), size: e.size, ready: true }).collect();
         let Some(idx) = items.iter().position(|e| e.path == path) else { return };
         self.quick = Some(LightBox::new(items, idx));
         self.peek.stop();

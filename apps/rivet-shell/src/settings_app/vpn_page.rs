@@ -35,7 +35,17 @@ impl State {
     pub(super) fn new(demo: bool) -> State {
         // Checks: RIVET_SHELL_SHOW=vpn-empty is a computer with NetworkManager and no VPN yet.
         let empty = demo && std::env::var("RIVET_SHELL_SHOW").as_deref() == Ok("vpn-empty");
-        let shared = Shared { vpns: if empty { Vpns { network: true, ..Default::default() } } else if demo { vpn::demo() } else { Vpns::default() }, read: demo, ..Default::default() };
+        let shared = Shared {
+            vpns: if empty {
+                Vpns { network: true, ..Default::default() }
+            } else if demo {
+                vpn::demo()
+            } else {
+                Vpns::default()
+            },
+            read: demo,
+            ..Default::default()
+        };
         State { demo, shared: Arc::new(Mutex::new(shared)), read_at: -10.0, join: String::new() }
     }
 
@@ -197,16 +207,20 @@ impl SettingsApp {
                         ui.label(t!("set-vpn-page-exit-node")).on_hover_text(t!("set-vpn-page-sends-all-of-this-computers-traffic-through-anot"));
                         let cur = all.exits.iter().find(|e| e.in_use);
                         let mut pick: Option<String> = None;
-                        egui::ComboBox::from_id_salt("shell-vpn-exit-pick").selected_text(cur.map_or(t!("set-vpn-page-none"), |e| e.name.as_str())).show_ui(ui, |ui| {
-                            if ui.selectable_label(cur.is_none(), t!("set-vpn-page-none")).clicked() && cur.is_some() {
-                                pick = Some(String::new());
-                            }
-                            for e in &all.exits {
-                                if ui.selectable_label(e.in_use, &e.name).clicked() && !e.in_use {
-                                    pick = Some(e.address.clone());
+                        egui::ComboBox::from_id_salt("shell-vpn-exit-pick")
+                            .selected_text(cur.map_or(t!("set-vpn-page-none"), |e| e.name.as_str()))
+                            .show_ui(ui, |ui| {
+                                if ui.selectable_label(cur.is_none(), t!("set-vpn-page-none")).clicked() && cur.is_some() {
+                                    pick = Some(String::new());
                                 }
-                            }
-                        }).response.accessible_name(t!("set-vpn-page-exit-node"));
+                                for e in &all.exits {
+                                    if ui.selectable_label(e.in_use, &e.name).clicked() && !e.in_use {
+                                        pick = Some(e.address.clone());
+                                    }
+                                }
+                            })
+                            .response
+                            .accessible_name(t!("set-vpn-page-exit-node"));
                         if let Some(address) = pick {
                             self.vpn.run(&ctx, "exit", move || vpn::set_exit(&address));
                         }

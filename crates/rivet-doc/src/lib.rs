@@ -21,7 +21,7 @@ rivet_i18n::catalog!("rivet-doc");
 use rivet_i18n::t;
 use std::path::{Path, PathBuf};
 
-pub use pdf::{pdfium_status, PdfiumStatus};
+pub use pdf::{PdfiumStatus, pdfium_status};
 
 /// A rectangle on a page, in points from the page's top-left corner (y grows downwards), before
 /// any rotation: [left, top, right, bottom].
@@ -94,8 +94,20 @@ impl PageText {
             if x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3] {
                 return Some(i);
             }
-            let dx = if x < b[0] { b[0] - x } else if x > b[2] { x - b[2] } else { 0.0 };
-            let dy = if y < b[1] { b[1] - y } else if y > b[3] { y - b[3] } else { 0.0 };
+            let dx = if x < b[0] {
+                b[0] - x
+            } else if x > b[2] {
+                x - b[2]
+            } else {
+                0.0
+            };
+            let dy = if y < b[1] {
+                b[1] - y
+            } else if y > b[3] {
+                y - b[3]
+            } else {
+                0.0
+            };
             // Being on the same line counts for much more than being near sideways.
             let d = dx + dy * 8.0;
             if best.is_none_or(|(bd, _)| d < bd) {

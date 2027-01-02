@@ -24,10 +24,7 @@ pub struct World {
 pub fn releases_now() -> (Vec<Release>, Option<String>) {
     match releases::check() {
         Ok(l) => (l, None),
-        Err(e) => (
-            releases::load_cached().map(|(l, _)| l).unwrap_or_default(),
-            Some(e),
-        ),
+        Err(e) => (releases::load_cached().map(|(l, _)| l).unwrap_or_default(), Some(e)),
     }
 }
 
@@ -44,16 +41,8 @@ impl World {
     }
 
     pub fn from(releases: Vec<Release>, offline: Option<String>, held: bool) -> World {
-        let rows = if held {
-            state::rows_held(&releases, channel::default())
-        } else {
-            state::rows(&releases, channel::default())
-        };
-        World {
-            releases,
-            rows,
-            offline,
-        }
+        let rows = if held { state::rows_held(&releases, channel::default()) } else { state::rows(&releases, channel::default()) };
+        World { releases, rows, offline }
     }
 
     /// The app by any of its names: files, rivet-files, "Rivet Files".
@@ -73,33 +62,15 @@ pub fn find<'a>(rows: &'a [Row], name: &str, held: bool) -> Result<&'a Row, Stri
         return Ok(r);
     }
     // Named, but installed for everyone by its own installer: say how.
-    if let Some(e) = catalog::known()
-        .into_iter()
-        .find(|e| e.system && matches(e, &n))
-    {
-        return Err(format!(
-            "{} is installed for everyone, not by rivetctl: download {}-VERSION-{}-linux.tar.gz from its release (https://github.com/rivetsoft/apps/releases) and run ./install.sh in it",
-            e.title,
-            e.dist,
-            std::env::consts::ARCH
-        ));
+    if let Some(e) = catalog::known().into_iter().find(|e| e.system && matches(e, &n)) {
+        return Err(format!("{} is installed for everyone, not by rivetctl: download {}-VERSION-{}-linux.tar.gz from its release (https://github.com/rivetsoft/apps/releases) and run ./install.sh in it", e.title, e.dist, std::env::consts::ARCH));
     }
     // Named, but held back: say so rather than "no app called".
-    if !held
-        && let Some(e) = catalog::known()
-            .into_iter()
-            .find(|e| e.held && matches(e, &n))
-    {
+    if !held && let Some(e) = catalog::known().into_iter().find(|e| e.held && matches(e, &n)) {
         if e.edge_while_held {
-            return Err(format!(
-                "{} is held back from release, and only its edge builds go out: rivetctl channel {} edge --held gives it the edge channel",
-                e.title, e.id
-            ));
+            return Err(format!("{} is held back from release, and only its edge builds go out: rivetctl channel {} edge --held gives it the edge channel", e.title, e.id));
         }
-        return Err(format!(
-            "{} is held back from release; include the held apps to use it (--held, or held: true)",
-            e.title
-        ));
+        return Err(format!("{} is held back from release; include the held apps to use it (--held, or held: true)", e.title));
     }
     Err(format!("no app called {name} (see rivetctl list)"))
 }
@@ -124,16 +95,7 @@ pub fn category(e: &Entry) -> &'static str {
     }
 }
 
-pub const CATEGORIES: [&str; 8] = [
-    "Desktop",
-    "Files and documents",
-    "Writing and code",
-    "Pictures and media",
-    "Internet and time",
-    "System",
-    "Utilities",
-    "New",
-];
+pub const CATEGORIES: [&str; 8] = ["Desktop", "Files and documents", "Writing and code", "Pictures and media", "Internet and time", "System", "Utilities", "New"];
 
 /// The rows in list order: by category, then as the catalog has them.
 pub fn ordered(rows: &[Row]) -> Vec<&Row> {
@@ -173,11 +135,7 @@ pub fn install(r: &Row, set: &dyn Fn(Stage)) -> Result<Done, String> {
         if !catalog::builds_here() {
             return Err(format!("{} has no download for this system: build it from source with rivetctl build {}", r.entry.title, r.entry.id));
         }
-        return Err(format!(
-            "{} has nothing released on the {} channel yet",
-            r.entry.title,
-            r.channel.name()
-        ));
+        return Err(format!("{} has nothing released on the {} channel yet", r.entry.title, r.channel.name()));
     };
     let have = r.installed.as_ref().and_then(|i| i.version.as_ref());
     if let (Some(p), Some(_)) = (&r.pinned, r.available())
@@ -201,34 +159,20 @@ pub fn install(r: &Row, set: &dyn Fn(Stage)) -> Result<Done, String> {
 
 /// The release of this app with version `v`, from any channel.
 fn release_of<'a>(w: &'a World, e: &Entry, v: &Version) -> Result<&'a Release, String> {
-    w.releases
-        .iter()
-        .find(|r| {
-            catalog::release_version(e, r).as_ref() == Some(v) && catalog::archive(e, r).is_some()
-        })
-        .ok_or_else(|| {
-            format!(
-                "{} {v} isn't in the releases (rivetctl list shows what each channel offers)",
-                e.title
-            )
-        })
+    w.releases.iter().find(|r| catalog::release_version(e, r).as_ref() == Some(v) && catalog::archive(e, r).is_some()).ok_or_else(|| format!("{} {v} isn't in the releases (rivetctl list shows what each channel offers)", e.title))
 }
 
 /// Install this exact version, older or newer than what's there. A kept app stays where it is
 /// unless it's this version it's kept at.
 pub fn install_version(w: &World, r: &Row, v: &str, set: &dyn Fn(Stage)) -> Result<Done, String> {
-    let v =
-        Version::parse(v).ok_or_else(|| format!("{v} isn't a version number, such as 0.6.0"))?;
+    let v = Version::parse(v).ok_or_else(|| format!("{v} isn't a version number, such as 0.6.0"))?;
     if let Some(i) = &r.installed
         && !i.ours
     {
         return Err(format!("not installed here: {}", i.left_alone()));
     }
     if let Some(p) = r.pinned.as_ref().filter(|p| **p != v) {
-        return Err(format!(
-            "it's kept at {p}; rivetctl pin {} {v} moves it to {v}, or rivetctl unpin {} lets it update",
-            r.entry.id, r.entry.id
-        ));
+        return Err(format!("it's kept at {p}; rivetctl pin {} {v} moves it to {v}, or rivetctl unpin {} lets it update", r.entry.id, r.entry.id));
     }
     if let Some(h) = r.installed.as_ref().and_then(|i| i.version.as_ref())
         && *h == v
@@ -244,12 +188,7 @@ pub fn install_version(w: &World, r: &Row, v: &str, set: &dyn Fn(Stage)) -> Resu
 
 /// Keep the app at a version: the one installed, or `version`, installed first when it isn't
 /// the one here. Its updates are still listed, and never installed until it's let go.
-pub fn pin_app(
-    w: &World,
-    r: &Row,
-    version: Option<&str>,
-    set: &dyn Fn(Stage),
-) -> Result<Version, String> {
+pub fn pin_app(w: &World, r: &Row, version: Option<&str>, set: &dyn Fn(Stage)) -> Result<Version, String> {
     if let Some(i) = &r.installed
         && !i.ours
     {
@@ -259,20 +198,13 @@ pub fn pin_app(
     let v = match (version, have) {
         (None, Some(h)) => h,
         (None, None) if r.installed.is_some() => {
-            return Err(format!(
-                "{} doesn't say which version it is, so it can't be kept at one",
-                r.entry.title
-            ));
+            return Err(format!("{} doesn't say which version it is, so it can't be kept at one", r.entry.title));
         }
         (None, None) => {
-            return Err(format!(
-                "{} isn't installed; rivetctl pin {} VERSION installs that version and keeps it",
-                r.entry.title, r.entry.id
-            ));
+            return Err(format!("{} isn't installed; rivetctl pin {} VERSION installs that version and keeps it", r.entry.title, r.entry.id));
         }
         (Some(s), have) => {
-            let v = Version::parse(s)
-                .ok_or_else(|| format!("{s} isn't a version number, such as 0.6.0"))?;
+            let v = Version::parse(s).ok_or_else(|| format!("{s} isn't a version number, such as 0.6.0"))?;
             if have.as_ref() != Some(&v) {
                 let rel = release_of(w, &r.entry, &v)?;
                 let have = r.installed.as_ref().and_then(|i| i.version.as_ref());
@@ -320,9 +252,7 @@ pub fn remove(r: &Row) -> Result<(), String> {
 pub fn set_channel(r: &Row, name: &str) -> Result<Option<Channel>, String> {
     let c = match name.trim().to_lowercase().as_str() {
         "default" | "follow" | "manager" | "welcome" => None,
-        other => Some(Channel::parse(other).ok_or_else(|| {
-            format!("{name} isn't a channel: use stable, alpha, edge or default")
-        })?),
+        other => Some(Channel::parse(other).ok_or_else(|| format!("{name} isn't a channel: use stable, alpha, edge or default"))?),
     };
     channel::set_own(&r.entry.id, c)?;
     Ok(c)
@@ -408,10 +338,7 @@ pub fn blurb(e: &Entry) -> &str {
 
 /// What to say when there's nothing to install, naming the apps kept at a version with an update waiting.
 pub fn up_to_date(rows: &[Row]) -> String {
-    let kept: Vec<&Row> = rows
-        .iter()
-        .filter(|r| r.pinned.is_some() && r.available().is_some())
-        .collect();
+    let kept: Vec<&Row> = rows.iter().filter(|r| r.pinned.is_some() && r.available().is_some()).collect();
     let behind: Vec<String> = rows
         .iter()
         .filter_map(|r| {
@@ -423,17 +350,8 @@ pub fn up_to_date(rows: &[Row]) -> String {
     let said = match kept.as_slice() {
         [] if !behind.is_empty() => "Nothing to install.".into(),
         [] => "Every app is up to date.".into(),
-        [r] => format!(
-            "Nothing to install: {} is kept at its version (rivetctl unpin {} lets it update).",
-            r.entry.title, r.entry.id
-        ),
-        _ => format!(
-            "Nothing to install: {} are kept at their versions (rivetctl unpin APP lets one update).",
-            kept.iter()
-                .map(|r| r.entry.title.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
+        [r] => format!("Nothing to install: {} is kept at its version (rivetctl unpin {} lets it update).", r.entry.title, r.entry.id),
+        _ => format!("Nothing to install: {} are kept at their versions (rivetctl unpin APP lets one update).", kept.iter().map(|r| r.entry.title.as_str()).collect::<Vec<_>>().join(", ")),
     };
     said + &behind.concat()
 }
@@ -446,11 +364,7 @@ mod tests {
     fn an_app_for_everyone_says_how_to_install_it() {
         for held in [false, true] {
             let e = find(&[], "greeter", held).unwrap_err();
-            assert!(
-                e.starts_with("Rivet Greeter is installed for everyone")
-                    && e.contains("./install.sh"),
-                "{e}"
-            );
+            assert!(e.starts_with("Rivet Greeter is installed for everyone") && e.contains("./install.sh"), "{e}");
         }
     }
 }

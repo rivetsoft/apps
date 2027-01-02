@@ -43,15 +43,7 @@ impl Look {
     /// From the settings; `accent` and `dark` are the shell's look now (borders can follow them).
     pub fn from(s: &Settings, accent: [u8; 3], dark: bool) -> Look {
         let inactive = if dark { [0x45, 0x45, 0x4a] } else { [0xc4, 0xc4, 0xc8] };
-        Look {
-            gaps_in: s.comp_gaps_in,
-            gaps_out: s.comp_gaps_out,
-            border: s.comp_border,
-            radius: s.comp_radius,
-            colors: s.comp_accent_borders.then_some((accent, inactive)),
-            inactive_opacity: s.comp_inactive_opacity.clamp(0.5, 1.0),
-            shadows: s.comp_shadows,
-        }
+        Look { gaps_in: s.comp_gaps_in, gaps_out: s.comp_gaps_out, border: s.comp_border, radius: s.comp_radius, colors: s.comp_accent_borders.then_some((accent, inactive)), inactive_opacity: s.comp_inactive_opacity.clamp(0.5, 1.0), shadows: s.comp_shadows }
     }
 }
 
@@ -97,11 +89,7 @@ pub fn target(comp: Compositor) -> Option<Target> {
             let dir = cfg.join("hypr");
             // The Lua config wins where there is one.
             let lua = dir.join("hyprland.lua");
-            Some(if lua.is_file() {
-                Target { comp, format: Format::HyprLua, main: lua, ours: dir.join("rivet-shell.lua") }
-            } else {
-                Target { comp, format: Format::HyprConf, main: dir.join("hyprland.conf"), ours: dir.join("rivet-shell.conf") }
-            })
+            Some(if lua.is_file() { Target { comp, format: Format::HyprLua, main: lua, ours: dir.join("rivet-shell.lua") } } else { Target { comp, format: Format::HyprConf, main: dir.join("hyprland.conf"), ours: dir.join("rivet-shell.conf") } })
         }
         Compositor::Mango => {
             let dir = cfg.join("mango");

@@ -300,7 +300,23 @@ impl Scroll {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { gaps: 12, gaps_out: 12, border: 3, presets: vec![1.0 / 3.0, 0.5, 2.0 / 3.0], default_width: 0.5, animation_speed: 1.0, spring: true, spring_strength: SpringStrength::Medium, center_short_columns: true, scratchpad_size: 0.7, scroll: Scroll::Horizontal, tab_bar: 8, layout: WindowLayout::Scrolling, title_bars: TitleBars::Off, title_bar: 0 }
+        Options {
+            gaps: 12,
+            gaps_out: 12,
+            border: 3,
+            presets: vec![1.0 / 3.0, 0.5, 2.0 / 3.0],
+            default_width: 0.5,
+            animation_speed: 1.0,
+            spring: true,
+            spring_strength: SpringStrength::Medium,
+            center_short_columns: true,
+            scratchpad_size: 0.7,
+            scroll: Scroll::Horizontal,
+            tab_bar: 8,
+            layout: WindowLayout::Scrolling,
+            title_bars: TitleBars::Off,
+            title_bar: 0,
+        }
     }
 }
 
@@ -314,7 +330,9 @@ pub enum Theme {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     Spawn(String),
-    Quit { confirm: bool },
+    Quit {
+        confirm: bool,
+    },
     CloseWindow,
     Focus(Dir),
     FocusColumnFirst,
@@ -345,8 +363,14 @@ pub enum Action {
     SwitchFloatingFocus,
     FocusWorkspace(WorkspaceRef),
     FocusWorkspaceBy(i32),
-    MoveToWorkspace { to: WorkspaceRef, column: bool },
-    MoveToWorkspaceBy { by: i32, column: bool },
+    MoveToWorkspace {
+        to: WorkspaceRef,
+        column: bool,
+    },
+    MoveToWorkspaceBy {
+        by: i32,
+        column: bool,
+    },
     FocusMonitor(i32),
     MoveColumnToMonitor(i32),
     ShowHotkeyOverlay,
@@ -371,7 +395,10 @@ pub enum Action {
     /// The window switcher. `back` goes the other way. `app` is only the windows of the
     /// focused app, on this workspace. Releasing the binding's modifier (not Shift) switches
     /// to the window the selection landed on.
-    SwitchWindows { back: bool, app: bool },
+    SwitchWindows {
+        back: bool,
+        app: bool,
+    },
     /// The magnifier: the whole display drawn larger around the pointer or the focus.
     Zoom(ZoomChange),
 }
@@ -523,11 +550,14 @@ impl Action {
             Action::MaximizeColumn => "Column as wide as the screen".into(),
             Action::WorkspaceScroll(None) => "This workspace scrolls the other way".into(),
             Action::WorkspaceScroll(Some(None)) => "This workspace scrolls as its display does".into(),
-            Action::WorkspaceScroll(Some(Some(s))) => format!("This workspace scrolls {}", match s {
-                Scroll::Horizontal => "sideways",
-                Scroll::Vertical => "up and down",
-                Scroll::Auto => "by the shape of its display",
-            }),
+            Action::WorkspaceScroll(Some(Some(s))) => format!(
+                "This workspace scrolls {}",
+                match s {
+                    Scroll::Horizontal => "sideways",
+                    Scroll::Vertical => "up and down",
+                    Scroll::Auto => "by the shape of its display",
+                }
+            ),
             Action::WorkspaceLayout(None) => "This workspace floats its windows, or scrolls them".into(),
             Action::WorkspaceLayout(Some(None)) => "This workspace places windows as its display does".into(),
             Action::WorkspaceLayout(Some(Some(WindowLayout::Scrolling))) => "This workspace puts windows in columns".into(),
@@ -754,7 +784,6 @@ impl Vrr {
             Vrr::Fullscreen => "fullscreen",
         }
     }
-
 }
 
 /// A display's line: its name, and what follows it.
@@ -1122,7 +1151,9 @@ mod tests {
 
     #[test]
     fn rules_chords_and_names_are_keyed() {
-        let c = Config::from_text("rule.a=app-id=mpv floating opacity=0.5\nrule.b=title=*film* opacity=1\nrule.a=app-id=mpv tiled\nworkspace.chat=scroll=vertical layout=floating\nscratchpad.term=app-id=scratch command=foot\nlayer.rivet-*=opacity=0.8\nblur_layers=rivet-panel\nbind.Mod+G,T=spawn foot\nbind.mod+g, shift+w=title=\"Web\" spawn firefox\nchord.Mod+G=Go to\nrule.bad=sideways\n");
+        let c = Config::from_text(
+            "rule.a=app-id=mpv floating opacity=0.5\nrule.b=title=*film* opacity=1\nrule.a=app-id=mpv tiled\nworkspace.chat=scroll=vertical layout=floating\nscratchpad.term=app-id=scratch command=foot\nlayer.rivet-*=opacity=0.8\nblur_layers=rivet-panel\nbind.Mod+G,T=spawn foot\nbind.mod+g, shift+w=title=\"Web\" spawn firefox\nchord.Mod+G=Go to\nrule.bad=sideways\n",
+        );
         assert_eq!(c.errors.len(), 1, "{:?}", c.errors);
         // A line written again replaces the first, and later lines lie over earlier ones.
         let r = c.window_rule("mpv", "a film");

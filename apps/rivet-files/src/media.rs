@@ -143,14 +143,7 @@ fn quality_args(ext: &str, quality: u32) -> Vec<String> {
 }
 
 fn run_ffmpeg(args: &[String], progress: &Progress) -> Result<(), String> {
-    let mut child = Command::new("ffmpeg")
-        .args(["-v", "error", "-nostdin", "-y"])
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| t!("media-error-start", error = e.to_string()))?;
+    let mut child = Command::new("ffmpeg").args(["-v", "error", "-nostdin", "-y"]).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(|e| t!("media-error-start", error = e.to_string()))?;
     let stderr = child.stderr.take();
     let reader = std::thread::spawn(move || {
         let mut s = String::new();
@@ -163,11 +156,7 @@ fn run_ffmpeg(args: &[String], progress: &Progress) -> Result<(), String> {
     loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             let msg = reader.join().unwrap_or_default();
-            return if status.success() {
-                Ok(())
-            } else {
-                Err(msg.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("ffmpeg failed").to_string())
-            };
+            return if status.success() { Ok(()) } else { Err(msg.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("ffmpeg failed").to_string()) };
         }
         if progress.cancel.load(Ordering::Relaxed) {
             let _ = child.kill();

@@ -28,8 +28,7 @@ pub enum TypeGroup {
 }
 
 impl TypeGroup {
-    pub const ALL: [TypeGroup; 8] =
-        [TypeGroup::Folders, TypeGroup::Images, TypeGroup::Videos, TypeGroup::Audio, TypeGroup::Documents, TypeGroup::Archives, TypeGroup::Text, TypeGroup::Other];
+    pub const ALL: [TypeGroup; 8] = [TypeGroup::Folders, TypeGroup::Images, TypeGroup::Videos, TypeGroup::Audio, TypeGroup::Documents, TypeGroup::Archives, TypeGroup::Text, TypeGroup::Other];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -67,14 +66,7 @@ impl TypeGroup {
             return TypeGroup::Folders;
         }
         let m = e.mime.as_str();
-        let doc = m == "application/pdf"
-            || m.contains("opendocument")
-            || m.contains("officedocument")
-            || m.contains("msword")
-            || m.contains("ms-excel")
-            || m.contains("ms-powerpoint")
-            || m.contains("rtf")
-            || m.contains("epub");
+        let doc = m == "application/pdf" || m.contains("opendocument") || m.contains("officedocument") || m.contains("msword") || m.contains("ms-excel") || m.contains("ms-powerpoint") || m.contains("rtf") || m.contains("epub");
         if m.starts_with("image/") {
             TypeGroup::Images
         } else if m.starts_with("video/") {
@@ -199,11 +191,7 @@ impl Filter {
             let ok = match self.name_mode {
                 NameMode::Contains => name.contains(&text.to_lowercase()),
                 NameMode::Excludes => !name.contains(&text.to_lowercase()),
-                NameMode::Includes => text
-                    .split(',')
-                    .map(|p| p.trim().to_lowercase())
-                    .filter(|p| !p.is_empty())
-                    .any(|p| if p.contains('*') || p.contains('?') { crate::mime::glob_match(&p, &name) } else { name.contains(&p) }),
+                NameMode::Includes => text.split(',').map(|p| p.trim().to_lowercase()).filter(|p| !p.is_empty()).any(|p| if p.contains('*') || p.contains('?') { crate::mime::glob_match(&p, &name) } else { name.contains(&p) }),
             };
             if !ok {
                 return false;

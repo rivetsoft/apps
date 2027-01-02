@@ -17,10 +17,7 @@ pub const REPO: &str = "rivetsoft/apps";
 
 /// The repository to look in (`RIVET_WELCOME_REPO=owner/name` for testing a fork).
 pub fn repo() -> String {
-    std::env::var("RIVET_WELCOME_REPO")
-        .ok()
-        .filter(|r| r.contains('/'))
-        .unwrap_or_else(|| REPO.to_string())
+    std::env::var("RIVET_WELCOME_REPO").ok().filter(|r| r.contains('/')).unwrap_or_else(|| REPO.to_string())
 }
 
 /// A version number: numbers separated by dots, and an optional pre-release suffix
@@ -45,25 +42,16 @@ impl Version {
         if main.is_empty() {
             return None;
         }
-        let nums = main
-            .split('.')
-            .map(|n| n.parse::<u64>().ok())
-            .collect::<Option<Vec<_>>>()?;
+        let nums = main.split('.').map(|n| n.parse::<u64>().ok()).collect::<Option<Vec<_>>>()?;
         Some(Version { nums, pre })
     }
 
     /// An edge build's day and commit, from `0.4.1-edge.20261127.gabc1234` (the nightly build
     /// of main that utilities/lib/edge.sh makes): `("2026-11-27", "abc1234")`.
     pub fn edge(&self) -> Option<(String, &str)> {
-        let (day, commit) = self
-            .pre
-            .as_deref()?
-            .strip_prefix("edge.")?
-            .split_once('.')?;
+        let (day, commit) = self.pre.as_deref()?.strip_prefix("edge.")?.split_once('.')?;
         let commit = commit.strip_prefix('g').filter(|c| !c.is_empty())?;
-        (day.len() == 8 && day.bytes().all(|b| b.is_ascii_digit()))
-            .then(|| format!("{}-{}-{}", &day[..4], &day[4..6], &day[6..]))
-            .map(|d| (d, commit))
+        (day.len() == 8 && day.bytes().all(|b| b.is_ascii_digit())).then(|| format!("{}-{}-{}", &day[..4], &day[4..6], &day[6..])).map(|d| (d, commit))
     }
 
     /// As a person reads it: `0.7.0`, or `edge build abc1234 from 2026-11-27`.
@@ -98,10 +86,7 @@ impl Ord for Version {
     fn cmp(&self, other: &Self) -> Ordering {
         let n = self.nums.len().max(other.nums.len());
         for i in 0..n {
-            let (a, b) = (
-                self.nums.get(i).copied().unwrap_or(0),
-                other.nums.get(i).copied().unwrap_or(0),
-            );
+            let (a, b) = (self.nums.get(i).copied().unwrap_or(0), other.nums.get(i).copied().unwrap_or(0));
             if a != b {
                 return a.cmp(&b);
             }
@@ -177,49 +162,24 @@ pub struct Release {
 
 /// GitHub's releases list (a JSON array) as releases, leaving out drafts.
 pub fn parse(json: &str) -> Result<Vec<Release>, String> {
-    let v: Value = serde_json::from_str(json)
-        .map_err(|e| t!("releases-garbled-why", error = e.to_string()))?;
+    let v: Value = serde_json::from_str(json).map_err(|e| t!("releases-garbled-why", error = e.to_string()))?;
     let Some(list) = v.as_array() else {
         // An error from GitHub is an object with a message (the rate limit, mostly).
-        let msg = v
-            .get("message")
-            .and_then(Value::as_str)
-            .unwrap_or(t!("github-not-a-list"));
+        let msg = v.get("message").and_then(Value::as_str).unwrap_or(t!("github-not-a-list"));
         return Err(t!("github-said", message = msg));
     };
-    let s = |r: &Value, k: &str| {
-        r.get(k)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string()
-    };
+    let s = |r: &Value, k: &str| r.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
     Ok(list
         .iter()
         .filter(|r| !r.get("draft").and_then(Value::as_bool).unwrap_or(false))
         .map(|r| Release {
             tag: s(r, "tag_name"),
             name: s(r, "name"),
-            prerelease: r
-                .get("prerelease")
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
+            prerelease: r.get("prerelease").and_then(Value::as_bool).unwrap_or(false),
             published: s(r, "published_at"),
             url: s(r, "html_url"),
             notes: s(r, "body"),
-            assets: r
-                .get("assets")
-                .and_then(Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .map(|x| Asset {
-                            name: s(x, "name"),
-                            url: s(x, "browser_download_url"),
-                            size: x.get("size").and_then(Value::as_u64).unwrap_or(0),
-                        })
-                        .filter(|a| file_name(&a.name) && web_address(&a.url))
-                        .collect()
-                })
-                .unwrap_or_default(),
+            assets: r.get("assets").and_then(Value::as_array).map(|a| a.iter().map(|x| Asset { name: s(x, "name"), url: s(x, "browser_download_url"), size: x.get("size").and_then(Value::as_u64).unwrap_or(0) }).filter(|a| file_name(&a.name) && web_address(&a.url)).collect()).unwrap_or_default(),
         })
         .filter(|r| !r.tag.is_empty())
         .collect())
@@ -261,18 +221,12 @@ pub fn load_cached() -> Option<(Vec<Release>, SystemTime)> {
 
 /// When the cached list last changed (the tray watches this for checks made in the window).
 pub fn cache_stamp() -> Option<SystemTime> {
-    std::fs::metadata(cache_file())
-        .and_then(|m| m.modified())
-        .ok()
+    std::fs::metadata(cache_file()).and_then(|m| m.modified()).ok()
 }
 
 /// Where GitHub's API is (`RIVET_WELCOME_API=http://127.0.0.1:8000` points at a test server).
 fn api_base() -> String {
-    std::env::var("RIVET_WELCOME_API")
-        .ok()
-        .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
-        .map(|u| u.trim_end_matches('/').to_string())
-        .unwrap_or_else(|| "https://api.github.com".to_string())
+    std::env::var("RIVET_WELCOME_API").ok().filter(|u| u.starts_with("http://") || u.starts_with("https://")).map(|u| u.trim_end_matches('/').to_string()).unwrap_or_else(|| "https://api.github.com".to_string())
 }
 
 /// Pages of releases read at most, when the index can't be used: 100 a page, newest first. An
@@ -296,24 +250,12 @@ struct Answer {
 /// The status, headers and body curl wrote: the headers of the last response (after any
 /// redirects), then the body in its own file.
 fn read_answer(head: &str, body: String) -> Answer {
-    let block = head
-        .split("\r\n\r\n")
-        .flat_map(|b| b.split("\n\n"))
-        .filter(|b| b.trim_start().starts_with("HTTP/"))
-        .last()
-        .unwrap_or("");
-    let mut a = Answer {
-        body,
-        ..Answer::default()
-    };
+    let block = head.split("\r\n\r\n").flat_map(|b| b.split("\n\n")).filter(|b| b.trim_start().starts_with("HTTP/")).last().unwrap_or("");
+    let mut a = Answer { body, ..Answer::default() };
     for (i, line) in block.lines().enumerate() {
         let line = line.trim_end();
         if i == 0 {
-            a.status = line
-                .split_whitespace()
-                .nth(1)
-                .and_then(|c| c.parse().ok())
-                .unwrap_or(0);
+            a.status = line.split_whitespace().nth(1).and_then(|c| c.parse().ok()).unwrap_or(0);
             continue;
         }
         let Some((k, v)) = line.split_once(':') else {
@@ -324,12 +266,7 @@ fn read_answer(head: &str, body: String) -> Answer {
             "etag" => a.etag = Some(v.to_string()),
             "x-ratelimit-remaining" => a.remaining = v.parse().ok(),
             "x-ratelimit-reset" => a.reset = v.parse().ok(),
-            "link" => {
-                a.next = v
-                    .split(',')
-                    .find(|l| l.contains("rel=\"next\""))
-                    .and_then(|l| Some(l.split_once('<')?.1.split_once('>')?.0.to_string()))
-            }
+            "link" => a.next = v.split(',').find(|l| l.contains("rel=\"next\"")).and_then(|l| Some(l.split_once('<')?.1.split_once('>')?.0.to_string())),
             _ => {}
         }
     }
@@ -354,29 +291,15 @@ pub fn curl_failure(code: Option<i32>, stderr: &str, what: &str) -> String {
         Some(28) => t!("curl-slow", server = server, what = what),
         Some(35 | 60) => t!("curl-insecure", server = server, what = what),
         _ => {
-            let line = stderr
-                .lines()
-                .last()
-                .unwrap_or("")
-                .trim()
-                .trim_start_matches("curl: ")
-                .to_string();
-            if line.is_empty() {
-                t!("curl-failed", server = server, what = what)
-            } else {
-                t!("curl-failed-said", server = server, what = what, detail = line)
-            }
+            let line = stderr.lines().last().unwrap_or("").trim().trim_start_matches("curl: ").to_string();
+            if line.is_empty() { t!("curl-failed", server = server, what = what) } else { t!("curl-failed-said", server = server, what = what, detail = line) }
         }
     }
 }
 
 /// `curl` couldn't be started at all.
 pub fn no_curl(e: std::io::Error) -> String {
-    if e.kind() == std::io::ErrorKind::NotFound {
-        t!("no-curl", program = crate::host().title)
-    } else {
-        t!("no-curl-run", error = e.to_string())
-    }
+    if e.kind() == std::io::ErrorKind::NotFound { t!("no-curl", program = crate::host().title) } else { t!("no-curl-run", error = e.to_string()) }
 }
 
 /// The header a token goes to GitHub in, for curl to read from its standard input (`-H @-`):
@@ -385,8 +308,7 @@ pub fn no_curl(e: std::io::Error) -> String {
 fn token_header(url: &str, token: Option<&str>) -> Option<String> {
     let t = token?.trim();
     let whole = !t.is_empty() && !t.contains(['\n', '\r']);
-    (whole && url.starts_with("https://api.github.com/"))
-        .then(|| format!("Authorization: Bearer {t}\n"))
+    (whole && url.starts_with("https://api.github.com/")).then(|| format!("Authorization: Bearer {t}\n"))
 }
 
 /// Ask the API for one page. With `etag`, an unchanged list comes back as 304 and empty.
@@ -395,50 +317,16 @@ fn get(url: &str, etag: Option<&str>) -> Result<Answer, String> {
     let _ = std::fs::create_dir_all(&dir);
     let body_file = dir.join(format!("answer-{}.part", std::process::id()));
     let mut cmd = Command::new("curl");
-    cmd.args([
-        "-sSL",
-        "--proto",
-        "=https,http",
-        "--proto-redir",
-        redirects(url),
-        "--connect-timeout",
-        "15",
-        "--max-time",
-        "30",
-        "--retry",
-        "2",
-        "-D",
-        "-",
-        "-H",
-        "Accept: application/vnd.github+json",
-        "-H",
-        "X-GitHub-Api-Version: 2022-11-28",
-        "-A",
-        &crate::agent(),
-    ]);
+    cmd.args(["-sSL", "--proto", "=https,http", "--proto-redir", redirects(url), "--connect-timeout", "15", "--max-time", "30", "--retry", "2", "-D", "-", "-H", "Accept: application/vnd.github+json", "-H", "X-GitHub-Api-Version: 2022-11-28", "-A", &crate::agent()]);
     if let Some(t) = etag {
         cmd.arg("-H").arg(format!("If-None-Match: {t}"));
     }
-    let token = ["RIVET_WELCOME_GITHUB_TOKEN", "GITHUB_TOKEN"]
-        .iter()
-        .find_map(|k| std::env::var(k).ok().filter(|t| !t.trim().is_empty()));
+    let token = ["RIVET_WELCOME_GITHUB_TOKEN", "GITHUB_TOKEN"].iter().find_map(|k| std::env::var(k).ok().filter(|t| !t.trim().is_empty()));
     let header = token_header(url, token.as_deref());
     if header.is_some() {
         cmd.args(["-H", "@-"]);
     }
-    let mut child = cmd
-        .arg("-o")
-        .arg(&body_file)
-        .arg(url)
-        .stdin(if header.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(no_curl)?;
+    let mut child = cmd.arg("-o").arg(&body_file).arg(url).stdin(if header.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(no_curl)?;
     if let (Some(h), Some(mut input)) = (header, child.stdin.take()) {
         use std::io::Write;
         let _ = input.write_all(h.as_bytes());
@@ -447,11 +335,7 @@ fn get(url: &str, etag: Option<&str>) -> Result<Answer, String> {
     let body = std::fs::read_to_string(&body_file).unwrap_or_default();
     let _ = std::fs::remove_file(&body_file);
     if !out.status.success() {
-        return Err(curl_failure(
-            out.status.code(),
-            &String::from_utf8_lossy(&out.stderr),
-            "GitHub",
-        ));
+        return Err(curl_failure(out.status.code(), &String::from_utf8_lossy(&out.stderr), "GitHub"));
     }
     Ok(read_answer(&String::from_utf8_lossy(&out.stdout), body))
 }
@@ -460,9 +344,7 @@ fn get(url: &str, etag: Option<&str>) -> Result<Answer, String> {
 fn refusal(a: &Answer, now: u64, repo: &str) -> String {
     let limited = a.status == 429 || (a.status == 403 && a.remaining == Some(0));
     if !limited {
-        let msg = serde_json::from_str::<Value>(&a.body)
-            .ok()
-            .and_then(|v| v.get("message").and_then(Value::as_str).map(String::from));
+        let msg = serde_json::from_str::<Value>(&a.body).ok().and_then(|v| v.get("message").and_then(Value::as_str).map(String::from));
         return match (a.status, msg) {
             (404, _) => t!("github-no-releases", repo = repo),
             (s, Some(m)) => t!("github-answered-said", status = s.to_string(), message = m),
@@ -479,10 +361,7 @@ fn refusal(a: &Answer, now: u64, repo: &str) -> String {
 
 /// Every page of releases (up to `MAX_PAGES`) as one JSON array, or None when the first page
 /// hasn't changed since `etag`.
-fn fetch_remote(
-    repo: &str,
-    etag: Option<&str>,
-) -> Result<Option<(String, Option<String>)>, String> {
+fn fetch_remote(repo: &str, etag: Option<&str>) -> Result<Option<(String, Option<String>)>, String> {
     let mut url = format!("{}/repos/{repo}/releases?per_page=100", api_base());
     let mut all: Vec<Value> = Vec::new();
     let mut first_etag = None;
@@ -492,10 +371,7 @@ fn fetch_remote(
             return Ok(None);
         }
         if a.status != 200 {
-            let now = SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
+            let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
             return Err(refusal(&a, now, repo));
         }
         // Checked one page at a time, so a page that isn't a list says what GitHub said.
@@ -575,9 +451,7 @@ fn touch(file: &std::path::Path) {
 fn check_repo(repo: &str) -> Result<Vec<Release>, String> {
     let file = cache_file();
     let etag_file = etag_file();
-    let cached = std::fs::read_to_string(&file)
-        .ok()
-        .and_then(|t| parse(&t).ok());
+    let cached = std::fs::read_to_string(&file).ok().and_then(|t| parse(&t).ok());
     let index = crate::index::Index::here(repo);
     if let Some(i) = &index {
         match i.fetch(cached.is_some(), crate::index::now()) {
@@ -601,11 +475,7 @@ fn check_repo(repo: &str) -> Result<Vec<Release>, String> {
             Err(_) => {}
         }
     }
-    let etag = cached
-        .as_ref()
-        .and_then(|_| std::fs::read_to_string(&etag_file).ok())
-        .map(|t| t.trim().to_string())
-        .filter(|t| !t.is_empty());
+    let etag = cached.as_ref().and_then(|_| std::fs::read_to_string(&etag_file).ok()).map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
     match fetch_remote(repo, etag.as_deref())? {
         None => {
             // Unchanged: the cached list is current as of now.
@@ -626,10 +496,7 @@ fn check_repo(repo: &str) -> Result<Vec<Release>, String> {
 
 /// "5 minutes ago".
 pub fn ago(when: SystemTime) -> String {
-    let secs = SystemTime::now()
-        .duration_since(when)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+    let secs = SystemTime::now().duration_since(when).map(|d| d.as_secs()).unwrap_or(0);
     match secs {
         0..60 => t!("ago-now").into(),
         60..3600 => t!("ago-minutes", count = secs / 60),
@@ -706,12 +573,7 @@ mod tests {
         assert_eq!(v.label(), "edge build abc1234 from 2026-11-27");
         assert_eq!(v.short(), "edge abc1234");
         assert!(v > Version::parse("0.4.0").unwrap() && v < Version::parse("0.4.1").unwrap());
-        for s in [
-            "0.4.0",
-            "0.4.1-beta.1",
-            "0.4.1-edge.2026.gabc",
-            "0.4.1-edge.20261127.abc1234",
-        ] {
+        for s in ["0.4.0", "0.4.1-beta.1", "0.4.1-edge.2026.gabc", "0.4.1-edge.20261127.abc1234"] {
             let v = Version::parse(s).unwrap();
             assert_eq!((v.edge(), v.label()), (None, s.to_string()), "{s}");
         }
@@ -753,78 +615,37 @@ mod tests {
         assert_eq!(a.status, 200);
         assert_eq!(a.etag.as_deref(), Some("W/\"abc\""));
         assert_eq!((a.remaining, a.reset), (Some(41), Some(1795746165)));
-        assert_eq!(
-            a.next.as_deref(),
-            Some("https://api.github.com/repositories/1/releases?per_page=100&page=2")
-        );
+        assert_eq!(a.next.as_deref(), Some("https://api.github.com/repositories/1/releases?per_page=100&page=2"));
         let a = read_answer("HTTP/1.0 304 Not Modified\n\n", String::new());
         assert_eq!((a.status, a.next), (304, None));
     }
 
     #[test]
     fn refusals_say_when_to_try_again() {
-        let limited = Answer {
-            status: 403,
-            remaining: Some(0),
-            reset: Some(1_000 + 23 * 60),
-            body: r#"{"message":"API rate limit exceeded for 1.2.3.4."}"#.into(),
-            ..Answer::default()
-        };
+        let limited = Answer { status: 403, remaining: Some(0), reset: Some(1_000 + 23 * 60), body: r#"{"message":"API rate limit exceeded for 1.2.3.4."}"#.into(), ..Answer::default() };
         assert!(refusal(&limited, 1_000, REPO).ends_with("try again in 23 minutes"));
-        assert!(
-            refusal(
-                &Answer {
-                    status: 429,
-                    ..Answer::default()
-                },
-                0,
-                REPO
-            )
-            .contains("in an hour")
-        );
+        assert!(refusal(&Answer { status: 429, ..Answer::default() }, 0, REPO).contains("in an hour"));
         // A 403 with checks left is some other refusal, said as GitHub said it.
-        let other = Answer {
-            status: 403,
-            remaining: Some(30),
-            body: r#"{"message":"Repository access blocked"}"#.into(),
-            ..Answer::default()
-        };
-        assert_eq!(
-            refusal(&other, 0, REPO),
-            "GitHub answered 403: Repository access blocked"
-        );
+        let other = Answer { status: 403, remaining: Some(30), body: r#"{"message":"Repository access blocked"}"#.into(), ..Answer::default() };
+        assert_eq!(refusal(&other, 0, REPO), "GitHub answered 403: Repository access blocked");
     }
 
     #[test]
     fn parses_releases() {
-        let list = parse(include_str!(
-            "../../../apps/rivet-manager/data/demo-releases.json"
-        ))
-        .unwrap();
+        let list = parse(include_str!("../../../apps/rivet-manager/data/demo-releases.json")).unwrap();
         assert!(list.iter().any(|r| r.tag == "v0.14.1" && !r.prerelease));
         assert!(list.iter().all(|r| r.tag != "rivet-draft-v9.0.0"));
-        assert!(
-            parse(r#"{"message":"API rate limit exceeded"}"#)
-                .unwrap_err()
-                .contains("rate limit")
-        );
+        assert!(parse(r#"{"message":"API rate limit exceeded"}"#).unwrap_err().contains("rate limit"));
     }
 
     #[test]
     fn a_token_goes_to_github_alone_and_on_one_line() {
         let api = "https://api.github.com/repos/rivetsoft/apps/releases";
-        assert_eq!(
-            token_header(api, Some(" sample-not-a-token\n")).as_deref(),
-            Some("Authorization: Bearer sample-not-a-token\n")
-        );
+        assert_eq!(token_header(api, Some(" sample-not-a-token\n")).as_deref(), Some("Authorization: Bearer sample-not-a-token\n"));
         assert_eq!(token_header(api, None), None);
         assert_eq!(token_header(api, Some("  ")), None);
         assert_eq!(token_header(api, Some("a\nX-Other: b")), None, "never a second header");
-        for elsewhere in [
-            "http://api.github.com/repos",
-            "https://api.github.com.example.org/repos",
-            "http://127.0.0.1:8080/repos",
-        ] {
+        for elsewhere in ["http://api.github.com/repos", "https://api.github.com.example.org/repos", "http://127.0.0.1:8080/repos"] {
             assert_eq!(token_header(elsewhere, Some("sample-not-a-token")), None, "{elsewhere}");
         }
     }
