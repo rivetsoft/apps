@@ -12,6 +12,7 @@ mod cast;
 #[cfg(not(target_os = "linux"))]
 #[path = "cast_none.rs"]
 mod cast;
+mod children;
 mod chord;
 mod clip;
 mod color;
@@ -214,9 +215,10 @@ fn main() {
     // Which copy started is what tells an old session from an updated one in the log.
     tracing::info!("softcore {} from {}", env!("CARGO_PKG_VERSION"), std::env::current_exe().map_or_else(|_| "an unknown place".into(), |p| p.display().to_string()));
     limits::raise();
-    // Programs Softcore starts aren't waited for; this lets them go when they finish.
+    // Whoever started Softcore may ignore SIGCHLD, and that is inherited: then no program run for
+    // its answer, here or by what Softcore starts, would seem to work (see children.rs).
     unsafe {
-        libc::signal(libc::SIGCHLD, libc::SIG_IGN);
+        libc::signal(libc::SIGCHLD, libc::SIG_DFL);
     }
 
     let has_desktop = std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_some();
@@ -269,19 +271,8 @@ fn main() {
     // greetd's login screen: the one program, and Softcore leaves with it (greetd then starts
     // the session the person signed in to). Nothing of a session is started around it.
     if let Some(command) = &greeter {
-        let Some(mut child) = state.start(command) else { fail(&format!("couldn't run {command:?}")) };
-        event_loop
-            .handle()
-            .insert_source(Timer::from_duration(Duration::from_millis(250)), move |_, _, state| {
-                // Softcore doesn't wait for what it starts (SIGCHLD is ignored), so once the
-                // program has ended there's nothing left to wait for: an error means it's gone.
-                if matches!(child.try_wait(), Ok(None)) {
-                    return TimeoutAction::ToDuration(Duration::from_millis(250));
-                }
-                state.signal.stop();
-                TimeoutAction::Drop
-            })
-            .expect("a timer");
+        let Some(child) = state.start(command) else { fail(&format!("couldn't run {command:?}")) };
+        children::when_gone(&state.handle, child, |state| state.signal.stop());
     }
     // The screen-sharing service first, so it is there when the desktop's portal looks for it.
     if greeter.is_none()

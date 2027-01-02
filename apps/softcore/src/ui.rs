@@ -145,6 +145,15 @@ impl Dress {
     }
 }
 
+/// The list of a chord's next keys as painted: what of, for a screen of which size, in which look.
+struct ChordShown {
+    view: crate::chord::View,
+    screen: (i32, i32),
+    look: u64,
+    buffer: MemoryRenderBuffer,
+    size: (i32, i32),
+}
+
 pub struct Ui {
     ctx: egui::Context,
     tex: soft::Textures,
@@ -152,9 +161,11 @@ pub struct Ui {
     pub panel: Panel,
     buffer: Option<(MemoryRenderBuffer, (i32, i32))>,
     dirty: bool,
-    /// The keys panel's size on a screen this big, as last measured.
-    keys_size: Option<((i32, i32), (i32, i32))>,
+    /// The open panel's size on a screen this big, as last measured.
+    size: Option<((i32, i32), (i32, i32))>,
     scroll: Scroll,
+    /// The desktop's font and its size when last looked, and how much larger it wants text.
+    font: (Option<(String, f32)>, f32),
     look: Option<Look>,
     /// The colors last drawn with, and the ones being faded from to the new look.
     drawn: Option<Look>,
@@ -172,14 +183,18 @@ pub struct Ui {
     pub glass: Option<rivet_look::glass::Glass>,
     /// The title bar parts the desktop chose, so a new height makes room again.
     bars: rivet_look::decor::Choice,
-    /// The list of a chord's next keys, as last painted.
-    chord: Option<(crate::chord::View, MemoryRenderBuffer, (i32, i32), u64)>,
+    /// The list of a chord's next keys, as last painted, and the screen it was made to fit.
+    chord: Option<ChordShown>,
     /// The note shown while a screenshot is chosen, as last painted.
     shot: Option<(crate::shot::View, MemoryRenderBuffer, (i32, i32), u64)>,
     /// The window switcher, as last painted, and the generation it was painted for.
     switcher: Option<(u64, MemoryRenderBuffer, (i32, i32), u64)>,
     /// Counts the times the look changed: a title bar painted in an older one is painted again.
     pub look_count: u64,
+}
+
+fn desktop_font() -> (Option<(String, f32)>, f32) {
+    (rivet_look::fonts::desktop_font_cached(), rivet_look::a11y::text_scale())
 }
 
 fn choice(c: &Config) -> Choice {
@@ -211,8 +226,9 @@ impl Ui {
             panel: Panel::None,
             buffer: None,
             dirty: true,
-            keys_size: None,
+            size: None,
             scroll: Scroll::default(),
+            font: desktop_font(),
             look: None,
             drawn: None,
             fade_look: None,
@@ -297,12 +313,14 @@ impl Ui {
         let (style, strength) = (rivet_look::style::desktop(), rivet_look::style::strength());
         let glass = crate::glass::desktop();
         let bars = rivet_look::decor::desktop();
-        if new.palette() == self.live.palette() && dark == self.dark && style == self.style && strength == self.strength && glass == self.glass && bars == self.bars {
+        let font = desktop_font();
+        if new.palette() == self.live.palette() && dark == self.dark && style == self.style && strength == self.strength && glass == self.glass && bars == self.bars && font == self.font {
             return false;
         }
         self.fade_from(fade);
         self.glass = glass;
         self.bars = bars;
+        self.font = font;
         self.strength = strength;
         self.live = new;
         self.dark = dark;
@@ -414,7 +432,7 @@ impl Ui {
             self.buffer = None;
             return None;
         }
-        let size = if self.panel == Panel::Keys { self.keys_size(c, mod_is_alt, screen) } else { panel_size(self.panel, c, screen, picker.as_ref().map_or(1, |p| p.items.len())) };
+        let size = self.panel_size_on(c, mod_is_alt, screen, picker.as_ref().map_or(1, |p| p.items.len()));
         if !self.dirty
             && let Some((b, s)) = &self.buffer
             && *s == size
@@ -430,17 +448,16 @@ impl Ui {
 
     /// The list of what can follow a chord's keys, painted again only when it changed.
     pub fn chord_buffer(&mut self, c: &Config, mod_is_alt: bool, screen: (i32, i32), view: &crate::chord::View) -> (MemoryRenderBuffer, (i32, i32)) {
-        let size = chord_size(screen, view);
-        if let Some((v, b, s, n)) = &self.chord
-            && v == view
-            && *s == size
-            && *n == self.look_count
+        if let Some(shown) = &self.chord
+            && shown.view == *view
+            && shown.screen == screen
+            && shown.look == self.look_count
         {
-            return (b.clone(), *s);
+            return (shown.buffer.clone(), shown.size);
         }
-        let pixels = self.paint_with(c, size, |ui| chord(ui, view, mod_is_alt));
+        let (size, pixels) = self.paint_chord(c, mod_is_alt, screen, view);
         let buffer = MemoryRenderBuffer::from_slice(&pixels, Fourcc::Abgr8888, size, 1, Transform::Normal, None);
-        self.chord = Some((view.clone(), buffer.clone(), size, self.look_count));
+        self.chord = Some(ChordShown { view: view.clone(), screen, look: self.look_count, buffer: buffer.clone(), size });
         (buffer, size)
     }
 
@@ -496,20 +513,48 @@ impl Ui {
         Some((buffer, size))
     }
 
-    /// The keys panel's size on a screen this big: as tall as its lines come out in the font and
-    /// text size in use, or as the screen has room for.
-    fn keys_size(&mut self, c: &Config, mod_is_alt: bool, screen: (i32, i32)) -> (i32, i32) {
+    /// The open panel's size on a screen this big. `items`: how many cards the sharing picker has.
+    fn panel_size_on(&mut self, c: &Config, mod_is_alt: bool, screen: (i32, i32), items: usize) -> (i32, i32) {
+        if self.panel == Panel::Share {
+            return share_size(screen, items);
+        }
         if !self.dirty
-            && let Some((s, size)) = self.keys_size
+            && let Some((s, size)) = self.size
             && s == screen
         {
             return size;
         }
-        let (w, most) = fit(screen, KEYS_WIDE, i32::MAX);
-        let (_, all) = self.lay_out(c, (w, most), false, |ui| keys(ui, c, mod_is_alt, None));
-        let size = (w, (all.height().ceil() as i32).min(most));
-        self.keys_size = Some((screen, size));
+        let size = match self.panel {
+            Panel::Quit => self.measured(c, screen, 440, quit),
+            Panel::Errors => self.measured(c, screen, 640, |ui| errors(ui, c)),
+            _ => self.measured(c, screen, KEYS_WIDE, |ui| keys(ui, c, mod_is_alt, None)),
+        };
+        self.size = Some((screen, size));
         size
+    }
+
+    /// The size of a panel with this in it on a screen this big, in the font and text size in use:
+    /// `wide`, or wider where a row needs it, and as tall as it comes out.
+    fn measured(&mut self, c: &Config, screen: (i32, i32), wide: i32, mut body: impl FnMut(&mut egui::Ui)) -> (i32, i32) {
+        let (mut w, most) = fit(screen, wide, i32::MAX);
+        let mut all = self.lay_out(c, (w, most), false, &mut body).1;
+        if all.width().ceil() as i32 > w {
+            w = fit(screen, all.width().ceil() as i32, 0).0;
+            all = self.lay_out(c, (w, most), false, &mut body).1;
+        }
+        fit(screen, w, all.height().ceil() as i32)
+    }
+
+    fn lay_out_chord(&mut self, c: &Config, mod_is_alt: bool, screen: (i32, i32), view: &crate::chord::View) -> ((i32, i32), egui::FullOutput) {
+        let size = self.measured(c, screen, 420, |ui| chord(ui, view, mod_is_alt, 0.0));
+        let all = self.lay_out(c, size, false, |ui| chord(ui, view, mod_is_alt, 0.0)).1;
+        let over = (all.height().ceil() - size.1 as f32).max(0.0);
+        (size, self.lay_out(c, size, true, |ui| chord(ui, view, mod_is_alt, over)).0)
+    }
+
+    fn paint_chord(&mut self, c: &Config, mod_is_alt: bool, screen: (i32, i32), view: &crate::chord::View) -> ((i32, i32), Vec<u8>) {
+        let (size, out) = self.lay_out_chord(c, mod_is_alt, screen, view);
+        (size, self.pixels(out, size))
     }
 
     fn paint_keys(&mut self, c: &Config, mod_is_alt: bool, size: (i32, i32)) -> egui::FullOutput {
@@ -536,33 +581,8 @@ impl Ui {
             return self.pixels(out, size);
         }
         self.paint_with(c, size, |ui| match panel {
-            Panel::Quit => {
-                heading(ui, "Leave Softcore?");
-                ui.add_space(6.0);
-                ui.label("Every open window closes with it.");
-                ui.add_space(14.0);
-                ui.horizontal(|ui| {
-                    main_key_cap(ui, "Enter");
-                    ui.label("Leave");
-                    ui.add_space(16.0);
-                    key_cap(ui, "Esc");
-                    ui.label("Stay");
-                });
-            }
-            Panel::Errors => {
-                heading(ui, "Some settings couldn't be read");
-                ui.add_space(6.0);
-                for e in c.errors.iter().take(12) {
-                    ui.add(egui::Label::new(e).truncate());
-                }
-                ui.add_space(8.0);
-                ui.add(egui::Label::new(RichText::new(crate::config::config_file().display().to_string()).weak()).truncate());
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    key_cap(ui, "Esc");
-                    ui.weak("Close");
-                });
-            }
+            Panel::Quit => quit(ui),
+            Panel::Errors => errors(ui, c),
             Panel::Share => {
                 if let Some(p) = picker {
                     share(ui, p);
@@ -661,22 +681,11 @@ fn fit(screen: (i32, i32), w: i32, h: i32) -> (i32, i32) {
     (w.min(screen.0 - 40).max(120), h.min(screen.1 - 40).max(80))
 }
 
-/// The size of a panel other than the keys on a screen this big. `items`: how many cards the sharing picker has.
-fn panel_size(panel: Panel, c: &Config, screen: (i32, i32), items: usize) -> (i32, i32) {
-    let fit = |w, h| fit(screen, w, h);
-    match panel {
-        Panel::Quit => fit(440, 150),
-        Panel::Share => {
-            let n = items as i32;
-            let per_row = n.clamp(2, 4);
-            fit(40 + per_row * (THUMB.0 as i32 + 28), 150 + ((n + per_row - 1) / per_row) * (THUMB.1 as i32 + 78))
-        }
-        _ => fit(640, 160 + 24 * c.errors.len().min(12) as i32),
-    }
-}
-
-fn chord_size(screen: (i32, i32), view: &crate::chord::View) -> (i32, i32) {
-    ((420).min(screen.0 - 40).max(160), (116 + 32 * view.rows.len().max(1) as i32).min(screen.1 - 40).max(80))
+/// The sharing picker's size on a screen this big, with this many cards.
+fn share_size(screen: (i32, i32), items: usize) -> (i32, i32) {
+    let n = items as i32;
+    let per_row = n.clamp(2, 4);
+    fit(screen, 40 + per_row * (THUMB.0 as i32 + 28), 150 + ((n + per_row - 1) / per_row) * (THUMB.1 as i32 + 78))
 }
 
 fn shot_size(screen: (i32, i32), view: &crate::shot::View) -> (i32, i32) {
@@ -708,8 +717,8 @@ pub fn screenshot(out: &std::path::Path) -> Result<(), String> {
         "chord" => {
             let rows = [("T", "Terminal", false), ("F", "Files", false), ("E", "Edit", false), ("S", "Screenshots", true)];
             let view = crate::chord::View { title: "Mod+R".into(), rows: rows.iter().map(|(k, l, m)| (k.to_string(), l.to_string(), *m)).collect(), selected: 1, vim: false };
-            let size = chord_size(screen, &view);
-            (ui.paint_with(&c, size, |u| chord(u, &view, false)), size)
+            let (size, pixels) = ui.paint_chord(&c, false, screen, &view);
+            (pixels, size)
         }
         "shot" => {
             let view = crate::shot::View { size: Some((1280, 720)), pointer: false, edit: true, for_app: false, color: false };
@@ -726,7 +735,7 @@ pub fn screenshot(out: &std::path::Path) -> Result<(), String> {
             if ui.panel == Panel::Errors {
                 c.errors = vec!["bind.Mod+Shift+Q: there is no key called \"Qq\"".into(), "gaps: \"wide\" isn't a number".into()];
             }
-            let size = if ui.panel == Panel::Keys { ui.keys_size(&c, false, screen) } else { panel_size(ui.panel, &c, screen, 1) };
+            let size = ui.panel_size_on(&c, false, screen, 1);
             (ui.paint(&c, false, size, None), size)
         }
     };
@@ -833,11 +842,86 @@ fn main_key_cap(ui: &mut egui::Ui, text: &str) {
     });
 }
 
-/// What can follow a chord's keys: each key and what it does, the picked one marked.
-fn chord(ui: &mut egui::Ui, view: &crate::chord::View, mod_is_alt: bool) {
+/// The question before leaving.
+fn quit(ui: &mut egui::Ui) {
+    heading(ui, "Leave Softcore?");
+    ui.add_space(6.0);
+    ui.label("Every open window closes with it.");
+    ui.add_space(14.0);
+    ui.horizontal(|ui| {
+        main_key_cap(ui, "Enter");
+        ui.label("Leave");
+        ui.add_space(16.0);
+        key_cap(ui, "Esc");
+        ui.label("Stay");
+    });
+}
+
+/// The settings that couldn't be read.
+fn errors(ui: &mut egui::Ui, c: &Config) {
+    heading(ui, "Some settings couldn't be read");
+    ui.add_space(6.0);
+    for e in c.errors.iter().take(12) {
+        ui.add(egui::Label::new(e).truncate());
+    }
+    ui.add_space(8.0);
+    ui.add(egui::Label::new(RichText::new(crate::config::config_file().display().to_string()).weak()).truncate());
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        key_cap(ui, "Esc");
+        ui.weak("Close");
+    });
+}
+
+/// What can follow a chord's keys: each key and what it does, the picked one marked. `over`: how
+/// much taller that is than the room there is, when the keys scroll to keep the picked one in
+/// view.
+fn chord(ui: &mut egui::Ui, view: &crate::chord::View, mod_is_alt: bool, over: f32) {
     let modname = if mod_is_alt { "Alt" } else { "Super" };
     heading(ui, view.title.replace("Mod", modname));
     ui.add_space(8.0);
+    if over > 0.0 {
+        let room = ui.available_height() - foot_height(ui);
+        // As far down the list as the picked key is: that always has it whole in view.
+        let at = over * view.selected as f32 / (view.rows.len().max(2) - 1) as f32;
+        seen_bar(ui);
+        egui::ScrollArea::vertical().max_height(room).auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible).vertical_scroll_offset(at).show(ui, |ui| chord_rows(ui, view, modname));
+    } else {
+        chord_rows(ui, view, modname);
+    }
+    ui.add_space(8.0);
+    ui.horizontal(|ui| {
+        key_cap(ui, if view.vim { "Arrows or J K" } else { "Arrows" });
+        ui.weak("Choose");
+        ui.add_space(10.0);
+        main_key_cap(ui, "Enter");
+        ui.weak("Take");
+        ui.add_space(10.0);
+        key_cap(ui, "Esc");
+        ui.weak("Leave");
+    });
+}
+
+/// A scroll bar that is always there to be seen, in the style's own look.
+fn seen_bar(ui: &mut egui::Ui) {
+    if rivet_look::style::of(ui.ctx()) != Style::Beige {
+        // Always there to be seen, beside the keys: nothing here is hovered to bring it out.
+        ui.spacing_mut().scroll = egui::style::ScrollStyle { bar_width: 8.0, ..egui::style::ScrollStyle::solid() };
+    }
+    if rivet_look::glass::of(ui.ctx()).is_some() {
+        // Lines fade out into a solid color at the ends, which shows as a band on glass.
+        ui.spacing_mut().scroll.fade.strength = 0.0;
+    }
+}
+
+/// A line of keys at the foot of a panel, and the room over it.
+fn foot_height(ui: &egui::Ui) -> f32 {
+    let gap = ui.spacing().item_spacing.y;
+    8.0 + gap + (ui.text_style_height(&egui::TextStyle::Body) + 2.0 * CAP_TOP).max(ui.spacing().interact_size.y)
+}
+
+/// The keys that can follow, one to a row.
+fn chord_rows(ui: &mut egui::Ui, view: &crate::chord::View, modname: &str) {
     let v = ui.visuals().clone();
     if view.rows.is_empty() {
         ui.weak("Nothing follows these keys.");
@@ -865,17 +949,6 @@ fn chord(ui: &mut egui::Ui, view: &crate::chord::View, mod_is_alt: bool) {
             });
         });
     }
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        key_cap(ui, if view.vim { "Arrows or J K" } else { "Arrows" });
-        ui.weak("Choose");
-        ui.add_space(10.0);
-        main_key_cap(ui, "Enter");
-        ui.weak("Take");
-        ui.add_space(10.0);
-        key_cap(ui, "Esc");
-        ui.weak("Leave");
-    });
 }
 
 /// The bindings, in sections over as many columns as their keys and words have room in. The nine
@@ -900,14 +973,7 @@ fn keys(ui: &mut egui::Ui, c: &Config, mod_is_alt: bool, scroll: Option<&mut Scr
         }
     }
     let Some(scroll) = scroll else { return key_columns(ui, sections) };
-    if rivet_look::style::of(ui.ctx()) != Style::Beige {
-        // Always there to be seen, beside the keys: nothing here is hovered to bring it out.
-        ui.spacing_mut().scroll = egui::style::ScrollStyle { bar_width: 8.0, ..egui::style::ScrollStyle::solid() };
-    }
-    if rivet_look::glass::of(ui.ctx()).is_some() {
-        // Lines fade out into a solid color at the ends, which shows as a band on glass.
-        ui.spacing_mut().scroll.fade.strength = 0.0;
-    }
+    seen_bar(ui);
     let shown = egui::ScrollArea::vertical().auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible).vertical_scroll_offset(scroll.at).show(ui, |ui| key_columns(ui, sections));
     scroll.page = shown.inner_rect.height();
     scroll.max = (shown.content_size.y - scroll.page).max(0.0);
@@ -1216,7 +1282,7 @@ mod tests {
                     let about = format!("{style:?}, text {larger} {family:?}, {screen:?}");
                     ui.show(Panel::None);
                     ui.show(Panel::Keys);
-                    let size = ui.keys_size(&c, false, screen);
+                    let size = ui.panel_size_on(&c, false, screen, 1);
                     assert!(size.0 <= screen.0 && size.1 <= screen.1, "{about}: {size:?} is larger than the screen");
                     let mut seen = Vec::new();
                     loop {
@@ -1234,17 +1300,59 @@ mod tests {
     }
 
     #[test]
+    fn the_other_panels_can_be_read_at_any_text_size() {
+        let mut c = Config::from_text("");
+        c.errors = vec!["gaps: not a number".into(); 12];
+        let keys = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"];
+        for style in [Style::Modern, Style::Retro, Style::Glass, Style::Beige] {
+            for larger in [1.0, 1.5, 2.0] {
+                let mut ui = Ui::new();
+                ui.live.set_style(Some(style));
+                ui.look(&c);
+                ui.ctx.all_styles_mut(|s| s.text_styles.values_mut().for_each(|f| f.size *= larger));
+                for screen in [(1366, 768), (1920, 1080), (911, 512)] {
+                    let about = format!("{style:?}, text {larger}, {screen:?}");
+                    ui.show(Panel::Quit);
+                    let size = ui.panel_size_on(&c, false, screen, 1);
+                    let seen = readable(&ui.lay_out(&c, size, true, quit).0, size);
+                    for t in ["Leave Softcore?", "Every open window closes with it.", "Enter", "Leave", "Esc", "Stay"] {
+                        assert!(seen.iter().any(|s| s == t), "{about}: can't read {t:?}");
+                    }
+                    // A short list, and one too long for the smaller screens: the picked key
+                    // and the line at the foot are there wherever it is.
+                    for n in [3, 12] {
+                        for selected in 0..n {
+                            let rows = keys[..n].iter().map(|k| (k.to_string(), format!("Runs {k}"), false)).collect();
+                            let view = crate::chord::View { title: "Mod+R".into(), rows, selected, vim: false };
+                            let (size, out) = ui.lay_out_chord(&c, false, screen, &view);
+                            assert!(size.0 <= screen.0 && size.1 <= screen.1, "{about}: {size:?} is larger than the screen");
+                            let seen = readable(&out, size);
+                            for t in ["Super+R", keys[selected], &format!("Runs {}", keys[selected]), "Choose", "Enter", "Take", "Esc", "Leave"] {
+                                assert!(seen.iter().any(|s| s == t), "{about}, {n} keys: can't read {t:?}");
+                            }
+                        }
+                    }
+                }
+                ui.show(Panel::Errors);
+                let size = ui.panel_size_on(&c, false, (1920, 1080), 1);
+                let seen = readable(&ui.lay_out(&c, size, true, |u| errors(u, &c)).0, size);
+                assert!(seen.iter().any(|s| s == "Close") && seen.iter().filter(|s| s.starts_with("gaps")).count() == 12, "{style:?}, text {larger}: the settings that couldn't be read");
+            }
+        }
+    }
+
+    #[test]
     fn the_keys_panel_scrolls_only_when_it_is_too_long_and_no_further_than_its_end() {
         let c = Config::from_text("");
         let mut ui = Ui::new();
         ui.look(&c);
         ui.show(Panel::Keys);
-        let size = ui.keys_size(&c, false, (4000, 4000));
+        let size = ui.panel_size_on(&c, false, (4000, 4000), 1);
         ui.paint_keys(&c, false, size);
         assert!(!ui.scrolls());
         assert!(!ui.scroll(ScrollTo::End));
         ui.touch();
-        let size = ui.keys_size(&c, false, (900, 400));
+        let size = ui.panel_size_on(&c, false, (900, 400), 1);
         ui.paint_keys(&c, false, size);
         assert!(ui.scrolls());
         assert!(!ui.scroll(ScrollTo::By(-50.0)), "it is at the start");

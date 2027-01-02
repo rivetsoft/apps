@@ -6,7 +6,7 @@
 //! else in Softcore knows the difference. If satellite stops, Softcore listens again.
 
 use std::io;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::AsRawFd;
 #[cfg(target_os = "linux")]
 use std::os::linux::net::SocketAddrExt;
 #[cfg(target_os = "linux")]
@@ -157,8 +157,6 @@ fn run(state: &mut State) {
     }
     unsafe {
         c.pre_exec(move || {
-            // Softcore doesn't wait for what it starts; satellite waits for Xwayland.
-            libc::signal(libc::SIGCHLD, libc::SIG_DFL);
             for &fd in &fds {
                 if libc::fcntl(fd, libc::F_SETFD, 0) < 0 {
                     return Err(io::Error::last_os_error());
@@ -177,13 +175,7 @@ fn run(state: &mut State) {
     x11.started = Instant::now();
     tracing::info!("an X11 program asked for display :{}: started {PROGRAM}", x11.display);
 
-    // Softcore's children are reaped for it, so there is nothing to wait on: a pidfd (a
-    // kqueue on FreeBSD) says when this one has gone.
-    let Some(gone) = exit_watch(child.id() as libc::pid_t) else {
-        tracing::warn!("can't tell when {PROGRAM} stops: it won't be started again");
-        return;
-    };
-    let added = state.handle.insert_source(Generic::new(gone, Interest::READ, Mode::Level), |_, _, state| {
+    crate::children::when_gone(&state.handle, child, |state| {
         if let Some(x11) = state.x11.as_mut() {
             x11.failed = if x11.started.elapsed().as_secs() < 2 { x11.failed + 1 } else { 0 };
             if x11.failed >= 3 {
@@ -192,45 +184,5 @@ fn run(state: &mut State) {
                 watch(state);
             }
         }
-        Ok(PostAction::Remove)
     });
-    if added.is_err() {
-        tracing::warn!("can't tell when {PROGRAM} stops: it won't be started again");
-    }
-}
-
-/// A file that becomes readable once the process has gone.
-#[cfg(target_os = "linux")]
-fn exit_watch(pid: libc::pid_t) -> Option<OwnedFd> {
-    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
-    (fd >= 0).then(|| unsafe { OwnedFd::from_raw_fd(fd as i32) })
-}
-
-/// A file that becomes readable once the process has gone: a kqueue told of its exit. One
-/// that has already gone is a kqueue with an event waiting.
-#[cfg(target_os = "freebsd")]
-fn exit_watch(pid: libc::pid_t) -> Option<OwnedFd> {
-    let kq = unsafe { libc::kqueue() };
-    if kq < 0 {
-        return None;
-    }
-    let kq = unsafe { OwnedFd::from_raw_fd(kq) };
-    let mut ev: libc::kevent = unsafe { std::mem::zeroed() };
-    ev.ident = pid as libc::uintptr_t;
-    ev.filter = libc::EVFILT_PROC;
-    ev.flags = libc::EV_ADD | libc::EV_ONESHOT;
-    ev.fflags = libc::NOTE_EXIT;
-    let added = unsafe { libc::kevent(kq.as_raw_fd(), &ev, 1, std::ptr::null_mut(), 0, std::ptr::null()) };
-    if added == 0 {
-        return Some(kq);
-    }
-    if io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH) {
-        return None;
-    }
-    // Already gone: a user event, triggered at once, says so.
-    ev.ident = 0;
-    ev.filter = libc::EVFILT_USER;
-    ev.flags = libc::EV_ADD | libc::EV_ONESHOT;
-    ev.fflags = libc::NOTE_TRIGGER;
-    (unsafe { libc::kevent(kq.as_raw_fd(), &ev, 1, std::ptr::null_mut(), 0, std::ptr::null()) } == 0).then_some(kq)
 }
