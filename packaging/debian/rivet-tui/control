@@ -11,10 +11,17 @@ Package: rivet-tui
 Architecture: amd64 arm64
 Depends: ${shlibs:Depends}, ${misc:Depends}, hicolor-icon-theme, curl, tar, coreutils
 Suggests: git, rustc, cargo
-Provides: rivetctl
-Replaces: rivetctl
-Breaks: rivetctl
+Replaces: rivetctl (<< ${source:Version})
+Breaks: rivetctl (<< ${source:Version})
 Description: Rivet Manager in the terminal: install, update and build Rivetsoft's apps
  Install, update, remove and build Rivetsoft's apps in a full-screen list, or
  one command at a time for scripts. An AI assistant can do the same through
  rivet-tui mcp, and nothing changes until it confirms.
+
+Package: rivetctl
+Section: oldlibs
+Architecture: all
+Depends: ${misc:Depends}, rivet-tui (>= ${source:Version})
+Description: Renamed to rivet-tui (empty package)
+ rivetctl is rivet-tui now. This empty package brings rivet-tui in on an
+ upgrade, and can be removed afterwards.

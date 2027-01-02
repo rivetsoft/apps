@@ -44,7 +44,7 @@ write_dsc() {
         sed -n -e 's/^Maintainer: /Maintainer: /p' -e 's/^Homepage: /Homepage: /p' -e 's/^Standards-Version: /Standards-Version: /p' "$d/control" | head -n 3
         echo "Build-Depends: $bdeps"
         echo "Package-List:"
-        awk '/^Package:/{p=$2} /^Section:/&&!p{s=$2} /^Architecture:/&&p{a=$0;sub(/^Architecture: */,"",a);gsub(/ /,",",a);print " " p " deb " s " optional arch=" a}' "$d/control"
+        awk '/^Package:/{p=$2;s=d} /^Section:/{s=$2;if(!p)d=s} /^Architecture:/&&p{a=$0;sub(/^Architecture: */,"",a);gsub(/ /,",",a);print " " p " deb " s " optional arch=" a}' "$d/control"
         echo "Checksums-Sha256:"
         for f in "$@"; do echo " $(sha256sum "$out/$f" | cut -d' ' -f1) $(stat -c %s "$out/$f") $f"; done
         echo "Files:"
