@@ -15,7 +15,8 @@ use syn::{Data, DeriveInput, Expr, ExprLit, Fields, Lit, LitStr, Path, Token, pa
 ///   its default when the file doesn't have it or it doesn't parse; add `range = A..=B` to keep it
 ///   within, `sync` to list it in `Self::SYNCED`, and `with = path` to read and write it
 ///   through `path::read` and `path::write`;
-/// - `#[look]`, `#[look(accent = [R, G, B])]`: the look, with the app's own first accent;
+/// - `#[look]`, `#[look(accent = [R, G, B])]`: the look, with the app's own first accent, or
+///   `#[look(with = path)]` to read it through `path`, for an app whose older files mean more;
 /// - `#[menubar]`: the in-window menu bar's switch, defaulting as `rivet_menu::bar` says;
 /// - `#[section]` (or `#[ai]`): a part that reads and writes its own keys
 ///   (`rivet_app::settings::Section`), such as the AI Tools switches;
@@ -119,7 +120,7 @@ fn keyed(input: DeriveInput) -> syn::Result<Tokens> {
 enum Kind {
     Key { name: String, default: Option<Box<Expr>>, with: Option<Path>, range: Option<Box<Expr>>, sync: bool },
     Section,
-    Look(Option<Box<Expr>>),
+    Look { accent: Option<Box<Expr>>, with: Option<Path> },
     Menubar,
     Keys(Expr),
     File,
@@ -166,18 +167,21 @@ fn field_kind(field: &syn::Field) -> syn::Result<Kind> {
             }
             set(Kind::Key { name, default, with, range, sync }, a)?;
         } else if p.is_ident("look") {
-            let mut accent = None;
+            let (mut accent, mut with) = (None, None);
             if matches!(a.meta, syn::Meta::List(_)) {
                 a.parse_nested_meta(|m| {
                     if m.path.is_ident("accent") {
                         accent = Some(Box::new(m.value()?.parse::<Expr>()?));
                         Ok(())
+                    } else if m.path.is_ident("with") {
+                        with = Some(m.value()?.parse::<Path>()?);
+                        Ok(())
                     } else {
-                        Err(m.error("#[look(accent = [R, G, B])]: the accent before one is picked"))
+                        Err(m.error("#[look(accent = [R, G, B])], the accent before one is picked, or #[look(with = path)]"))
                     }
                 })?;
             }
-            set(Kind::Look(accent), a)?;
+            set(Kind::Look { accent, with }, a)?;
         } else if p.is_ident("menubar") {
             set(Kind::Menubar, a)?;
         } else if p.is_ident("section") || p.is_ident("ai") {
@@ -262,7 +266,11 @@ fn settings(input: DeriveInput) -> syn::Result<Tokens> {
                 reads.push(quote!(#id: <#fty as ::rivet_app::settings::Section>::load(&#file_var)));
                 writes.push(quote!(::rivet_app::settings::Section::store(&self.#id, &mut #file_var);));
             }
-            Kind::Look(accent) => {
+            Kind::Look { with: Some(read), .. } => {
+                reads.push(quote!(#id: #read(&#file_var)));
+                writes.push(quote!(::rivet_app::settings::Section::store(&self.#id, &mut #file_var);));
+            }
+            Kind::Look { accent, .. } => {
                 let accent = accent.map(|a| quote!(::core::option::Option::Some(#a))).unwrap_or_else(|| quote!(::core::option::Option::None));
                 reads.push(quote!(#id: ::rivet_app::settings::look(&#file_var, #accent)));
                 writes.push(quote!(::rivet_app::settings::Section::store(&self.#id, &mut #file_var);));

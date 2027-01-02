@@ -44,6 +44,7 @@ help-folders =
 
 error-no-program = couldn't find this program: { $error }
 # $path is a file.
+error-settings = couldn't save the settings: { $error }
 error-write = couldn't write { $path }: { $error }
 error-window = couldn't open the window: { $error }
 
