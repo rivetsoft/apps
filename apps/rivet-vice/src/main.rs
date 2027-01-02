@@ -18,9 +18,6 @@ use std::sync::atomic::AtomicBool;
 
 use rivet_archive::{Format, Limit};
 
-/// Crash reports, kept on this computer and shown once on the next start.
-pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Vice", id: "vice", state: "rivet-vice", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
-
 /// `rivet-vice --help`: each command with what it does, lined up after it.
 fn help() -> String {
     let rows = [
@@ -54,24 +51,6 @@ fn help() -> String {
     out.push('\n');
     out.push_str(t!("help-names"));
     out
-}
-
-/// The launcher entry and icon, in the user's data folder, running this program.
-fn install_desktop_entry() -> Result<PathBuf, String> {
-    rivet_xdg::install::refuse_dev("a launcher entry")?;
-    let exe = std::env::current_exe().map_err(|e| t!("error-no-program", error = e.to_string()))?;
-    let data = rivet_xdg::places::data_home();
-    let entry = data.join("applications/rivet-vice.desktop");
-    let icon = data.join("icons/hicolor/scalable/apps/rivet-vice.svg");
-    let text = include_str!("../data/rivet-vice.desktop").replace("Exec=rivet-vice", &format!("Exec=\"{}\"", exe.display()));
-    for (p, body) in [(&entry, text.as_str()), (&icon, gui::ICON.desktop())] {
-        if let Some(d) = p.parent() {
-            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-        }
-        std::fs::write(p, body).map_err(|e| t!("error-write", path = p.display().to_string(), error = e.to_string()))?;
-    }
-    let _ = std::process::Command::new("update-desktop-database").arg(data.join("applications")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
-    Ok(entry)
 }
 
 /// A path as it was handed over: a file manager may give an address.
@@ -129,17 +108,11 @@ fn headless(extract_to: Option<Option<PathBuf>>, limit: Limit, compress: Option<
 }
 
 fn main() -> ExitCode {
-    rivet_i18n::register(&I18N);
-    rivet_kit::mem::alloc::setup();
-    rivet_xdg::crash::install(CRASH);
-    let mut args: Vec<String> = std::env::args().skip(1).collect();
-    let mut screenshot = None;
-    if let Some(i) = args.iter().position(|a| a == "--screenshot") {
-        args.remove(i);
-        if i < args.len() {
-            screenshot = Some(PathBuf::from(args.remove(i)));
-        }
-    }
+    rivet_app::App::with_args("rivet-vice", "Rivet Vice", &gui::ICON, rivet_app::meta!(), parse).help_with(help).words(&I18N).desktop(include_str!("../data/rivet-vice.desktop")).size([900.0, 620.0], [520.0, 360.0]).shot_size([900.0, 600.0]).run()
+}
+
+/// The arguments rivet_app doesn't answer: the work with no window, or what the window opens.
+fn parse(args: Vec<String>) -> Result<rivet_app::Opened, ExitCode> {
     let mut files: Vec<PathBuf> = Vec::new();
     // None: a window. Some(None): extract beside each archive. Some(Some(folder)): into it.
     let mut extract_to: Option<Option<PathBuf>> = None;
@@ -148,26 +121,6 @@ fn main() -> ExitCode {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "-h" | "--help" | "help" => {
-                println!("{}", help());
-                return ExitCode::SUCCESS;
-            }
-            "-V" | "--version" | "version" => {
-                println!("rivet-vice {}", env!("CARGO_PKG_VERSION"));
-                return ExitCode::SUCCESS;
-            }
-            "--install-desktop-entry" => {
-                return match install_desktop_entry() {
-                    Ok(p) => {
-                        println!("{}", t!("cli-added", path = p.display().to_string()));
-                        ExitCode::SUCCESS
-                    }
-                    Err(e) => {
-                        eprintln!("rivet-vice: {e}");
-                        ExitCode::FAILURE
-                    }
-                };
-            }
             "--extract-here" => extract_to = Some(None),
             "--extract-to" => {
                 i += 1;
@@ -175,7 +128,7 @@ fn main() -> ExitCode {
                     Some(dir) => extract_to = Some(Some(path_of(dir))),
                     None => {
                         eprintln!("rivet-vice: {}", t!("error-extract-to"));
-                        return ExitCode::FAILURE;
+                        return Err(ExitCode::FAILURE);
                     }
                 }
             }
@@ -188,20 +141,20 @@ fn main() -> ExitCode {
                     Some(f) => format = Some(f),
                     None => {
                         eprintln!("rivet-vice: {}", t!("error-format"));
-                        return ExitCode::FAILURE;
+                        return Err(ExitCode::FAILURE);
                     }
                 }
             }
             other if other.starts_with('-') && other.len() > 1 => {
                 eprintln!("rivet-vice: {}", t!("error-unknown-option", option = other));
-                return ExitCode::FAILURE;
+                return Err(ExitCode::FAILURE);
             }
             other => files.push(path_of(other)),
         }
         i += 1;
     }
     if compress || extract_to.is_some() {
-        return headless(extract_to, limit, compress.then(|| format.unwrap_or(Format::Zip)), &files);
+        return Err(headless(extract_to, limit, compress.then(|| format.unwrap_or(Format::Zip)), &files));
     }
     // One archive opens; anything else is something to compress.
     let start = match files.as_slice() {
@@ -209,14 +162,7 @@ fn main() -> ExitCode {
         [one] if rivet_archive::is_archive(one) => gui::Start::Open(one.clone()),
         _ => gui::Start::Compress(files),
     };
-    let window = rivet_kit::app::Window { program: "rivet-vice", title: "Rivet Vice", icon: &gui::ICON, size: [900.0, 620.0], min_size: [520.0, 360.0], shot_size: Some([900.0, 600.0]), glow: false };
-    match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::ViceApp::new(cc, start, shot.map(|s| s.path)))) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("rivet-vice: {}", t!("error-window", error = e.to_string()));
-            ExitCode::FAILURE
-        }
-    }
+    Ok(Box::new(move |cc, shot| Box::new(gui::ViceApp::new(cc, start, shot.map(|s| s.path)))))
 }
 
 #[cfg(test)]

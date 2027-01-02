@@ -21,6 +21,7 @@ use std::process::ExitCode;
 
 pub use rivet_app_macros::{Keyed, Settings};
 pub use rivet_kit::Shot;
+use rivet_xdg::launch::EntryError;
 
 /// What a build of the app says about itself, from its own Cargo.toml: [meta!] fills it in.
 #[derive(Clone, Copy, Debug)]
@@ -48,6 +49,16 @@ pub struct Command {
     pub run: fn(&[String]) -> ExitCode,
 }
 
+/// Makes the window once its arguments are read: what [App::with_args]'s `parse` gives.
+pub type Opened = Box<dyn FnOnce(&eframe::CreationContext, Option<Shot>) -> Box<dyn eframe::App>>;
+
+enum Window {
+    /// Made with the files it was given.
+    Files(MakeWindow),
+    /// The app reads the arguments itself, then makes the window or ends there.
+    Args(fn(Vec<String>) -> Result<Opened, ExitCode>),
+}
+
 enum Help {
     Text(&'static str),
     Made(fn() -> String),
@@ -59,12 +70,13 @@ pub struct App {
     title: &'static str,
     icon: &'static rivet_look::app_icon::AppIcon,
     meta: Meta,
-    window: MakeWindow,
+    window: Window,
     help: Option<Help>,
     desktop: Option<&'static str>,
     words: Option<&'static rivet_i18n::Catalog>,
     size: [f32; 2],
     min_size: [f32; 2],
+    shot_size: Option<[f32; 2]>,
     tools: Option<fn() -> rivet_tools::App<'static>>,
     shell_plugin: Option<fn() -> ExitCode>,
     commands: &'static [Command],
@@ -75,7 +87,19 @@ impl App {
     /// `program` is also the window's Wayland app id, its .desktop file's name and the folder its
     /// settings are kept in; `title` is its name as people read it.
     pub fn new(program: &'static str, title: &'static str, icon: &'static rivet_look::app_icon::AppIcon, meta: Meta, window: MakeWindow) -> App {
-        App { program, title, icon, meta, window, help: None, desktop: None, words: None, size: [1100.0, 720.0], min_size: [560.0, 400.0], tools: None, shell_plugin: None, commands: &[], files: false }
+        App::made(program, title, icon, meta, Window::Files(window))
+    }
+
+    /// An app with options of its own among its files (`rivet-vice --extract-here ARCHIVE…`):
+    /// `parse` gets every argument [run] doesn't answer, and gives the window to open, or the
+    /// exit code when the work is done without one or the arguments are wrong. `--help`,
+    /// `--version` and `--install-desktop-entry` are answered wherever they are.
+    pub fn with_args(program: &'static str, title: &'static str, icon: &'static rivet_look::app_icon::AppIcon, meta: Meta, parse: fn(Vec<String>) -> Result<Opened, ExitCode>) -> App {
+        App::made(program, title, icon, meta, Window::Args(parse))
+    }
+
+    fn made(program: &'static str, title: &'static str, icon: &'static rivet_look::app_icon::AppIcon, meta: Meta, window: Window) -> App {
+        App { program, title, icon, meta, window, help: None, desktop: None, words: None, size: [1100.0, 720.0], min_size: [560.0, 400.0], shot_size: None, tools: None, shell_plugin: None, commands: &[], files: false }
     }
 
     /// What `--help` prints.
@@ -96,7 +120,9 @@ impl App {
         self
     }
 
-    /// The app's words (`rivet_i18n::catalog!`), registered before anything is shown.
+    /// The app's words (`rivet_i18n::catalog!`), registered before anything is shown. What [run]
+    /// says itself is said in them where they have it: `cli-added`, `error-no-program`,
+    /// `error-write`, `error-unknown-option` and `error-window`.
     pub fn words(mut self, catalog: &'static rivet_i18n::Catalog) -> App {
         self.words = Some(catalog);
         self
@@ -106,6 +132,12 @@ impl App {
     pub fn size(mut self, size: [f32; 2], min_size: [f32; 2]) -> App {
         self.size = size;
         self.min_size = min_size;
+        self
+    }
+
+    /// The size a screenshot is drawn at when it isn't the window's first size.
+    pub fn shot_size(mut self, size: [f32; 2]) -> App {
+        self.shot_size = Some(size);
         self
     }
 
@@ -173,6 +205,8 @@ enum Ask {
 
 fn ask(app: &App, args: &[String]) -> Ask {
     let Some(first) = args.first().map(String::as_str) else { return Ask::Window(Vec::new()) };
+    let own = matches!(app.window, Window::Args(_));
+    let first = args.iter().map(String::as_str).find(|a| own && matches!(*a, "-h" | "--help" | "-V" | "--version" | "--install-desktop-entry")).unwrap_or(first);
     match first {
         "-h" | "--help" | "help" => Ask::Help,
         "-V" | "--version" | "version" => Ask::Version,
@@ -181,6 +215,7 @@ fn ask(app: &App, args: &[String]) -> Ask {
         "--install-desktop-entry" if app.desktop.is_some() => Ask::InstallEntry,
         w => match app.commands.iter().position(|c| c.word == w) {
             Some(i) => Ask::Command(i),
+            None if own => Ask::Window(args.to_vec()),
             None if app.files && (!w.starts_with('-') || w == "--") => Ask::Window(args.iter().filter(|a| *a != "--").cloned().collect()),
             None => Ask::Unknown(w.to_string()),
         },
@@ -192,6 +227,24 @@ fn help_text(app: &App) -> String {
         Some(Help::Text(t)) => t.to_string(),
         Some(Help::Made(f)) => f(),
         None => format!("{}\n\nUsage:\n  {}\n  {} --version", app.title, app.program, app.program),
+    }
+}
+
+/// A message of [run]'s, in the app's words when they have `id`, else `english`.
+fn say(app: &App, id: &str, args: &[(&'static str, String)], english: String) -> String {
+    let Some(words) = app.words.filter(|w| w.has(id)) else { return english };
+    let mut values = rivet_i18n::FluentArgs::new();
+    for (k, v) in args {
+        values.set(*k, rivet_i18n::arg(v.clone()));
+    }
+    words.format(id, &values)
+}
+
+fn entry_error(app: &App, e: &EntryError) -> String {
+    match e {
+        EntryError::Refused(why) => why.clone(),
+        EntryError::NoProgram(error) => say(app, "error-no-program", &[("error", error.clone())], e.to_string()),
+        EntryError::Write(path, error) => say(app, "error-write", &[("path", path.display().to_string()), ("error", error.clone())], e.to_string()),
     }
 }
 
@@ -236,18 +289,19 @@ pub fn run(app: App) -> ExitCode {
         Ask::InstallEntry => {
             return match rivet_xdg::launch::install_entry(app.program, app.desktop.unwrap_or_default(), app.icon.desktop()) {
                 Ok(p) => {
-                    println!("Added {}", p.display());
+                    let path = p.display().to_string();
+                    println!("{}", say(&app, "cli-added", &[("path", path.clone())], format!("Added {path}")));
                     ExitCode::SUCCESS
                 }
                 Err(e) => {
-                    eprintln!("{}: {e}", app.program);
+                    eprintln!("{}: {}", app.program, entry_error(&app, &e));
                     ExitCode::FAILURE
                 }
             };
         }
         Ask::Command(i) => return (app.commands[i].run)(&args[1..]),
         Ask::Unknown(w) => {
-            eprintln!("{}: unknown option {w}\n\n{}", app.program, help_text(&app));
+            eprintln!("{}: {}\n\n{}", app.program, say(&app, "error-unknown-option", &[("option", w.clone())], format!("unknown option {w}")), help_text(&app));
             return ExitCode::FAILURE;
         }
         Ask::Window(files) => files,
@@ -255,6 +309,14 @@ pub fn run(app: App) -> ExitCode {
     if app.files && files.is_empty() && screenshot.is_none() {
         files = rivet_xdg::session::restore(app.program).unwrap_or_default();
     }
+    let window = rivet_kit::app::Window { program: app.program, title: app.title, icon: app.icon, size: app.size, min_size: app.min_size, shot_size: app.shot_size, glow: false };
+    let make: Opened = match app.window {
+        Window::Files(make) => Box::new(move |cc, shot| make(cc, shot, files)),
+        Window::Args(parse) => match parse(files) {
+            Ok(make) => make,
+            Err(code) => return code,
+        },
+    };
     // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
     if screenshot.is_none()
         && !rivet_xdg::settings::held()
@@ -262,9 +324,14 @@ pub fn run(app: App) -> ExitCode {
     {
         tools().announce();
     }
-    let window = rivet_kit::app::Window { program: app.program, title: app.title, icon: app.icon, size: app.size, min_size: app.min_size, shot_size: None, glow: false };
-    let make = app.window;
-    rivet_kit::app::run(&window, screenshot, move |cc, shot| make(cc, shot, files))
+    match rivet_kit::app::open(&window, screenshot, make) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            let error = e.to_string();
+            eprintln!("{}: {}", app.program, say(&app, "error-window", &[("error", error.clone())], format!("couldn't open the window: {error}")));
+            ExitCode::FAILURE
+        }
+    }
 }
 
 #[cfg(test)]
@@ -312,6 +379,26 @@ mod tests {
         assert_eq!(ask(&app, &words(&["a.zip", "b.zip"])), Ask::Window(words(&["a.zip", "b.zip"])));
         assert_eq!(ask(&app, &words(&["--", "-odd name"])), Ask::Window(words(&["-odd name"])));
         assert_eq!(ask(&app, &words(&["--frobnicate"])), Ask::Unknown("--frobnicate".into()));
+    }
+
+    #[test]
+    fn an_app_reading_its_own_arguments_gets_all_of_them() {
+        let app = App::with_args("rivet-example", "Rivet Example", &ICON, meta!(), |_| Err(ExitCode::SUCCESS)).desktop("[Desktop Entry]");
+        assert_eq!(ask(&app, &words(&["--sort", "name", "a.png"])), Ask::Window(words(&["--sort", "name", "a.png"])));
+        assert_eq!(ask(&app, &words(&["--sort", "name", "--help"])), Ask::Help);
+        assert_eq!(ask(&app, &words(&["a.png", "-V"])), Ask::Version);
+        assert_eq!(ask(&app, &words(&["a.png", "--install-desktop-entry"])), Ask::InstallEntry);
+        // A file can be called help; only the first word is the command.
+        assert_eq!(ask(&app, &words(&["a.png", "help"])), Ask::Window(words(&["a.png", "help"])));
+        // Without with_args, an option after a file isn't the app's to answer.
+        assert_eq!(ask(&example().files(), &words(&["a.png", "--help"])), Ask::Window(words(&["a.png", "--help"])));
+    }
+
+    #[test]
+    fn what_it_says_is_english_without_the_apps_words() {
+        assert_eq!(say(&example(), "cli-added", &[("path", "/a".into())], "Added /a".into()), "Added /a");
+        let e = EntryError::Write("/a".into(), "full".into());
+        assert_eq!(entry_error(&example(), &e), "couldn't write /a: full");
     }
 
     #[test]

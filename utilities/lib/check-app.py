@@ -329,7 +329,7 @@ def check_structure(app, srcs):
         if not uses_menu and "toolbar::menu_button" not in allsrc and "menu_button(" not in allsrc:
             app.add(None, 0, "no-menu", "the window has no menu")
         # rivet_app::run (docs/app-layer.md) does the screenshot hook, the allocator and crash reports.
-        layer = bool(re.search(r"rivet_app::(?:App::new|run)\(", main))
+        layer = bool(re.search(r"rivet_app::(?:App::(?:new|with_args)|run)\(", main))
         if not layer and not re.search(r"--screenshot|screenshot_arg", allsrc):
             app.add(os.path.join(app.dir, "src/main.rs"), 0, "screenshot", "no --screenshot hook")
         if main and not layer and "alloc::setup()" not in main:
@@ -437,7 +437,7 @@ def check_i18n(app, srcs):
         app.add(ftl_path, 0, "i18n", "marked i18n = true but has no English catalog")
     ids = set(FTL_ID.findall(ftl))
     main = read(os.path.join(app.dir, "src/main.rs"))
-    if main and "rivet_i18n::register(" not in main:
+    if main and "rivet_i18n::register(" not in main and not re.search(r"\.words\(&(?:crate::)?I18N\)", main):
         app.add(os.path.join(app.dir, "src/main.rs"), 0, "i18n", "main() doesn't call rivet_i18n::register(&I18N), so shared crates can't find the app's words")
     for p, text in srcs:
         allowed = allowed_lines(text)

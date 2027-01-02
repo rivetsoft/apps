@@ -31,6 +31,24 @@ fn main() -> ExitCode {
 4. `--screenshot FILE` (drawn in memory, settings held) or the window, through
    `rivet_kit::app::run`.
 
+An app with options of its own among its files starts with `App::with_args` instead, whose
+`parse` gets every argument `run` doesn't answer. It gives the window to open, or the exit code
+when the work is done without one (Vice's `--extract-here`) or an argument is wrong:
+
+```rust
+fn parse(args: Vec<String>) -> Result<rivet_app::Opened, ExitCode> {
+    let start = …;
+    Ok(Box::new(move |cc, shot| Box::new(gui::ViewApp::new(cc, start, shot))))
+}
+```
+
+`--help`, `--version` and `--install-desktop-entry` are answered wherever they are in the line.
+`.shot_size([W, H])` is the size screenshots are drawn at when it isn't the window's first size.
+
+What `run` says itself is said in the app's words where its catalog has them: `cli-added` (`path`),
+`error-no-program` (`error`), `error-write` (`path`, `error`), `error-unknown-option` (`option`)
+and `error-window` (`error`).
+
 `RIVET_CHECK_WORDS=1` makes the program print what its words are missing in each language and
 exit, which `rivet check` uses in place of a test in each app.
 
