@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0
+
+- **One line for the AI tools in Rivetsoft's apps.** `rivet-notes mcp --all` gives an AI app the tools of each Rivetsoft app on this computer that has them. An AppImage has to have been started once to be found. Each app still follows its own AI Tools switches and asks before a change unless you turn that off. Anything that deletes or ends something always asks.
+- **Copy MCP setup.** The AI Tools page in Preferences copies the lines your AI app's settings need, with the command that works for this copy of the app. Choose this app alone, or Rivetsoft's apps that have AI tools.
+- **Your comments stay put.** Rivet Notes keeps the comments and blank lines you write in its settings file when it saves. Saving used to throw them out.
+- **No false crash window.** Rivet Notes no longer says it closed unexpectedly when its `--help` or `--version` output isn't read, as in `rivet-notes --help | true`.
+
 ## 0.12.0
 
 - A window with the keyboard in a text field no longer redraws itself many times a second while an input method (fcitx5, IBus) runs.
