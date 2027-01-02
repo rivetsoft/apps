@@ -1,1 +1,1 @@
-- **No false crash window.** Rivet Terminal no longer says it closed unexpectedly when its `--help` or `--version` output is cut short, as in `rivet-terminal --help | head -1`.
+- **No false crash window.** Rivet Terminal no longer says it closed unexpectedly when its `--help` or `--version` output isn't read, as in `rivet-terminal --help | true`.

@@ -1,1 +1,1 @@
-- **No false crash window.** Rivet Color no longer says it closed unexpectedly when its `--help` or `--version` output is cut short, as in `rivet-color --help | head -1`.
+- **No false crash window.** Rivet Color no longer says it closed unexpectedly when its `--help` or `--version` output isn't read, as in `rivet-color --help | true`.
