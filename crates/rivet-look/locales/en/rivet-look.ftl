@@ -159,8 +159,8 @@ tools-copy = Copy MCP setup
 tools-copy-about = Paste it into your AI app's MCP settings.
 # Button: copy the setup for this app alone.
 tools-copy-this = This App
-# Button: copy the setup that reaches every Rivetsoft app's tools.
-tools-copy-all = All Rivetsoft Apps
+# Button: copy the setup that reaches the tools of each Rivetsoft app that has them.
+tools-copy-all = Rivetsoft's Apps
 # Shown under the label for a moment after a button copied the setup.
 tools-copied = Copied.
 

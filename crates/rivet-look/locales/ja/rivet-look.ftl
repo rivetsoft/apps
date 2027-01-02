@@ -88,7 +88,7 @@ tools-connect = AIアプリを接続
 tools-copy = MCP設定をコピー
 tools-copy-about = AIアプリのMCP設定に貼り付けてください。
 tools-copy-this = このアプリ
-tools-copy-all = すべてのRivetsoftアプリ
+tools-copy-all = Rivetsoftのアプリ
 tools-copied = コピーしました。
 
 ## Dialogs and windows

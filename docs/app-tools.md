@@ -195,15 +195,17 @@ An entry whose command is gone (a deleted AppImage, a removed app) isn't offered
 
 ### One line for every app: `PROGRAM mcp --all`
 
-Any app with tools is also the hub: `rivet-notes mcp --all` serves its own tools and those of every other Rivetsoft app, from the registry and from `known::APPS` on the PATH (a package nobody has opened yet). There is no hub program to install and nothing that has to be running, and it needs neither Rivet Manager nor rivet-tui, which a desktop installed from packages may not have.
+Any app with tools is also the hub: `rivet-notes mcp --all` serves its own tools and those of each other Rivetsoft app that has them, from the registry and from `known::APPS` on the PATH (a package nobody has opened yet). There is no hub program to install and nothing that has to be running, and it needs neither Rivet Manager nor rivet-tui, which a desktop installed from packages may not have.
 
 Each app stays in charge of its own tools. The hub runs `COMMAND mcp` for each list and each call, so the app's own server applies its switches. When a call needs the person's OK, the app's refusal carries the question (`_meta`, `driftpin/ask`); the hub asks it through the AI app (elicitation) and on a yes runs the call again with the OK in hand. An AI app that can't ask gets the app's refusal as it is.
+
+An installed version from before an app had tools is on the PATH too, and some of those (Reader 0.3.2, Long Shot 0.4.2, Vice 0.5.2) take `mcp` for a file and open a window. So `client::list` runs each app with no display (`WAYLAND_DISPLAY`, `WAYLAND_SOCKET` and `DISPLAY` empty): an app with tools lists them as ever, and an old one ends at once. The hub calls only an app that has listed its tools. An app's `mcp` must therefore list its tools without a display; a call gets the person's own.
 
 rivet-tui's controller does the same job with its own tools on top, and can read the same registry as a client. Nothing depends on it.
 
 ### Copy MCP setup
 
-The AI Tools page ends with Connect an AI app: Copy MCP setup, with This App and All Rivetsoft Apps. Each copies an `mcpServers` entry with the command for this copy of the app (`rivet_tools::own_setup`), such as:
+The AI Tools page ends with Connect an AI app: Copy MCP setup, with This App and Rivetsoft's Apps. Each copies an `mcpServers` entry with the command for this copy of the app (`rivet_tools::own_setup`), such as:
 
 ```json
 {
