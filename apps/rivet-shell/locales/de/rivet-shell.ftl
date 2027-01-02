@@ -3564,3 +3564,30 @@ find-update-tray-icon-words = Benachrichtigung suchen wie oft Rivet Manager
 find-update-channel = Update-Kanal
 find-update-channel-words = stabil Alpha Edge nächtlich Vorabversion Versionen
 cli-help-settings-updates = Einstellungen auf der Seite „Updates“ öffnen
+
+## AI tools
+
+help-mcp = Seine Werkzeuge für KI-Assistenten über Standardein- und -ausgabe anbieten
+prefs-tools-about = Was KI-Assistenten nutzen dürfen und wann sie fragen
+settings-ai-tools = KI-Werkzeuge
+find-ai-tools = KI-Werkzeuge
+find-ai-tools-words = assistent mcp claude codex chatgpt agent automatisierung erlauben fragen berechtigung kopieren einrichten
+tool-status = Status des Desktops ansehen
+tool-status-about = Lautstärke, Helligkeit, was gerade läuft, Netzwerk und Akku ansehen und ob „Nicht stören“, Nachtlicht und Wachhalten an sind.
+tool-set_volume = Lautstärke einstellen
+tool-set_volume-about = Einstellen, wie laut der Computer ist, oder ihn stummschalten.
+tool-set_brightness = Helligkeit einstellen
+tool-set_brightness-about = Einstellen, wie hell der eingebaute Bildschirm ist.
+tool-control_media = Wiedergabe steuern
+tool-control_media-about = Im Player, den die Leiste zeigt, abspielen, pausieren, stoppen oder überspringen.
+tool-turn = Schnelleinstellung ein- oder ausschalten
+tool-turn-about = „Nicht stören“, Nachtlicht oder Wachhalten ein- oder ausschalten.
+tool-set_wallpaper = Hintergrundbild ändern
+tool-set_wallpaper-about = Ein Bild auf den Desktop legen und die aus dem Hintergrundbild erzeugten Farben anpassen.
+tool-lock_screen = Bildschirm sperren
+tool-lock_screen-about = Den Bildschirm sperren, genau wie die Sperrtaste der Person.
+
+## AI tools: notifications
+
+tool-list_notifications = Benachrichtigungen lesen
+tool-list_notifications-about = Die Benachrichtigungen aus der Liste der Leiste lesen, die neuesten zuerst.

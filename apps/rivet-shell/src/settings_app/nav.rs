@@ -20,7 +20,7 @@ pub(super) const GROUPS: &[(&str, &[Page])] = &[
     ("Input", &[Page::Keyboard, Page::Mouse, Page::Touchpad, Page::PenTouch]),
     ("Connections", &[Page::Network, Page::Bluetooth, Page::Vpn]),
     ("System", &[Page::Displays, Page::Sound, Page::Printers, Page::Accessibility, Page::DateTime, Page::Region, Page::DefaultApps, Page::Privacy, Page::Startup, Page::Idle, Page::LoginScreen, Page::Updates]),
-    ("Rivetsoft", &[Page::BurrowBubble, Page::Profiles, Page::Plugins, Page::Softcore]),
+    ("Rivetsoft", &[Page::BurrowBubble, Page::Profiles, Page::Plugins, Page::Tools, Page::Softcore]),
     ("", &[Page::About]),
 ];
 
@@ -62,6 +62,7 @@ pub(super) fn about(page: Page) -> &'static str {
         Page::Privacy => t!("set-nav-what-apps-may-do-and-the-apps-they-added"),
         Page::Startup => t!("set-nav-apps-that-open-when-you-sign-in"),
         Page::Plugins => t!("set-nav-plugins-that-add-to-the-shell-and-commands-that"),
+        Page::Tools => t!("prefs-tools-about"),
         Page::Softcore => t!("set-nav-the-compositors-windows-columns-keyboard-pointer"),
         Page::About => "",
     }
@@ -191,6 +192,7 @@ pub(super) fn icon_name(page: Page) -> &'static str {
         Page::DefaultApps => "preferences-desktop-default-applications-symbolic",
         Page::Privacy => "rivet-privacy-symbolic",
         Page::Plugins => "application-x-addon-symbolic",
+        Page::Tools => "rivet-chat-symbolic",
         Page::Startup => "rivet-live-symbolic",
         Page::LoginScreen => "rivet-sign-in-symbolic",
         Page::Updates => "rivet-update-symbolic",

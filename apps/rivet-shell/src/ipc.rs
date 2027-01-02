@@ -19,6 +19,16 @@ pub fn send(line: &str) -> Result<(), String> {
     writeln!(s, "{line}").map_err(|e| e.to_string())
 }
 
+/// Ask the running shell something (`ask status`) and read its answer, to the end.
+pub fn ask(line: &str) -> Result<String, String> {
+    let mut s = UnixStream::connect(socket()).map_err(|_| rivet_i18n::t!("ipc-not-running").to_string())?;
+    s.set_read_timeout(Some(Duration::from_secs(3))).map_err(|e| e.to_string())?;
+    writeln!(s, "{line}").map_err(|e| e.to_string())?;
+    let mut text = String::new();
+    s.read_to_string(&mut text).map_err(|e| e.to_string())?;
+    if text.is_empty() { Err("no answer".into()) } else { Ok(text) }
+}
+
 /// Whether a shell already answers in this session.
 pub fn running() -> bool {
     UnixStream::connect(socket()).is_ok()
@@ -57,8 +67,8 @@ fn read_command(mut stream: &UnixStream, wait: Duration) -> Option<String> {
     String::from_utf8(line).ok()
 }
 
-/// Listen for commands on a thread; each line goes to `on_line`.
-pub fn listen(on_line: impl Fn(String) + Send + 'static) -> Result<(), String> {
+/// Listen for commands on a thread; each line goes to `on_line`, with the connection to answer on.
+pub fn listen(on_line: impl Fn(String, UnixStream) + Send + 'static) -> Result<(), String> {
     let path = socket();
     // A socket left by a shell that didn't close cleanly.
     if path.exists() && !running() {
@@ -75,7 +85,7 @@ pub fn listen(on_line: impl Fn(String) + Send + 'static) -> Result<(), String> {
         .spawn(move || {
             for c in l.incoming().flatten() {
                 if let Some(line) = read_command(&c, COMMAND_WAIT).filter(|l| !l.trim().is_empty()) {
-                    on_line(line.trim().to_string());
+                    on_line(line.trim().to_string(), c);
                 }
             }
         })

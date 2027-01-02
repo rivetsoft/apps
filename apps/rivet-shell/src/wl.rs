@@ -85,6 +85,9 @@ pub enum Msg {
     /// A screen reader started listening, or asked for something (see access.rs).
     Access,
     Ipc(String),
+    /// Something asked on the shell's socket (`status` or `notifications`, by `rivet-shell mcp`),
+    /// and where to answer.
+    Ask(String, std::os::unix::net::UnixStream),
     Wall {
         path: PathBuf,
         size: (u32, u32),
@@ -114,6 +117,15 @@ pub enum Msg {
     PluginsMoved,
     /// The computer is about to sleep (true), or has woken.
     Sleep(bool),
+}
+
+/// `on` or `off` after a command that turns something on or off.
+fn on_off(word: &str) -> Option<bool> {
+    match word {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1492,6 +1504,17 @@ impl Shell {
                     self.redraw_kinds(&[Kind::Panel, Kind::Popup]);
                 }
             }
+            Msg::Ask(what, mut to) => {
+                use std::io::Write;
+                // Small enough for the socket to take at once; a program that stopped reading isn't waited for.
+                let _ = to.set_write_timeout(Some(Duration::from_millis(200)));
+                let answer = match what.as_str() {
+                    "status" => self.status_json(),
+                    "notifications" => self.notifications_json(),
+                    _ => return,
+                };
+                let _ = to.write_all(answer.to_string().as_bytes());
+            }
             Msg::Ipc(line) => {
                 let (cmd, arg) = line.trim().split_once(' ').map(|(a, b)| (a, b.trim())).unwrap_or((line.trim(), ""));
                 let right = f32::MAX;
@@ -1545,6 +1568,7 @@ impl Shell {
                     ("battery", _) if self.prev_status.battery.is_some() => self.open_popup(Popup::at(PopupKind::Battery, right, "")),
                     ("volume", "up" | "down") => self.act(Act::Volume(arg == "up")),
                     ("volume", "mute") => self.act(Act::Mute),
+                    ("volume", "mute on" | "mute off") => self.act(Act::SetMute(arg == "mute on")),
                     ("mic", "mute") => self.act(Act::MicMute),
                     ("volume", n) if n.parse::<u32>().is_ok() => self.act(Act::SetVolume(n.parse().unwrap_or(50))),
                     ("brightness", "up" | "down") => self.act(Act::Brightness(arg == "up")),
@@ -1574,12 +1598,13 @@ impl Shell {
                     }
                     ("media", "raise") => self.act(Act::MediaOpen),
                     ("media", a) if crate::mpris::Cmd::parse(a).is_some() => self.act(Act::Media(crate::mpris::Cmd::parse(a).unwrap_or(crate::mpris::Cmd::PlayPause))),
-                    ("dnd", _) => self.act(Act::Dnd(!self.dnd)),
-                    ("night-light", _) => {
+                    // Each turned on or off when told which, else the other way.
+                    ("dnd", a) => self.act(Act::Dnd(on_off(a).unwrap_or(!self.dnd))),
+                    ("night-light", a) => {
                         let on = self.night.is_on(&self.s);
-                        self.act(Act::NightLight(!on));
+                        self.act(Act::NightLight(on_off(a).unwrap_or(!on)));
                     }
-                    ("keep-awake", _) => self.act(Act::KeepAwake(self.inhibitor.is_none())),
+                    ("keep-awake", a) => self.act(Act::KeepAwake(on_off(a).unwrap_or(self.inhibitor.is_none()))),
                     // The on-screen keyboard: shown or hidden, or a text typed through it.
                     ("osk" | "keyboard", "" | "toggle") => self.osk_show(!self.osk.shown, false),
                     ("osk" | "keyboard", "show") => self.osk_show(true, false),
@@ -1658,6 +1683,38 @@ impl Shell {
                 }
             },
         }
+    }
+
+    /// The notifications in the panel's list, newest first.
+    fn notifications_json(&self) -> serde_json::Value {
+        let list = self.notes.list.iter().map(|n| serde_json::json!({ "app": n.app, "title": crate::notes::plain(&n.summary), "text": crate::notes::plain(&n.body), "at": n.at.format("%Y-%m-%d %H:%M").to_string() })); // check-app: allow
+        serde_json::Value::Array(list.collect())
+    }
+
+    /// What `rivet-shell mcp`'s tools read and check their changes against.
+    fn status_json(&mut self) -> serde_json::Value {
+        use serde_json::json;
+        let s = self.live.get();
+        let level = |v: Option<(u32, bool)>| v.map(|(level, muted)| json!({ "level": level, "muted": muted }));
+        json!({
+            "volume": level(s.volume),
+            "microphone": level(s.mic),
+            "brightness": s.brightness,
+            "media": s.media.as_ref().map(|m| json!({ "player": m.player, "title": m.title, "artist": m.artist, "album": m.album, "playing": m.playing, "position": s.media_pos.0, "length": s.media_pos.1 })),
+            "network": match &s.net {
+                sys::Net::None => None,
+                sys::Net::Wired => Some("wired".to_string()),
+                sys::Net::Wifi(name) if name.is_empty() => Some("Wi-Fi".to_string()),
+                sys::Net::Wifi(name) => Some(format!("Wi-Fi, {name}")),
+            },
+            "bluetooth": s.bluetooth,
+            "battery": s.battery.map(|(level, charging)| json!({ "level": level, "charging": charging })),
+            "do_not_disturb": self.dnd,
+            "night_light": self.night.is_on(&self.s),
+            "keep_awake": self.inhibitor.is_some(),
+            "wallpaper": self.s.wallpaper,
+            "locked": self.locker.running(),
+        })
     }
 
     /// Draw the launcher once, unseen, at the start: its fonts and the first screen of app icons
@@ -3100,6 +3157,10 @@ impl Shell {
             }
             Act::Mute => {
                 sys::toggle_mute();
+                self.live.refresh(false);
+            }
+            Act::SetMute(muted) => {
+                sys::set_mute(muted);
                 self.live.refresh(false);
             }
             Act::MicMute => {

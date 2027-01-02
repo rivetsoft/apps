@@ -1158,6 +1158,14 @@ pub fn toggle_mute() {
     spawn("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
 }
 
+pub fn set_mute(muted: bool) {
+    #[cfg(target_os = "freebsd")]
+    if !has("wpctl") {
+        return crate::freebsd::set_mute(muted);
+    }
+    spawn("wpctl", &["set-mute", "@DEFAULT_AUDIO_SINK@", if muted { "1" } else { "0" }]);
+}
+
 pub fn toggle_mic() {
     #[cfg(target_os = "freebsd")]
     if !has("wpctl") {

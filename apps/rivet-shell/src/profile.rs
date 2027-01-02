@@ -159,7 +159,7 @@ pub const AREAS: &[(&str, &[&str])] = &[
 /// The settings a profile never holds: folders and screens of one computer (the wallpaper
 /// folders, a picture per screen, the screens themselves), its network (VPNs), its idle and
 /// power times, and commands to run (event hooks, the lock command, the picture editor), which a
-/// profile from elsewhere must never bring in; how Settings is shown (Simple or Advanced); and which
+/// profile from elsewhere must never bring in, as it mustn't what AI tools may do here; how Settings is shown (Simple or Advanced); and which
 /// of this computer's files the launcher finds.
 #[cfg(test)]
 pub const LEFT_OUT: &[&str] = &[
@@ -195,6 +195,9 @@ pub const LEFT_OUT: &[&str] = &[
     "find_folders",
     "find_excluded",
     "timezone_auto",
+    "ai_tools",
+    "ai_tools_ask",
+    "ai_tools_off",
 ];
 
 /// Settings that may name a picture on this computer: the picture goes along in the profile.

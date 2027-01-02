@@ -118,6 +118,10 @@ pub fn set_volume(pct: u32) {
     crate::sys::spawn("mixer", &[&format!("vol.volume={:.2}", pct.min(100) as f32 / 100.0)]);
 }
 
+pub fn set_mute(muted: bool) {
+    crate::sys::spawn("mixer", &[if muted { "vol.mute=1" } else { "vol.mute=0" }]);
+}
+
 pub fn toggle_mute(mic: bool) {
     crate::sys::spawn("mixer", &[&format!("{}.mute=^", mixer_dev(mic))]);
 }

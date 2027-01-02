@@ -15,6 +15,8 @@ path = "src/main.rs"
 [dependencies]
 rivet-kit = { path = "../../crates/rivet-kit" }
 rivet-look = { path = "../../crates/rivet-look", features = ["app-icons"] }
+# Its tools for AI assistants (`rivet-shell mcp`) and the AI Tools page: docs/app-tools.md.
+rivet-tools = { path = "../../crates/rivet-tools" }
 softcore-settings = { path = "../softcore/crates/softcore-settings" }
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 # The Updates page reads and writes Rivet Manager's settings.
@@ -76,6 +78,7 @@ icon = "rivet-shell"
 desktop = "rivet-shell-settings.desktop"
 launcher = true
 kind = "gui"
+tools = true
 # Part of the desktop: Rivet Manager's Open opens its settings.
 role = "shell"
 i18n = true
