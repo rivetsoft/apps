@@ -1,7 +1,7 @@
 //! `rivet-calendar mcp`: the Model Context Protocol over standard input and output, so an AI
 //! assistant (a Rivet in its computer, or any other) can read the calendars and add and change
 //! events without a window. JSON-RPC 2.0 messages, one per line, with `initialize`, `ping`,
-//! `tools/list` and `tools/call`, as `rivetctl mcp` speaks it. Nothing but those messages goes to
+//! `tools/list` and `tools/call`, as `rivet-tui mcp` speaks it. Nothing but those messages goes to
 //! standard output.
 //!
 //! It reads and writes the `.ics` folders through `rivet-cal`, as the window does, so what it

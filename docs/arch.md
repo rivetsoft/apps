@@ -110,8 +110,8 @@ you choose another, and Rivet Greeter shows it for anyone who hasn't left a wall
 | `rivet-reader` | `rivet-reader` | Rivet Reader |
 | `rivet-longshot` | `rivet-longshot` | Rivet Long Shot (alpha) |
 | `rivet-manager` | `rivet-manager` | Rivet Manager (it replaces the `rivet-welcome` package) |
-| `rivetctl` | `rivetctl` | rivetctl |
-| `rivet-cli` | `rivet` | Rivet CLI (alpha; it needs Rivet Files 0.14.0 or later, whose package no longer has a `rivet` program) |
+| `rivet-tui` | `rivet-tui` | Rivet Manager TUI (it replaces the `rivetctl` package, and `rivetctl` still runs it) |
+| `rivet-build` | `rivet-build` | Rivet Build (alpha; it replaces the `rivet-cli` package, and `rivet` still runs it, so it needs Rivet Files 0.14.0 or later, whose package no longer has a `rivet` program) |
 | `rivet-desktop` | | All of the above but `softcore-session`, with greetd, the wallpapers, the key and the Rivetsoft session |
 | `rivet-wallpapers` | | Rivet's wallpapers |
 | `rivet-cursors` | `rivet-cursors` | Rivet's cursor themes, Modern, Retro, Glass and Beige, for any desktop ([cursors.md](cursors.md)). Built with Softcore, from its next release on |
@@ -131,7 +131,7 @@ had the entry itself takes it away, and pacman says to install `softcore-session
 If Softcore is already in that list from its `install.sh`, pacman stops on
 `/usr/share/wayland-sessions/softcore.desktop`; run `sudo softcore uninstall --system` first.
 In the same way, `rivet-desktop` stops on `/usr/share/wayland-sessions/rivetsoft.desktop` when
-Rivet Manager or rivetctl put Rivetsoft there: remove Softcore in Rivet Manager first.
+Rivet Manager or rivet-tui put Rivetsoft there: remove Softcore in Rivet Manager first.
 
 `rivet-greeter` needs greetd, which it brings, and a compositor to show it in: cage, Sway or
 Softcore. The package makes `/var/lib/rivet-greeter`, where each person's wallpaper and look are

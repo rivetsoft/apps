@@ -90,11 +90,12 @@ group-utilities = Utilities
 utility-fetch = This computer at a glance in the terminal, beside Rivet the mascot
 utility-icons = Your apps on matching icon tiles, in your desktop's colors
 utility-cursors = Modern, Retro, Glass and Beige cursor themes for any desktop
+utility-build = The rivet-build command: make, run, check, picture, bundle and release Rivetsoft apps
 # $query is what was typed in the search box.
 apps-no-match = No apps match “{ $query }”
 apps-none-installed = Nothing installed yet. Pick an app under All.
 # Under the list of apps: where Softcore and Rivet Shell come from now.
-apps-desktop-elsewhere = For Softcore and Rivet Shell, use the Rivetsoft desktop's packages, Rivet Mixtape or rivetctl.
+apps-desktop-elsewhere = For Softcore and Rivet Shell, use the Rivetsoft desktop's packages, Rivet Mixtape or rivet-tui.
 
 ## An app's card: its "…" menu.
 
@@ -200,7 +201,7 @@ card-install = Install
 # On the card of an app whose install was cut off: installs it again.
 card-reinstall = Reinstall
 # $id is the app's short name, part of the command to type.
-card-build-with = Build it with rivetctl build { $id }
+card-build-with = Build it with rivet-tui build { $id }
 card-build-readme = Build it from source for now (see the README)
 # On Rivet Manager's own card.
 card-using-it = You're using it
@@ -458,7 +459,7 @@ cli-nothing-to-update = Nothing to update.
 cli-not-updated-here = { $app }: not updated here, { $why }
 cli-kept-waits = { $app } is kept at { $version }, so its update waits.
 cli-not-released-yet = { $app }: not released yet
-cli-no-download-build = { $app }: no download for this system (build it from source with rivetctl build)
+cli-no-download-build = { $app }: no download for this system (build it from source with rivet-tui build)
 cli-already-installed = { $app } { $version } is already installed.
 cli-installing = Installing { $app } { $version }…
 cli-installed = Installed { $app } { $version }.
@@ -486,7 +487,7 @@ error-write = couldn't write { $path }: { $error }
 error-remove = couldn't remove { $path }: { $error }
 error-make = couldn't make { $path }: { $error }
 
-## The AI Tools page: what AI assistants can do through rivetctl, one row per tool.
+## The AI Tools page: what AI assistants can do through rivet-tui, one row per tool.
 
 tool-list_apps = List Rivetsoft's apps
 tool-list_apps-about = Each of Rivetsoft's apps, with what is installed and the version each channel (stable, alpha, edge) offers, and which have updates.

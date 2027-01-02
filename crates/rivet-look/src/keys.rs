@@ -452,7 +452,7 @@ pub struct Clash {
 
 /// What's wrong with a list of actions as declared: ids used twice, default keys that don't
 /// parse, and two actions with the same default key in scopes that overlap. Every app's tests
-/// call it and expect nothing; `rivet check` reads the same.
+/// call it and expect nothing; `rivet-build check` reads the same.
 pub fn check(actions: &[Action]) -> Vec<String> {
     let mut out = Vec::new();
     let mut ids = BTreeSet::new();

@@ -213,7 +213,7 @@ pub enum Ask {
     None,
 }
 
-/// Set by a program that owns the whole terminal (rivetctl's full-screen list), where sudo's
+/// Set by a program that owns the whole terminal (rivet-tui's full-screen list), where sudo's
 /// prompt would land in the middle of the screen: the password window is used instead.
 static NO_SUDO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -223,8 +223,8 @@ pub fn ask_in_window() {
 }
 
 impl Ask {
-    /// The way that fits the program using the engine: sudo when rivetctl runs in a terminal,
-    /// pkexec otherwise (Rivet Manager, rivetctl's full-screen list and MCP server).
+    /// The way that fits the program using the engine: sudo when rivet-tui runs in a terminal,
+    /// pkexec otherwise (Rivet Manager, rivet-tui's full-screen list and MCP server).
     pub fn here() -> Ask {
         // SAFETY: geteuid and isatty only read.
         if unsafe { libc::geteuid() } == 0 {

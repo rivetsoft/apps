@@ -1,5 +1,5 @@
 //! Installing, updating and removing the Rivet apps from their GitHub releases, with no
-//! interface. Rivet Manager (a window and a tray icon) and rivetctl (a terminal) are two faces on
+//! interface. Rivet Manager (a window and a tray icon) and rivet-tui (a terminal) are two faces on
 //! this one engine, so they read the same releases, keep the same cache and take the same lock:
 //!
 //! - `catalog`: the apps by name, and which release of each a channel offers.
@@ -48,11 +48,11 @@ use std::sync::OnceLock;
 /// The program using the engine: named in what it says, and told apart from the other one.
 #[derive(Clone, Debug)]
 pub struct Host {
-    /// How people know it: "Rivet Manager", "rivetctl".
+    /// How people know it: "Rivet Manager", "rivet-tui".
     pub title: &'static str,
     /// Its version, which it reports for itself when it isn't installed.
     pub version: &'static str,
-    /// Its id in the catalog ("manager", "rivetctl"): that entry is this program, running.
+    /// Its id in the catalog ("manager", "rivet-tui"): that entry is this program, running.
     pub app: &'static str,
 }
 

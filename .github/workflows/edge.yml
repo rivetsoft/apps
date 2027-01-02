@@ -94,11 +94,11 @@ jobs:
         timeout-minutes: 10
         run: sh utilities/lib/ci-apt.sh binutils squashfs-tools curl ca-certificates xz-utils shared-mime-info librsvg2-bin libpam0g-dev libxkbcommon-dev
 
-      # The rivet command (apps/rivet-cli; docs/cli.md), which runs the steps below.
-      - name: Install the rivet command
+      # The rivet-build command (apps/rivet-build; docs/cli.md), which runs the steps below.
+      - name: Install the rivet-build command
         run: |
-          cargo install --locked --debug --path apps/rivet-cli --root "$RUNNER_TEMP/rivet-cli"
-          echo "$RUNNER_TEMP/rivet-cli/bin" >> "$GITHUB_PATH"
+          cargo install --locked --debug --path apps/rivet-build --root "$RUNNER_TEMP/rivet-build"
+          echo "$RUNNER_TEMP/rivet-build/bin" >> "$GITHUB_PATH"
 
       # Rivet's Google client, so Calendar and Mail can sign in to Google; never Microsoft's,
       # which Rivet doesn't have yet.
@@ -109,7 +109,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          rivet release edge ${{ matrix.app }}
+          rivet-build release edge ${{ matrix.app }}
 
       # What Rivet Manager will do with it: check the sums, unpack, install, ask the version.
       - name: Check the downloads
@@ -134,9 +134,9 @@ jobs:
           ls -l
 
       - name: Publish it
-        run: rivet release edge ${{ matrix.app }} --publish
+        run: rivet-build release edge ${{ matrix.app }} --publish
 
-      # The index of releases Rivet Manager and rivetctl read (catalog.yml, docs/catalog.md)
+      # The index of releases Rivet Manager and rivet-tui read (catalog.yml, docs/catalog.md)
       # still names the build this one replaced: it's made again now, rather than when every
       # app's build is done. A miss here is made up by that run, and by the hourly one.
       - name: Ask for the index of releases again

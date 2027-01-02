@@ -6,7 +6,7 @@
 //! Preferences applied ([Switches]) and the person's OK asked for before a change where it's
 //! needed. `PROGRAM mcp --all` serves every installed Rivetsoft app's tools ([hub]), found in the
 //! registry each app writes itself into when it starts ([announce], [registry]). A controller
-//! (rivetctl, a Rivet's computer) lists and calls the apps' tools through [client]. Design and
+//! (rivet-tui, a Rivet's computer) lists and calls the apps' tools through [client]. Design and
 //! rules: docs/app-tools.md.
 //!
 //! The protocol, the switches, the registry and the hub are Driftpin (crates/driftpin, from

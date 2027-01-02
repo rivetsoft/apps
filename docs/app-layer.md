@@ -1,7 +1,7 @@
 # The app layer: `rivet-app`
 
 What every Rivetsoft app does the same way, written once in `crates/rivet-app`. A new app from
-`rivet new` starts on it; the apps already here move to it in batches.
+`rivet-build new` starts on it; the apps already here move to it in batches.
 
 ## `main` in one call
 
@@ -50,7 +50,7 @@ What `run` says itself is said in the app's words where its catalog has them: `c
 and `error-window` (`error`).
 
 `RIVET_CHECK_WORDS=1` makes the program print what its words are missing in each language and
-exit, which `rivet check` uses in place of a test in each app.
+exit, which `rivet-build check` uses in place of a test in each app.
 
 A window whose size depends on its settings works it out before `run`, with
 `rivet_app::screenshot_requested()` saying whether it's a screenshot run.

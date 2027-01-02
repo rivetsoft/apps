@@ -88,7 +88,7 @@ wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 # The screencopy check's client (tests/screencopy.rs).
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 
-# What the rivet command knows about this app (docs/cli.md).
+# What the rivet-build command knows about this app (docs/cli.md).
 [package.metadata.rivet]
 id = "softcore"
 name = "Softcore"
@@ -97,12 +97,12 @@ icon = "softcore"
 desktop = "softcore-session.desktop"
 launcher = false
 kind = "compositor"
-# On FreeBSD, Rivet Manager and rivetctl install it but leave the login screen to its install.sh.
+# On FreeBSD, Rivet Manager and rivet-tui install it but leave the login screen to its install.sh.
 runs-on = ["linux", "freebsd"]
 system-deps = ["libseat", "libinput", "libudev", "gbm", "libdrm", "xkbcommon-dev", "egl", "wayland", "pipewire-dev", "libdisplay-info", "libclang"]
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run
-# rivet copy sync (docs/copy.md).
+# rivet-build copy sync (docs/copy.md).
 [package.metadata.rivet.copy]
 headline = "Open way too many windows. Keep scrolling."
 line = "Windows sit in columns on a strip that runs off both sides of the screen, and you scroll through them, side to side or up and down. Workspaces for each display, tabs, floating windows, and an overview for when you lose track of them all."

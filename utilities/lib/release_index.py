@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The index of releases Rivet Manager and rivetctl read (docs/catalog.md).
+"""The index of releases Rivet Manager and rivet-tui read (docs/catalog.md).
 
   python3 utilities/lib/release_index.py OUT [--last FILE]
       Writes OUT: every published release that still has downloads, with what the apps read of

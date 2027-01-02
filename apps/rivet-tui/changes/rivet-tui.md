@@ -1,0 +1,2 @@
+- rivetctl is Rivet Manager TUI now: Rivet Manager in the terminal. Its program is `rivet-tui`, and `rivet-tui mcp` is its tool server. An installed rivetctl updates itself into it, and `rivetctl` goes on running it for now, with a line that says the new name. Apps kept at a version and per-app channels carry over.
+- Rivet CLI is Rivet Build (`rivet-build`), listed under Utilities: `rivet-tui install build`.

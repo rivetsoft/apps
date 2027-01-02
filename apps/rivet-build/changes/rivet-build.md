@@ -1,0 +1,1 @@
+- Rivet CLI is Rivet Build now, and its program is `rivet-build`: `rivet-build check`, `rivet-build release` and the rest. An installed `rivet` updates into it and goes on running it for now, with a line that says the new name. Rivet Manager and Rivet Manager TUI list it under Utilities.

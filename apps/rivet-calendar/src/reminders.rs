@@ -7,7 +7,7 @@
 //! each once with Snooze and Dismiss, and keeps what it showed in
 //! `~/.local/state/rivet-calendar/reminders`, so a restart, a second copy or the same event in
 //! two calendars never shows one twice. Turning reminders off in Preferences stops it and takes
-//! the service away, and so does removing Calendar with Rivet Manager or rivetctl
+//! the service away, and so does removing Calendar with Rivet Manager or rivet-tui
 //! (`rivet-calendar reminders --remove-service`).
 //!
 //! It wakes once a minute at most when nothing is due (to see a calendar or the setting
