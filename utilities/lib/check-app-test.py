@@ -166,6 +166,16 @@ class Structure(unittest.TestCase):
         self.assertFalse(rules & {"screenshot", "alloc", "crash"}, rules)
         self.assertIn("served without rivet-tools", self.tools_findings(name)[0])
 
+    def test_the_app_layer_registers_the_words(self):
+        main = 'fn main() -> ExitCode { rivet_app::App::with_args("rivet-worded", "Rivet Worded", &ICON, rivet_app::meta!(), parse)%s.run() }'
+        for words, found in ((".words(&I18N)", 0), ("", 1)):
+            name = self.app("rivet-worded" + ("" if found else "-well"), main % words)
+            d = os.path.join(self.root, "apps", name)
+            with open(os.path.join(d, "Cargo.toml"), "a") as f:
+                f.write("\n[package.metadata.rivet]\ni18n = true\n")
+            texts = [t for _, _, r, t in ca.check(name).findings if r == "i18n" and "register" in t]
+            self.assertEqual(len(texts), found, texts)
+
     def tools_findings(self, name):
         return [t for _, _, r, t in ca.check(name).findings if r == "tools"]
 
