@@ -177,3 +177,24 @@ shell-cant-copy = Impossible de copier { $code }
 shell-install-clipboard = Installez wl-clipboard pour copier depuis le panneau.
 shell-not-color = Ce n’est pas une couleur
 shell-not-color-line = Tapez-en une comme #d53f8c, rgb(213, 63, 140) ou hsl(329, 64%, 54%).
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = Servir ses outils aux assistants IA, sur l’entrée et la sortie standard
+prefs-tools-about = Ce que les assistants IA peuvent utiliser, et quand ils demandent
+tool-convert = Convertir une couleur
+tool-convert-about = Écrit une couleur en hex, RVB, HSL et OKLCH.
+tool-check_contrast = Vérifier le contraste
+tool-check_contrast-about = Mesurer à quel point un texte d’une couleur ressort sur une autre, de 1 à 21, et s’il respecte WCAG AA et AAA pour le texte normal et le grand texte.
+tool-list_shades = Lister les nuances d’une couleur
+tool-list_shades-about = Voir des teintes plus claires et plus foncées d’une couleur, par paliers réguliers, la plus claire d’abord.
+tool-list_harmony = Lister les couleurs assorties
+tool-list_harmony-about = Voir les couleurs qui vont avec une couleur, en harmonie complémentaire, analogue, triadique, divisée ou carrée, en commençant par la couleur elle-même.
+tool-list_history = Lister les couleurs prélevées
+tool-list_history-about = Voir les couleurs choisies et copiées récemment, les dernières d’abord.
+tool-list_palettes = Lister les palettes
+tool-list_palettes-about = Voir les palettes enregistrées, avec leurs couleurs et le nom de celles-ci.
+tool-add_to_palette = Ajouter une couleur à une palette
+tool-add_to_palette-about = Enregistrer une couleur dans une palette, avec un nom s’il est donné.
+tool-pick_color = Lancer la pipette d’écran
+tool-pick_color-about = Lancer la pipette, pour que la personne choisisse une couleur sur son écran.

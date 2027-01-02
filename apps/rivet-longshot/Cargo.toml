@@ -17,6 +17,9 @@ path = "src/main.rs"
 rivet-app = { path = "../../crates/rivet-app" }
 rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
 rivet-look = { path = "../../crates/rivet-look" }
+# Its tools for AI assistants (`rivet-longshot mcp`) and the AI Tools page: docs/app-tools.md.
+rivet-tools = { path = "../../crates/rivet-tools" }
+serde_json = "1.0.154"
 rivet-menu = { path = "../../crates/rivet-menu" }
 # Decoding, camera details, thumbnails for the strip, and the stage the light box shares.
 rivet-media = { path = "../../crates/rivet-media" }
@@ -43,6 +46,7 @@ icon = "rivet-longshot"
 desktop = "rivet-longshot.desktop"
 launcher = true
 kind = "gui"
+tools = true
 aliases = ["rivet-longshot"]
 system-deps = ["xkbcommon"]
 i18n = true

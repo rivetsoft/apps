@@ -188,3 +188,16 @@ details-folder = Ordner
 prefs-appearance-about = Farben, Stil und Textgröße
 prefs-keyboard-about = Tasten und was sie tun
 about-line = Die Bilder eines Ordners durchsehen
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = Seine Werkzeuge für KI-Assistenten über Standardein- und -ausgabe anbieten
+prefs-tools-about = Was KI-Assistenten nutzen dürfen und wann sie fragen
+tool-list_pictures = Bilder eines Ordners auflisten
+tool-list_pictures-about = Die Bilder in einem Ordner ansehen, in der Reihenfolge, in der Rivet Long Shot sie durchblättert, jeweils mit Größe und Änderungsdatum.
+tool-read_details = Details eines Bildes lesen
+tool-read_details-about = Größe in Pixeln, Format, Farben und Einzelbilder eines Bildes ansehen und was die Kamera gespeichert hat: Datum, Kamera, Objektiv, Belichtung und Ort.
+tool-turn_picture = Bild drehen oder spiegeln
+tool-turn_picture-about = Ein Bild um eine Vierteldrehung drehen, auf den Kopf stellen oder spiegeln und die Änderung in seiner Datei speichern.
+tool-open_picture = Bild öffnen
+tool-open_picture-about = Ein Bild in einem Fenster von Rivet Long Shot zeigen, mit dem Rest seines Ordners zum Durchblättern.
