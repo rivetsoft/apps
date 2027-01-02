@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0
+
+- **Tools from seven more apps.** `rivet-tui mcp` now also offers the tools of Rivet Vice, Rivet Reader, Rivet Terminal, Rivet FTP, Rivet Cinema, Rivet Snip and Rivet Shell. Reading a terminal or your notifications asks you first unless you turn that off, and running a command always asks.
+- **Straight columns.** `rivet-tui list` makes its name column as wide as the longest name, so Rivet Manager TUI's row lines up with the rest.
+
 ## 0.12.0
 
 - **rivetctl is now Rivet Manager TUI.** It's still Rivet Manager in the terminal, and its program is `rivet-tui`. Update an installed rivetctl, with `rivetctl update` or Rivet Manager, and it becomes this one, keeping your per-app channels and any apps you've held at a version. The `rivetctl` command keeps working for now and reminds you of the new name. If an AI app uses its tools, the command is now `rivet-tui mcp`.

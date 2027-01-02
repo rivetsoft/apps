@@ -124,6 +124,10 @@ utilities/rivet-dev install edit                      # into ~/.local/bin and th
 text file, replace exact text in it, and save a whole file. An edit is saved as it's made. It
 opens no window, so it works with no display. To open a file called `mcp`, use `rivet-edit ./mcp`.
 
+`rivet-edit mcp --all` also offers the tools of your other Rivetsoft apps that have them. The AI
+Tools page in Preferences has a switch for each tool and for Ask first, and it copies the lines your
+AI app's settings need.
+
 Screenshots come from a demo project: `utilities/rivet-dev edit-screenshots`. Changes are in the
 [changelog](CHANGELOG.md).
 

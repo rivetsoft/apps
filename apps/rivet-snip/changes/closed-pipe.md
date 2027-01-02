@@ -1,1 +1,0 @@
-- **No false crash window.** Rivet Snip no longer says it closed unexpectedly when its `--help` or `--version` output isn't read, as in `rivet-snip --help | true`.

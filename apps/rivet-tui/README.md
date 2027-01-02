@@ -119,9 +119,10 @@ Its own tools are `list_apps`, `app_status`, `install_app`, `update_apps`, `pin_
 they're called with `confirm` set to true; without it they say what they would do.
 
 It also offers the tools of every Rivetsoft app installed here, named for the app: `notes_search`,
-`files_list`, `calendar_list_events`, `edit_open_file`, `bookmarks_add_link` and the rest. They
-work on the apps' files, so the apps' windows needn't be open. Before one of them changes
-something, rivet-tui asks you through your AI program; a tool that destroys something (replacing
-a note, trashing a file) always asks. Each app's Preferences has an AI Tools page to turn tools
-off or stop the asking, and Rivet Manager's Settings has the same page for rivet-tui's own
-tools. How it works is in `docs/app-tools.md`.
+`files_list`, `calendar_list_events`, `edit_open_file`, `bookmarks_add_link` and the rest. Most work
+on the apps' files, so the apps' windows needn't be open. Before one of them changes something or
+reads something private (what a terminal shows, your notifications), rivet-tui asks you through your
+AI program; some tools always ask, such as the ones that replace a note, trash a file, run a command
+or upload files. Each app's Preferences has an AI Tools page to turn tools off or stop the asking,
+and Rivet Manager's Settings has the same page for rivet-tui's own tools. How it works is in
+`docs/app-tools.md`.

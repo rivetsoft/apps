@@ -1,1 +1,0 @@
-- **Brightness works on more laptops.** The slider, the brightness keys and scrolling on the panel no longer need `brightnessctl` installed. Where a screen's brightness can't be changed, the slider stays away instead of doing nothing.

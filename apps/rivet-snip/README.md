@@ -69,6 +69,17 @@ Snip runs what is installed, and encodes on the graphics card (VA-API) where it 
 | Sound | PipeWire, and ffmpeg or GStreamer's audio encoders |
 | Trimming | ffmpeg |
 
+## AI tools
+
+AI assistants can use Rivet Snip to take a screenshot, start and stop a screen recording, list the
+ones you have, and open a picture for you to mark up. The command is `rivet-snip mcp`, a tool server
+that speaks MCP over standard input and output. With Ask first on, which is the default, your AI app
+asks you before everything but the list.
+
+`rivet-snip mcp --all` also offers the tools of your other Rivetsoft apps that have them. The AI
+Tools page in Preferences has a switch for each tool and for Ask first, and it copies the lines your
+AI app's settings need.
+
 ## Where Save writes
 
 - Opened with `--replace`: over the file it was given. This is for a compositor that has
