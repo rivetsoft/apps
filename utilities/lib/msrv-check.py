@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when a crate in Cargo.lock needs a newer Rust than an app says it builds with.
 
-Each app's Cargo.toml says its oldest Rust (`rust-version`), which Rivet Manager and rivetctl
+Each app's Cargo.toml says its oldest Rust (`rust-version`), which Rivet Manager and rivet-tui
 check before building from source and the Fedora specs require. A dependency update can raise
 what's really needed without anyone changing that line (egui 0.37 needed 1.95 while the apps
 said 1.88), so this compares them: every crate the workspace builds on Linux and FreeBSD, from

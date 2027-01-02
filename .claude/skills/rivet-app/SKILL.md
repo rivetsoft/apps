@@ -1,6 +1,6 @@
 ---
 name: rivet-app
-description: Build a new Rivet app, or a new feature in a small one, step by step - generate it with rivet new, fill it in with the shared crates, run rivet check, render it and compare it with the reference screenshots. Use it whenever you start an app in apps/, and when an app's look, Preferences, menus or settings drift from the others.
+description: Build a new Rivet app, or a new feature in a small one, step by step - generate it with rivet-build new, fill it in with the shared crates, run rivet-build check, render it and compare it with the reference screenshots. Use it whenever you start an app in apps/, and when an app's look, Preferences, menus or settings drift from the others.
 ---
 
 # Building a Rivet app
@@ -12,7 +12,7 @@ order. Don't skip the render: a screenshot is how you see what you made.
 
 Run every command from the repository root (the folder with `Cargo.toml` and `AGENTS.md`). The
 commands are the `rivet` command's (`docs/cli.md`); if `rivet --version` doesn't say `rivet 0.1.0`,
-install it with `cargo install --locked --path apps/rivet-cli`. `utilities/rivet-dev` is its old
+install it with `cargo install --locked --path apps/rivet-build`. `utilities/rivet-dev` is its old
 name and takes the same commands (`new`, `check-app`, `app-shot`).
 
 Before you draw anything, look at `docs/components.md`: every shared part, rendered, with the one
@@ -21,7 +21,7 @@ call that draws it. If a part you need is there, use that call.
 ## 1. Generate the app
 
 ```sh
-rivet new stopwatch --title "Rivet Stopwatch" --line "Times things, with laps and a history."
+rivet-build new stopwatch --title "Rivet Stopwatch" --line "Times things, with laps and a history."
 ```
 
 - NAME is one lowercase word. The program becomes `rivet-stopwatch`, the folder `apps/rivet-stopwatch`.
@@ -29,7 +29,7 @@ rivet new stopwatch --title "Rivet Stopwatch" --line "Times things, with laps an
 - It writes the app and lists it everywhere apps are listed: `utilities/lib/apps.sh` (with
   `HOLD=1`, so it is never released by accident), Rivet Manager's catalog
   (`order` in rivet.toml's `[catalog]` and `crates/rivet-install/catalog.json`; docs/catalog.md), the map in `AGENTS.md` and the list at the top of
-  `Cargo.toml`. Don't edit those by hand. `rivet new stopwatch --remove` takes it all out again.
+  `Cargo.toml`. Don't edit those by hand. `rivet-build new stopwatch --remove` takes it all out again.
 
 What you get, and what each file is for:
 
@@ -46,16 +46,16 @@ What you get, and what each file is for:
 
 ```sh
 cargo build -p rivet-stopwatch
-rivet check stopwatch                    # must list no findings
+rivet-build check stopwatch                    # must list no findings
 ```
 
 Render it in the Rivet colors, in a throwaway home (never your own settings). This is the same scene
 the README pictures use:
 
 ```sh
-rivet shot stopwatch /tmp/stopwatch.png
-rivet shot stopwatch /tmp/stopwatch-prefs.png RIVET_STOPWATCH_PREFS=general
-rivet shot stopwatch /tmp/stopwatch-light.png RIVET_STOPWATCH_THEME=light
+rivet-build shot stopwatch /tmp/stopwatch.png
+rivet-build shot stopwatch /tmp/stopwatch-prefs.png RIVET_STOPWATCH_PREFS=general
+rivet-build shot stopwatch /tmp/stopwatch-light.png RIVET_STOPWATCH_THEME=light
 ```
 
 Open the PNGs. You should see the toolbar band at the top, the sidebar on the left with the chosen
@@ -149,11 +149,11 @@ If a second app will want it, it belongs in a crate, not your app.
 cargo build -p rivet-stopwatch
 cargo clippy -p rivet-stopwatch --all-targets -- -D warnings
 cargo test -p rivet-stopwatch
-rivet check stopwatch
-rivet shot stopwatch /tmp/stopwatch.png
+rivet-build check stopwatch
+rivet-build shot stopwatch /tmp/stopwatch.png
 ```
 
-- **rivet check** prints each finding as `FILE:LINE: RULE: what`, then the fix for each rule. Fix every
+- **rivet-build check** prints each finding as `FILE:LINE: RULE: what`, then the fix for each rule. Fix every
   one; a new app fails CI on any finding. If a line really must stay (a color that is data, such as
   a color picker's swatches), end it with the comment `// check-app: allow` and say why in the comment.
 - **Compare** your render with `docs/screenshots/rivet-calendar-wide.png`,
@@ -167,7 +167,7 @@ rivet shot stopwatch /tmp/stopwatch.png
 
 ## 5. Finish
 
-- Save the README picture: `rivet shot stopwatch docs/screenshots/rivet-stopwatch-wide.png`.
+- Save the README picture: `rivet-build shot stopwatch docs/screenshots/rivet-stopwatch-wide.png`.
   Then add the app to `utilities/lib/app-screenshots.sh`: its package in the `cargo build -p` line,
   a render line like `"$BIN/rivet-stopwatch" --screenshot "$OUT/rivet-stopwatch-wide.png"` beside the
   others, and its name in the comment at the top and the `echo` at the end.

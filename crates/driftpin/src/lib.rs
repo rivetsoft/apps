@@ -79,6 +79,9 @@ impl Family for Plain {
 pub enum Effect {
     /// Only reads: it changes nothing anywhere.
     Reads,
+    /// Only reads, but what it reads can hold something private (a terminal's output, the
+    /// clipboard). Asks first while Ask before a change is on.
+    ReadsPrivate,
     /// Makes or changes something that can be changed back (a new note, a moved file). Asks
     /// first while Ask before a change is on.
     Changes,
@@ -87,23 +90,30 @@ pub enum Effect {
     Destroys,
 }
 
+/// The key in a listed tool's `_meta` that is true when it reads something private.
+pub const PRIVATE: &str = "driftpin/private";
+
 impl Effect {
     /// The effect a listed tool's annotations say it has: read-only, destructive, else changes.
-    /// A tool listed with none is taken to destroy, as MCP's defaults have it.
+    /// A tool listed with none is taken to destroy, as MCP's defaults have it. MCP has no
+    /// annotation for a tool that reads something private: its `_meta` says so ([PRIVATE]).
     pub fn of(tool: &Value) -> Effect {
         let a = tool.get("annotations");
         let hint = |k: &str| a.and_then(|a| a.get(k)).and_then(Value::as_bool);
         match (hint("readOnlyHint"), hint("destructiveHint")) {
+            (Some(true), _) if tool["_meta"][PRIVATE] == true => Effect::ReadsPrivate,
             (Some(true), _) => Effect::Reads,
             (_, Some(false)) => Effect::Changes,
             _ => Effect::Destroys,
         }
     }
 
-    /// One word for it: `reads`, `changes` or `destroys`.
+    /// One word for it: `reads`, `changes` or `destroys`; `reads_private` for a tool that reads
+    /// something private.
     pub fn word(self) -> &'static str {
         match self {
             Effect::Reads => "reads",
+            Effect::ReadsPrivate => "reads_private",
             Effect::Changes => "changes",
             Effect::Destroys => "destroys",
         }
@@ -138,6 +148,11 @@ impl Tool {
         Tool::new(Effect::Reads, name, title, description, schema)
     }
 
+    /// A tool that only reads, but what it reads can hold something private.
+    pub fn reads_private(name: &'static str, title: &'static str, description: &'static str, schema: Value) -> Tool {
+        Tool::new(Effect::ReadsPrivate, name, title, description, schema)
+    }
+
     pub fn changes(name: &'static str, title: &'static str, description: &'static str, schema: Value) -> Tool {
         Tool::new(Effect::Changes, name, title, description, schema)
     }
@@ -164,10 +179,14 @@ impl Tool {
     /// The tool as `tools/list` gives it, named for the app `app` (`notes`).
     pub fn listing(&self, app: &str) -> Value {
         let annotations = match self.effect {
-            Effect::Reads => json!({ "readOnlyHint": true, "openWorldHint": self.open_world }),
+            Effect::Reads | Effect::ReadsPrivate => json!({ "readOnlyHint": true, "openWorldHint": self.open_world }),
             e => json!({ "readOnlyHint": false, "destructiveHint": e == Effect::Destroys, "idempotentHint": self.idempotent, "openWorldHint": self.open_world }),
         };
-        json!({ "name": full_name(app, self.name), "title": self.title, "description": self.description, "inputSchema": self.schema, "annotations": annotations })
+        let mut listing = json!({ "name": full_name(app, self.name), "title": self.title, "description": self.description, "inputSchema": self.schema, "annotations": annotations });
+        if self.effect == Effect::ReadsPrivate {
+            listing["_meta"] = json!({ PRIVATE: true });
+        }
+        listing
     }
 }
 
@@ -226,6 +245,10 @@ mod tests {
         assert_eq!(o["annotations"]["destructiveHint"], false);
         assert_eq!(o["annotations"]["openWorldHint"], true);
         assert_eq!([Effect::of(&l), Effect::of(&w), Effect::of(&o), Effect::of(&json!({}))], [Effect::Reads, Effect::Destroys, Effect::Changes, Effect::Destroys]);
+        // One that reads something private is still listed as read-only, and a controller knows it.
+        let p = Tool::reads_private("read_output", "Read", "Read it.", json!({})).listing("terminal");
+        assert_eq!((&p["annotations"], Effect::of(&p)), (&l["annotations"], Effect::ReadsPrivate));
+        assert!(l.get("_meta").is_none());
         assert_eq!(full_name("", "list_apps"), "list_apps");
         assert!(valid_name("notes_search") && !valid_name("notes search") && !valid_name(""));
     }

@@ -9,7 +9,7 @@ fn main() {
     // Most are in apps/; Rivet Icons and Rivet Cursors are beside their crates.
     let apps = [here.join("../../apps"), here.join("..")];
     println!("cargo:rerun-if-changed={}", catalog.display());
-    let text = std::fs::read_to_string(&catalog).expect("crates/rivet-install/catalog.json (rivet catalog writes it)");
+    let text = std::fs::read_to_string(&catalog).expect("crates/rivet-install/catalog.json (rivet-build catalog writes it)");
     // The icons' names: the last part of each "url" ending in .svg.
     let mut names: Vec<String> = text.split('"').filter(|s| s.starts_with("https://") && s.ends_with(".svg")).filter_map(|u| u.rsplit('/').next()).map(String::from).collect();
     names.sort();

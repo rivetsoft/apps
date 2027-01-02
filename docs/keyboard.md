@@ -98,7 +98,7 @@ Shell's keys live in its own popups, and the compositor binds `rivet-shell msg`.
 
 ## Declaring an app's keys
 
-Every app with a window has a `src/keys.rs` (`rivet new` writes one):
+Every app with a window has a `src/keys.rs` (`rivet-build new` writes one):
 
 ```rust
 use rivet_look::keys::{Action, Fixed};
@@ -139,9 +139,9 @@ mod tests {
 - Screenshot runs can set keys with `RIVET_KEYS_SET="id=Ctrl+J;id2="`, show a row listening with
   `RIVET_KEYS_LISTEN=id`, and show a clash with `RIVET_KEYS_TAKEN=id=Ctrl+T`.
 
-## What rivet check holds an app to
+## What rivet-build check holds an app to
 
-`rivet check APP` (and `check-app.py all` in CI) fails an app with a window on:
+`rivet-build check APP` (and `check-app.py all` in CI) fails an app with a window on:
 
 - `keys`: no `src/keys.rs`, or no test running `keys::check(ALL)`, which fails when two actions
   share a default key where both can be pressed.

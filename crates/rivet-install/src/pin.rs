@@ -1,5 +1,5 @@
 //! Apps kept at the version they have: their updates are left out of every update count and
-//! of Update All, in Rivet Manager, its tray and rivetctl alike, until they're let go again. Kept
+//! of Update All, in Rivet Manager, its tray and rivet-tui alike, until they're let go again. Kept
 //! in `~/.config/rivet-manager/pins` as `files=0.6.0` lines, next to the channels. Rivet Manager
 //! 0.4 and older don't read that file, so they still offer the update.
 
@@ -14,7 +14,7 @@ pub fn path() -> PathBuf {
 }
 
 fn parse(text: &str) -> HashMap<String, Version> {
-    text.lines().filter_map(|l| l.split_once('=')).filter_map(|(k, v)| Some((k.trim().to_string(), Version::parse(v)?))).filter(|(k, _)| !k.is_empty()).collect()
+    text.lines().filter_map(|l| l.split_once('=')).filter_map(|(k, v)| Some((crate::catalog::id_now(k.trim()).to_string(), Version::parse(v)?))).filter(|(k, _)| !k.is_empty()).collect()
 }
 
 fn text(all: &HashMap<String, Version>) -> String {
@@ -34,7 +34,7 @@ pub fn all() -> HashMap<String, Version> {
 }
 
 /// Keep the app at `v`, or (None) let it update again. Taken under the app's lock, so it can't
-/// change while Rivet Manager or rivetctl is installing that app.
+/// change while Rivet Manager or rivet-tui is installing that app.
 pub fn set(id: &str, v: Option<&Version>) -> Result<(), String> {
     let _app = crate::install::lock(id)?;
     write(id, v)
@@ -80,5 +80,7 @@ mod tests {
         assert_eq!(all["files"], Version::parse("0.6.0").unwrap());
         assert_eq!(parse(&text(&all)), all);
         assert_eq!(text(&all), "files=0.6.0\nsoftcore=0.2.0-alpha.1\n");
+        // One kept under the id it had before it was renamed is still kept.
+        assert_eq!(text(&parse("rivetctl=0.11.0\ncli=0.4.0\n")), "build=0.4.0\ntui=0.11.0\n");
     }
 }

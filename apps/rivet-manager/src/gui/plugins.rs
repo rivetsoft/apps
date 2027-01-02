@@ -1,6 +1,6 @@
 //! The Plugins view: every plugin for Rivet Notes, Edit and Files, the ones here and the ones
 //! in the plugin list, with Install, Update, Remove and each one's switch. It works through
-//! rivet-install's plugins, the same as `rivetctl plugin`, and the switch is the same one each
+//! rivet-install's plugins, the same as `rivet-tui plugin`, and the switch is the same one each
 //! app's Preferences, Plugins turns.
 
 use std::sync::mpsc::{Receiver, channel};

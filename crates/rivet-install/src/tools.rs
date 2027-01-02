@@ -1,11 +1,11 @@
-//! rivetctl's own tools for AI assistants, declared here so that `rivetctl mcp` serves them and
+//! rivet-tui's own tools for AI assistants, declared here so that `rivet-tui mcp` serves them and
 //! Rivet Manager's AI Tools page lists them from one list (docs/app-tools.md). Their switches are
 //! in Rivet Manager's settings file ([crate::channel::settings_path]).
 
 use rivet_tools::Tool;
 use serde_json::json;
 
-/// rivetctl's own tools, as `rivetctl mcp` serves them and Rivet Manager's AI Tools page lists them.
+/// rivet-tui's own tools, as `rivet-tui mcp` serves them and Rivet Manager's AI Tools page lists them.
 pub fn tools() -> Vec<Tool> {
     let app = json!({ "type": "string", "description": "The app: files, notes, edit, terminal, ftp, fetch… (list_apps has every id)" });
     let held = json!({ "type": "boolean", "description": "Include the apps held back from release", "default": false });

@@ -25,7 +25,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::reads(
             "list_archive",
             "List what is in an archive",
-            "The files and folders in an archive, each with its size unpacked, without extracting anything.",
+            "See the files and folders in an archive, with their unpacked sizes, without extracting anything.",
             json!({ "type": "object", "properties": { "archive": { "type": "string", "description": "The archive's absolute path." }, "folder": { "type": "string", "description": "Only what is in this folder of the archive, and the folders under it." }, "limit": { "type": "integer", "minimum": 1, "maximum": MOST, "description": "How many entries. 200 unless said." } }, "required": ["archive"], "additionalProperties": false }),
         ),
         Tool::changes(
@@ -37,7 +37,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::changes(
             "compress",
             "Make an archive",
-            "Make a new archive from files and folders, beside the first of them. The files stay where they are.",
+            "Make a new archive from files and folders, and save it beside the first of them. The files stay where they are.",
             json!({ "type": "object", "properties": { "files": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "The files and folders to put in it, as absolute paths." }, "format": { "type": "string", "enum": ["zip", "tar.gz", "tar.xz", "tar.zst", "7z"], "description": "zip unless said." } }, "required": ["files"], "additionalProperties": false }),
         ),
     ]

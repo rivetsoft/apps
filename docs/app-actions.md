@@ -1,10 +1,10 @@
 # App actions: letting AI work inside the Rivet apps
 
 **Superseded in part by docs/app-tools.md** (December 2026): the apps' tools are served over MCP
-by `rivet-tools`, with rivetctl as the controller, and actions in a running window go through
+by `rivet-tools`, with rivet-tui as the controller, and actions in a running window go through
 `rivet_xdg::instance`. The goals below still stand; the D-Bus interface was not built.
 
-**Status: a design, nothing built.** `rivetctl mcp` (layer 1) already lets an AI assistant
+**Status: a design, nothing built.** `rivet-tui mcp` (layer 1) already lets an AI assistant
 install, update and remove the apps. This document is layer 2: an assistant doing things inside a
 running app, such as opening a folder in Rivet Files, adding a todo in Rivet Notes or making an
 event in Rivet Calendar. It's written so the first app can adopt it without another design round.
@@ -17,7 +17,7 @@ event in Rivet Calendar. It's written so the first app can adopt it without anot
   bindings. No channel is private to AI.
 - The person stays in charge. Anything that deletes, overwrites, sends or spends asks them in the
   app's own window, and an assistant can't answer for them.
-- Every app still works alone. With no rivetctl and no session bus, nothing breaks; actions are
+- Every app still works alone. With no rivet-tui and no session bus, nothing breaks; actions are
   missing quietly.
 
 ## One D-Bus interface per app
@@ -88,7 +88,7 @@ enforces them; the hints only help the assistant ask well.
 1. **The app opts in in code.** An app exports the interface only once it has written actions.
    A shared crate, `rivet-actions`, would hold the interface, schema checks, the confirmation
    dialog and the rate limits, so each app writes only its actions (as `rivet-install` holds
-   what Manager and rivetctl share).
+   what Manager and rivet-tui share).
 2. **The person opts in per app.** A new key, `ai_actions=off|read|ask|on`, in each app's own
    settings file, off by default, shown in the app's Preferences:
    - `off`: the interface isn't exported at all.
@@ -96,7 +96,7 @@ enforces them; the hints only help the assistant ask well.
    - `ask`: everything; `change` and `destructive` actions ask in the window each time.
    - `on`: `change` runs; `destructive` still asks every time. There's no setting that skips
      the question for a destructive action.
-3. **rivetctl opts in to bridging** each app separately (`rivetctl mcp --apps notes,calendar`, or
+3. **rivet-tui opts in to bridging** each app separately (`rivet-tui mcp --apps notes,calendar`, or
    a list in its own settings), so an assistant set up to install apps doesn't also reach into
    them unless the person adds them.
 
@@ -113,12 +113,12 @@ A `destructive` action, or a `change` under `ask`, never runs from the call alon
    with progress notifications. A cancelled or timed-out question (two minutes) counts as no.
 
 The question is drawn by the app, not by the assistant or the bridge, so a caller can't fake the
-person's yes. The `confirm` argument `rivetctl mcp` uses for installs is a lighter rule for a
+person's yes. The `confirm` argument `rivet-tui mcp` uses for installs is a lighter rule for a
 lighter risk: it stops an assistant acting by accident, and doesn't stand in for this dialog.
 
-## What `rivetctl mcp` bridges
+## What `rivet-tui mcp` bridges
 
-`rivetctl mcp` stays the one MCP server for Rivet. Beside its install tools it would:
+`rivet-tui mcp` stays the one MCP server for Rivet. Beside its install tools it would:
 
 - On `tools/list`, call `List()` on every opted-in app that's running or can be started by bus
   activation, and list each action as an MCP tool named after it (`notes.add_task`), with its
@@ -169,6 +169,6 @@ matters and why there's no allow-list by program name.
 1. `crates/rivet-actions`: the interface, the settings key, schema checks, the dialog, the log.
 2. Rivet Notes first: `notes.search` (read), `notes.open` (change, opens the note in the
    window), `notes.add_task` (change). It has the most to gain and nothing destructive.
-3. The bridge in `rivetctl mcp`, tested with a scripted MCP session against Notes, like
+3. The bridge in `rivet-tui mcp`, tested with a scripted MCP session against Notes, like
    layer 1's.
 4. Files and Calendar next, then the rest as each has actions worth offering.

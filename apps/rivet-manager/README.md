@@ -31,7 +31,7 @@ keeps its settings, the versions you kept and the tray; `rivet-welcome` still st
   program and its launcher entry and icon; settings and documents stay.
 - **The desktop comes another way.** Softcore and Rivet Shell aren't offered as new installs:
   the Rivetsoft desktop comes from its packages ([rivet] on Arch, Fedora COPR, OBS) or Rivet
-  Mixtape, and `rivetctl install softcore rivet-shell` still installs them for your user. A
+  Mixtape, and `rivet-tui install softcore rivet-shell` still installs them for your user. A
   Softcore or Rivet Shell that Rivet Manager installed before stays listed under Desktop, where
   it keeps updating and can be removed; removing Softcore takes its login screen entry away too
   (the one step that asks for your password, pkexec), unless a Softcore installed for everyone
@@ -67,7 +67,7 @@ one.
 
 Before a build, Rivet Manager lists what it needs (git, Rust, a C compiler and the app's system
 libraries) with the command that installs anything missing. The build runs the same installer
-as `rivetctl build`, at the release's tag (an Edge build at its commit), and shows cargo's
+as `rivet-tui build`, at the release's tag (an Edge build at its commit), and shows cargo's
 progress and output with a button to cancel. It compiles half as many crates at once as there
 are processors (`CARGO_BUILD_JOBS` overrides that) at a low priority. A canceled or failed
 build leaves the installed version in place, and the next one reuses what was compiled. One
@@ -109,7 +109,7 @@ login screen when it's installed (Add to Login Screen puts it back), that Rivet 
 answers as the Open and Save window when it was made one (Set Up Again), and that something
 shows tray icons while the tray is on. Rivet Reader's PDFium comes back with Install Again.
 Only installed apps are listed. The checks run in the background and Check Again runs them
-again. `rivetctl doctor` prints the same report in a terminal.
+again. `rivet-tui doctor` prints the same report in a terminal.
 
 ![Rivet Manager's Doctor page: everything the installed apps use is here](../../docs/screenshots/welcome-doctor-wide.png)
 
@@ -144,7 +144,7 @@ version you had.
   installer's last line of output.
 - **"Installing 0.7.1 didn't finish"**: the install was cut off (the power went, or Rivet Manager
   was stopped halfway). **Reinstall** puts that version in again, and so do Update All and
-  `rivetctl update`. Closing the window while something installs asks first, then waits for it
+  `rivet-tui update`. Closing the window while something installs asks first, then waits for it
   and closes.
 - **GitHub's limit on checks is used up**: GitHub allows 60 checks an hour from one address.
   The message says when to try again. Set `GITHUB_TOKEN` (any token, no scopes needed) and the

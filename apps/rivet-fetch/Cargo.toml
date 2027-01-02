@@ -22,7 +22,7 @@ libc = "0.2.191"
 # The screens' current modes, which only the compositor knows.
 wayland-client = "0.31"
 
-# What the rivet command knows about this app (docs/cli.md).
+# What the rivet-build command knows about this app (docs/cli.md).
 [package.metadata.rivet]
 id = "fetch"
 name = "Rivet Fetch"
@@ -37,7 +37,7 @@ i18n = true
 screenshots = "app-screenshots"
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run
-# rivet copy sync (docs/copy.md).
+# rivet-build copy sync (docs/copy.md).
 [package.metadata.rivet.copy]
 headline = "Fetch them deets."
 line = "Your OS, kernel, uptime, packages, shell, CPU, GPU and memory in the terminal, beside Rivet the mascot, in your desktop's accent."

@@ -27,7 +27,7 @@ eframe = { version = "0.37.0", default-features = false, features = ["accesskit"
 # Reading the clipboard for Ctrl+Shift+V (the same one egui uses).
 arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
 
-# What the rivet command knows about this app (docs/cli.md).
+# What the rivet-build command knows about this app (docs/cli.md).
 [package.metadata.rivet]
 id = "terminal"
 name = "Rivet Terminal"
@@ -43,7 +43,7 @@ system-deps = ["xkbcommon"]
 keys-exceptions = ["new_tab", "close_tab", "quit", "next_pane", "previous_pane", "select_all", "find", "zoom_in", "zoom_out", "zoom_reset", "keyboard_shortcuts", "menu_bar", "full_screen"]
 
 # Its public words. Every summary, lead and listing is made from these: edit here, then run
-# rivet copy sync (docs/copy.md).
+# rivet-build copy sync (docs/copy.md).
 [package.metadata.rivet.copy]
 headline = "Panefully easy. Terminally addicting."
 line = "Tabs and split panes in six layouts. Drag a pane or a tab to another window and what's running keeps running. In your desktop's colors, or any of Rivet Edit's themes."

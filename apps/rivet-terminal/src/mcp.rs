@@ -6,7 +6,8 @@
 //! The terminals live in the Rivet Terminal that is running, so every tool asks it over its own
 //! socket (`crate::instance`), the one a later launch hands its window to. A command is typed
 //! into a new tab of the person's own shell, where they see it run; it can do anything they
-//! can, so it always asks first.
+//! can, so it always asks first. Reading a terminal asks too, unless the person turned that off:
+//! it can show passwords and keys.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -17,7 +18,7 @@ use serde_json::{Value, json};
 
 use crate::instance::{self, SessionInfo};
 
-const INSTRUCTIONS: &str = "Tools for Rivet Terminal, a terminal with tabs and split panes. list_sessions has the terminals open now, each with a number; read_output gives the last lines one of them shows, with what scrolled off above. run_command opens a new tab in the person's shell and types a command there, where they watch it run: it always asks them first, and it answers as soon as the command is started, with the new terminal's number, so read its output with read_output afterwards.";
+const INSTRUCTIONS: &str = "Tools for Rivet Terminal, a terminal with tabs and split panes. list_sessions has the terminals open now, each with a number; read_output gives the last lines one of them shows, with what scrolled off above; it asks the person first, since a terminal can show passwords and keys. run_command opens a new tab in the person's shell and types a command there, where they watch it run: it always asks them first, and it answers as soon as the command is started, with the new terminal's number, so read its output with read_output afterwards.";
 
 /// The most lines read_output gives, and how many unless said.
 const MOST_LINES: u64 = 2000;
@@ -26,17 +27,17 @@ const USUAL_LINES: u64 = 200;
 /// The tools, as Preferences lists them and the tool server serves them.
 pub fn tools() -> Vec<Tool> {
     vec![
-        Tool::reads("list_sessions", "List open terminals", "The terminals open in Rivet Terminal: each one's number, window and tab, its folder and what is running in it.", json!({ "type": "object", "properties": {}, "additionalProperties": false })),
-        Tool::reads(
+        Tool::reads("list_sessions", "List open terminals", "See the terminals open in Rivet Terminal, with each one's number, window, tab, folder and what is running in it.", json!({ "type": "object", "properties": {}, "additionalProperties": false })),
+        Tool::reads_private(
             "read_output",
             "Read a terminal's output",
-            "The last lines a terminal shows, with what has scrolled off above them. Up to 2,000 lines.",
+            "Read the last lines of a terminal, including what has scrolled out of view. Up to 2,000 lines.",
             json!({ "type": "object", "properties": { "session": { "type": "integer", "description": "The terminal's number, from list_sessions or run_command." }, "lines": { "type": "integer", "minimum": 1, "maximum": MOST_LINES, "description": "How many lines, counted from the end. 200 unless said." } }, "required": ["session"], "additionalProperties": false }),
         ),
         Tool::destroys(
             "run_command",
             "Run a command in a new tab",
-            "Open a new tab in Rivet Terminal and run a command in the person's shell there, where they see it.",
+            "Open a new tab in Rivet Terminal and run a command there in the person's shell, where they can see it.",
             json!({ "type": "object", "properties": { "command": { "type": "string", "description": "The command, on one line, as it would be typed." }, "folder": { "type": "string", "description": "The folder to run it in, as an absolute path. The home folder unless said." } }, "required": ["command"], "additionalProperties": false }),
         )
         .open_world(),
@@ -163,7 +164,7 @@ mod tests {
     fn lists_its_tools_with_their_effects() {
         let listed = app().with_switches(rivet_tools::Switches::default()).list();
         let effects: Vec<(&str, Effect)> = listed.iter().map(|t| (t["name"].as_str().unwrap(), Effect::of(t))).collect();
-        assert_eq!(effects, [("terminal_list_sessions", Effect::Reads), ("terminal_read_output", Effect::Reads), ("terminal_run_command", Effect::Destroys)]);
+        assert_eq!(effects, [("terminal_list_sessions", Effect::Reads), ("terminal_read_output", Effect::ReadsPrivate), ("terminal_run_command", Effect::Destroys)]);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 # Components
 
 Every part a Rivetsoft app shares, as the shared crates draw it, in light and dark. Each section has
-the call that draws it, when to use it, and the `rivet check` rule that finds an app drawing its own
+the call that draws it, when to use it, and the `rivet-build check` rule that finds an app drawing its own
 version instead. If a part you need is here, use its call; if it's missing, add it to the crate
 rather than to one app ([AGENTS.md](../AGENTS.md#1-code-through-the-crates)).
 
@@ -9,8 +9,8 @@ The pictures are drawn by the crates themselves through rivet_kit's software ren
 scheme, so they change when the crates do. Remake them after changing a shared part:
 
 ```sh
-rivet doc-pictures                  # every picture, light, dark and Retro
-rivet doc-pictures --only toolbar   # one of them
+rivet-build doc-pictures                  # every picture, light, dark and Retro
+rivet-build doc-pictures --only toolbar   # one of them
 ```
 
 (`utilities/rivet-dev doc-pictures` is the same command by its old name.) The program is

@@ -649,12 +649,12 @@ cert-trust-new = 新しい証明書を信頼
 
 prefs-tools-about = AI アシスタントが使えるものと、確認するタイミング
 tool-list_connections = 保存済みの接続を一覧
-tool-list_connections-about = Rivet FTPに保存されたサーバー。それぞれの名前、アドレス、種類、フォルダー。
+tool-list_connections-about = Rivet FTP に保存したサーバーを、名前、アドレス、種類、フォルダーとともに表示します。
 tool-list_folder = サーバー上のフォルダーを一覧
-tool-list_folder-about = 保存済みサーバーのフォルダー内のファイルとフォルダー。サイズと日付付き。
+tool-list_folder-about = 保存したサーバーのフォルダーの中身を、サイズと日付とともに表示します。
 tool-download = サーバーからダウンロード
 tool-download-about = 保存済みサーバーからこのコンピューターへファイルやフォルダーをコピーします。
 tool-upload = サーバーへアップロード
 tool-upload-about = このコンピューターから保存済みサーバーへファイルやフォルダーをコピーします。ほかの人に見える場合があります。
-tool-open_connection = Rivet FTPで接続を開く
-tool-open_connection-about = 保存済みの接続でRivet FTPのウィンドウを開き、ユーザーが使えるようにします。
+tool-open_connection = 接続を開く
+tool-open_connection-about = 保存した接続を Rivet FTP のウィンドウで開き、ユーザーが使えるようにします。

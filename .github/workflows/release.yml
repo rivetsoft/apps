@@ -1,10 +1,11 @@
 name: Release
 
 # Builds an app's downloads on GitHub and makes a draft release of them, when its tag is pushed
-# (rivet release ship APP). A person checks the draft and publishes it with
-# rivet release live APP. Rivet Manager and the website ignore drafts until then.
+# (rivet-build release ship APP). A person checks the draft and publishes it with
+# rivet-build release live APP. Rivet Manager and the website ignore drafts until then.
 # A rivet-welcome-v tag is Rivet Manager's release under its old name, made with Rivet Manager's
-# own (utilities/lib/release-app.sh), so it builds nothing here.
+# own (utilities/lib/release-app.sh), so it builds nothing here. The same goes for rivet-cli-v
+# (Rivet Build's old name) and rivetctl-v (Rivet Manager TUI's, which no pattern below matches).
 # How a release goes, step by step: docs/releasing.md.
 #
 # Run by hand (Actions → Release → Run workflow) with an app name, it builds that app's downloads
@@ -20,8 +21,7 @@ name: Release
 
 on:
   push:
-    # rivetctl is its own name everywhere, so its tags have no "rivet-" in front.
-    tags: ["v[0-9]*", "rivet-*-v[0-9]*", "rivetctl-v[0-9]*", "softcore-v[0-9]*"]
+    tags: ["v[0-9]*", "rivet-*-v[0-9]*", "softcore-v[0-9]*"]
   pull_request:
     paths:
       - .github/workflows/release.yml
@@ -34,7 +34,7 @@ on:
   workflow_dispatch:
     inputs:
       app:
-        description: "The app to build (files, notes, edit, terminal, ftp, snip, shell, softcore, vice, calendar, color, fetch, longshot, reader, cinema, greeter, mail, rivetctl, cli, manager)"
+        description: "The app to build (files, notes, edit, terminal, ftp, snip, shell, softcore, vice, calendar, color, fetch, longshot, reader, cinema, greeter, mail, tui, build, manager)"
         required: false
         default: ""
       backfill:
@@ -53,7 +53,7 @@ concurrency:
 jobs:
   release:
     name: Build and draft the release
-    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'softcore-v') && !startsWith(github.ref_name, 'rivet-welcome-v')) || (github.event_name == 'workflow_dispatch' && inputs.backfill == '' && inputs.app != '' && inputs.app != 'softcore')
+    if: (github.event_name == 'push' && !startsWith(github.ref_name, 'softcore-v') && !startsWith(github.ref_name, 'rivet-welcome-v') && !startsWith(github.ref_name, 'rivet-cli-v')) || (github.event_name == 'workflow_dispatch' && inputs.backfill == '' && inputs.app != '' && inputs.app != 'softcore')
     # The same system the portable builds are checked on in ci.yml (glibc 2.35).
     runs-on: ubuntu-22.04
     timeout-minutes: 90
@@ -120,13 +120,13 @@ jobs:
           echo "version=$(app_version)" >> "$GITHUB_OUTPUT"
           echo "system=$SYSTEM" >> "$GITHUB_OUTPUT"
 
-      # The rivet command (apps/rivet-cli; docs/cli.md), which runs the steps below.
-      - name: Install the rivet command
+      # The rivet-build command (apps/rivet-build; docs/cli.md), which runs the steps below.
+      - name: Install the rivet-build command
         run: |
-          cargo install --locked --debug --path apps/rivet-cli --root "$RUNNER_TEMP/rivet-cli"
-          echo "$RUNNER_TEMP/rivet-cli/bin" >> "$GITHUB_PATH"
+          cargo install --locked --debug --path apps/rivet-build --root "$RUNNER_TEMP/rivet-build"
+          echo "$RUNNER_TEMP/rivet-build/bin" >> "$GITHUB_PATH"
 
-      # The archive and the AppImage, exactly as rivet release build builds them on a
+      # The archive and the AppImage, exactly as rivet-build release build builds them on a
       # computer (release.sh tags only when the tag isn't there, so the pushed tag is kept).
       - name: Build the downloads
         env:
@@ -135,7 +135,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          rivet release build ${{ steps.app.outputs.id }}
+          rivet-build release build ${{ steps.app.outputs.id }}
 
       # What Rivet Manager will do with them: check the sums, unpack, install, ask the version.
       - name: Check the downloads
@@ -169,7 +169,7 @@ jobs:
 
       - name: Make the draft release
         if: github.event_name == 'push'
-        run: rivet release build ${{ steps.app.outputs.id }} --draft
+        run: rivet-build release build ${{ steps.app.outputs.id }} --draft
 
       - name: Keep the downloads with the run
         uses: actions/upload-artifact@v4
@@ -422,14 +422,14 @@ jobs:
           grep -q "^## $version\$" "$APP/CHANGELOG.md" || { echo "::error::$APP/CHANGELOG.md has no section for $version"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      # The rivet command (apps/rivet-cli; docs/cli.md), which runs the steps below.
-      - name: Install the rivet command
+      # The rivet-build command (apps/rivet-build; docs/cli.md), which runs the steps below.
+      - name: Install the rivet-build command
         run: |
-          cargo install --locked --debug --path apps/rivet-cli --root "$RUNNER_TEMP/rivet-cli"
-          echo "$RUNNER_TEMP/rivet-cli/bin" >> "$GITHUB_PATH"
+          cargo install --locked --debug --path apps/rivet-build --root "$RUNNER_TEMP/rivet-build"
+          echo "$RUNNER_TEMP/rivet-build/bin" >> "$GITHUB_PATH"
 
       - name: Build the download
-        run: rivet release build softcore
+        run: rivet-build release build softcore
 
       # What a person will do with it: check the sum, unpack, install for everyone, ask the
       # version, then take it away again.
@@ -453,7 +453,7 @@ jobs:
 
       - name: Make the draft release
         if: github.event_name == 'push'
-        run: rivet release build softcore --draft
+        run: rivet-build release build softcore --draft
 
       - name: Keep the download with the run
         uses: actions/upload-artifact@v4

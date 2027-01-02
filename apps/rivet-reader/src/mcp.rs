@@ -30,29 +30,29 @@ fn doc_arg() -> Value {
 /// The tools, as Preferences lists them and the tool server serves them.
 pub fn tools() -> Vec<Tool> {
     vec![
-        Tool::reads("read_document", "Read about a document", "How many pages a document has, its title and author, and its outline with the page each heading is on.", json!({ "type": "object", "properties": { "path": doc_arg() }, "required": ["path"], "additionalProperties": false })),
+        Tool::reads("read_document", "Read about a document", "See how many pages a document has, its title and author, and its outline with page numbers.", json!({ "type": "object", "properties": { "path": doc_arg() }, "required": ["path"], "additionalProperties": false })),
         Tool::reads(
             "read_pages",
             "Read pages as text",
-            "The text of a PDF's pages, as copying it from the window gives it. Up to 50 pages at a time.",
+            "Get the text of a PDF's pages, the same text that copying from the window gives. Up to 50 pages at a time.",
             json!({ "type": "object", "properties": { "path": doc_arg(), "first": { "type": "integer", "minimum": 1, "description": "The first page to read. 1 unless said." }, "last": { "type": "integer", "minimum": 1, "description": "The last page to read. The same as first unless said." } }, "required": ["path"], "additionalProperties": false }),
         ),
         Tool::reads(
             "search_document",
             "Search a document",
-            "Find words in a PDF: each place they are, with its page and the words around it. Case is ignored unless asked for.",
+            "Find words in a PDF, with the page and the surrounding words for each match. Case is ignored unless asked for.",
             json!({ "type": "object", "properties": { "path": doc_arg(), "words": { "type": "string", "description": "The words to find, as a phrase." }, "match_case": { "type": "boolean" } }, "required": ["path", "words"], "additionalProperties": false }),
         ),
         Tool::reads(
             "list_recent",
             "List recent documents",
-            "The documents opened lately, the latest first, with the page each was left at.",
+            "See the documents opened lately, latest first, and the page each was left at.",
             json!({ "type": "object", "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "How many. 20 unless said." } }, "additionalProperties": false }),
         ),
         Tool::changes(
             "open_document",
-            "Open a document in Rivet Reader",
-            "Show a document to the person in a Rivet Reader window, on a page if one is given, else where they left it.",
+            "Open a document",
+            "Show a document in a Rivet Reader window, on a given page or where the person left it.",
             json!({ "type": "object", "properties": { "path": doc_arg(), "page": { "type": "integer", "minimum": 1, "description": "The page to open on." } }, "required": ["path"], "additionalProperties": false }),
         )
         .idempotent()

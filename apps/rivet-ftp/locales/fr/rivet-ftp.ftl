@@ -704,12 +704,12 @@ cert-trust-new = Faire confiance au nouveau
 
 prefs-tools-about = Ce que les assistants IA peuvent utiliser, et quand ils demandent
 tool-list_connections = Lister les connexions enregistrées
-tool-list_connections-about = Les serveurs enregistrés dans Rivet FTP : nom, adresse, type et dossiers de chacun.
+tool-list_connections-about = Voir les serveurs enregistrés dans Rivet FTP, avec le nom, l’adresse, le type et les dossiers de chacun.
 tool-list_folder = Lister un dossier sur un serveur
-tool-list_folder-about = Les fichiers et dossiers d’un dossier sur un serveur enregistré, avec tailles et dates.
+tool-list_folder-about = Voir ce que contient un dossier d’un serveur enregistré, avec les tailles et les dates.
 tool-download = Télécharger depuis un serveur
 tool-download-about = Copie un fichier ou un dossier d’un serveur enregistré vers cet ordinateur.
 tool-upload = Envoyer vers un serveur
 tool-upload-about = Copie des fichiers ou dossiers de cet ordinateur vers un serveur enregistré, où d’autres peuvent les voir.
-tool-open_connection = Ouvrir une connexion dans Rivet FTP
-tool-open_connection-about = Ouvre la fenêtre de Rivet FTP sur une connexion enregistrée, pour que la personne l’utilise.
+tool-open_connection = Ouvrir une connexion
+tool-open_connection-about = Ouvrir une connexion enregistrée dans la fenêtre de Rivet FTP, pour que la personne s’en serve.

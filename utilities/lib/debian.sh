@@ -76,10 +76,10 @@ deb_app_meta() {
             DDEPS="hicolor-icon-theme fontconfig libegl1 libegl-mesa0 libgl1-mesa-dri"
             DSUGS="rivet-shell pipewire xdg-desktop-portal rivet-files" ;;
         fetch) DDEPS="hicolor-icon-theme" SECTION=utils ;;
-        rivetctl)
+        tui)
             DDEPS="hicolor-icon-theme curl tar coreutils"
             DSUGS="git rustc cargo" SECTION=admin ;;
-        cli)
+        build)
             DDEPS="hicolor-icon-theme git"
             DSUGS="rustc cargo curl squashfs-tools gh" SECTION=devel ;;
         *) echo "No Debian package details for $TITLE in utilities/lib/debian.sh." >&2; return 1 ;;
@@ -164,6 +164,13 @@ write_debian() {
         echo "Depends: $(commas '${shlibs:Depends}' '${misc:Depends}' $DDEPS)"
         [ -z "$DRECS" ] || echo "Recommends: $(commas $DRECS)"
         [ -z "$DSUGS" ] || echo "Suggests: $(commas $DSUGS)"
+        # A package under the name it had before a rename (fedora.sh's OBSOLETES): this one
+        # takes its place on an upgrade.
+        if [ -n "$OBSOLETES" ]; then
+            echo "Provides: $(commas $OBSOLETES)"
+            echo "Replaces: $(commas $OBSOLETES)"
+            echo "Breaks: $(commas $OBSOLETES)"
+        fi
         echo "Description: $DESC"
         printf '%s\n' "$desc"
         for p in $subs; do
@@ -384,11 +391,12 @@ check_deb_desktop() {
     for a in $ALL_APPS; do
         (app_select "$a" && [ -z "$HOLD" ] && case "$APP_ID" in icons | cursors) false ;; esac) || continue
         app_select "$a"
-        printf '%s\n' "$have" | grep -qx "$DIST_NAME" || { echo "$ctl doesn't depend on $DIST_NAME, a released app." >&2; bad=1; }
-        [ -f "$DOUT/$DIST_NAME/control" ] || { echo "No $DOUT/$DIST_NAME: run utilities/rivet-dev deb-source $APP_ID." >&2; bad=1; continue; }
-        st=$(sed -n 's/^%global tag //p' "packaging/fedora/$DIST_NAME/$DIST_NAME.spec" 2>/dev/null)
-        dt=$(sed -n '3s/^  \* \([^ ]*\) .*/\1/p' "$DOUT/$DIST_NAME/changelog")
-        [ "$st" = "$dt" ] || { echo "$DOUT/$DIST_NAME builds $dt and its Fedora spec $st: run utilities/rivet-dev deb-source $APP_ID." >&2; bad=1; }
+        name=$(package_name "$DOUT")
+        printf '%s\n' "$have" | grep -qx "$name" || { echo "$ctl doesn't depend on $name, a released app." >&2; bad=1; }
+        [ -f "$DOUT/$name/control" ] || { echo "No $DOUT/$name: run utilities/rivet-dev deb-source $APP_ID." >&2; bad=1; continue; }
+        st=$(sed -n 's/^%global tag //p' "packaging/fedora/$name/$name.spec" 2>/dev/null)
+        dt=$(sed -n '3s/^  \* \([^ ]*\) .*/\1/p' "$DOUT/$name/changelog")
+        [ "$st" = "$dt" ] || { echo "$DOUT/$name builds $dt and its Fedora spec $st: run utilities/rivet-dev deb-source $APP_ID." >&2; bad=1; }
     done
     for pk in $have; do
         is_app "$pk" || continue

@@ -180,8 +180,8 @@ about-emulation = 终端模拟由 alacritty_terminal（Apache-2.0）提供。
 
 prefs-tools-about = AI 助手可以使用什么，以及何时询问
 tool-list_sessions = 列出打开的终端
-tool-list_sessions-about = Rivet Terminal 中打开的终端：各自的编号、窗口和标签页、所在文件夹以及正在运行的程序。
+tool-list_sessions-about = 查看 Rivet Terminal 中打开的终端，包括每个终端的编号、窗口、标签页、文件夹和正在运行的内容。
 tool-read_output = 读取终端输出
-tool-read_output-about = 终端显示的最后几行，以及已滚动到上方的内容。
+tool-read_output-about = 读取终端的最后几行，包括已滚出视野的内容。
 tool-run_command = 在新标签页中运行命令
 tool-run_command-about = 在 Rivet Terminal 中打开新标签页，并在用户的 shell 中运行命令，用户可以看到。

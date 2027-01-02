@@ -31,25 +31,25 @@ pub fn tools() -> Vec<Tool> {
         Tool::reads(
             "list_pictures",
             "List a folder's pictures",
-            "The pictures in a folder, in the order the viewer steps through them, each with its size and when it was changed.",
+            "See the pictures in a folder, in the order Rivet Long Shot steps through them, with each one's size and when it was changed.",
             json!({ "type": "object", "properties": { "folder": path_arg("The folder's absolute path."), "sort": { "type": "string", "enum": ["name", "size", "type", "modified"], "description": "By name unless said." }, "descending": { "type": "boolean" }, "limit": { "type": "integer", "minimum": 1, "maximum": MOST, "description": "How many. 100 unless said." } }, "required": ["folder"], "additionalProperties": false }),
         ),
         Tool::reads(
             "read_details",
             "Read a picture's details",
-            "A picture's size in pixels, format, colors, frames and what the camera wrote down: when, the camera, the lens, the exposure and the place.",
+            "See a picture's size in pixels, format, colors and frames, and what the camera saved: the date, camera, lens, exposure and place.",
             json!({ "type": "object", "properties": { "path": path_arg("The picture's absolute path.") }, "required": ["path"], "additionalProperties": false }),
         ),
         Tool::changes(
             "turn_picture",
             "Turn or flip a picture",
-            "Turn a picture a quarter turn, upside down, or flip it, and save it that way in its file. Every pixel is kept, and turning it back undoes it.",
+            "Turn a picture a quarter turn or upside down, or flip it, and save the change in its file. Every pixel is kept, and turning it back undoes it.",
             json!({ "type": "object", "properties": { "path": path_arg("The picture's absolute path."), "turn": { "type": "string", "enum": ["right", "left", "upside_down", "flip_across", "flip_down"], "description": "right and left are quarter turns; flip_across swaps left and right; flip_down swaps top and bottom." } }, "required": ["path", "turn"], "additionalProperties": false }),
         ),
         Tool::changes(
             "open_picture",
-            "Open a picture in Rivet Long Shot",
-            "Show a picture to the person in a Rivet Long Shot window, with the rest of its folder to step through.",
+            "Open a picture",
+            "Show a picture in a Rivet Long Shot window, with the rest of its folder to step through.",
             json!({ "type": "object", "properties": { "path": path_arg("The picture's absolute path."), "slideshow": { "type": "boolean", "description": "Start a slideshow of the folder from this picture." } }, "required": ["path"], "additionalProperties": false }),
         )
         .idempotent()
