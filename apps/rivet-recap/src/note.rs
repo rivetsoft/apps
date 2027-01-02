@@ -286,8 +286,8 @@ pub fn summarize(base: &str, key: &str, model: &str, transcript: &str, notes: &s
         "temperature": 0.2,
     });
     let url = format!("{base}/chat/completions");
-    let tmp = std::env::temp_dir().join(format!("rivet-recap-summary-{}.json", std::process::id()));
-    std::fs::write(&tmp, body.to_string()).map_err(|e| e.to_string())?;
+    let scratch = rivet_xdg::private::Dir::new("rivet-recap").map_err(|e| e.to_string())?;
+    let tmp = scratch.write("summary.json", body.to_string()).map_err(|e| e.to_string())?;
     let mut cfg = format!("url = {}\nheader = \"Content-Type: application/json\"\n", quoted(&url));
     if !key.is_empty() {
         cfg.push_str(&format!("header = {}\n", quoted(&format!("Authorization: Bearer {key}"))));
@@ -299,7 +299,7 @@ pub fn summarize(base: &str, key: &str, model: &str, transcript: &str, notes: &s
         child.stdin.take().ok_or("no stdin")?.write_all(cfg.as_bytes()).map_err(|e| e.to_string())?;
     }
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    let _ = std::fs::remove_file(&tmp);
+    drop(scratch);
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).trim().trim_start_matches("curl: ").to_string());
     }

@@ -362,15 +362,13 @@ fn outside(path: &Path, ext: &str, max_side: u32) -> Result<Picture, String> {
         "jxl" => "JPEG XL",
         _ => "HEIC",
     };
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let tmp = std::env::temp_dir().join(format!("rivet-picture-{}-{stamp}.png", std::process::id()));
     let to_file = |tool: PathBuf| -> Option<Vec<u8>> {
+        let scratch = rivet_xdg::private::Dir::new("rivet-picture").ok()?;
+        let tmp = scratch.path().join("picture.png");
         let mut c = Command::new(tool);
         c.arg(path).arg(&tmp);
         let ok = crate::preview::output_within(c, OUTSIDE_TIME, 1 << 20).is_some();
-        let png = if ok { std::fs::read(&tmp).ok() } else { None };
-        let _ = std::fs::remove_file(&tmp);
-        png
+        if ok { std::fs::read(&tmp).ok() } else { None }
     };
     let piped = |c: Command| -> Option<Vec<u8>> { crate::preview::output_within(c, OUTSIDE_TIME, OUTSIDE_BYTES).filter(|png| !png.is_empty()) };
     let mut png: Option<Vec<u8>> = None;

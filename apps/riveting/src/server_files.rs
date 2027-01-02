@@ -197,16 +197,25 @@ impl App {
     }
 
     /// Opens a file in a server Rivet's computer, or asks where to save a copy of it: it's
-    /// fetched to a folder under the temporary folder first.
+    /// fetched to a folder under `files_view::scratch` first.
     fn server_file(&mut self, rivet: &str, file: &str, save: bool) {
         let Some(server) = self.cloud.server.clone() else { return };
         if self.checking {
             return;
         }
         let (tx, ctx, rivet, file) = (self.picked_tx.clone(), self.ctx.clone(), rivet.to_string(), file.to_string());
-        let to: PathBuf = std::env::temp_dir().join(format!("riveting-computer-{}", std::process::id())).join(format!("server-{rivet}")).join(&file);
+        let inside = !file.is_empty() && !file.starts_with('/') && !file.split('/').any(|p| p == ".." || p.is_empty());
+        let to = if inside { crate::files_view::scratch().map(|d| d.join("computer").join(format!("server-{rivet}")).join(&file)) } else { Err("That isn't a file in its home folder.".to_string()) };
         std::thread::spawn(move || {
             let name = file.rsplit('/').next().unwrap_or(&file).to_string();
+            let to = match to {
+                Ok(to) => to,
+                Err(e) => {
+                    let _ = tx.send(Picked::Saved(Some(format!("{name} couldn't be copied out of the computer. {e}"))));
+                    ctx.request_repaint();
+                    return;
+                }
+            };
             let result = match fetch(&server, &rivet, &file, &to) {
                 Ok(()) if save => {
                     let _ = tx.send(Picked::Fetched(to));
