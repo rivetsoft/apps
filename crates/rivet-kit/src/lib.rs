@@ -9,7 +9,7 @@ pub mod gui_libs;
 pub mod headless;
 pub mod motion;
 pub mod scale;
-/// The software renderer, which lives in snapset (crates/snapset, from rivetsoft/snapset).
+/// The software renderer, which lives in snapset (rivetsoft/snapset).
 pub use snapset::soft;
 pub mod wldrop;
 

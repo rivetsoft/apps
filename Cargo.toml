@@ -30,6 +30,11 @@ resolver = "3"
 members = ["crates/*", "apps/*", "apps/softcore/crates/*", "utilities/gallery"]
 default-members = ["apps/rivet-files"]
 
+[workspace.dependencies]
+# The software renderer and picture checks, a repository of its own: one commit for every crate
+# that uses it.
+snapset = { git = "https://github.com/rivetsoft/snapset", rev = "6570962aab6b8eda522d48c59b4c830a82822bb5", default-features = false }
+
 # Debug builds run close to release speed and still rebuild as fast: our own crates at
 # opt-level 1 (keeping debug assertions and debuginfo), dependencies at 2, compiled once and
 # cached. Debuginfo stays in the object files (unpacked), so linking after an edit is quick.
@@ -44,7 +49,7 @@ opt-level = 2
 debug = "line-tables-only"
 codegen-units = 4
 
-# The software renderer (screenshots, Rivet Shell; crates/snapset) is slow unoptimised, even in debug builds.
+# The software renderer (screenshots, Rivet Shell; rivetsoft/snapset) is slow unoptimised, even in debug builds.
 [profile.dev.package.rivet-kit]
 opt-level = 3
 

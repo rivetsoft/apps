@@ -23,5 +23,5 @@ rivet-menu = { path = "../rivet-menu" }
 # The app's words, registered before anything is shown.
 rivet-i18n = { path = "../rivet-i18n" }
 # Holding a window to its picture (`test`).
-snapset = { path = "../snapset", default-features = false }
+snapset = { workspace = true }
 eframe = { version = "0.37.0", default-features = false }
