@@ -1,7 +1,8 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild shell from utilities/lib/arch.sh: change it there.
-pkgname=rivet-shell
-pkgver=0.8.0
+pkgbase=rivet-shell
+pkgname=('rivet-shell' 'rivet-icons')
+pkgver=0.15.1
 pkgrel=1
 pkgdesc='A panel, dock, launcher, widgets and wallpaper for Wayland desktops'
 arch=('x86_64' 'aarch64')
@@ -11,10 +12,10 @@ depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libx
 makedepends=('cargo')
 optdepends=('matugen: desktop colors from the wallpaper' 'wl-clipboard: copy from the launcher and notifications' 'playerctl: music controls' 'networkmanager: Wi-Fi in quick settings' 'bluez-utils: Bluetooth in quick settings' 'power-profiles-daemon: power modes in quick settings' 'polkit: password prompts for apps that need administrator rights')
 options=('!lto')
-_tag=rivet-shell-v0.8.0
-_dir=apps-rivet-shell-v0.8.0
-source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('2c1f9c360e803efaa6d9dad8074078ba39004ecbafcab915e9903d07b23cc9d6')
+_tag=rivet-shell-v0.15.1
+_dir=apps-rivet-shell-v0.15.1
+source=("$pkgbase-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
+sha256sums=('a5abc110a54f26da4d2a9cfeaf61e265b8b6a7520461aaa42e87588701867644')
 
 prepare() {
   cd "$_dir"
@@ -30,10 +31,10 @@ build() {
   export RUSTUP_TOOLCHAIN=stable
   # arch-repo shares one target folder between the packages; on its own, each builds in its own.
   export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}"
-  cargo build --frozen --release -p rivet-shell
+  cargo build --frozen --release -p rivet-shell -p rivet-icons
 }
 
-package() {
+package_rivet-shell() {
   cd "$_dir"
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-shell" "$pkgdir/usr/bin/rivet-shell"
   install -Dm644 apps/rivet-shell/data/rivet-shell-settings.desktop -t "$pkgdir/usr/share/applications"
@@ -42,6 +43,20 @@ package() {
   install -Dm644 "$icon" "$pkgdir/usr/share/icons/hicolor/scalable/apps/rivet-shell.svg"
   mkdir -p "$pkgdir/usr/share/rivet-shell/plugins"
   cp -a apps/rivet-shell/data/plugins/. "$pkgdir/usr/share/rivet-shell/plugins/"
+  if [ -f apps/rivet-shell/data/rivet-shell.portal ]; then
+    install -Dm644 apps/rivet-shell/data/rivet-shell.portal -t "$pkgdir/usr/share/xdg-desktop-portal/portals"
+    install -Dm644 apps/rivet-shell/data/org.freedesktop.impl.portal.desktop.rivetshell.service -t "$pkgdir/usr/share/dbus-1/services"
+  fi
   install -Dm644 apps/rivet-shell/README.md apps/rivet-shell/CHANGELOG.md -t "$pkgdir/usr/share/doc/$pkgname"
+  install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
+}
+
+package_rivet-icons() {
+  pkgdesc="Rivetsoft's dynamic icons: your apps on matching tiles, in your desktop's colors, for any desktop"
+  depends=('gcc-libs' 'glibc')
+  optdepends=()
+  cd "$_dir"
+  install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-icons" "$pkgdir/usr/bin/rivet-icons"
+  install -Dm644 docs/dynamic-icons.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 LICENSE-MIT LICENSE-APACHE -t "$pkgdir/usr/share/licenses/$pkgname"
 }
