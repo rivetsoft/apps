@@ -261,6 +261,8 @@ class Translated(unittest.TestCase):
         self.assertEqual(self.findings('ui.label("…");'), [])
         self.assertEqual(self.findings('ui.label("{n}");'), [])
         self.assertEqual(self.findings('ui.label("PDF"); // check-app: allow'), [])
+        self.assertEqual(self.findings('if ui.button("Esc").clicked() {\n    // check-app: allow (a key name)\n    x();\n}'), [])
+        self.assertTrue(self.findings('ui.label("Open");\n// check-app: allow (a key name)'))
         self.assertEqual(self.findings('const A: Action = Action::new("hello", "Hello", "File", "");', ftl="action-hello = Hello\n"), [])
         self.assertTrue(self.findings('const B: Action = Action::new("other", "Other", "File", "");'))
 
