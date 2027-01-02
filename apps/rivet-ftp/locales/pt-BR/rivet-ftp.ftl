@@ -704,12 +704,12 @@ cert-trust-new = Confiar no novo
 
 prefs-tools-about = O que assistentes de IA podem usar e quando perguntam
 tool-list_connections = Listar conexões salvas
-tool-list_connections-about = Os servidores salvos no Rivet FTP: nome, endereço, tipo e pastas de cada um.
+tool-list_connections-about = Ver os servidores salvos no Rivet FTP, com o nome, o endereço, o tipo e as pastas de cada um.
 tool-list_folder = Listar uma pasta em um servidor
-tool-list_folder-about = Os arquivos e pastas de uma pasta em um servidor salvo, com tamanhos e datas.
+tool-list_folder-about = Ver o que há em uma pasta de um servidor salvo, com tamanhos e datas.
 tool-download = Baixar de um servidor
 tool-download-about = Copia um arquivo ou uma pasta de um servidor salvo para este computador.
 tool-upload = Enviar para um servidor
 tool-upload-about = Copia arquivos ou pastas deste computador para um servidor salvo, onde outros podem vê-los.
-tool-open_connection = Abrir uma conexão no Rivet FTP
-tool-open_connection-about = Abre a janela do Rivet FTP em uma conexão salva, para a pessoa usar.
+tool-open_connection = Abrir uma conexão
+tool-open_connection-about = Abrir uma conexão salva na janela do Rivet FTP para a pessoa usar.

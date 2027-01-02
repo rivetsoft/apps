@@ -856,12 +856,12 @@ cert-trust-new = Trust the New One
 
 prefs-tools-about = What AI assistants can use, and when they ask
 tool-list_connections = List saved connections
-tool-list_connections-about = The servers saved in Rivet FTP: each one's name, address, type and folders.
+tool-list_connections-about = See the servers saved in Rivet FTP, with each one's name, address, type and folders.
 tool-list_folder = List a folder on a server
-tool-list_folder-about = The files and folders in a folder on a saved server, with sizes and dates.
+tool-list_folder-about = See what is in a folder on a saved server, with sizes and dates.
 tool-download = Download from a server
 tool-download-about = Copy a file or a folder from a saved server to this computer.
 tool-upload = Upload to a server
 tool-upload-about = Copy files or folders from this computer to a saved server, where others may see them.
-tool-open_connection = Open a connection in Rivet FTP
-tool-open_connection-about = Open Rivet FTP's window on a saved connection, for the person to use.
+tool-open_connection = Open a connection
+tool-open_connection-about = Open a saved connection in Rivet FTP's window, for the person to use.

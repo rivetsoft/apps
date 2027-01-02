@@ -704,12 +704,12 @@ cert-trust-new = Confiar en el nuevo
 
 prefs-tools-about = Qué pueden usar los asistentes de IA y cuándo preguntan
 tool-list_connections = Listar conexiones guardadas
-tool-list_connections-about = Los servidores guardados en Rivet FTP: nombre, dirección, tipo y carpetas de cada uno.
+tool-list_connections-about = Ver los servidores guardados en Rivet FTP, con el nombre, la dirección, el tipo y las carpetas de cada uno.
 tool-list_folder = Listar una carpeta de un servidor
-tool-list_folder-about = Los archivos y carpetas de una carpeta en un servidor guardado, con tamaños y fechas.
+tool-list_folder-about = Ver lo que hay en una carpeta de un servidor guardado, con tamaños y fechas.
 tool-download = Descargar de un servidor
 tool-download-about = Copia un archivo o una carpeta de un servidor guardado a este equipo.
 tool-upload = Subir a un servidor
 tool-upload-about = Copia archivos o carpetas de este equipo a un servidor guardado, donde otros pueden verlos.
-tool-open_connection = Abrir una conexión en Rivet FTP
-tool-open_connection-about = Abre la ventana de Rivet FTP con una conexión guardada, para que la persona la use.
+tool-open_connection = Abrir una conexión
+tool-open_connection-about = Abrir una conexión guardada en la ventana de Rivet FTP para que la persona la use.

@@ -56,7 +56,7 @@ Changing your password with `passwd` changes the keyring's password too when `/e
 
 ## Rivet Manager and the packages
 
-Apps from these packages are the system's: Rivet Manager and rivetctl list them as installed
+Apps from these packages are the system's: Rivet Manager and rivet-tui list them as installed
 from your system's packages, and leave their updates to dnf. On the Alpha or Edge channel, which
 the packages don't follow, they offer that channel's newer version, installed in your home folder
 in front of the package's. When Rivet Manager's own copy is in front of a package's on the Stable

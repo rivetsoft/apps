@@ -85,7 +85,7 @@ lines_suse() {
 }
 
 # What a key in an app's system-deps needs to build (BR) or to run (R) on Fedora, from
-# rivet doctor's table (apps/rivet-cli/src/doctor.rs). Linked libraries are found by RPM itself.
+# rivet-build doctor's table (apps/rivet-build/src/doctor.rs). Linked libraries are found by RPM itself.
 system_dep() {
     case "$1" in
         xkbcommon) echo "R libxkbcommon libxkbcommon-x11" ;;
@@ -114,7 +114,7 @@ system_dep() {
 app_meta() {
     DESC=$(python3 "$ROOT/utilities/lib/rivet_copy.py" get "$APP_ID" package 2>/dev/null) || DESC=
     LINE=$(python3 "$ROOT/utilities/lib/rivet_copy.py" get "$APP_ID" line 2>/dev/null) || LINE=
-    REQS=$WINDOW_REQS RECS= SUGS= CONFLICTS= PROVIDES= BREQS=
+    REQS=$WINDOW_REQS RECS= SUGS= CONFLICTS= PROVIDES= OBSOLETES= BREQS=
     case "$APP_ID" in
         files)
             SUGS="ffmpeg-free udisks2"
@@ -137,15 +137,19 @@ app_meta() {
             REQS="hicolor-icon-theme fontconfig mesa-libEGL mesa-dri-drivers"
             SUGS="rivet-shell pipewire xwayland-satellite xdg-desktop-portal rivet-files" ;;
         fetch) REQS="hicolor-icon-theme" ;;
-        rivetctl)
+        tui)
             REQS="hicolor-icon-theme curl tar coreutils"
-            SUGS="git-core rust cargo" ;;
-        cli)
+            SUGS="git-core rust cargo"
+            # It was the rivetctl package, which an upgrade swaps for this one.
+            OBSOLETES="rivetctl" ;;
+        build)
             # A tool for developers, with no public words of its own (docs/copy.md).
-            DESC="The rivet command: make, run, check, picture, bundle and release Rivetsoft apps"
+            DESC="The rivet-build command: make, run, check, picture, bundle and release Rivetsoft apps"
             LINE=$DESC
             REQS="hicolor-icon-theme git-core"
-            SUGS="rust cargo curl squashfs-tools gh" ;;
+            SUGS="rust cargo curl squashfs-tools gh"
+            # It was the rivet-cli package, which an upgrade swaps for this one.
+            OBSOLETES="rivet-cli" ;;
         *) echo "No Fedora package details for $TITLE in utilities/lib/fedora.sh." >&2; return 1 ;;
     esac
     case "$APP_ID" in
@@ -253,6 +257,14 @@ mkdir -p %{buildroot}%{_datadir}/rivet-shell/plugins
 cp -a $APP/data/plugins/. %{buildroot}%{_datadir}/rivet-shell/plugins/"
         FILES="$FILES
 %{_datadir}/rivet-shell"
+    fi
+    # The command under the name it had before (rivetctl, rivet), for a transition: a link to
+    # the program, which says its new name when it's run that way.
+    if [ -n "$OLD_BIN" ] && [ "$BIN" != "$OLD_BIN" ]; then
+        INSTALL="$INSTALL
+ln -s $BIN %{buildroot}%{_bindir}/$OLD_BIN"
+        FILES="$FILES
+%{_bindir}/$OLD_BIN"
     fi
     sub= pre= DOCS=
     case "$APP_ID" in
@@ -451,6 +463,11 @@ write_spec() {
         fi
         [ -z "$CONFLICTS" ] || lines Conflicts $CONFLICTS
         [ -z "$PROVIDES" ] || lines Provides $PROVIDES
+        # A package under the name it had before a rename: this one takes its place on an upgrade.
+        for o in $OBSOLETES; do
+            echo "Obsoletes:      $o < %{version}-%{release}"
+            echo "Provides:       $o = %{version}-%{release}"
+        done
         echo
         echo "%description"
         printf '%s\n' "$desc"
@@ -508,7 +525,8 @@ check_desktop() {
         (app_select "$a" && [ -z "$HOLD" ]) || continue
         app_select "$a"
         case "$APP_ID" in icons | cursors) continue ;; esac
-        printf '%s\n' "$have" | grep -qx "$DIST_NAME" || { echo "$spec doesn't require $DIST_NAME, a released app." >&2; bad=1; }
+        name=$(package_name "$OUT")
+        printf '%s\n' "$have" | grep -qx "$name" || { echo "$spec doesn't require $name, a released app." >&2; bad=1; }
     done
     for pk in $have; do
         is_app "$pk" || continue
@@ -517,7 +535,8 @@ check_desktop() {
     for a in $ALL_APPS; do
         (app_select "$a" && [ -z "$HOLD" ] && case "$APP_ID" in icons | cursors) false ;; esac) || continue
         app_select "$a"
-        [ -f "$OUT/$DIST_NAME/$DIST_NAME.spec" ] || { echo "No $OUT/$DIST_NAME/$DIST_NAME.spec: run utilities/rivet-dev fedora-spec $APP_ID." >&2; bad=1; }
+        name=$(package_name "$OUT")
+        [ -f "$OUT/$name/$name.spec" ] || { echo "No $OUT/$name/$name.spec: run utilities/rivet-dev fedora-spec $APP_ID." >&2; bad=1; }
     done
     [ -z "$bad" ]
 }

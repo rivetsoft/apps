@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""rivet copy: Rivet's public words, kept in one place and written everywhere else from it.
+"""rivet-build copy: Rivet's public words, kept in one place and written everywhere else from it.
 
-  rivet copy sync [APP…]       Write every place from the source (below), or only those apps'
-  rivet copy show [APP]        The source, as the export has it
-  rivet copy get APP FIELD     One field (headline, line, short, promo, package), for scripts
-  rivet check-copy [APP…]      Fail when a place drifts from the source, or the words break a rule
+  rivet-build copy sync [APP…]       Write every place from the source (below), or only those apps'
+  rivet-build copy show [APP]        The source, as the export has it
+  rivet-build copy get APP FIELD     One field (headline, line, short, promo, package), for scripts
+  rivet-build check-copy [APP…]      Fail when a place drifts from the source, or the words break a rule
                                (also run by check-app, so CI)
 
 The source: each app's [package.metadata.rivet.copy] in its Cargo.toml (headline, line, short,
@@ -19,7 +19,7 @@ rules). docs/copy.md has the design. What each field becomes:
   all       copy.json, which the site vendors (scripts/copy-sync.mjs there)
 
 The rules check-copy holds the words to, from rivet.toml's [copy]:
-  drift       A place says something other than the source. Run rivet copy sync.
+  drift       A place says something other than the source. Run rivet-build copy sync.
   built-with  "No GTK or Qt", "Rust and egui", "built on Rivet's core" and the like in a lead or
               a badge. Say what the app does for the person; how it's built goes lower down.
   british     A British spelling (colour, grey, centre). Rivet writes American.
@@ -40,13 +40,13 @@ FIELDS = ("headline", "line", "short", "promo")
 LEAD = ("<!-- copy:lead -->", "<!-- /copy:lead -->")
 # Shell's launcher entry is its Settings window, which says what Settings does.
 OWN_COMMENT = {"shell": False}
-# The developer command (rivet-cli) has docs, not public words.
-UNWORDED = {"cli"}
+# The developer command (rivet-build) has docs, not public words.
+UNWORDED = {"build"}
 # Words a --help banner keeps capitalized after the colon.
 PROPER = {"Markdown", "Rivet", "Linux", "PDFs", "SFTP"}
 
 FIX = {
-    "drift": "run rivet copy sync, or change the source in [package.metadata.rivet.copy]",
+    "drift": "run rivet-build copy sync, or change the source in [package.metadata.rivet.copy]",
     "built-with": "lead with what it does for the person; how it's built goes in features or a section of its own",
     "british": "use the American spelling (color, gray, center, behavior)",
     "length": "shorten it; the limits are in rivet.toml's [copy]",
@@ -106,7 +106,7 @@ class Source:
         return None
 
     def app(self, name):
-        return self.find(name) or sys.exit(f"rivet copy: no app {name}")
+        return self.find(name) or sys.exit(f"rivet-build copy: no app {name}")
 
     def worded(self):
         return [a for a in self.apps if a.copy]
@@ -123,7 +123,7 @@ class Source:
         apps = {i: e for _, i, e in sorted(entries)}
         rules = {k: self.rules[k] for k in ("headline-max", "short-max", "built-with", "british", "names") if k in self.rules}
         return {
-            "about": "Rivetsoft's public words, written by rivet copy sync in rivetsoft/apps from each app's [package.metadata.rivet.copy] and rivet.toml's [copy]. Change them there, not here.",
+            "about": "Rivetsoft's public words, written by rivet-build copy sync in rivetsoft/apps from each app's [package.metadata.rivet.copy] and rivet.toml's [copy]. Change them there, not here.",
             "home": pick(self.home),
             "cta": pick(self.cta),
             "apps": apps,
@@ -369,7 +369,7 @@ def check(names=None, write=False):
     src = Source()
     rules = src.rules
     forms = product_forms(src)
-    # An app with no [package.metadata.rivet] has no words to check; rivet check says so.
+    # An app with no [package.metadata.rivet] has no words to check; rivet-build check says so.
     picked = src.apps if not names else [a for a in map(src.find, names) if a]
     findings = []  # (path, line, rule, text, pending)
     every = not names
@@ -417,16 +417,16 @@ def main(argv):
         return 0 if argv else 1
     cmd, rest = argv[0], argv[1:]
     if cmd == "sync":
-        # sync APP…: only those apps' places (and the export), as rivet new does for a new app.
+        # sync APP…: only those apps' places (and the export), as rivet-build new does for a new app.
         src = Source()
         sync_or_check(src, True, {src.app(n).id for n in rest} if rest else None)
         if rest:
             return 0
         left = report(check())
         if left:
-            print(f"rivet copy sync: wrote what it could; {len(left)} findings above need a person.", file=sys.stderr)
+            print(f"rivet-build copy sync: wrote what it could; {len(left)} findings above need a person.", file=sys.stderr)
             return 1
-        print("rivet copy sync: every place matches the source.")
+        print("rivet-build copy sync: every place matches the source.")
         return 0
     if cmd == "check":
         findings = check(rest or None)
@@ -442,17 +442,17 @@ def main(argv):
         return 0
     if cmd == "get":
         if len(rest) != 2:
-            sys.exit("rivet copy get APP FIELD")
+            sys.exit("rivet-build copy get APP FIELD")
         src = Source()
         c = src.home if rest[0] == "home" else (src.app(rest[0]).copy or {})
         if rest[1] == "package" and "short" in c:
             print(package_desc(src.rules, c["short"]))
             return 0
         if rest[1] not in c:
-            sys.exit(f"rivet copy: {rest[0]} has no {rest[1]}")
+            sys.exit(f"rivet-build copy: {rest[0]} has no {rest[1]}")
         print(c[rest[1]])
         return 0
-    sys.exit(f"rivet copy: no command {cmd} (sync, show, get, or check)")
+    sys.exit(f"rivet-build copy: no command {cmd} (sync, show, get, or check)")
 
 
 if __name__ == "__main__":

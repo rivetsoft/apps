@@ -692,12 +692,12 @@ cert-trust-new = Dem neuen vertrauen
 
 prefs-tools-about = Was KI-Assistenten nutzen dürfen und wann sie fragen
 tool-list_connections = Gespeicherte Verbindungen auflisten
-tool-list_connections-about = Die in Rivet FTP gespeicherten Server: Name, Adresse, Typ und Ordner.
+tool-list_connections-about = Die in Rivet FTP gespeicherten Server ansehen, jeweils mit Name, Adresse, Typ und Ordnern.
 tool-list_folder = Ordner auf einem Server auflisten
-tool-list_folder-about = Die Dateien und Ordner in einem Ordner auf einem gespeicherten Server, mit Größe und Datum.
+tool-list_folder-about = Ansehen, was in einem Ordner auf einem gespeicherten Server liegt, mit Größen und Daten.
 tool-download = Von einem Server herunterladen
 tool-download-about = Eine Datei oder einen Ordner von einem gespeicherten Server auf diesen Computer kopieren.
 tool-upload = Auf einen Server hochladen
 tool-upload-about = Dateien oder Ordner von diesem Computer auf einen gespeicherten Server kopieren, wo andere sie sehen können.
-tool-open_connection = Verbindung in Rivet FTP öffnen
-tool-open_connection-about = Das Fenster von Rivet FTP mit einer gespeicherten Verbindung öffnen, damit die Person sie nutzen kann.
+tool-open_connection = Verbindung öffnen
+tool-open_connection-about = Eine gespeicherte Verbindung im Fenster von Rivet FTP öffnen, damit die Person sie nutzen kann.

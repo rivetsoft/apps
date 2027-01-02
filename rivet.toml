@@ -1,4 +1,4 @@
-# Rivet's workspace, for the rivet command (apps/rivet-cli; docs/cli.md). Each app's own
+# Rivet's workspace, for the rivet-build command (apps/rivet-build; docs/cli.md). Each app's own
 # names, channel and tags are in [package.metadata.rivet] in its Cargo.toml; this file holds what
 # only this repository has: where the apps are, and what runs after an app's GitHub release.
 
@@ -11,7 +11,7 @@ utilities = "utilities/rivet-dev"
 # rivet-look's styles, one word a line: a scene with styles = "all" is drawn in each.
 styles = "crates/rivet-look/styles"
 
-# Internal release targets: what happens after `rivet release live` publishes an app's release
+# Internal release targets: what happens after `rivet-build release live` publishes an app's release
 # (or every night, for edge builds). A repository without them ends at its GitHub release. Each
 # is for one platform (platform = "linux" when not said) and only reaches apps released on it.
 
@@ -19,12 +19,12 @@ styles = "crates/rivet-look/styles"
 name = "website"
 after = "publish"
 what = "rebuilds rivetsoft.org, whose pages and download buttons read the releases"
-by = "rivet release live (deploy.yml in rivetsoft/rivetsoft.github.io), and every hour"
+by = "rivet-build release live (deploy.yml in rivetsoft/rivetsoft.github.io), and every hour"
 
 [[target]]
 name = "manager"
 after = "publish"
-what = "Rivet Manager and rivetctl offer it on its channel at their next check"
+what = "Rivet Manager and rivet-tui offer it on its channel at their next check"
 by = "the catalog ([catalog] below; docs/catalog.md), published from main by catalog.yml"
 # Rivet Greeter and Rivet Lockbox install for everyone with their own install.sh, which they
 # don't run.
@@ -34,10 +34,10 @@ except = ["greeter", "lockbox"]
 name = "arch"
 after = "publish"
 what = "builds, signs and adds it to the rivet pacman repository"
-by = "the Arch repository workflow; then rivet arch-pkgbuild APP in a pull request"
+by = "the Arch repository workflow; then rivet-build arch-pkgbuild APP in a pull request"
 workflow = "arch.yml"
 # The apps with a PKGBUILD in packaging/arch.
-apps = ["files", "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore", "vice", "calendar", "color", "fetch", "reader", "longshot", "cinema", "greeter", "lockbox", "manager", "rivetctl"]
+apps = ["files", "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore", "vice", "calendar", "color", "fetch", "reader", "longshot", "cinema", "greeter", "lockbox", "manager", "tui"]
 
 [[target]]
 name = "fedora"
@@ -46,16 +46,16 @@ what = "builds it on COPR, the Fedora repository rivetsoft-desktop comes from"
 by = "the Fedora packages workflow, which writes its spec on main and starts the COPR build (docs/fedora.md)"
 workflow = "fedora.yml"
 # The apps with a spec in packaging/fedora.
-apps = ["files", "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore", "vice", "calendar", "color", "fetch", "reader", "longshot", "cinema", "greeter", "lockbox", "manager", "rivetctl", "cli"]
+apps = ["files", "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore", "vice", "calendar", "color", "fetch", "reader", "longshot", "cinema", "greeter", "lockbox", "manager", "tui", "build"]
 
 [[target]]
 name = "obs"
 after = "publish"
 what = "builds it on the openSUSE Build Service for Debian 13, Ubuntu 24.04 and 26.04, and openSUSE Tumbleweed"
-by = "rivet fedora-spec APP and rivet deb-source APP in one pull request; merging it sends it to OBS (docs/obs.md)"
+by = "rivet-build fedora-spec APP and rivet-build deb-source APP in one pull request; merging it sends it to OBS (docs/obs.md)"
 workflow = "obs.yml"
 # The apps with a folder in packaging/debian.
-apps = ["files", "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore", "vice", "calendar", "color", "fetch", "reader", "longshot", "cinema", "greeter", "lockbox", "manager", "rivetctl", "cli"]
+apps = ["files", "notes", "edit", "terminal", "ftp", "snip", "shell", "softcore", "vice", "calendar", "color", "fetch", "reader", "longshot", "cinema", "greeter", "lockbox", "manager", "tui", "build"]
 
 [[target]]
 name = "aur"
@@ -69,12 +69,12 @@ apps = ["files"]
 name = "edge"
 after = "nightly"
 what = "builds main into the app's rolling edge pre-release, for the Edge channel"
-by = "the Edge builds workflow (rivet edge APP on a computer)"
+by = "the Edge builds workflow (rivet-build edge APP on a computer)"
 workflow = "edge.yml"
 except = ["softcore", "greeter", "lockbox"]
 
-# The catalog of apps Rivet Manager and rivetctl fetch, so a new app, a new blurb or icon, or a
-# hold lifted reaches people without a release of either (docs/catalog.md). `rivet catalog`
+# The catalog of apps Rivet Manager and rivet-tui fetch, so a new app, a new blurb or icon, or a
+# hold lifted reaches people without a release of either (docs/catalog.md). `rivet-build catalog`
 # writes the built-in copy from each app's metadata, and catalog.yml publishes it with the icons
 # to the rolling `catalog` release on every push to main.
 [catalog]
@@ -84,15 +84,15 @@ builtin = "crates/rivet-install/catalog.json"
 order = [
   "files", "notes", "edit", "terminal", "ftp", "snip", "color", "vice", "cinema", "calendar",
   "longshot", "reader", "greeter", "lockbox", "mail", "contacts", "bookmarks", "riveting", "recap", "calc",
-  "gauge", "gaugectl", "diskjockey", "fetch", "icons", "cursors", "rivetctl", "cli", "shell", "softcore", "manager",
+  "gauge", "gaugectl", "diskjockey", "fetch", "icons", "cursors", "build", "shell", "softcore", "manager", "tui",
 ]
-# The oldest Rivet Manager and rivetctl that can read it at all. Raise it for a change older
+# The oldest Rivet Manager and rivet-tui that can read it at all. Raise it for a change older
 # ones would get wrong; they keep the catalog they have and ask to be updated.
-# min-client = { manager = "0.13.0", rivetctl = "0.6.0" }
+# min-client = { manager = "0.13.0", tui = "0.6.0" }
 
 # Rivet's public words (docs/copy.md). Each app's headline, line and short summary are in
 # [package.metadata.rivet.copy] in its Cargo.toml; the site's and this README's are here.
-# `rivet copy sync` writes every place they appear from these, and `rivet check-copy` (inside
+# `rivet-build copy sync` writes every place they appear from these, and `rivet-build check-copy` (inside
 # check-app, so CI) fails when one drifts or breaks a rule below. The site's checks read the same
 # rules from the export.
 

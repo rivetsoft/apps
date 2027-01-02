@@ -1,0 +1,1 @@
+- rivetctl is Rivet Manager TUI now (`rivet-tui`), listed right after Rivet Manager, and Rivet CLI is Rivet Build (`rivet-build`), listed under Utilities. An installed rivetctl or Rivet CLI is found under its old name and updates into the new one; `rivetctl` and `rivet` go on running them.

@@ -27,7 +27,8 @@ pub trait Keys<M = ()> {
 pub struct Switches {
     /// AI tools may use the app. On by default.
     pub on: bool,
-    /// A tool that changes something waits for the person's OK. On by default. A tool that
+    /// A tool that changes something, or reads something private, waits for the person's OK. On
+    /// by default. A tool that
     /// destroys something always waits, whatever this says.
     pub ask: bool,
     /// The tools turned off, by their full names (`notes_write_note`).
@@ -155,7 +156,7 @@ impl Switches {
     pub fn needs_ok(&self, effect: Effect) -> bool {
         match effect {
             Effect::Reads => false,
-            Effect::Changes => self.ask,
+            Effect::Changes | Effect::ReadsPrivate => self.ask,
             Effect::Destroys => true,
         }
     }
@@ -191,6 +192,7 @@ mod tests {
         let mut s = Switches::parse(text);
         assert_eq!(s.off, ["notes_search", "notes_tick_todo"]);
         assert!(!s.allows("notes_search") && s.allows("notes_open_note"));
+        assert!(!s.needs_ok(Effect::ReadsPrivate) && Switches::default().needs_ok(Effect::ReadsPrivate));
         assert!(!s.needs_ok(Effect::Changes) && s.needs_ok(Effect::Destroys), "a tool that destroys always asks");
         s.set("notes_search", true);
         s.set("notes_write_note", false);

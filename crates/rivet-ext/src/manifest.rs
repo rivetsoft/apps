@@ -35,7 +35,7 @@
 //! Each contribution is `KIND.ID=APPS|…`: the apps it's for by their ids (`notes`, `edit`,
 //! `files`, comma-separated), then its own fields. One that names no app, or that can't work as
 //! written (a panel with no program to answer it, a template outside the plugin's folder), is
-//! left out, and [Manifest::dropped] says why for `rivet check` and the plugin's author.
+//! left out, and [Manifest::dropped] says why for `rivet-build check` and the plugin's author.
 
 use std::path::{Component, Path, PathBuf};
 

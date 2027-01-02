@@ -15,21 +15,11 @@ else
     SRC="target/release/$BIN_NAME"
 fi
 DEST="${XDG_BIN_HOME:-$HOME/.local/bin}"
-# Rivet Files' program was `rivet` before 0.13.0, and an older Files still runs from there: the
-# rivet command never goes over it, or ahead of it on the PATH.
-if [ "$BIN_NAME" = rivet ]; then
-    for old in "$DEST/rivet" "$(command -v rivet 2>/dev/null || true)"; do
-        if [ -n "$old" ] && [ -x "$old" ] && "$old" --version 2>/dev/null | head -n 1 | grep -q '^Rivet Files '; then
-            echo "$old is Rivet Files from before its program was renamed, so nothing was installed. Update Rivet Files first, then try again." >&2
-            exit 1
-        fi
-    done
-fi
 # Written through to the disk before it gets its name: a filesystem that holds a new file's
 # contents back (XFS) would otherwise leave an empty program under it after a power cut. A sync
 # that can't take one file (not GNU's or busybox's) writes everything through.
 synced() { sync "$1" 2>/dev/null || sync; }
-# Copied beside its place and moved in: a copy that is running (rivetctl updating itself) goes on
+# Copied beside its place and moved in: a copy that is running (rivet-tui updating itself) goes on
 # running, and there is never half a program where it goes.
 mkdir -p "$DEST"
 NEW="$DEST/.$BIN_NAME.rivet-new-$$"
@@ -37,6 +27,22 @@ if ! { cp "$SRC" "$NEW" && chmod 755 "$NEW" && synced "$NEW" && mv -f "$NEW" "$D
     rm -f "$NEW"
     echo "Couldn't put $BIN_NAME in $DEST." >&2
     exit 1
+fi
+# The name the program had before a rename (rivet-tui was `rivetctl`, rivet-build was `rivet`) goes
+# on running it where it was installed under that name: the old program becomes a link to this
+# one, which says its new name when it's run that way. Only a program that says it's the old one
+# is ever replaced, so another `rivet` (Rivet Files' command before 0.13.0) is left as it is, and
+# nothing is made where there was none.
+OLD_BIN=${RIVET_INSTALL_OLD_BIN-@OLD_BIN@}
+case "$OLD_BIN" in @*) OLD_BIN= ;; esac
+if [ -n "$OLD_BIN" ] && [ -f "$DEST/$OLD_BIN" ] && [ ! -L "$DEST/$OLD_BIN" ] && "$DEST/$OLD_BIN" --version 2>/dev/null | head -n 1 | grep -q "^$OLD_BIN [0-9]"; then
+    NEW="$DEST/.$OLD_BIN.rivet-new-$$"
+    if ! { ln -s "$BIN_NAME" "$NEW" && mv -f "$NEW" "$DEST/$OLD_BIN"; }; then
+        rm -f "$NEW"
+        echo "Couldn't make $OLD_BIN in $DEST run $BIN_NAME." >&2
+        exit 1
+    fi
+    echo "$OLD_BIN is $BIN_NAME now. $OLD_BIN still runs it."
 fi
 # Libraries the program loads from beside it (Rivet Reader's PDFium): lib/ next to the program's
 # folder. A release archive carries them; from source they are downloaded. Each is copied beside

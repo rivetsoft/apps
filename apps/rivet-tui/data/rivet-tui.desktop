@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=rivet-tui
+GenericName=App Installer
+Comment=Rivet Manager in the terminal: install, update and build Rivetsoft's apps
+Exec=rivet-tui
+Icon=rivet-tui
+Terminal=true
+NoDisplay=true
+Categories=System;ConsoleOnly;PackageManager;
+Keywords=rivet;install;update;apps;mcp;

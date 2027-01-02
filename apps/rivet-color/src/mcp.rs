@@ -27,30 +27,30 @@ pub fn tools() -> Vec<Tool> {
         Tool::reads(
             "check_contrast",
             "Check contrast",
-            "The contrast of text in one color on another, from 1 to 21, and whether it passes WCAG AA and AAA for normal and large text.",
+            "Measure how well text in one color stands out on another, from 1 to 21, and whether it passes WCAG AA and AAA for normal and large text.",
             json!({ "type": "object", "properties": { "text": color_arg("The text's color."), "background": color_arg("The color behind it.") }, "required": ["text", "background"], "additionalProperties": false }),
         ),
         Tool::reads(
             "list_shades",
             "List a color's shades",
-            "Lighter tints and darker shades of a color, in even steps, lightest first.",
+            "See lighter tints and darker shades of a color, in even steps, lightest first.",
             json!({ "type": "object", "properties": { "color": color_arg("The color."), "steps": { "type": "integer", "minimum": 1, "maximum": 10, "description": "How many tints and how many shades. 4 unless said." } }, "required": ["color"], "additionalProperties": false }),
         ),
         Tool::reads(
             "list_harmony",
-            "List colors that go with one",
-            "The colors that go with a color: its complementary, analogous, triadic, split or square harmony, the color itself first.",
+            "List matching colors",
+            "See the colors that go with a color, as a complementary, analogous, triadic, split or square harmony, starting with the color itself.",
             json!({ "type": "object", "properties": { "color": color_arg("The color."), "harmony": { "type": "string", "enum": ["complementary", "analogous", "triadic", "split", "square"], "description": "Complementary unless said." } }, "required": ["color"], "additionalProperties": false }),
         ),
-        Tool::reads("list_history", "List picked colors", "The colors picked and copied lately, the latest first.", json!({ "type": "object", "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 60, "description": "How many. 20 unless said." } }, "additionalProperties": false })),
-        Tool::reads("list_palettes", "List palettes", "The saved palettes, each with its colors and their names.", none.clone()),
+        Tool::reads("list_history", "List picked colors", "See the colors picked and copied lately, latest first.", json!({ "type": "object", "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 60, "description": "How many. 20 unless said." } }, "additionalProperties": false })),
+        Tool::reads("list_palettes", "List palettes", "See the saved palettes, with their colors and the colors' names.", none.clone()),
         Tool::changes(
             "add_to_palette",
             "Add a color to a palette",
-            "Save a color in a palette, with a name of its own if given. A palette that isn't there yet is made.",
+            "Save a color in a palette, with a name if one is given. A palette that isn't there yet is made.",
             json!({ "type": "object", "properties": { "palette": { "type": "string", "description": "The palette's name." }, "color": color_arg("The color to save."), "name": { "type": "string", "description": "What to call the color in the palette." } }, "required": ["palette", "color"], "additionalProperties": false }),
         ),
-        Tool::changes("pick_color", "Pick a color from the screen", "Let the person pick a color from their screen. It waits until they click or press Escape, and the color goes in the history.", none).open_world(),
+        Tool::changes("pick_color", "Start the screen color picker", "Start the color picker, so the person can pick a color from their screen. It waits until they click or press Escape, and the color goes in the history.", none).open_world(),
     ]
 }
 

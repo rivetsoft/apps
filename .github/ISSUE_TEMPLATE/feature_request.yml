@@ -30,7 +30,7 @@ body:
         - Rivet Reader
         - Rivet Cinema
         - Rivet Greeter
-        - rivetctl
+        - rivet-tui
         - Something new
     validations:
       required: true

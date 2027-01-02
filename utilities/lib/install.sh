@@ -41,7 +41,7 @@ put() {
 }
 put 755 "$SRC" "$BIN/rivet-files"
 # An install from before keeps `rivet` as a link to the new program, so a Rivet Manager or
-# rivetctl from before the rename finds the version it installed. The next one removes it.
+# rivet-tui from before the rename finds the version it installed. The next one removes it.
 if [ -f "$BIN/rivet" ] && [ ! -L "$BIN/rivet" ] && old_files; then
     ln -sfn rivet-files "$BIN/rivet"
 fi
