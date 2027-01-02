@@ -273,7 +273,8 @@ for keys that should work on the lock screen. `Mod` is Super on displays of its 
 in a window. The actions and the default bindings are in `crates/softcore-settings/src/lib.rs`.
 
 `title="…"` before the action says what the keys panel (Mod+Shift+/) shows for a binding, in
-place of the action's own words, and `title=""` leaves it out of the panel:
+place of the action's own words, and `title=""` leaves it out of the panel. When the list is
+longer than the screen, the arrows, Page Up and Page Down, the wheel or a finger scroll it:
 
 ```
 bind.Mod+T=title="Terminal" spawn rivet-terminal

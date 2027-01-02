@@ -17,7 +17,7 @@ use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{Logical, Point, SERIAL_COUNTER, Size, Transform};
 
 use crate::state::State;
-use crate::ui::Panel;
+use crate::ui::{Panel, ScrollTo};
 
 /// How far on a fling carries what is in view: where it would be after this many seconds
 /// at the fingers' speed.
@@ -122,6 +122,8 @@ enum Mode {
     /// This finger landed on a display's edge (its top, or its bottom): Softcore's if it
     /// swipes in, and the app's under it, from where it landed, if it does anything else.
     Edge { slot: TouchSlot, from: Point<f64, Logical>, top: bool },
+    /// This finger scrolls the keys panel: how far down the screen it is.
+    Keys { slot: TouchSlot, y: f64 },
     /// Softcore's, until every finger is up.
     Softcore,
     /// Nobody's, until every finger is up.
@@ -136,7 +138,7 @@ impl Touches {
             Mode::Apps => "touch",
             Mode::Pointer { .. } => "pointer",
             Mode::Edge { .. } => "edge",
-            Mode::Softcore => "softcore",
+            Mode::Softcore | Mode::Keys { .. } => "softcore",
             Mode::Done => "nobody",
         }
     }
@@ -264,7 +266,7 @@ impl State {
                 self.touches.mode = Mode::Softcore;
                 return;
             }
-            Mode::Pointer { .. } | Mode::Edge { .. } => return,
+            Mode::Pointer { .. } | Mode::Edge { .. } | Mode::Keys { .. } => return,
             Mode::Apps => {}
         }
         if fingers == 1
@@ -325,6 +327,10 @@ impl State {
             // A finger put down gives the keyboard to what it lands on, as a click does.
             self.touched(pos);
         }
+        if fingers == 1 && self.ui.scrolls() && !self.lock.locked {
+            self.touches.mode = Mode::Keys { slot, y: pos.y };
+            return;
+        }
         let under = self.surface_under(pos);
         if fingers == 1 && self.config.touch_clicks && under.as_ref().is_none_or(|(s, _)| !self.takes_touch(s)) {
             self.touches.mode = Mode::Pointer { slot, from: pos, held: false };
@@ -371,7 +377,11 @@ impl State {
                     self.touch_motion(slot, pos, time);
                 }
             }
-            Mode::Pointer { .. } | Mode::Edge { .. } | Mode::Done => {}
+            Mode::Keys { slot: s, y } if s == slot => {
+                self.touches.mode = Mode::Keys { slot, y: pos.y };
+                self.scroll_keys(ScrollTo::By((y - pos.y) as f32));
+            }
+            Mode::Pointer { .. } | Mode::Edge { .. } | Mode::Keys { .. } | Mode::Done => {}
             Mode::Apps => {
                 let under = self.surface_under(pos);
                 touch.motion(self, under, &MotionEvent { slot, location: pos, time });
@@ -405,7 +415,8 @@ impl State {
                 self.pointer_button(BTN_LEFT, ButtonState::Released, time);
                 self.touches.mode = Mode::Done;
             }
-            Mode::Pointer { .. } | Mode::Edge { .. } | Mode::Done => {}
+            Mode::Keys { slot: s, .. } if s == slot => self.touches.mode = Mode::Done,
+            Mode::Pointer { .. } | Mode::Edge { .. } | Mode::Keys { .. } | Mode::Done => {}
             Mode::Apps => touch.up(self, &UpEvent { slot, serial: SERIAL_COUNTER.next_serial(), time }),
         }
         if none_left {
@@ -427,7 +438,7 @@ impl State {
             Mode::Apps => self.take_back(TouchSlot::from(None), time),
             Mode::Pointer { held: true, .. } => self.pointer_button(BTN_LEFT, ButtonState::Released, time),
             Mode::Softcore => self.swipe_end(time, true),
-            Mode::Pointer { .. } | Mode::Edge { .. } | Mode::Done => {}
+            Mode::Pointer { .. } | Mode::Edge { .. } | Mode::Keys { .. } | Mode::Done => {}
         }
         self.touches = Touches::default();
     }
