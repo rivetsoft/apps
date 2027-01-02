@@ -10,15 +10,17 @@
 //! }
 //! ```
 //!
-//! A picture is held in `tests/shots/NAME.png` beside the app's Cargo.toml. The first run, and any
-//! run with `RIVET_UPDATE_SHOTS=1`, draws it there; later runs fail when more than
-//! [CHANGED_AT_MOST] of the pixels changed, and keep what they drew for a look.
+//! A picture is held in `tests/shots/NAME.png` beside the app's Cargo.toml, and snapset compares
+//! it. The first run (except in CI, where it fails) and any run with `SNAPSET_UPDATE=1` draws it
+//! there; later runs fail when more than [CHANGED_AT_MOST] of the pixels changed, and leave what
+//! they drew as `NAME.new.png` and where it differs, in red, as `NAME.diff.png`.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use eframe::egui::ColorImage;
+use snapset::{Check, Outcome, Picture};
 
 /// The share of pixels that may differ before a picture counts as changed: fonts and
 /// antialiasing move a few pixels from one computer to the next.
@@ -132,70 +134,29 @@ impl Fixture {
     }
 
     /// The window drawn as [Fixture::draw] does, held to `tests/shots/NAME.png`: made there the
-    /// first time or with `RIVET_UPDATE_SHOTS=1`, and otherwise an error when it changed.
+    /// first time or with `SNAPSET_UPDATE=1`, and otherwise an error when it changed.
     pub fn shot_matches(&self, name: &str) -> Result<(), String> {
         self.shot_matches_with(name, &[])
     }
 
     /// [Fixture::shot_matches] with arguments for the program.
     pub fn shot_matches_with(&self, name: &str, args: &[&str]) -> Result<(), String> {
-        let now = self.draw(args)?;
-        let reference = self.manifest_dir.join("tests/shots").join(format!("{name}.png"));
-        let update = std::env::var("RIVET_UPDATE_SHOTS").is_ok_and(|v| v == "1");
-        if update || !reference.exists() {
-            if let Some(d) = reference.parent() {
-                std::fs::create_dir_all(d).map_err(|e| format!("couldn't make {}: {e}", d.display()))?;
-            }
-            rivet_kit::save_png(&reference, &now)?;
-            eprintln!("drew {}", reference.display());
-            return Ok(());
-        }
-        let was = std::fs::read(&reference).ok().and_then(|b| rivet_kit::png_image(&b)).ok_or_else(|| format!("{} isn't a PNG", reference.display()))?;
-        let d = compare(&was, &now);
-        if d.passes() {
-            return Ok(());
-        }
-        let kept = std::env::temp_dir().join("rivet-shots").join(self.program.file_name().unwrap_or_default()).join(format!("{name}.png"));
-        if let Some(dir) = kept.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let _ = rivet_kit::save_png(&kept, &now);
-        Err(format!("{name}: {d}; what it draws now is in {} (RIVET_UPDATE_SHOTS=1 keeps it as the picture)", kept.display()))
+        held(&self.manifest_dir.join("tests/shots"), name, self.draw(args)?)
     }
 }
 
-/// How two pictures differ.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Difference {
-    /// Each picture's size, when they aren't the same.
-    pub sizes: Option<([usize; 2], [usize; 2])>,
-    pub changed: usize,
-    pub total: usize,
-}
-
-impl Difference {
-    /// The same size, and at most [CHANGED_AT_MOST] of the pixels changed.
-    pub fn passes(&self) -> bool {
-        self.sizes.is_none() && (self.changed as f64) <= CHANGED_AT_MOST * self.total as f64
-    }
-}
-
-impl std::fmt::Display for Difference {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self.sizes {
-            Some((a, b)) => write!(f, "it was {}x{} and is {}x{} now", a[0], a[1], b[0], b[1]),
-            None => write!(f, "{} of {} pixels changed ({:.2}%)", self.changed, self.total, 100.0 * self.changed as f64 / self.total.max(1) as f64),
+/// Holds `now` to `DIR/NAME.png`, with [CHANNEL_SLACK] and [CHANGED_AT_MOST] allowed.
+fn held(dir: &Path, name: &str, now: ColorImage) -> Result<(), String> {
+    let most = (CHANGED_AT_MOST * now.pixels.len() as f64) as usize;
+    let check = Check::new(name).dir(dir).tolerance(CHANNEL_SLACK).max_pixels(most);
+    match check.run(&Picture::from(now))? {
+        Outcome::Same => Ok(()),
+        Outcome::Created | Outcome::Updated => {
+            eprintln!("drew {}", check.reference().display());
+            Ok(())
         }
+        o => Err(format!("{name}: {o}")),
     }
-}
-
-/// How `now` differs from `was`, pixel by pixel, with [CHANNEL_SLACK] allowed in each channel.
-pub fn compare(was: &ColorImage, now: &ColorImage) -> Difference {
-    if was.size != now.size {
-        return Difference { sizes: Some((was.size, now.size)), changed: 0, total: now.pixels.len() };
-    }
-    let changed = was.pixels.iter().zip(&now.pixels).filter(|(a, b)| a.to_array().iter().zip(b.to_array()).any(|(x, y)| x.abs_diff(y) > CHANNEL_SLACK)).count();
-    Difference { sizes: None, changed, total: now.pixels.len() }
 }
 
 #[cfg(test)]
@@ -207,25 +168,36 @@ mod tests {
         ColorImage::new(size, vec![color; size[0] * size[1]])
     }
 
+    /// `was` kept as the picture `main`, in a folder of its own.
+    fn kept(was: &ColorImage) -> TempDir {
+        let t = TempDir::new("held");
+        Picture::from(was.clone()).save(&t.path().join("main.png")).unwrap();
+        t
+    }
+
     #[test]
     fn a_few_pixels_or_a_small_shift_pass() {
         let was = picture([100, 100], Color32::from_gray(100));
-        let mut now = was.clone();
-        now.pixels[0] = Color32::WHITE;
-        now.pixels[1] = Color32::from_gray(110);
-        let d = compare(&was, &now);
-        assert_eq!(d.changed, 1);
-        assert!(d.passes());
+        let t = kept(&was);
+        let mut now = picture([100, 100], Color32::from_gray(110));
+        // 20 of 10000 is the most that may change.
+        now.pixels[..20].fill(Color32::WHITE);
+        held(t.path(), "main", now.clone()).unwrap();
+        now.pixels[20] = Color32::WHITE;
+        assert!(held(t.path(), "main", now).unwrap_err().contains("21 pixels"));
     }
 
     #[test]
     fn a_changed_picture_or_size_fails() {
         let was = picture([100, 100], Color32::from_gray(100));
-        let now = picture([100, 100], Color32::from_gray(200));
-        assert!(!compare(&was, &now).passes());
-        let d = compare(&was, &picture([100, 50], Color32::from_gray(100)));
-        assert!(!d.passes());
-        assert_eq!(d.to_string(), "it was 100x100 and is 100x50 now");
+        let t = kept(&was);
+        assert!(held(t.path(), "main", picture([100, 100], Color32::from_gray(200))).is_err());
+        assert!(t.path().join("main.new.png").is_file() && t.path().join("main.diff.png").is_file());
+        let e = held(t.path(), "main", picture([100, 50], Color32::from_gray(100))).unwrap_err();
+        assert!(e.contains("the picture is 100x50, the reference 100x100"), "{e}");
+        // The same again clears what the failures left.
+        held(t.path(), "main", was).unwrap();
+        assert!(!t.path().join("main.new.png").exists() && !t.path().join("main.diff.png").exists());
     }
 
     #[test]

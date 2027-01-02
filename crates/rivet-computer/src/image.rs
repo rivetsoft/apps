@@ -452,7 +452,7 @@ say "This machine is a Rivet computer at version $version."
         assert!(packages().contains(&"ca-certificates") && packages().iter().all(|p| !p.contains(' ')));
         let apps = apps();
         assert_eq!(apps[1], App { dir: "rivet-files", package: "rivet-files", program: "rivet-files", name: "Rivet Files", window: true });
-        assert!(apps.iter().any(|a| a.program == "rivetctl" && !a.window), "rivetctl runs in a terminal");
+        assert!(apps.iter().any(|a| a.program == "rivet-tui" && !a.window), "rivet-tui runs in a terminal");
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         // An app renamed since its last release is still built from that one, in its old folder:
         // apps.sh knows the name it had.
