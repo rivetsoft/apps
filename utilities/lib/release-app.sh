@@ -36,9 +36,9 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 . ./utilities/lib/publish.sh
 
-# The release under the old name's tag (rivet-welcome-vX.Y.Z), with only the archive, for an app
-# that was renamed: a Rivet Welcome finds it as its own update, and its install.sh puts Rivet
-# Manager in place with rivet-welcome running it. Never the latest, and a pre-release while Rivet
+# The release under the old name's tag (rivet-welcome-vX.Y.Z, rivetctl-vX.Y.Z, rivet-cli-vX.Y.Z),
+# with only the archive, for an app that was renamed: a Rivet Welcome finds it as its own update,
+# and its install.sh puts Rivet Manager in place with rivet-welcome running it. Never the latest, and a pre-release while Rivet
 # Manager's are. Its tag is made here, and the Release workflow passes over it.
 bridge_release() {
     [ -n "$OLD_NAME" ] || return 0
@@ -49,8 +49,8 @@ bridge_release() {
     fi
     gh release create "$BRIDGE_TAG" "dist/$BRIDGE.tar.gz" "dist/$BRIDGE.tar.gz.sha256" \
         --target "$HEAD_COMMIT" ${1:-} "$BRIDGE_PRE" --latest=false \
-        --title "Rivet Welcome $VERSION is $TITLE" \
-        --notes "Rivet Welcome is now $TITLE. This download is for Rivet Welcome to update itself: it installs $BIN, and rivet-welcome keeps working as another name for it. To install $TITLE yourself, use the $TAG release."
+        --title "$OLD_TITLE $VERSION is $TITLE" \
+        --notes "$OLD_TITLE is now $TITLE. This download is for $OLD_TITLE to update itself: it installs $BIN, and ${OLD_BIN:-$OLD_NAME} keeps working as another name for it. To install $TITLE yourself, use the $TAG release."
 }
 # Publishing: take in GitHub's newer commits first (merged, never rebased: see publish.sh).
 if [ "$1" = "--publish" ]; then

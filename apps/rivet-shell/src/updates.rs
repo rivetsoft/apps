@@ -1,5 +1,5 @@
 //! Rivet Manager's settings for updates, as the Updates page changes them: the same file Manager,
-//! its tray and rivetctl read (rivet-install), one key at a time, so the rest of it stays.
+//! its tray and rivet-tui read (rivet-install), one key at a time, so the rest of it stays.
 
 use std::path::PathBuf;
 

@@ -1,9 +1,9 @@
-//! Plugins for the apps, as Rivet Manager's Plugins view and `rivetctl plugin` see them: every
+//! Plugins for the apps, as Rivet Manager's Plugins view and `rivet-tui plugin` see them: every
 //! plugin the apps can see (installed, or come with an app) beside every plugin in the apps' list
 //! (`apps/registry.json` in rivetsoft/plugins), and installing, updating, removing and turning
 //! one on or off. The list, the downloads and the folders are `rivet-ext`'s ([rivet_ext::store]),
 //! the same code the apps and Rivet Shell use; what's here is held by the same lock, so Manager
-//! and rivetctl never install a plugin at once. Everything here touches the disk or the network,
+//! and rivet-tui never install a plugin at once. Everything here touches the disk or the network,
 //! so it's called from a thread or the command line, never from a frame.
 
 use std::path::Path;

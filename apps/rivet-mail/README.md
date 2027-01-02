@@ -53,7 +53,7 @@ utilities/rivet-dev install mail            # into ~/.local/bin and the app laun
 `rivet-mail mcp` is a tool server for AI assistants (MCP, over standard input and output): the
 latest and unread mail, a message or conversation as text, search, the accounts and folders,
 marking, archiving and moving, drafts, and sending a draft, which always asks you first. It reads
-the mail kept on this computer, so it works with Mail closed. `rivetctl mcp` offers the same tools
+the mail kept on this computer, so it works with Mail closed. `rivet-tui mcp` offers the same tools
 with the other apps'. The tools and their rules are in `docs/app-tools.md`; Preferences, AI Tools
 turns them on and off.
 

@@ -1,7 +1,7 @@
 //! Plugins from other people: the list anyone can add theirs to (`shell/registry.json` in
 //! rivetsoft/plugins, which the website shows too), and putting one in the person's plugins
 //! folder or taking it out again. The list, its revocations and installing are `rivet-ext`'s
-//! (`rivet_ext::store`), shared with Rivet Manager, rivetctl and the apps; what's here is the
+//! (`rivet_ext::store`), shared with Rivet Manager, rivet-tui and the apps; what's here is the
 //! shell's own: its list, its folder and its check of what it installs. Everything here
 //! downloads or touches the disk, so it's called from a thread or the command line, never from
 //! a frame.

@@ -88,7 +88,7 @@ tools-connect = 连接 AI 应用
 tools-copy = 复制 MCP 设置
 tools-copy-about = 粘贴到 AI 应用的 MCP 设置中。
 tools-copy-this = 此应用
-tools-copy-all = 所有 Rivetsoft 应用
+tools-copy-all = Rivetsoft 的应用
 tools-copied = 已复制。
 
 ## Dialogs and windows

@@ -66,9 +66,10 @@ group-utilities = 实用工具
 utility-fetch = 在终端中一眼看清这台电脑，吉祥物 Rivet 陪在旁边
 utility-icons = 让应用图标换上统一的底板，颜色跟随你的桌面
 utility-cursors = 适用于任何桌面的 Modern、Retro、Glass 和 Beige 光标主题
+utility-build = rivet-build 命令：创建、运行、检查、截图、打包和发布 Rivetsoft 应用
 apps-no-match = 没有与“{ $query }”匹配的应用
 apps-none-installed = 尚未安装任何应用。请在“全部”中选择一个。
-apps-desktop-elsewhere = Softcore 和 Rivet Shell 请通过 Rivetsoft 桌面的软件包、Rivet Mixtape 或 rivetctl 获取。
+apps-desktop-elsewhere = Softcore 和 Rivet Shell 请通过 Rivetsoft 桌面的软件包、Rivet Mixtape 或 rivet-tui 获取。
 
 ## An app's card: its "…" menu.
 
@@ -148,7 +149,7 @@ card-update = 更新
 card-update-to = 更新到 { $version }
 card-install = 安装
 card-reinstall = 重新安装
-card-build-with = 使用 rivetctl build { $id } 构建
+card-build-with = 使用 rivet-tui build { $id } 构建
 card-build-readme = 目前请从源代码构建（参见 README）
 card-using-it = 正在使用
 
@@ -352,7 +353,7 @@ cli-nothing-to-update = 没有需要更新的内容。
 cli-not-updated-here = { $app }：不在此处更新，{ $why }
 cli-kept-waits = { $app } 保持在 { $version }，因此其更新暂缓。
 cli-not-released-yet = { $app }：尚未发布
-cli-no-download-build = { $app }：没有适用于此系统的下载（请用 rivetctl build 从源代码构建）
+cli-no-download-build = { $app }：没有适用于此系统的下载（请用 rivet-tui build 从源代码构建）
 cli-already-installed = { $app } { $version } 已安装。
 cli-installing = 正在安装 { $app } { $version }…
 cli-installed = 已安装 { $app } { $version }。
@@ -377,7 +378,7 @@ error-write = 无法写入 { $path }：{ $error }
 error-remove = 无法删除 { $path }：{ $error }
 error-make = 无法创建 { $path }：{ $error }
 
-## The AI Tools page: what AI assistants can do through rivetctl, one row per tool.
+## The AI Tools page: what AI assistants can do through rivet-tui, one row per tool.
 
 tool-list_apps = 列出 Rivetsoft 应用
 tool-list_apps-about = 所有 Rivetsoft 应用，包括已安装的内容、各通道（stable、alpha、edge）提供的版本，以及哪些有更新。

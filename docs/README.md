@@ -12,16 +12,16 @@ and names the crate behind each part of an app's window.
 
 - [Development](development.md): building, checking, releasing, and the repository layout
 - [Releasing](releasing.md): from a changelog to a download in Rivet Manager and on the website
-- [The catalog of apps](catalog.md): what Rivet Manager and rivetctl fetch, how it's published and signed
+- [The catalog of apps](catalog.md): what Rivet Manager and rivet-tui fetch, how it's published and signed
 - [Signed downloads](signed-downloads.md): how each download's sum is signed and checked, and how to turn it on
 - [Rivetsoft on Arch Linux](arch.md): the apps as pacman packages, and the repository they make
 - [Rivetsoft on Fedora](fedora.md): the apps and the whole desktop as RPMs built on COPR, and how the specs are kept up to date
 - [Rivetsoft on Debian, Ubuntu and openSUSE](obs.md): the apps and the whole desktop built on the openSUSE Build Service, and how the packages get there
-- [System updates](system-updates.md): where Rivet Manager and rivetctl update the system itself (Rivet Mixtape), and how they stay out of the way elsewhere
+- [System updates](system-updates.md): where Rivet Manager and rivet-tui update the system itself (Rivet Mixtape), and how they stay out of the way elsewhere
 - [From alpha to stable](stability.md): the bar an app meets to be stable, and how to promote it
 - [Shared crates](shared-crates.md): which code the apps share, and the order of the move
-- [The rivet command](cli.md): `rivet new`, `dev`, `check`, `shot`, `bundle` and `release`
-- [Making a new app](new-app.md): `rivet new`, `rivet check` and the rivet-app skill
+- [The rivet-build command](cli.md): `rivet-build new`, `dev`, `check`, `shot`, `bundle` and `release`
+- [Making a new app](new-app.md): `rivet-build new`, `rivet-build check` and the rivet-app skill
 - [Components](components.md): every shared part, drawn, with the call that draws it
 - [Keyboard shortcuts](keyboard.md): the standard keymap, each app's exceptions, and how an app declares its keys
 - [Icons](icons.md): every icon by name, with the call that draws it

@@ -2,17 +2,13 @@
 //! lines by `rivet_xdg::settings`, so keys this version doesn't know are written back as they
 //! were. Checks (screenshot runs) never save.
 
-use std::sync::atomic::AtomicBool;
-
 use rivet_look::live::Appearance;
 
 /// Blue, the accent before one was picked.
 const ACCENT: [u8; 3] = [0x00, 0x84, 0xb8];
 
-pub static NO_SAVE: AtomicBool = AtomicBool::new(false);
-
 #[derive(Clone, Debug, rivet_app::Settings)]
-#[settings(program = "rivet-longshot", words, hold = NO_SAVE)]
+#[settings(program = "rivet-longshot", words)]
 pub struct Settings {
     #[look(accent = ACCENT)]
     pub look: Appearance,

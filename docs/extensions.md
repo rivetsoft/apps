@@ -1,7 +1,7 @@
 # Plugins for the Rivet apps
 
 **Status: phase 1 built.** The shared crate (`crates/rivet-ext`) and its first apps, Rivet Notes,
-Rivet Edit and Rivet Files' right-click menu, are in; Manager, rivetctl and the shared list are
+Rivet Edit and Rivet Files' right-click menu, are in; Manager, rivet-tui and the shared list are
 designed here and still to build (Phases, at the end). Rivet Shell's plugins (`apps/rivet-shell/PLUGINS.md`) keep working as
 they are, and the way they join this is below. The shell's own plugin API is versioned apart from
 this one, as `shell_api=` beside `api=`: its API 2 (popups, entries in the shell's menus, calls to the
@@ -318,7 +318,7 @@ Which are on, and their settings, are in `~/.config/rivet-plugins/settings` (`pl
 app's Preferences, Plugins, for every app it adds to. Each app notices a change within two seconds.
 A plugin is off until it's turned on, including the ones that come with an app.
 
-## Installing: the list, Manager and rivetctl
+## Installing: the list, Manager and rivet-tui
 
 Built in phase 2, on what Rivet Shell already does:
 
@@ -341,8 +341,8 @@ Built in phase 2, on what Rivet Shell already does:
 - **Rivet Manager (built)** has a Plugins view: what's installed (with the ones that come with an
   app, and its switch, Update and Remove) and what's in the list (Install), with the apps each adds
   to. It works through `rivet-install`'s `plugins`, which merges the plugins the apps see with the
-  list and holds the `plugins` lock, so Manager and rivetctl never install at once.
-- **rivetctl (built)** has `rivetctl plugin [list] | available | install ID... | update [ID...|--all] |
+  list and holds the `plugins` lock, so Manager and rivet-tui never install at once.
+- **rivet-tui (built)** has `rivet-tui plugin [list] | available | install ID... | update [ID...|--all] |
   remove ID... | on ID... | off ID...` (an archive, a folder or an address installs that instead of
   an id), with `--json`, and its MCP server `list_plugins`, `install_plugin`, `turn_plugin` and
   `remove_plugin`, each changing nothing without `confirm: true`.
@@ -359,8 +359,8 @@ Built in phase 2, on what Rivet Shell already does:
   a thread of its own, checked against the list's checksum, into `~/.local/share/rivet-plugins`.
   A revoked release isn't offered, and what's installed stays off until it's turned on under
   Installed. Rivet Shell's Get Plugins window is the shell's own, over the same store.
-- **`rivet plugin pack`** packs an apps plugin as it packs a Shell one (it checks `program=` or a
-  declarative contribution instead of `exec=`), and `rivet check` lints a plugin folder.
+- **`rivet-build plugin pack`** packs an apps plugin as it packs a Shell one (it checks `program=` or a
+  declarative contribution instead of `exec=`), and `rivet-build check` lints a plugin folder.
 - **The website** gets a page per plugin, made from the lists as the Plugins page is now: what it
   adds in each app, its permissions, its source and license, and a screenshot from the listing.
 
@@ -370,10 +370,10 @@ A plugin travels as one file, the same for Rivet Shell's list, the apps' and a m
 
 - **`ID-VERSION.tar.gz`**: a gzipped tar holding the folder `ID/` with `plugin.conf` at its top, at
   most 32 MB. Every name stays inside the folder: no absolute paths, no `..`, no links reaching out,
-  nothing but files, folders and links. `rivet plugin pack` makes it the same way every time (names
+  nothing but files, folders and links. `rivet-build plugin pack` makes it the same way every time (names
   in order, no owners or times), so the same files give the same checksum.
 - **`ID-VERSION.tar.gz.sha256`** beside it: the archive's SHA-256, as `sha256sum` prints it, as the
-  apps' own releases have. `rivet plugin pack` writes it. The list pins the same sum in the release's
+  apps' own releases have. `rivet-build plugin pack` writes it. The list pins the same sum in the release's
   `sha256`, and an app refuses a download that doesn't match; that one sum covers every file inside,
   so the package needs no list of its own.
 - **`ID-VERSION.tar.gz.sig`**, later: a detached Ed25519 signature over the archive's bytes. The list's release has
@@ -431,7 +431,7 @@ isn't built. What it still needs:
   become one (Phase 3, below), made from each release's `plugin.conf` rather than
   written by hand: an author submits a package, and the listing's fields are copied from it. The
   index is served as one signed file with the icons and screenshots beside it, as Rivet Manager's
-  app catalog is (docs/catalog.md), so Manager, rivetctl and the apps fetch one file and check it.
+  app catalog is (docs/catalog.md), so Manager, rivet-tui and the apps fetch one file and check it.
   The two lists stay frozen for older apps and shells, as `shell/v1` is now.
 - **Ids that stay put.** One namespace: an id is taken by the first listing that has it and is never
   given to another plugin, even after it's taken out of the list. The index keeps the retired ids.
@@ -449,7 +449,7 @@ isn't built. What it still needs:
   request, a diff of what changed since the last release for the reviewer, and a closer look for a
   release that asks for a new permission. Every listing and update is still reviewed before it's
   offered.
-- **Update checks in Manager and rivetctl.** Manager and `rivetctl plugin update` already update from
+- **Update checks in Manager and rivet-tui.** Manager and `rivet-tui plugin update` already update from
   the list. They need to check on a schedule (as Rivet Shell checks `revoked.json` every six hours),
   show which plugins have an update with its changes, say when an update asks for a permission the
   installed release didn't have and wait for the person to agree, and pass over a release whose
@@ -458,7 +458,7 @@ isn't built. What it still needs:
 - **Showing it.** Manager's Plugins view, Get Plugins in the apps and the website's plugin pages show
   the icon, screenshots, categories, tags and the permissions before Install, and let people search
   by tag and browse by category. The website already builds its Plugins page from the list.
-- **Packing the rest.** `rivet plugin pack` makes apps plugins' packages and their checksums; it
+- **Packing the rest.** `rivet-build plugin pack` makes apps plugins' packages and their checksums; it
   should also print the whole listing from `plugin.conf` and take `--min-versions` for the apps' list.
 
 ## Phases
@@ -473,7 +473,7 @@ Rivet Files: Preferences, Plugins; plugin actions in the right-click menu; Check
 with it.
 
 **Phase 2.** Built: the apps' list, installing from it (`store`, Rivet Shell's installer moved in),
-Manager's Plugins view, `rivetctl plugin`, and the sandbox on Linux. To come: commands in Files'
+Manager's Plugins view, `rivet-tui plugin`, and the sandbox on Linux. To come: commands in Files'
 Quick Actions; Edit's language servers and side panel; menu items; theme packs; Get Plugins in the
 apps; the site's pages; the shell reading the shared folders.
 

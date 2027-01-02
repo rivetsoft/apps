@@ -50,7 +50,9 @@ fn one_app_serves_every_apps_tools_and_an_installed_copy_is_in_the_registry() {
     // An installed copy, outside the build's folder: it writes itself down when its tools run.
     let installed = dir.path().join("usr/bin/rivet-calc");
     std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
-    std::fs::copy(CALC, &installed).unwrap();
+    // Copied by a program of its own: a file this process wrote can still be open in a child the
+    // other test is starting, and then it can't be run ("Text file busy").
+    assert!(Command::new("cp").arg(CALC).arg(&installed).status().unwrap().success());
     let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
     let init = json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "check", "version": "1" } } });
     let call = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "calc_calculate", "arguments": { "expression": "6*7" } } });

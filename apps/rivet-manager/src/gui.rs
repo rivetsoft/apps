@@ -187,10 +187,22 @@ fn blurb(e: &crate::catalog::Entry) -> String {
         "fetch" => "utility-fetch",
         "icons" => "utility-icons",
         "cursors" => "utility-cursors",
+        "build" => "utility-build",
         _ => return e.blurb.clone(),
     };
     let words = crate::I18N.text(id);
     if crate::I18N.english(id) == Some(words) { e.blurb.clone() } else { words.to_string() }
+}
+
+/// Rivet Manager TUI is Rivet Manager for the terminal, so its card sits right after Rivet
+/// Manager's, in whichever group that is, installed or not. `groups` holds row indexes.
+fn place_beside_manager(groups: &mut [(&str, Vec<usize>)], rows: &[Row]) {
+    let is = |i: &usize, id: &str| rows.get(*i).is_some_and(|r| r.entry.id == id);
+    let Some(manager) = groups.iter().position(|(_, ids)| ids.iter().any(|i| is(i, "manager"))) else { return };
+    let Some((from, at)) = groups.iter().enumerate().find_map(|(g, (_, ids))| ids.iter().position(|i| is(i, "tui")).map(|at| (g, at))) else { return };
+    let tui = groups[from].1.remove(at);
+    let after = groups[manager].1.iter().position(|i| is(i, "manager")).map_or(0, |p| p + 1);
+    groups[manager].1.insert(after, tui);
 }
 
 /// The first letter in capitals.
@@ -315,7 +327,7 @@ pub struct ManagerApp {
     /// A newer catalog is out that this version can't read: "Update Rivet Manager to see the
     /// latest apps".
     catalog_note: Option<String>,
-    /// What the rows were last read from, so a change made elsewhere (the tray, rivetctl, a
+    /// What the rows were last read from, so a change made elsewhere (the tray, rivet-tui, a
     /// terminal) shows here too, and when that was last looked at.
     seen: Vec<Option<SystemTime>>,
     watched_at: Instant,
@@ -358,7 +370,7 @@ pub struct ManagerApp {
     /// Rivet Shell, when its Settings has the Updates page: those choices are made there.
     shell_updates: Option<PathBuf>,
     /// The settings file's time when last read, and when it was last looked at: Shell
-    /// Settings, rivetctl or a person may change it under an open window.
+    /// Settings, rivet-tui or a person may change it under an open window.
     s_mtime: Option<std::time::SystemTime>,
     s_checked: f64,
 }
@@ -622,7 +634,7 @@ impl ManagerApp {
         self.watch();
     }
 
-    /// Every two seconds, read the rows again when the tray, rivetctl or a terminal changed
+    /// Every two seconds, read the rows again when the tray, rivet-tui or a terminal changed
     /// what's installed, kept or released since they were read.
     fn watch(&mut self) {
         if self.shot.is_some() || !self.loaded {
@@ -1130,6 +1142,7 @@ impl ManagerApp {
             };
             groups[g].1.push(i);
         }
+        place_beside_manager(&mut groups, &self.rows);
         let mut acts = Vec::new();
         let retro = rivet_look::style::retro(ui.ctx());
         let empty = groups.iter().all(|(_, ids)| ids.is_empty());
@@ -2177,7 +2190,7 @@ mod tests {
             more: true,
             slots,
         };
-        let long = "The rivet command: make, run, check, picture, bundle and release Rivetsoft apps, and then some more words.";
+        let long = "The rivet-build command: make, run, check, picture, bundle and release Rivetsoft apps, and then some more words.";
         vec![
             card("Rivet Calendar With A Long Name", true, long, "The login screen starts a different Rivet Calendar", Some(("Installed", "Dec 16, 2025 build")), vec![Slot::Button("Add to Login Screen".into(), true), Slot::Button("Switch to 0.6.0".into(), true)]),
             card("Rivet Files", false, "The file manager your friends will want", "", Some(("Installed", "0.5.1")), vec![Slot::Button("Open".into(), true), Slot::Button("Update to 0.6.0".into(), true)]),

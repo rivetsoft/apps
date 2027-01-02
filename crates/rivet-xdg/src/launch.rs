@@ -438,21 +438,43 @@ pub fn rivet_program(name: &str) -> Option<PathBuf> {
     beside.filter(|p| p.is_file()).or(on_path)
 }
 
+/// Why [install_entry] didn't add the entry, in parts an app can say in its own language; its
+/// `Display` is the English.
+#[derive(Clone, Debug, PartialEq)]
+pub enum EntryError {
+    /// A development build doesn't add one; the words say so.
+    Refused(String),
+    /// This program couldn't be found, and why.
+    NoProgram(String),
+    /// A file or folder that couldn't be written, and why.
+    Write(PathBuf, String),
+}
+
+impl std::fmt::Display for EntryError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            EntryError::Refused(why) => f.write_str(why),
+            EntryError::NoProgram(e) => write!(f, "couldn't find this program: {e}"),
+            EntryError::Write(p, e) => write!(f, "couldn't write {}: {e}", p.display()),
+        }
+    }
+}
+
 /// `--install-desktop-entry` for a Rivet app: its launcher entry (`desktop`, the text of
 /// `data/PROGRAM.desktop`, with `Exec=PROGRAM` pointed at this very program) and its icon, for this
 /// user. Returns where the entry went.
-pub fn install_entry(program: &str, desktop: &str, icon_svg: &str) -> Result<PathBuf, String> {
-    crate::install::refuse_dev("a launcher entry")?;
-    let exe = std::env::current_exe().map_err(|e| format!("couldn't find this program: {e}"))?;
+pub fn install_entry(program: &str, desktop: &str, icon_svg: &str) -> Result<PathBuf, EntryError> {
+    crate::install::refuse_dev("a launcher entry").map_err(EntryError::Refused)?;
+    let exe = std::env::current_exe().map_err(|e| EntryError::NoProgram(e.to_string()))?;
     let data = places::data_home();
     let entry = data.join(format!("applications/{program}.desktop"));
     let icon = data.join(format!("icons/hicolor/scalable/apps/{program}.svg"));
     let text = desktop.replace(&format!("Exec={program}"), &format!("Exec=\"{}\"", exe.display()));
     for (p, body) in [(&entry, text.as_str()), (&icon, icon_svg)] {
         if let Some(d) = p.parent() {
-            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(d).map_err(|e| EntryError::Write(d.to_path_buf(), e.to_string()))?;
         }
-        std::fs::write(p, body).map_err(|e| format!("couldn't write {}: {e}", p.display()))?;
+        std::fs::write(p, body).map_err(|e| EntryError::Write(p.clone(), e.to_string()))?;
     }
     let _ = Command::new("update-desktop-database").arg(data.join("applications")).stdout(Stdio::null()).stderr(Stdio::null()).status();
     Ok(entry)

@@ -111,7 +111,7 @@ made for each other, and each works without the other.
 
 ## Install
 
-[Rivet Manager](../rivet-manager/README.md) and [rivetctl](../rivetctl/README.md) install
+[Rivet Manager](../rivet-manager/README.md) and [rivet-tui](../rivet-tui/README.md) install
 Softcore as part of the Rivetsoft desktop, and put Rivetsoft on the login screen. To run
 Softcore on its own, listed as Softcore, download `softcore-VERSION-x86_64-linux.tar.gz` from
 [Softcore's releases](https://rivetsoft.org/releases/?app=softcore), then:

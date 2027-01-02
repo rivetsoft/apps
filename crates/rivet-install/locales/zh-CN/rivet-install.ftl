@@ -170,12 +170,12 @@ error-remove = 无法删除 { $path }：{ $error }
 needs-client = 需要 { $program } { $version } 或更高版本
 withdrawn = { $version } 因存在问题已撤回
 
-## Settings files written by Rivet Manager and rivetctl. Clauses after "Couldn't save: ".
+## Settings files written by Rivet Manager and rivet-tui. Clauses after "Couldn't save: ".
 
 error-write = 无法写入 { $path }：{ $error }
 error-pin-lock = 无法为 { $path } 创建锁：{ $error }
 
-## The catalog: the list of apps Rivet Manager and rivetctl fetch. Shown by `rivetctl catalog` and in errors.
+## The catalog: the list of apps Rivet Manager and rivet-tui fetch. Shown by `rivet-tui catalog` and in errors.
 
 catalog-fetched-made = 获取自 { $url }（生成于 { $made }，{ $signed ->
     [yes] 已签名
@@ -198,7 +198,7 @@ catalog-garbled = 无法解析应用目录（{ $detail }）
 catalog-update-note = 更新 { $program } 以查看最新应用
 catalog-new-blurb = Rivetsoft 应用新成员。
 
-## The Doctor: what the installed apps do without on this computer. Rivet Manager's Doctor page and `rivetctl doctor`.
+## The Doctor: what the installed apps do without on this computer. Rivet Manager's Doctor page and `rivet-tui doctor`.
 ## Each finding has a name (a program, a library or a short label), one line on what it adds or what's wrong, and a fix.
 
 doctor-system-debian = Debian 或 Ubuntu
@@ -278,7 +278,7 @@ doctor-gives-mail-a-keyring = 保持账户的登录状态
 doctor-gives-riveting-podman = 为每个 Rivet 提供专属电脑
 doctor-gives-riveting-secret-tool = 记住 API 密钥
 doctor-gives-riveting-a-keyring = 记住 API 密钥
-doctor-gives-rivetctl-git = 使用 rivetctl build 从源代码构建应用
+doctor-gives-tui-git = 使用 rivet-tui build 从源代码构建应用
 doctor-gives-shell-matugen = 根据壁纸生成桌面颜色
 doctor-gives-shell-playerctl = 面板和锁屏上的音乐控制
 doctor-gives-shell-wireplumber = 音量
@@ -289,7 +289,7 @@ doctor-gives-shell-networkmanager = Wi-Fi 和网络设置
 doctor-gives-shell-bluez = 蓝牙
 doctor-gives-shell-power-profiles-daemon = 电源模式
 
-## A build from source (rivetctl build) stopped because something isn't installed. $command is the install command.
+## A build from source (rivet-tui build) stopped because something isn't installed. $command is the install command.
 
 build-needs-compiler-command = 构建需要 C 编译器：{ $command }
 build-needs-compiler = 构建需要 C 编译器。请从系统软件包中安装。

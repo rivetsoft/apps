@@ -88,7 +88,7 @@ tools-connect = KI-App verbinden
 tools-copy = MCP-Einrichtung kopieren
 tools-copy-about = Füge sie in die MCP-Einstellungen deiner KI-App ein.
 tools-copy-this = Diese App
-tools-copy-all = Alle Rivetsoft-Apps
+tools-copy-all = Apps von Rivetsoft
 tools-copied = Kopiert.
 
 ## Dialogs and windows

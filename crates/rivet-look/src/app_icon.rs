@@ -219,7 +219,7 @@ pub const KNOWN: &[AppIcon] = known![
     "rivet-snip" / "rivet-snip",
     "rivet-terminal" / "rivet-terminal",
     "rivet-vice" / "rivet-vice",
-    "rivetctl" / "rivetctl",
+    "rivet-tui" / "rivet-tui",
     "riveting" / "riveting",
     "softcore" / "softcore",
 ];

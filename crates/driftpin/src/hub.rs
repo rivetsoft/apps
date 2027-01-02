@@ -8,6 +8,8 @@
 //! question ([ASK]), the hub asks the person through the assistant's program, and on a yes runs
 //! the call again with the OK in hand ([crate::ASKED]).
 
+use std::collections::HashSet;
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -34,6 +36,9 @@ pub struct Hub<'a> {
     apps: Vec<(String, String, String)>,
     runner: Box<dyn Runner + Send + Sync + 'a>,
     version: String,
+    /// The apps that have listed their tools, by id. Only these are called: an installed
+    /// version from before an app had tools would take `mcp` for something to open.
+    listed: Mutex<HashSet<String>>,
 }
 
 impl<'a> Hub<'a> {
@@ -64,11 +69,20 @@ impl<'a> Hub<'a> {
         );
         let version = me.as_ref().map(|a| a.version.clone()).unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
         let about = About { name: me.as_ref().map(|a| a.name.clone()).unwrap_or_else(|| "driftpin".into()), title: title.into(), version: version.clone(), instructions };
-        Hub { own, about, apps, runner, version }
+        Hub { own, about, apps, runner, version, listed: Mutex::default() }
     }
 
     fn client(&self) -> Client<'_> {
         Client { name: &self.about.name, version: &self.version }
+    }
+
+    /// Whether an app has a tool server: it has listed its tools, or does now.
+    fn serves(&self, target: &Target) -> bool {
+        let mut listed = self.listed.lock().unwrap_or_else(PoisonError::into_inner);
+        if !listed.contains(target.id) && client::list(self.runner.as_ref(), target, self.client(), LIST_LIMIT).is_some() {
+            listed.insert(target.id.to_string());
+        }
+        listed.contains(target.id)
     }
 
     /// The app a tool's full name is for (the longest id that fits, so `notes_x` never takes
@@ -97,11 +111,17 @@ impl Provider for Hub<'_> {
         let mut tools = self.own.map(|(_, p)| p.list()).unwrap_or_default();
         // Every app at once: each is a program to start.
         let (runner, me) = (self.runner.as_ref(), self.client());
-        let lists: Vec<Vec<Value>> = std::thread::scope(|s| {
-            let jobs: Vec<_> = self.apps.iter().map(|(id, command, name)| s.spawn(move || client::list(runner, &Target { id, program: command, name }, me, LIST_LIMIT).unwrap_or_default())).collect();
+        let lists: Vec<Option<Vec<Value>>> = std::thread::scope(|s| {
+            let jobs: Vec<_> = self.apps.iter().map(|(id, command, name)| s.spawn(move || client::list(runner, &Target { id, program: command, name }, me, LIST_LIMIT))).collect();
             jobs.into_iter().map(|j| j.join().unwrap_or_default()).collect()
         });
-        tools.extend(lists.into_iter().flatten());
+        let mut listed = self.listed.lock().unwrap_or_else(PoisonError::into_inner);
+        for ((id, ..), list) in self.apps.iter().zip(lists) {
+            if let Some(list) = list {
+                listed.insert(id.clone());
+                tools.extend(list);
+            }
+        }
         tools
     }
 
@@ -111,7 +131,7 @@ impl Provider for Hub<'_> {
         {
             return own.call(name, args, asker);
         }
-        let Some((target, tool)) = self.find(name) else {
+        let Some((target, tool)) = self.find(name).filter(|(target, _)| self.serves(target)) else {
             return Err((-32602, format!("There's no tool called {name}. tools/list has the tools.")));
         };
         let run = |asked: bool| client::call(self.runner.as_ref(), &target, &tool, args.clone(), asked, self.client(), CALL_LIMIT).map_err(|e| (e["code"].as_i64().unwrap_or(-32603), e["message"].as_str().unwrap_or("the app's tool server failed").to_string()));
@@ -191,6 +211,21 @@ mod tests {
         // A program that can't ask gets the app's own refusal.
         let r = hub.call("files_move", &json!({}), &mut NoAsker).unwrap();
         assert_eq!((r["isError"].as_bool(), r["content"][0]["text"].as_str()), (Some(true), Some("Rivet Files asks the person before a change.")));
+    }
+
+    #[test]
+    fn an_app_with_no_tool_server_is_never_called() {
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let old = |_: &[&str], input: &[u8], _: &[(String, String)], _: Duration| {
+            if String::from_utf8_lossy(input).contains("tools/call") {
+                calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            Ok(Ran { code: Some(1), output: "couldn't open the window\n".into() })
+        };
+        let hub = Hub::new("Apps", None, vec![entry("reader", "Rivet Reader")], Box::new(old));
+        assert!(hub.list().is_empty());
+        assert_eq!(hub.call("reader_open_document", &json!({}), &mut NoAsker).unwrap_err().0, -32602);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 0);
     }
 
     #[test]
