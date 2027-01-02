@@ -236,3 +236,16 @@ prefs-sub-size = 字幕大小
 prefs-window = 窗口
 prefs-menubar = 显示菜单栏
 about-line = 播放视频和音乐。
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = 通过标准输入输出向 AI 助手提供工具
+prefs-tools-about = AI 助手可以使用什么，以及何时询问
+tool-now_playing = 查看正在播放的内容
+tool-now_playing-about = Rivet Cinema 正在播放的内容：标题、艺术家和文件，以及当前进度和时长。
+tool-list_queue = 列出播放队列
+tool-list_queue-about = Rivet Cinema 队列中的文件（按顺序），以及正在播放的是哪一个。
+tool-play_files = 播放文件
+tool-play_files-about = 在 Rivet Cinema 中播放视频或音乐文件、文件夹或播放列表，或将其添加到队列末尾。
+tool-control_playback = 控制播放
+tool-control_playback-about = 在已打开的 Rivet Cinema 中播放、暂停、停止、跳过或定位。

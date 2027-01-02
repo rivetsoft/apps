@@ -288,6 +288,10 @@ Not built yet: trashing (`mail_trash_message`, destroys, always asks), and attac
 
 `rivet_tools::check` is for each app's `tests/tools.rs`: `Home` is a throwaway home (its XDG folders and runtime folder too, so no tool reaches an app the person has running) in which the built program's tools are listed and called as a controller does, and `talk` is a conversation with `PROGRAM mcp` as an AI app has it, asks included.
 
-### Cinema
+### FTP (built, January 2027)
 
-`cinema_now_playing` [reads] and `cinema_list_queue` [reads], from MPRIS or the window. `cinema_play` [changes, window], `cinema_pause` [changes, window], `cinema_add_to_queue` [changes, window].
+`ftp_list_connections`, `ftp_list_folder` [reads]. `ftp_download` [changes]. `ftp_upload` [destroys, always asks: others may see a file the moment it's on the server]. `ftp_open_connection` [changes, window]. Only saved connections, by name, logged in to as the window does, with passwords from the keyring and never in an argument or an answer. Nothing is written over on either side, and a call is stopped after 100 seconds.
+
+### Cinema (built, January 2027)
+
+`cinema_now_playing`, `cinema_list_queue` [reads]. `cinema_play_files`, `cinema_control_playback` [changes, window]. Through the running window's D-Bus service: MPRIS, and `org.rivetsoft.Cinema` for the queue.

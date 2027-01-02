@@ -888,6 +888,7 @@ impl PlayApp {
         let now = self.now();
         if let Some(m) = &mut self.mpris {
             m.update(&now, self.seeked);
+            m.set_queue(self.queue.items(), self.queue.current());
         }
         self.seeked = false;
         let want = self.playing() && self.st.loaded && self.is_video();

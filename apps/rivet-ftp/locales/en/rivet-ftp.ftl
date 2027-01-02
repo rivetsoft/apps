@@ -29,6 +29,7 @@ help =
       rivet-ftp sftp NAME                Open the sftp command line there
       rivet-ftp keys                     Your SSH keys, and which connections use them
       rivet-ftp shell-plugin             Run as Rivet Shell's FTP plugin (the shell starts this)
+      rivet-ftp mcp                      Serve its tools to AI assistants, on standard input and output
       rivet-ftp --install-desktop-entry  Add Rivet FTP to the app launcher (for this user)
       rivet-ftp ssh-config               How to reach saved connections from plain ssh,
                                          scp, rsync and git by name
@@ -850,3 +851,17 @@ cert-changed-line = Someone could be listening in. Trust the new one only if who
 cert-before = Trusted before
 cert-now = Now
 cert-trust-new = Trust the New One
+
+## AI tools: the Preferences page, and each tool's title and first sentence
+
+prefs-tools-about = What AI assistants can use, and when they ask
+tool-list_connections = List saved connections
+tool-list_connections-about = The servers saved in Rivet FTP: each one's name, address, type and folders.
+tool-list_folder = List a folder on a server
+tool-list_folder-about = The files and folders in a folder on a saved server, with sizes and dates.
+tool-download = Download from a server
+tool-download-about = Copy a file or a folder from a saved server to this computer.
+tool-upload = Upload to a server
+tool-upload-about = Copy files or folders from this computer to a saved server, where others may see them.
+tool-open_connection = Open a connection in Rivet FTP
+tool-open_connection-about = Open Rivet FTP's window on a saved connection, for the person to use.

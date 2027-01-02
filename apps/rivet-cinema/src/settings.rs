@@ -29,6 +29,8 @@ pub struct Settings {
     pub show_menubar: bool,
     /// The keys, with the person's own (`keys.ID=` lines).
     pub keys: rivet_look::keys::Keymap,
+    /// What AI assistants may do with the app's tools: the AI Tools page.
+    pub ai: rivet_tools::Switches,
     /// The file as it was read, so keys this version doesn't know are written back unchanged.
     pub(crate) file: rivet_xdg::settings::Settings,
 }
@@ -63,6 +65,7 @@ impl Settings {
             look: Appearance::load(&file),
             show_menubar: rivet_menu::bar::shown(file.get(rivet_menu::bar::KEY), PROGRAM),
             keys: rivet_look::keys::Keymap::load(crate::keys::ALL, &file),
+            ai: rivet_tools::Switches::from_file(&file),
             file,
         }
     }
@@ -80,6 +83,7 @@ impl Settings {
         self.look.store(&mut self.file);
         self.file.set(rivet_menu::bar::KEY, self.show_menubar);
         self.keys.store(&mut self.file);
+        self.ai.store(&mut self.file);
     }
 
     /// The file as it is written, keys this version doesn't know included.

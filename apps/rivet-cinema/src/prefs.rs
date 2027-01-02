@@ -13,18 +13,20 @@ pub enum Page {
     Playback,
     Tracks,
     Appearance,
+    Tools,
     Keyboard,
     About,
 }
 
 impl Page {
-    pub const ALL: &[Page] = &[Page::Playback, Page::Tracks, Page::Appearance, Page::Keyboard, Page::About];
+    pub const ALL: &[Page] = &[Page::Playback, Page::Tracks, Page::Appearance, Page::Tools, Page::Keyboard, Page::About];
 
     fn label(self) -> &'static str {
         match self {
             Page::Playback => "Playback",
             Page::Tracks => "Audio and subtitles",
             Page::Appearance => "Appearance",
+            Page::Tools => "AI Tools",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -45,6 +47,7 @@ impl Page {
             Page::Playback => crate::t!("prefs-playback-about"),
             Page::Tracks => crate::t!("prefs-tracks-about"),
             Page::Appearance => crate::t!("prefs-appearance-about"),
+            Page::Tools => crate::t!("prefs-tools-about"),
             Page::Keyboard => crate::t!("prefs-keyboard-about"),
             Page::About => "",
         }
@@ -55,6 +58,7 @@ impl Page {
             Page::Playback => &["media-playback-start-symbolic", "applications-multimedia-symbolic"],
             Page::Tracks => &["media-view-subtitles-symbolic", "audio-volume-high-symbolic"],
             Page::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
+            Page::Tools => &["system-run-symbolic", "applications-system-symbolic"],
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
@@ -137,6 +141,9 @@ impl PlayApp {
                 card(ui, crate::t!("prefs-window"), |ui| {
                     ui.checkbox(&mut s.show_menubar, crate::t!("prefs-menubar"));
                 });
+            }
+            Page::Tools => {
+                prefs::tools(ui, "Rivet Cinema", "cinema", &crate::mcp::tools(), &mut s.ai);
             }
             Page::Keyboard => {
                 keys_changed = rivet_look::keys::page(ui, "cinema-keys", &mut s.keys, crate::keys::FIXED);

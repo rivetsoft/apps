@@ -236,3 +236,16 @@ prefs-sub-size = 字幕のサイズ
 prefs-window = ウィンドウ
 prefs-menubar = メニューバーを表示
 about-line = 動画と音楽を再生。
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = 標準入出力で AI アシスタントにツールを提供する
+prefs-tools-about = AI アシスタントが使えるものと、確認するタイミング
+tool-now_playing = 再生中の内容を見る
+tool-now_playing-about = Rivet Cinemaで再生中の内容。タイトル、アーティスト、ファイル、現在位置、長さ。
+tool-list_queue = キューを一覧
+tool-list_queue-about = Rivet Cinemaのキューにあるファイルを順番に。再生中のファイルも示します。
+tool-play_files = ファイルを再生
+tool-play_files-about = 動画や音楽のファイル、フォルダー、プレイリストをRivet Cinemaで再生するか、キューの最後に追加します。
+tool-control_playback = 再生を操作
+tool-control_playback-about = 開いているRivet Cinemaで再生、一時停止、停止、スキップ、シークします。

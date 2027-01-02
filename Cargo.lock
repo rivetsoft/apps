@@ -4362,7 +4362,9 @@ dependencies = [
  "rivet-look",
  "rivet-media",
  "rivet-menu",
+ "rivet-tools",
  "rivet-xdg",
+ "serde_json",
  "zbus",
 ]
 
@@ -4598,6 +4600,7 @@ dependencies = [
  "rivet-look",
  "rivet-media",
  "rivet-menu",
+ "rivet-tools",
  "rivet-xdg",
  "rustls",
  "rustls-native-certs",

@@ -29,6 +29,7 @@ help =
       rivet-ftp sftp NAME                そこでsftpのコマンドラインを開きます
       rivet-ftp keys                     SSHキーと、それを使う接続
       rivet-ftp shell-plugin             Rivet ShellのFTPプラグインとして動作します（シェルが起動します）
+      rivet-ftp mcp                      標準入出力で AI アシスタントにツールを提供する
       rivet-ftp --install-desktop-entry  Rivet FTPをアプリランチャーに追加します（このユーザー用）
       rivet-ftp ssh-config               保存した接続にssh、scp、rsync、gitから
                                          名前で接続する方法
@@ -643,3 +644,17 @@ cert-changed-line = 通信を盗聴されている可能性があります。管
 cert-before = 以前に信頼した証明書
 cert-now = 現在
 cert-trust-new = 新しい証明書を信頼
+
+## AI tools: the Preferences page, and each tool's title and first sentence
+
+prefs-tools-about = AI アシスタントが使えるものと、確認するタイミング
+tool-list_connections = 保存済みの接続を一覧
+tool-list_connections-about = Rivet FTPに保存されたサーバー。それぞれの名前、アドレス、種類、フォルダー。
+tool-list_folder = サーバー上のフォルダーを一覧
+tool-list_folder-about = 保存済みサーバーのフォルダー内のファイルとフォルダー。サイズと日付付き。
+tool-download = サーバーからダウンロード
+tool-download-about = 保存済みサーバーからこのコンピューターへファイルやフォルダーをコピーします。
+tool-upload = サーバーへアップロード
+tool-upload-about = このコンピューターから保存済みサーバーへファイルやフォルダーをコピーします。ほかの人に見える場合があります。
+tool-open_connection = Rivet FTPで接続を開く
+tool-open_connection-about = 保存済みの接続でRivet FTPのウィンドウを開き、ユーザーが使えるようにします。

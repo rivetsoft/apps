@@ -221,6 +221,8 @@ pub struct Settings {
     pub collapsed: Vec<String>,
     /// Each action's keys, with the person's changes (`keys.ID=` lines).
     pub keys: rivet_look::keys::Keymap,
+    /// What AI assistants may do with the app's tools: the AI Tools page.
+    pub ai: rivet_tools::Switches,
     /// The file as it was read, so keys this version doesn't know are written back unchanged.
     file: rivet_xdg::settings::Settings,
 }
@@ -269,6 +271,7 @@ impl Settings {
             // Names are kept apart by the unit separator, which no one types.
             collapsed: f.text_or("collapsed", "").split('\u{1f}').filter(|x| !x.is_empty()).map(str::to_string).collect(),
             keys: rivet_look::keys::Keymap::load(crate::keys::ALL, &f),
+            ai: rivet_tools::Switches::from_file(&f),
             file: f,
         }
     }
@@ -282,6 +285,7 @@ impl Settings {
         let f = &mut self.file;
         self.look.store(f);
         self.keys.store(f);
+        self.ai.store(f);
         f.set(rivet_menu::bar::KEY, self.show_menubar);
         f.set("show_sidebar", self.show_sidebar);
         f.set("show_queue", self.show_queue);

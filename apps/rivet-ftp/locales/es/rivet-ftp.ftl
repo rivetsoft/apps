@@ -29,6 +29,7 @@ help =
       rivet-ftp sftp NAME                Abre la línea de comandos de sftp allí
       rivet-ftp keys                     Tus claves SSH y qué conexiones las usan
       rivet-ftp shell-plugin             Funciona como el complemento FTP de Rivet Shell (lo inicia el shell)
+      rivet-ftp mcp                      Ofrecer sus herramientas a asistentes de IA por la entrada y salida estándar
       rivet-ftp --install-desktop-entry  Añade Rivet FTP al lanzador de apps (para este usuario)
       rivet-ftp ssh-config               Cómo llegar a las conexiones guardadas por su nombre
                                          desde ssh, scp, rsync y git
@@ -698,3 +699,17 @@ cert-changed-line = Alguien podría estar escuchando. Confía en el nuevo solo s
 cert-before = De confianza antes
 cert-now = Ahora
 cert-trust-new = Confiar en el nuevo
+
+## AI tools: the Preferences page, and each tool's title and first sentence
+
+prefs-tools-about = Qué pueden usar los asistentes de IA y cuándo preguntan
+tool-list_connections = Listar conexiones guardadas
+tool-list_connections-about = Los servidores guardados en Rivet FTP: nombre, dirección, tipo y carpetas de cada uno.
+tool-list_folder = Listar una carpeta de un servidor
+tool-list_folder-about = Los archivos y carpetas de una carpeta en un servidor guardado, con tamaños y fechas.
+tool-download = Descargar de un servidor
+tool-download-about = Copia un archivo o una carpeta de un servidor guardado a este equipo.
+tool-upload = Subir a un servidor
+tool-upload-about = Copia archivos o carpetas de este equipo a un servidor guardado, donde otros pueden verlos.
+tool-open_connection = Abrir una conexión en Rivet FTP
+tool-open_connection-about = Abre la ventana de Rivet FTP con una conexión guardada, para que la persona la use.
