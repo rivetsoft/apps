@@ -262,11 +262,25 @@ def line_of(text, pos):
     return text.count("\n", 0, pos) + 1
 
 
+def allowed_lines(text):
+    """The numbers of the lines marked `// check-app: allow`: on the line itself, or on the line
+    after one that opens a block, where rustfmt moves a comment that followed the `{`."""
+    lines = text.split("\n")
+    allowed = set()
+    for i, l in enumerate(lines, 1):
+        if "check-app: allow" in l:
+            allowed.add(i)
+            if l.strip().startswith("//") and i > 1 and lines[i - 2].rstrip().endswith("{"):
+                allowed.add(i - 1)
+    return allowed
+
+
 def code_lines(text):
     """Each line with its comments left out, and its number."""
+    allowed = allowed_lines(text)
     for i, l in enumerate(text.split("\n"), 1):
         s = l.strip()
-        if s.startswith("//") or s.startswith("*") or s.startswith("#[") or "check-app: allow" in l:
+        if s.startswith("//") or s.startswith("*") or s.startswith("#[") or i in allowed:
             continue
         yield i, re.sub(r"\s//[^\"]*$", "", l)
 
@@ -424,7 +438,7 @@ def check_i18n(app, srcs):
     if main and "rivet_i18n::register(" not in main:
         app.add(os.path.join(app.dir, "src/main.rs"), 0, "i18n", "main() doesn't call rivet_i18n::register(&I18N), so shared crates can't find the app's words")
     for p, text in srcs:
-        allowed = {i for i, l in enumerate(text.split("\n"), 1) if "check-app: allow" in l}
+        allowed = allowed_lines(text)
         for rx in (LABEL_RE, BUTTON_RE, I18N_RE):
             for m in rx.finditer(text):
                 s = m.group(1)
