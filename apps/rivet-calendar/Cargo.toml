@@ -1,6 +1,6 @@
 [package]
 name = "rivet-calendar"
-version = "0.7.3"
+version = "0.8.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Your events by day, week or month, from plain folders or online accounts"

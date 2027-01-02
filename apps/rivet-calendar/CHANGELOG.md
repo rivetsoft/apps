@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- **One line for the AI tools in Rivetsoft's apps.** `rivet-calendar mcp --all` gives an AI app the tools of each Rivetsoft app on this computer that has them. An AppImage has to have been started once to be found. Each app still follows its own AI Tools switches and asks before a change unless you turn that off. Anything that deletes or ends something always asks.
+- **Copy MCP setup.** The AI Tools page in Preferences copies the lines your AI app's settings need, with the command that works for this copy of the app. Choose this app alone, or Rivetsoft's apps that have AI tools.
+- **Your comments stay put.** Rivet Calendar keeps the comments and blank lines you write in its settings file while it's closed. Saving used to throw them out.
+- **No false crash window.** Rivet Calendar no longer says it closed unexpectedly when its `--help` or `--version` output isn't read, as in `rivet-calendar --help | true`.
+
 ## 0.7.3
 
 - The style choice in Preferences wraps onto a second row in a narrow window instead of being cut off.
