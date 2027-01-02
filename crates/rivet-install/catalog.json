@@ -20,11 +20,11 @@
       "icons": {
         "retro": {
           "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-files.svg",
-          "sha256": "07a50fb3a0e9ebb4d0acaf4f18c2d7c7d466661717dfbf91f250b457dd5dc886"
+          "sha256": "e2b9c3e2a83f7c94c75796a80766ce02093b7a0cf3ad501ce8b778ae58bdd2ff"
         },
         "modern": {
           "url": "https://github.com/rivetsoft/apps/releases/download/catalog/rivet-files-modern.svg",
-          "sha256": "49308d345b0da3d396ff278c1249cefe003a24ddc7f75ac3646f819f18e7658e"
+          "sha256": "9b97d7fd2a33c42828059f53b584f4ebd7b14875ae683ebf6fccaf3bb2732a5f"
         }
       }
     },
