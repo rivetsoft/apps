@@ -51,7 +51,7 @@ the wheel. While gaugectl has the mouse, most terminals select text with Shift h
 
 ## Colors
 
-gaugectl uses the terminal's own colors, the same few rivetctl does. With `NO_COLOR` set it
+gaugectl uses the terminal's own colors, the same few rivet-tui does. With `NO_COLOR` set it
 uses none: the chosen row is reversed and the keys are bold, so nothing is told by color alone.
 
 ## FreeBSD

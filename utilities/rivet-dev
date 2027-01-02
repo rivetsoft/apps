@@ -3,7 +3,7 @@
 #
 #   utilities/rivet-dev <command> [options]
 #
-# The rivet command (apps/rivet-cli, docs/cli.md) runs every one of these as `rivet <command>`,
+# The rivet-build command (apps/rivet-build, docs/cli.md) runs every one of these as `rivet-build <command>`,
 # through this script, and adds its own: dev, check, shot, bundle, release's steps and doctor.
 #
 # Run it from anywhere; every command works from the repository root.
@@ -18,8 +18,8 @@ Rivet developer utilities
 
 Usage: utilities/rivet-dev <command> [APP] [options]
 
-Each of these is also `rivet <command>` (apps/rivet-cli; docs/cli.md): install it with
-`cargo install --locked --path apps/rivet-cli` or `utilities/rivet-dev link cli --user`.
+Each of these is also `rivet-build <command>` (apps/rivet-build; docs/cli.md): install it with
+`cargo install --locked --path apps/rivet-build` or `utilities/rivet-dev link build --user`.
 
 APP is files (the default), notes, edit, terminal, ftp, snip, shell, softcore, vice, calendar,
 color, fetch, longshot, reader, cinema, greeter or manager, for the commands marked [APP]. Each app has its own version, changelog and
@@ -47,7 +47,7 @@ Releasing
                                    already on GitHub (what the Release workflow runs)
   release [APP] --publish          Without the workflow: build here, send code + tag to GitHub and create the
                                    GitHub release with the files (Edit, Terminal, Notes,
-                                   Reader, Greeter, Manager and rivetctl as full releases, FTP and Color as
+                                   Reader, Greeter, Manager and rivet-tui as full releases, FTP and Color as
                                    pre-releases; "latest release" stays Rivet Files')
   release-all [--publish] [--dry-run] [--yes] [--only edit,terminal] [--no-checks]
                                    Every app one at a time: shows its state, skips it when
@@ -58,7 +58,7 @@ Releasing
                                    aren't among their app's 6 newest; tags and notes stay
   yank APP VERSION [--fixed X] [--dry-run]
                                    Mark a release "don't use" and hold that version in the
-                                   catalog, so Rivet Manager and rivetctl never offer it
+                                   catalog, so Rivet Manager and rivet-tui never offer it
   push [--all]                     Send the branch you're on to GitHub (--all: every local
                                    branch) — no release (creates the GitHub repo the first time)
   aur-bump X.Y.Z                   Update the AUR PKGBUILDs for a published release
@@ -98,10 +98,10 @@ Using your build
                                    --default also makes Rivet Files the default file manager;
                                    --uninstall (Rivet Files) removes its program, desktop
                                    entry and icons
-  link [APP|shell|cli] [--user] [--remove]
+  link [APP|shell|build] [--user] [--remove]
                                    A command that always runs this build: `rivet-files`, or the
-                                   app's own (`link shell` for rivet-shell, `link cli` for the
-                                   rivet command). In /usr/bin, or ~/.local/bin with --user
+                                   app's own (`link shell` for rivet-shell, `link build` for
+                                   rivet-build). In /usr/bin, or ~/.local/bin with --user
 
 Making an app
   new NAME --line "SENTENCE" [--title "Rivet Name"]
@@ -152,7 +152,7 @@ Docs and checks
   atspi-e2e [APP…]                 Apps read through a real AT-SPI bus, as Orca reads them, in
                                    a headless Softcore on a private D-Bus session (needs
                                    at-spi2-core and PyGObject; no window on any screen)
-  rivetctl-e2e                     rivetctl end to end: lists, installs, changes channel, keeps,
+  rivet-tui-e2e                     rivet-tui end to end: lists, installs, changes channel, keeps,
                                    updates and removes apps, and does it over MCP, against the
                                    same stand-in GitHub (a throwaway home folder)
 
@@ -201,7 +201,7 @@ case "$cmd" in
     install)
         case "${RIVET_APP:-files}" in
             files) exec sh "$LIB/install.sh" "$@" ;;
-            *) app_select "$RIVET_APP"; RIVET_INSTALL_BIN=$BIN RIVET_INSTALL_PKG=$PKG RIVET_INSTALL_LAUNCHER=$LAUNCHER exec sh "$LIB/install-app.sh" "$@" ;;
+            *) app_select "$RIVET_APP"; RIVET_INSTALL_BIN=$BIN RIVET_INSTALL_PKG=$PKG RIVET_INSTALL_LAUNCHER=$LAUNCHER RIVET_INSTALL_OLD_BIN=$OLD_BIN exec sh "$LIB/install-app.sh" "$@" ;;
         esac ;;
     link)          exec sh "$LIB/link.sh" "$@" ;;
     screenshots)   exec sh "$LIB/screenshots.sh" "$@" ;;
@@ -225,7 +225,7 @@ case "$cmd" in
     access-check)  exec python3 "$LIB/access-check.py" "$@" ;;
     atspi-e2e)     exec sh "$LIB/atspi-e2e.sh" "$@" ;;
     welcome-e2e)   exec sh "$LIB/welcome-e2e.sh" "$@" ;;
-    rivetctl-e2e)  exec sh "$LIB/rivetctl-e2e.sh" "$@" ;;
+    rivet-tui-e2e)  exec sh "$LIB/rivet-tui-e2e.sh" "$@" ;;
     edge)          exec sh "$LIB/edge.sh" "$@" ;;
     edge-changed)  exec sh "$LIB/edge.sh" --changed ;;
     help|-h|--help) usage ;;

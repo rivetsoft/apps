@@ -1,6 +1,6 @@
 //! The doctor: what the installed apps do without on this computer, what each missing piece
 //! would add, and the one command that installs it here. Rivet Manager's Doctor page and
-//! `rivetctl doctor` both show this report. It changes nothing: the commands it gives are for the
+//! `rivet-tui doctor` both show this report. It changes nothing: the commands it gives are for the
 //! person to run, and the fixes that are Rivet's own (PDFium, Softcore's place on the login
 //! screen, the file picker) are actions the programs already have.
 //!
@@ -268,7 +268,7 @@ pub const NEEDS: &[Need] = &[
     need("riveting", "podman", prog(&["podman", "docker"]), "A computer of its own for each Rivet", PODMAN),
     need("riveting", "secret-tool", prog(&["secret-tool"]), "Remembering API keys", SECRET_TOOL),
     need("riveting", "A keyring", Find::Keyring, "Remembering API keys", GNOME_KEYRING),
-    need("rivetctl", "git", prog(&["git"]), "Building apps from source with rivetctl build", GIT),
+    need("tui", "git", prog(&["git"]), "Building apps from source with rivet-tui build", GIT),
     need("shell", "matugen", prog(&["matugen"]), "Desktop colors from your wallpaper", MATUGEN),
     need("shell", "playerctl", prog(&["playerctl"]), "Music controls on the panel and the lock screen", PLAYERCTL),
     need("shell", "WirePlumber", prog(&["wpctl"]), "Volume", WIREPLUMBER),
@@ -718,7 +718,7 @@ const C_COMPILER_NAME: &str = "a C compiler";
 const APP_LIBS: &[(&str, &[&str])] = &[("shell", &["xkbcommon", "pam"]), ("greeter", &["xkbcommon"]), ("lockbox", &["pam"]), ("softcore", &["libseat", "libinput", "libudev", "gbm", "libdrm", "xkbcommon", "egl", "wayland-server", "libpipewire-0.3", "libdisplay-info", "libclang"])];
 
 /// Apps that need no system library to build and load none to run.
-const NO_LIBS: &[&str] = &["fetch", "icons", "cursors", "rivetctl", "gaugectl", "cli"];
+const NO_LIBS: &[&str] = &["fetch", "icons", "cursors", "tui", "gaugectl", "build"];
 
 /// Something a build from source needs from this computer.
 #[derive(Clone, Debug, PartialEq, Eq)]

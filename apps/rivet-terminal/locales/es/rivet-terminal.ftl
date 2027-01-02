@@ -180,8 +180,8 @@ about-emulation = Emulación de terminal por alacritty_terminal (Apache-2.0).
 
 prefs-tools-about = Qué pueden usar los asistentes de IA y cuándo preguntan
 tool-list_sessions = Listar terminales abiertos
-tool-list_sessions-about = Los terminales abiertos en Rivet Terminal: el número, la ventana y la pestaña de cada uno, su carpeta y lo que se ejecuta en él.
+tool-list_sessions-about = Ver las terminales abiertas en Rivet Terminal, con el número, la ventana, la pestaña y la carpeta de cada una, y lo que se ejecuta en ella.
 tool-read_output = Leer la salida de un terminal
-tool-read_output-about = Las últimas líneas que muestra un terminal, con lo que se ha desplazado por encima.
+tool-read_output-about = Leer las últimas líneas de una terminal, incluido lo que ya no se ve por el desplazamiento.
 tool-run_command = Ejecutar un comando en una pestaña nueva
-tool-run_command-about = Abre una pestaña nueva en Rivet Terminal y ejecuta allí un comando en el shell de la persona, donde lo ve.
+tool-run_command-about = Abrir una pestaña nueva en Rivet Terminal y ejecutar allí un comando en el shell de la persona, donde pueda verlo.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for rivet copy: each rule finds what it's for, the words on main pass, and every place
+"""Tests for rivet-build copy: each rule finds what it's for, the words on main pass, and every place
 the source is written to is found. Run: python3 utilities/lib/rivet-copy-test.py"""
 import os
 import re

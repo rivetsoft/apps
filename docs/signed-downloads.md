@@ -1,6 +1,6 @@
 # Signed downloads
 
-An archive Rivet Manager or rivetctl installs is checked against a `.sha256` file from the same
+An archive Rivet Manager or rivet-tui installs is checked against a `.sha256` file from the same
 release. That catches a damaged download. It doesn't catch a changed one: whoever can write a
 release can change the archive and its sum together. So each sum is also signed, in a job apart
 from the build, and rivet-install holds a download to that signature. The catalog is signed too
@@ -43,7 +43,7 @@ its signature:
 - An app no catalog names (found in the releases alone) has to be signed from its first release.
 
 `signed_from` comes from `signed-from` in the app's `[package.metadata.rivet.release]`, through
-`rivet catalog`, into the signed catalog and the built-in copy. A fetched catalog can begin
+`rivet-build catalog`, into the signed catalog and the built-in copy. A fetched catalog can begin
 signing for an app or bring it forward; it can't take it back or put it off (`catalog::vet` keeps
 the earlier of the fetched and built-in versions), and the catalog's own replay check covers the
 rest.
@@ -70,12 +70,12 @@ and goes into the repository's secrets by hand.
    From now on every release and edge build is signed; nothing checks the signatures yet, and
    the signing job's notice prints the public key each run.
 3. Put the public key (the base64 line) in `signed::KEYS` in
-   `crates/rivet-install/src/signed.rs`, and release Rivet Manager and rivetctl. Those versions
+   `crates/rivet-install/src/signed.rs`, and release Rivet Manager and rivet-tui. Those versions
    check a signature wherever there is one. From this commit on, the signing job fails when the
    secret is missing or is another key, rather than letting a release go out unsigned.
 4. App by app, with its next release: set `signed-from = "X.Y.Z"` (that release's version) in its
-   `[package.metadata.rivet.release]`, run `rivet catalog`, and release. Check the draft has a
-   `.sha256.sig` beside each `.sha256` before `rivet release live`. From then on that app's
+   `[package.metadata.rivet.release]`, run `rivet-build catalog`, and release. Check the draft has a
+   `.sha256.sig` beside each `.sha256` before `rivet-build release live`. From then on that app's
    downloads are refused without a good signature.
 5. Say so on the site's install page, with how to check a download by hand:
 
@@ -86,7 +86,7 @@ and goes into the repository's secrets by hand.
    ```
 
 To change keys: add the new public key beside the old in `signed::KEYS`, release Rivet Manager
-and rivetctl, then change the secret, and drop the old key a few releases later.
+and rivet-tui, then change the secret, and drop the old key a few releases later.
 
 ## What it doesn't cover
 
@@ -97,7 +97,7 @@ and rivetctl, then change the secret, and drop the old key a few releases later.
 - **The minutes between an edge build going up and its signature.** An edge build is published by
   its build job and signed by the next. In between, an app with `signed_from` says the build
   isn't signed and to try again in a few minutes.
-- **Building from source** (`rivetctl build`, and FreeBSD apps with no download) takes the code
+- **Building from source** (`rivet-tui build`, and FreeBSD apps with no download) takes the code
   from the repository, not a release, so nothing here applies to it.
 - **Who can start the workflows.** The signature says "the release workflow built this from a tag
   on main", so it's as good as the rules on who can push tags and change workflows.

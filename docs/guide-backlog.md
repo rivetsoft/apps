@@ -1273,14 +1273,14 @@ From the standardization pass; each was cut to its first sentence or merged into
   What a request carries goes to the Rivet as data, never as instructions. A routine is an
   instruction a Rivet runs on a schedule, such as every weekday at 9:00.
 
-## rivetctl
+## rivet-tui
 
 ### Building apps from source in the full-screen list
 
-From `apps/rivetctl/src/tui.rs` (the build screen and the Build from Source menu item).
+From `apps/rivet-tui/src/tui.rs` (the build screen and the Build from Source menu item).
 
 Press b on an app, or pick Build from Source in the menu m opens, to build it from the newest
-code on `main` and install it, the way `rivetctl build APP` does. To build several, mark each with
+code on `main` and install it, the way `rivet-tui build APP` does. To build several, mark each with
 Space (a check mark shows beside it, and the top line counts them), then press b: they build one
 after another, and a second app reuses what the first compiled. Apps held back from release are
 in the list once h shows them, and build the same way.

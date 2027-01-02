@@ -1,8 +1,8 @@
 # App tools: one way for every Rivet app to offer tools to AI assistants
 
-Any AI assistant connected to `rivetctl mcp` can use the Rivet apps the way a person does. It can find a note, list today's events, move a file, and, once Mail has tools, check mail and read the latest message. Every app declares its tools the same way, serves them the same way, and shows the same AI Tools page in Preferences, where the person decides what assistants may use.
+Any AI assistant connected to `rivet-tui mcp` can use the Rivet apps the way a person does. It can find a note, list today's events, move a file, and, once Mail has tools, check mail and read the latest message. Every app declares its tools the same way, serves them the same way, and shows the same AI Tools page in Preferences, where the person decides what assistants may use.
 
-This is the standard. Code lives in `crates/rivet-tools`, the page is `rivet_look::prefs::tools`, and rivetctl is the controller.
+This is the standard. Code lives in `crates/rivet-tools`, the page is `rivet_look::prefs::tools`, and rivet-tui is the controller.
 
 ## How it fits together
 
@@ -12,7 +12,7 @@ flowchart LR
         CC["Claude Code, Codex, any MCP client"]
     end
     subgraph Desktop["This computer"]
-        CTL["rivetctl mcp<br/>(controller)"]
+        CTL["rivet-tui mcp<br/>(controller)"]
         N["rivet-notes mcp"]
         F["rivet-files mcp"]
         C["rivet-calendar mcp"]
@@ -39,7 +39,7 @@ flowchart LR
 
 ### The audit (December 2026)
 
-| | Notes, Files, Calendar, Edit, Bookmarks | rivetctl | computer-mcp | Burrow Bubble `/mcp` |
+| | Notes, Files, Calendar, Edit, Bookmarks | rivet-tui | computer-mcp | Burrow Bubble `/mcp` |
 | --- | --- | --- | --- | --- |
 | Protocol code | The same `handle`/`serve_on` copied into each app, with the same versions list and error codes | Another copy, formatted differently | Its own loop: bad lines skipped, not answered | Its own, over HTTP with OAuth |
 | Tool names | Short (`search`, `move`, `save`) | Short (`list_apps`) | Prefixed the apps' names itself (`notes_search`) | Its own (Notes first) |
@@ -48,7 +48,7 @@ flowchart LR
 | Errors | `isError` results with one sentence, `-32602` for an unknown tool | Same | Same shape | Same shape |
 | Window or files | Files only, no window (Files' `open_with` launches an app) | Installs | Runs app servers inside the container | Server-side files |
 
-What was written more than once: the JSON-RPC loop, `initialize`, the versions list, `answer`/`refused`, and, in computer-mcp, the code that runs an app's server and parses its answers, which rivetctl now needs too.
+What was written more than once: the JSON-RPC loop, `initialize`, the versions list, `answer`/`refused`, and, in computer-mcp, the code that runs an app's server and parses its answers, which rivet-tui now needs too.
 
 ### The crate: `rivet-tools`
 
@@ -77,27 +77,30 @@ A tool's full name is `app_verb_object`: the app's id, then the tool's own name 
 
 The names Rivets saw through computer-mcp were already full names, so nothing changed for them. The visible change is for anyone who pointed an AI program straight at `rivet-notes mcp` (or another app). Each app's changelog lists the renames.
 
-rivetctl's own tools are the controller's, so they have no prefix (`list_apps`, `install_app`).
+rivet-tui's own tools are the controller's, so they have no prefix (`list_apps`, `install_app`).
 
 ### Reads, changes and the person's OK
 
 | Effect | Ask before a change on (default) | Ask before a change off |
 | --- | --- | --- |
 | Reads | Runs | Runs |
+| Reads something private | Asks first | Runs |
 | Changes | Asks first | Runs |
 | Destroys | Always asks | Always asks |
+
+**Reads something private** (`Tool::reads_private`) is for a tool that changes nothing but can show a password or a key: a terminal's output, the clipboard, notifications, what is in a window. AI programs are still told it is read-only (`readOnlyHint`), and `driftpin/private` in its `_meta` tells a controller built on Driftpin to ask. One built before the kind existed doesn't ask, and gets the app's refusal with none of the text.
 
 Asking goes through the AI program, with MCP's **elicitation** (`elicitation/create`), when the program declared it can ask in `initialize` (`capabilities.elicitation`). The question names the app, the change and its arguments, such as "Let an AI assistant write a note in Rivet Notes?". Accept runs the tool. Decline or cancel leaves things unchanged, and the assistant is told the person said no.
 
 A program that can't ask gets a refusal saying so. For a change, the person can turn off Ask before a change. For a tool that destroys something, they make the change in the app itself.
 
-**Controllers ask once.** rivetctl does the asking itself, with its own client, before it runs the app's server. It then runs the server with `RIVET_TOOLS_ASKED=1`, so the app doesn't ask a second time.
+**Controllers ask once.** rivet-tui does the asking itself, with its own client, before it runs the app's server. It then runs the server with `RIVET_TOOLS_ASKED=1`, so the app doesn't ask a second time.
 
 A Rivet's computer is the Rivet's own container, and the person decides which tools that Rivet may use in Riveting. computer-mcp therefore runs the apps' tools there with `RIVET_TOOLS_ASKED=1`, as Rivets always have. The one exception to keep in mind is the computer's shared folder; see phase 2.
 
 Elicitation is the standard way for a tool server to ask the person through the program the person is using. rivet-integrations' ask before a change, where Riveting's window asks over a socket, is the right shape for Riveting's own Rivets. Phase 2 connects the two (see Riveting below).
 
-rivetctl's own tools that change the computer (install, update, pin, remove, and the plugin tools) keep their `confirm: true` dry-run first. `confirm` is the assistant's own word, though, and an assistant can be talked into giving it by a page or a file it read. So a call with `confirm: true` also asks the person through elicitation when the assistant's program supports it, under the same switches as an app's tools: a change asks while Ask before a change is on in Rivet Manager's AI Tools, and a tool that destroys (remove_app, remove_plugin) always asks. With a program that can't ask, `confirm: true` alone goes ahead, as it always has.
+rivet-tui's own tools that change the computer (install, update, pin, remove, and the plugin tools) keep their `confirm: true` dry-run first. `confirm` is the assistant's own word, though, and an assistant can be talked into giving it by a page or a file it read. So a call with `confirm: true` also asks the person through elicitation when the assistant's program supports it, under the same switches as an app's tools: a change asks while Ask before a change is on in Rivet Manager's AI Tools, and a tool that destroys (remove_app, remove_plugin) always asks. With a program that can't ask, `confirm: true` alone goes ahead, as it always has.
 
 ### The AI Tools page
 
@@ -106,7 +109,7 @@ rivetctl's own tools that change the computer (install, update, pin, remove, and
 - **Access**: Let AI tools use *App* (the main switch), and Ask before a change.
 - **Tools**: one row per tool, showing its title, the first sentence of its description, a tag (Reads, Asks first or Changes, Always asks), and its own switch. A tool that destroys something can still be turned off, but it can never skip the ask.
 
-The page sits before Keyboard in Notes, Files, Calendar, Edit, Bookmarks and Mail. Rivet Manager's Settings shows it for rivetctl's own tools, which are declared in `rivet_install::tools` so that Manager and rivetctl list them from one place.
+The page sits before Keyboard in Notes, Files, Calendar, Edit, Bookmarks and Mail. Rivet Manager's Settings shows it for rivet-tui's own tools, which are declared in `rivet_install::tools` so that Manager and rivet-tui list them from one place.
 
 The switches live in the app's own settings file through `rivet_xdg::settings`:
 
@@ -116,13 +119,13 @@ The switches live in the app's own settings file through `rivet_xdg::settings`:
 | `ai_tools_ask` | A change waits for the person's OK | `true` |
 | `ai_tools_off` | Tools turned off, by full name, comma-separated | empty |
 
-These keys are portable: settings sync carries them in the apps that sync settings (Notes and Edit). Every reader checks them on every call: the app's own server, rivetctl's controller, and so computer-mcp through the app's server. A switched-off tool isn't listed, and a call to it is refused with a sentence naming where to turn it on.
+These keys are portable: settings sync carries them in the apps that sync settings (Notes and Edit). Every reader checks them on every call: the app's own server, rivet-tui's controller, and so computer-mcp through the app's server. A switched-off tool isn't listed, and a call to it is refused with a sentence naming where to turn it on.
 
 computer-mcp's per-Rivet block list (`rivet_computer::Settings::blocked`) uses the same full names (`notes_write_note`). It is a second, narrower layer: what one Rivet may use, on top of what the app allows anyone.
 
 ### `[package.metadata.rivet]` `tools`
 
-`tools = true` marks an app with `PROGRAM mcp`. The `rivet` command reads it (`Meta::tools`), and `known::APPS` is held to it by a test. rivetctl and computer-mcp use `known::APPS`, so they know which apps to ask without running every program.
+`tools = true` marks an app with `PROGRAM mcp`. `rivet-build` reads it (`Meta::tools`), and `known::APPS` is held to it by a test. rivet-tui and computer-mcp use `known::APPS`, so they know which apps to ask without running every program.
 
 ### check-app
 
@@ -131,7 +134,7 @@ The `tools` rule:
 - An app whose `main.rs` dispatches `mcp` must depend on `rivet-tools` and must not write the MCP handshake itself.
 - An app marked `tools = true` must have an `mcp` command.
 
-### The `rivet new` template
+### The `rivet-build new` template
 
 A new app comes with `src/mcp.rs`, holding one sample tool (`about`, which reads). It also gets the `mcp` command, `tools = true`, a line in `known::APPS`, and the AI Tools page. Replace the sample with the app's real tools.
 
@@ -145,9 +148,9 @@ Window actions are marked `open_world()`, because they reach beyond the app's fi
 
 docs/app-actions.md proposed a D-Bus interface for the same layer. Building on the instance socket instead reuses what every app already has, and keeps MCP as the one channel for AI.
 
-### rivetctl as the controller
+### rivet-tui as the controller
 
-`rivetctl mcp` lists its own tools and then every installed app's tools: each app in `known::APPS` whose program is on the PATH, listed through the app's own server and filtered by its switches.
+`rivet-tui mcp` lists its own tools and then every installed app's tools: each app in `known::APPS` whose program is on the PATH, listed through the app's own server and filtered by its switches.
 
 A call to an app's tool goes through the same steps every time:
 
@@ -157,18 +160,18 @@ A call to an app's tool goes through the same steps every time:
 
 computer-mcp does the same with `rivet_tools::client`, inside the Rivet's computer.
 
-Add rivetctl to an AI program:
+Add rivet-tui to an AI program:
 
 ```sh
-claude mcp add rivet -- rivetctl mcp        # Claude Code
-codex mcp add rivet -- rivetctl mcp         # Codex
+claude mcp add rivet -- rivet-tui mcp        # Claude Code
+codex mcp add rivet -- rivet-tui mcp         # Codex
 ```
 
 or in `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.rivet]
-command = "rivetctl"
+command = "rivet-tui"
 args = ["mcp"]
 ```
 
@@ -187,7 +190,7 @@ An AI app's settings need a command that runs, and that depends on how the app g
 | Installed as | The command written down |
 | --- | --- |
 | A distribution's package, Rivet Mixtape | `/usr/bin/rivet-notes` |
-| Rivet Manager or rivetctl, built from source or not | `~/.local/bin/rivet-notes`, the place on the PATH, which stays when an update swaps what it points at |
+| Rivet Manager or rivet-tui, built from source or not | `~/.local/bin/rivet-notes`, the place on the PATH, which stays when an update swaps what it points at |
 | An AppImage | The AppImage file (`$APPIMAGE`), when the program really is inside it (`$APPDIR`): an app that an AppImage started inherits the variable without being in it |
 | A build in a cargo `target` folder | Not written |
 
@@ -195,13 +198,13 @@ An entry whose command is gone (a deleted AppImage, a removed app) isn't offered
 
 ### One line for every app: `PROGRAM mcp --all`
 
-Any app with tools is also the hub: `rivet-notes mcp --all` serves its own tools and those of each other Rivetsoft app that has them, from the registry and from `known::APPS` on the PATH (a package nobody has opened yet). There is no hub program to install and nothing that has to be running, and it needs neither Rivet Manager nor rivetctl, which a desktop installed from packages may not have.
+Any app with tools is also the hub: `rivet-notes mcp --all` serves its own tools and those of each other Rivetsoft app that has them, from the registry and from `known::APPS` on the PATH (a package nobody has opened yet). There is no hub program to install and nothing that has to be running, and it needs neither Rivet Manager nor rivet-tui, which a desktop installed from packages may not have.
 
 Each app stays in charge of its own tools. The hub runs `COMMAND mcp` for each list and each call, so the app's own server applies its switches. When a call needs the person's OK, the app's refusal carries the question (`_meta`, `driftpin/ask`); the hub asks it through the AI app (elicitation) and on a yes runs the call again with the OK in hand. An AI app that can't ask gets the app's refusal as it is.
 
 An installed version from before an app had tools is on the PATH too, and some of those (Reader 0.3.2, Long Shot 0.4.2, Vice 0.5.2) take `mcp` for a file and open a window. So `client::list` runs each app with no display (`WAYLAND_DISPLAY`, `WAYLAND_SOCKET` and `DISPLAY` empty): an app with tools lists them as ever, and an old one ends at once. The hub calls only an app that has listed its tools. An app's `mcp` must therefore list its tools without a display; a call gets the person's own.
 
-rivetctl's controller does the same job with its own tools on top, and can read the same registry as a client. Nothing depends on it.
+rivet-tui's controller does the same job with its own tools on top, and can read the same registry as a client. Nothing depends on it.
 
 ### Copy MCP setup
 
@@ -228,7 +231,7 @@ Mail's tools are built. The rest are proposals. Names follow `app_verb_object`, 
 
 ### Mail (built, December 2026)
 
-Any agent connected to rivetctl can check mail and read the latest message. The code is `apps/rivet-mail/src/mcp.rs`.
+Any agent connected to rivet-tui can check mail and read the latest message. The code is `apps/rivet-mail/src/mcp.rs`.
 
 The tools work on Mail's plain-file cache (`rivet_mailbox::cache`), so they work with Mail closed and offline. Read tools return text only: HTML is made into text as Mail shows it (`html::to_plain`), with no pictures from the internet and no tracking pixels. Reading a message doesn't mark it read.
 
@@ -262,11 +265,11 @@ Not built yet: trashing (`mail_trash_message`, destroys, always asks), and attac
 
 `riveting_list_rivets` [reads], `riveting_read_chat` [reads], `riveting_send_message` [destroys: it starts a Rivet's turn, which spends], `riveting_list_board` [reads], `riveting_add_task` [changes].
 
-**Two ways for a Rivet to reach mail, calendars and contacts, both kept.** On a desktop, Riveting can give its Rivets the Rivet apps' tools through rivetctl: mail, calendar and contacts from Rivet Mail, Calendar and Contacts, with the person's switches and asks from those apps, and no Gmail or Google keys of Riveting's own. That route is an option beside Riveting's direct integrations (Gmail, Google Calendar and Composio), not in place of them: the person picks either, or both, for each Rivet. The direct integrations keep working everywhere they work today, on a desktop and on Burrow Bubble, where a Rivet can't reach the desktop's apps. Both avenues stay open. Wiring rivetctl into Riveting comes in phase 2, along with routing a Rivet computer's changes to the shared folder through Riveting's ask before a change.
+**Two ways for a Rivet to reach mail, calendars and contacts, both kept.** On a desktop, Riveting can give its Rivets the Rivet apps' tools through rivet-tui: mail, calendar and contacts from Rivet Mail, Calendar and Contacts, with the person's switches and asks from those apps, and no Gmail or Google keys of Riveting's own. That route is an option beside Riveting's direct integrations (Gmail, Google Calendar and Composio), not in place of them: the person picks either, or both, for each Rivet. The direct integrations keep working everywhere they work today, on a desktop and on Burrow Bubble, where a Rivet can't reach the desktop's apps. Both avenues stay open. Wiring rivet-tui into Riveting comes in phase 2, along with routing a Rivet computer's changes to the shared folder through Riveting's ask before a change.
 
 ### Terminal (built, January 2027)
 
-`terminal_list_sessions` [reads], `terminal_read_output` [reads]: what a terminal shows, with its scrollback, up to 2,000 lines. `terminal_run_command` [destroys, always asks, window]: types a command into a new tab of the person's shell, where they see it, and answers with the new terminal's number as soon as it's started. These are window actions: `rivet-terminal mcp` asks the running Rivet Terminal over its instance socket (`ask=sessions`, `ask=output`, `ask=run`), and the window answers in its next frame. With no Rivet Terminal open the reads say so; `run_command` opens one.
+`terminal_list_sessions` [reads], `terminal_read_output` [reads something private, asks first]: what a terminal shows, with its scrollback, up to 2,000 lines. `terminal_run_command` [destroys, always asks, window]: types a command into a new tab of the person's shell, where they see it, and answers with the new terminal's number as soon as it's started. These are window actions: `rivet-terminal mcp` asks the running Rivet Terminal over its instance socket (`ask=sessions`, `ask=output`, `ask=run`), and the window answers in its next frame. With no Rivet Terminal open the reads say so; `run_command` opens one.
 
 ### Reader (built, January 2027)
 

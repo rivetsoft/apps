@@ -537,7 +537,7 @@ impl ViewApp {
     }
 
     fn shortcuts(&mut self, ctx: &egui::Context) {
-        if self.ask.is_some() || rivet_look::crash::showing(ctx, &crate::CRASH) || self.chooser.busy() {
+        if self.ask.is_some() || rivet_look::crash::showing(ctx, rivet_app::crash()) || self.chooser.busy() {
             return;
         }
         if self.appmenu.keys(ctx) {
@@ -1221,7 +1221,7 @@ impl eframe::App for ViewApp {
         self.look.set_style(self.s.look.style);
         self.look.frame(&ctx, &c, self.shot.is_none());
         if !self.checking {
-            rivet_look::crash::show_unseen(&ctx, &crate::CRASH);
+            rivet_look::crash::show_unseen(&ctx, rivet_app::crash());
             if !self.drops {
                 self.drops = true;
                 rivet_kit::wldrop::start_for(frame, &ctx);
