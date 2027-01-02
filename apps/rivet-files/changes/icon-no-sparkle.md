@@ -1,0 +1,1 @@
+- **The icon loses its sparkle.** The little yellow star at the corner of the folder is gone, in both the Retro and Modern icons.
