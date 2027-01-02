@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- `rivet-build check` is the one command to run before a push: besides the metadata and check-app's rules, it checks the format of changed files, wants a changelog fragment when `src/` changed, checks every language has every word, runs clippy for the app (`--fast` skips it) and, with `--shots`, draws the app's pictures again and compares them. It prints one list of findings, each with its fix, and the same list as JSON with `--json`.
+- Rivet CLI is Rivet Build now, and its program is `rivet-build`: `rivet-build check`, `rivet-build release` and the rest. An installed `rivet` updates into it and goes on running it for now, with a line that says the new name. Rivet Manager and Rivet Manager TUI list it under Utilities.
+
 ## 0.4.0
 
 - `rivet bundle` no longer makes a Flatpak, and `flatpak-sources` is gone: Rivetsoft doesn't ship Flatpaks anymore.
