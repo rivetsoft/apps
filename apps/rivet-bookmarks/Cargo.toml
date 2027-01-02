@@ -13,7 +13,7 @@ name = "rivet-bookmarks"
 path = "src/main.rs"
 
 [dependencies]
-rivet-kit = { path = "../../crates/rivet-kit" }
+rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
 rivet-look = { path = "../../crates/rivet-look" }
 rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-tools = { path = "../../crates/rivet-tools" }

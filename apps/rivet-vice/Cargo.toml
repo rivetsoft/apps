@@ -15,7 +15,7 @@ path = "src/main.rs"
 [dependencies]
 # Listing, extracting and compressing: the same code Rivet Files' Compress and Extract use.
 rivet-archive = { path = "../../crates/rivet-archive" }
-rivet-kit = { path = "../../crates/rivet-kit" }
+rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
 rivet-look = { path = "../../crates/rivet-look" }
 # Its words in the person's language (locales/).
 rivet-i18n = { path = "../../crates/rivet-i18n" }

@@ -15,7 +15,7 @@ path = "src/main.rs"
 [dependencies]
 rivet-i18n = { path = "../../crates/rivet-i18n" }
 burrow-bubble-client = { path = "../../crates/burrow-bubble-client", features = ["ui"] }
-rivet-kit = { path = "../../crates/rivet-kit" }
+rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
 rivet-look = { path = "../../crates/rivet-look" }
 rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-term = { path = "../../crates/rivet-term" }
