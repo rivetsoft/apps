@@ -29,6 +29,7 @@ help =
       rivet-ftp sftp NAME                在那里打开 sftp 命令行
       rivet-ftp keys                     你的 SSH 密钥，以及哪些连接在使用它们
       rivet-ftp shell-plugin             作为 Rivet Shell 的 FTP 插件运行（由 shell 启动）
+      rivet-ftp mcp                      通过标准输入输出向 AI 助手提供工具
       rivet-ftp --install-desktop-entry  将 Rivet FTP 添加到应用启动器（仅当前用户）
       rivet-ftp ssh-config               如何从 ssh、scp、rsync 和 git
                                          按名称访问已保存的连接
@@ -643,3 +644,17 @@ cert-changed-line = 可能有人在窃听。只有在服务器管理者更换了
 cert-before = 之前信任的
 cert-now = 现在
 cert-trust-new = 信任新证书
+
+## AI tools: the Preferences page, and each tool's title and first sentence
+
+prefs-tools-about = AI 助手可以使用什么，以及何时询问
+tool-list_connections = 列出已保存的连接
+tool-list_connections-about = 查看 Rivet FTP 中保存的服务器，包括每个服务器的名称、地址、类型和文件夹。
+tool-list_folder = 列出服务器上的文件夹
+tool-list_folder-about = 查看已保存服务器上某个文件夹的内容，包括大小和日期。
+tool-download = 从服务器下载
+tool-download-about = 将文件或文件夹从已保存的服务器复制到此电脑。
+tool-upload = 上传到服务器
+tool-upload-about = 将文件或文件夹从此电脑复制到已保存的服务器，其他人可能会看到。
+tool-open_connection = 打开连接
+tool-open_connection-about = 在 Rivet FTP 窗口中打开已保存的连接，供用户使用。

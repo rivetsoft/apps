@@ -29,6 +29,7 @@ help =
       rivet-ftp sftp NAME                Y ouvre la ligne de commande sftp
       rivet-ftp keys                     Vos clés SSH, et les connexions qui les utilisent
       rivet-ftp shell-plugin             Fonctionne comme le module FTP de Rivet Shell (le shell le lance)
+      rivet-ftp mcp                      Servir ses outils aux assistants IA, sur l’entrée et la sortie standard
       rivet-ftp --install-desktop-entry  Ajoute Rivet FTP au lanceur d’applications (pour cet utilisateur)
       rivet-ftp ssh-config               Comment joindre les connexions enregistrées par leur nom
                                          depuis ssh, scp, rsync et git
@@ -698,3 +699,17 @@ cert-changed-line = Quelqu’un pourrait écouter. Ne faites confiance au nouvea
 cert-before = Approuvé avant
 cert-now = Maintenant
 cert-trust-new = Faire confiance au nouveau
+
+## AI tools: the Preferences page, and each tool's title and first sentence
+
+prefs-tools-about = Ce que les assistants IA peuvent utiliser, et quand ils demandent
+tool-list_connections = Lister les connexions enregistrées
+tool-list_connections-about = Voir les serveurs enregistrés dans Rivet FTP, avec le nom, l’adresse, le type et les dossiers de chacun.
+tool-list_folder = Lister un dossier sur un serveur
+tool-list_folder-about = Voir ce que contient un dossier d’un serveur enregistré, avec les tailles et les dates.
+tool-download = Télécharger depuis un serveur
+tool-download-about = Copie un fichier ou un dossier d’un serveur enregistré vers cet ordinateur.
+tool-upload = Envoyer vers un serveur
+tool-upload-about = Copie des fichiers ou dossiers de cet ordinateur vers un serveur enregistré, où d’autres peuvent les voir.
+tool-open_connection = Ouvrir une connexion
+tool-open_connection-about = Ouvrir une connexion enregistrée dans la fenêtre de Rivet FTP, pour que la personne s’en serve.

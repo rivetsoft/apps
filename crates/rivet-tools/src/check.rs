@@ -40,10 +40,20 @@ impl Home {
     }
 
     /// The home's folders as environment variables: `HOME` and the XDG folders under it, the
-    /// runtime folder too, so no tool reaches an app the person has running.
+    /// runtime folder too, and no session bus, so no tool reaches an app the person has running
+    /// or their keyring.
     pub fn env(&self) -> Vec<(String, String)> {
         let p = |s: &str| self.0.join(s).to_string_lossy().into_owned();
-        vec![("HOME".into(), p("")), ("XDG_CONFIG_HOME".into(), p(".config")), ("XDG_DATA_HOME".into(), p(".local/share")), ("XDG_STATE_HOME".into(), p(".local/state")), ("XDG_CACHE_HOME".into(), p(".cache")), ("XDG_RUNTIME_DIR".into(), p(".run")), ("LC_ALL".into(), "C".into())]
+        vec![
+            ("HOME".into(), p("")),
+            ("XDG_CONFIG_HOME".into(), p(".config")),
+            ("XDG_DATA_HOME".into(), p(".local/share")),
+            ("XDG_STATE_HOME".into(), p(".local/state")),
+            ("XDG_CACHE_HOME".into(), p(".cache")),
+            ("XDG_RUNTIME_DIR".into(), p(".run")),
+            ("DBUS_SESSION_BUS_ADDRESS".into(), format!("unix:path={}", p(".run/no-bus"))),
+            ("LC_ALL".into(), "C".into()),
+        ]
     }
 
     /// The names of the tools `program` lists for the app `id`.

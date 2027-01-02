@@ -237,6 +237,9 @@ pub struct Settings {
     /// Each action's keys, with the person's changes (`keys.ID=` lines).
     #[keys(crate::keys::ALL)]
     pub keys: rivet_look::keys::Keymap,
+    /// What AI assistants may use, on the AI Tools page (docs/app-tools.md).
+    #[ai]
+    pub ai: rivet_tools::Switches,
     /// The file as it was read, so keys this version doesn't know are written back unchanged.
     #[file]
     file: rivet_app::settings::File,

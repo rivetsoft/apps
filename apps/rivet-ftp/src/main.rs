@@ -6,6 +6,7 @@ mod ftp;
 mod gui;
 mod keys;
 mod listing;
+mod mcp;
 mod session;
 mod settings;
 mod sftp;
@@ -41,6 +42,12 @@ fn main() -> ExitCode {
             screenshot = Some(PathBuf::from(args.remove(i)));
         }
     }
+    // Its tools for AI assistants, with no window.
+    if args.first().map(String::as_str) == Some("mcp") {
+        rivet_xdg::settings::hold();
+        mcp::app().serve();
+        return ExitCode::SUCCESS;
+    }
     match args.first().map(String::as_str) {
         None => return window(None, screenshot),
         Some("open") => return window(args.get(1).cloned(), screenshot),
@@ -58,6 +65,10 @@ fn main() -> ExitCode {
 
 fn window(open: Option<String>, screenshot: Option<PathBuf>) -> ExitCode {
     rivet_xdg::crash::install(CRASH);
+    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+    if screenshot.is_none() {
+        rivet_tools::announce("ftp", "rivet-ftp", "Rivet FTP", env!("CARGO_PKG_VERSION"), &mcp::tools());
+    }
     let window = rivet_kit::app::Window { program: "rivet-ftp", title: "Rivet FTP", icon: &gui::ICON, size: [1100.0, 720.0], min_size: [640.0, 420.0], shot_size: Some([1100.0, 700.0]), glow: false };
     match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::FtpApp::new(cc, open, shot.map(|s| s.path)))) {
         Ok(()) => ExitCode::SUCCESS,

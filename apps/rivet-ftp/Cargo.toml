@@ -19,6 +19,8 @@ rivet-i18n = { path = "../../crates/rivet-i18n" }
 rivet-connections = { path = "../../crates/rivet-connections" }
 rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
 rivet-look = { path = "../../crates/rivet-look" }
+# Its tools for AI assistants (`rivet-ftp mcp`) and the AI Tools page: docs/app-tools.md.
+rivet-tools = { path = "../../crates/rivet-tools" }
 rivet-menu = { path = "../../crates/rivet-menu" }
 rivet-media = { path = "../../crates/rivet-media" }
 rivet-xdg = { path = "../../crates/rivet-xdg" }
@@ -42,6 +44,7 @@ icon = "rivet-ftp"
 desktop = "rivet-ftp.desktop"
 launcher = true
 kind = "gui"
+tools = true
 aliases = ["rivet-ftp"]
 system-deps = ["xkbcommon"]
 screenshots = "ftp-screenshots"
