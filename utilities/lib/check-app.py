@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""rivet-dev check-app APP… | all [--strict]: what in an app drifts from the shared crates and
+"""rivet-dev check-app APP… | all [--strict] [--json]: what in an app drifts from the shared crates and
 Rivet's words, found mechanically, each with the fix.
 
 Every finding is one line: FILE:LINE: RULE: what was found. Then: what to do instead.
@@ -498,6 +498,25 @@ def resolve(name):
     sys.exit(f"check-app: no app {name} in apps/")
 
 
+def print_json(dirs, strict, every):
+    """--json: every finding as one JSON list, for rivet check: file, line, rule, text, fix, and
+    whether it fails (report-only apps and pending words don't)."""
+    import json
+    import rivet_copy
+
+    out = []
+    for d in dirs:
+        app = check(d)
+        report_only = app.id in REPORT_ONLY and not strict
+        for path, line, rule, text in app.findings:
+            out.append({"app": d, "file": path and os.path.relpath(path, ROOT), "line": line, "rule": rule, "text": text, "fix": FIX[rule], "fails": not report_only})
+    rivet_copy.ROOT = ROOT
+    for path, line, rule, text, pending in rivet_copy.check(None if every else dirs):
+        out.append({"app": None, "file": path, "line": line, "rule": rule, "text": text, "fix": rivet_copy.FIX[rule], "fails": not pending})
+    print(json.dumps(out, indent=1))
+    return 1 if any(f["fails"] for f in out) else 0
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     strict = "--strict" in sys.argv
@@ -505,6 +524,8 @@ def main():
         print(__doc__)
         return 0 if args or "-h" in sys.argv or "--help" in sys.argv else 1
     dirs = app_dirs() if args == ["all"] else [resolve(a) for a in args]
+    if "--json" in sys.argv:
+        return print_json(dirs, strict, args == ["all"])
     gh = os.environ.get("GITHUB_ACTIONS") == "true"
     failed = []
     for d in dirs:

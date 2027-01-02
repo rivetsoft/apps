@@ -3,6 +3,7 @@
 //! workspace of many with a `rivet.toml` (Rivet's own repository). docs/cli.md has the design.
 
 mod catalog;
+mod check;
 mod doctor;
 mod forward;
 mod platform;
@@ -33,8 +34,11 @@ In a repository of one app, the name can be left out.
                            A new app that builds, from the shared crates, held back from release
   dev [APP] [--release] [-- ARGS]
                            Build the app and run it with ARGS
-  check [APP… | all] [--strict]
-                           Its metadata, then what drifts from the shared crates and Rivet's words
+  check [APP… | all] [--fast] [--shots] [--json] [--skip STEP,…] [--strict]
+                           Everything to run before a push, as one list: the metadata, what
+                           drifts from the shared crates and Rivet's words, the format of changed
+                           files, a changelog fragment when src/ changed, translations, clippy
+                           (--fast skips it) and, with --shots, the pictures drawn again
   shot APP [OUT.png] [VAR=VALUE…] [-- ARGS]
                            Draw the app with its sample data at 1280x800 into OUT.png (a program
                            for the terminal runs in Rivet Terminal), or make its README pictures
@@ -151,9 +155,10 @@ fn dev(ws: &Workspace, args: &[String]) -> Result<ExitCode> {
     Err(format!("couldn't run cargo: {err}"))
 }
 
-/// `rivet check [APP… | all] [--strict]`: the metadata, then check-app's rules in a workspace.
+/// `rivet check [APP… | all] [--fast] [--shots] [--json] [--skip STEP,…] [--strict]`: every check
+/// before a push, in one list (check.rs).
 fn check(ws: &Workspace, args: &[String]) -> Result<ExitCode> {
-    let names: Vec<&str> = args.iter().filter(|a| !a.starts_with('-')).map(String::as_str).collect();
+    let (options, names) = check::Options::parse(args)?;
     let every = names == ["all"] || (names.is_empty() && ws.mode == Mode::Single);
     let picked: Vec<&Project> = if every {
         ws.projects.iter().collect()
@@ -162,21 +167,7 @@ fn check(ws: &Workspace, args: &[String]) -> Result<ExitCode> {
     } else {
         names.iter().map(|n| ws.app(Some(n))).collect::<Result<_>>()?
     };
-    let all = ws.problems();
-    let problems: Vec<&String> = all.iter().filter(|line| picked.iter().any(|p| line.starts_with(&format!("{}:", p.rel))) || line.starts_with("rivet.toml")).collect();
-    for p in &problems {
-        println!("{p}");
-    }
-    if !problems.is_empty() {
-        return Err(format!("{} problems in [package.metadata.rivet]; docs/cli.md describes each field", problems.len()));
-    }
-    println!("Metadata: {} clean", if picked.len() == 1 { picked[0].meta.id.clone() } else { format!("{} apps", picked.len()) });
-    if ws.mode == Mode::Single {
-        return Ok(ExitCode::SUCCESS);
-    }
-    let mut pass: Vec<String> = if every { vec!["all".into()] } else { picked.iter().map(|p| p.meta.id.clone()).collect() };
-    pass.extend(args.iter().filter(|a| a.starts_with('-')).cloned());
-    forward::exec(ws, "check-app", &pass)
+    check::run(ws, &picked, every, &options)
 }
 
 /// `rivet shot …` (shot.rs), with `rivet shot readme` for the main README's pictures.

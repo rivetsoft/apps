@@ -296,3 +296,60 @@ fn the_built_in_catalog_matches_the_workspace() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn words(w: &[&str]) -> Vec<String> {
+    w.iter().map(|s| s.to_string()).collect()
+}
+
+/// rivet check's options: which steps run, and the apps.
+#[test]
+fn check_options() {
+    use crate::check::Options;
+    let (o, names) = Options::parse(&words(&["vice", "--fast", "--skip", "changelog,format", "--json"])).unwrap();
+    assert_eq!(names, ["vice"]);
+    assert!(o.fast && o.json && !o.shots);
+    assert_eq!(o.skip.iter().map(String::as_str).collect::<Vec<_>>(), ["changelog", "format"]);
+    assert!(Options::parse(&words(&["--skip", "lint"])).unwrap_err().contains("no step lint"));
+    assert!(Options::parse(&words(&["--frob"])).is_err());
+}
+
+/// A change to an app's src/ with no fragment is a finding; with one, or in a crate, it isn't.
+#[test]
+fn check_wants_a_fragment_when_src_changed() {
+    let ws = workspace();
+    let vice = ws.app(Some("vice")).unwrap();
+    let run = |changed: &[&str]| crate::check::run_changelog(&ws, &[vice], &words(changed));
+    let found = run(&["apps/rivet-vice/src/gui.rs"]);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].step, "changelog");
+    assert!(run(&["apps/rivet-vice/src/gui.rs", "apps/rivet-vice/changes/faster.md"]).is_empty());
+    assert!(run(&["apps/rivet-vice/README.md", "crates/rivet-look/src/lib.rs"]).is_empty());
+    // A new app: its CHANGELOG.md is new too.
+    assert!(run(&["apps/rivet-vice/src/main.rs", "apps/rivet-vice/CHANGELOG.md"]).is_empty());
+}
+
+/// Pictures: a few pixels off still pass; a changed picture or size doesn't.
+#[test]
+fn check_compares_pictures() {
+    use crate::check::differs;
+    let was = vec![100u8; 100 * 100 * 4];
+    let mut now = was.clone();
+    now[0] = 255;
+    assert_eq!(differs((100, 100), &was, (100, 100), &now), None);
+    let other = vec![200u8; 100 * 100 * 4];
+    assert!(differs((100, 100), &was, (100, 100), &other).unwrap().contains("10000 of 10000"));
+    assert!(differs((100, 100), &was, (100, 50), &was[..100 * 50 * 4]).unwrap().contains("is 100x50"));
+}
+
+/// Clippy's JSON lines become findings with their file and line.
+#[test]
+fn check_reads_clippy() {
+    let ws = workspace();
+    let vice = ws.app(Some("vice")).unwrap();
+    let line = r#"{"reason":"compiler-message","message":{"level":"warning","message":"this `if` has identical blocks","code":{"code":"clippy::if_same_then_else"},"spans":[{"file_name":"apps/rivet-vice/src/gui.rs","line_start":42,"is_primary":true}],"children":[{"message":"for further information visit https://rust-lang.github.io/rust-clippy"}]}}"#;
+    let f = crate::check::clippy_finding(line, vice).unwrap();
+    assert_eq!((f.file.as_deref(), f.line, f.rule.as_str()), (Some("apps/rivet-vice/src/gui.rs"), 42, "if_same_then_else"));
+    assert!(crate::check::clippy_finding(r#"{"reason":"build-finished","success":true}"#, vice).is_none());
+    let list = crate::check::list(&[f]);
+    assert!(list.starts_with("apps/rivet-vice/src/gui.rs:42: clippy/if_same_then_else: this `if`"), "{list}");
+}

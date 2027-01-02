@@ -49,15 +49,7 @@ enum Cmd {
 }
 
 /// Each action and the command it runs.
-const BINDINGS: &[(Action, Cmd)] = &[
-    (keys::NEW_ITEM, Cmd::NewItem),
-    (keys::QUIT, Cmd::Quit),
-    (keys::PREFERENCES, Cmd::Preferences),
-    (keys::SIDEBAR, Cmd::Sidebar),
-    (keys::QUICK_ACTIONS, Cmd::QuickActions),
-    (keys::KEYBOARD_SHORTCUTS, Cmd::KeyboardShortcuts),
-    (keys::ABOUT, Cmd::About),
-];
+const BINDINGS: &[(Action, Cmd)] = &[(keys::NEW_ITEM, Cmd::NewItem), (keys::QUIT, Cmd::Quit), (keys::PREFERENCES, Cmd::Preferences), (keys::SIDEBAR, Cmd::Sidebar), (keys::QUICK_ACTIONS, Cmd::QuickActions), (keys::KEYBOARD_SHORTCUTS, Cmd::KeyboardShortcuts), (keys::ABOUT, Cmd::About)];
 
 fn cmd_of(id: &str) -> Option<Cmd> {
     BINDINGS.iter().find(|(a, _)| a.id == id).map(|(_, c)| *c)
