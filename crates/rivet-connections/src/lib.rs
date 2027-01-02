@@ -23,6 +23,8 @@
 //! connection. With `Include ~/.config/rivet-ftp/ssh_config` in `~/.ssh/config`, plain `ssh`,
 //! `scp`, `rsync` and `git` reach saved connections by name too.
 
+#![forbid(unsafe_code)]
+
 pub mod certs;
 pub mod keys;
 pub mod secrets;

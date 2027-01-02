@@ -2,6 +2,8 @@
 //! slideshows, camera details and animations. Reading pictures is the `rivet-media` crate's
 //! work, and the stage that zooms and turns them is the one Rivet Files' Preview uses too.
 
+#![forbid(unsafe_code)]
+
 mod demo;
 mod folder;
 mod gui;

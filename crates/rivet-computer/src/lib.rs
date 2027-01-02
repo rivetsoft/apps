@@ -21,6 +21,8 @@
 //! What a computer is made from is an [Image]: the plain one above, or the image with the Rivet
 //! apps ([image]), which a desktop uses only once it has it and a server pulls.
 
+#![forbid(unsafe_code)]
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};

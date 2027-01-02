@@ -1,6 +1,8 @@
 //! Rivet Reader: read PDFs and comics. The documents are rivet-doc's, on a thread of their own;
 //! this is the window around them.
 
+#![forbid(unsafe_code)]
+
 mod gui;
 mod keys;
 mod places;

@@ -11,6 +11,8 @@
 //! With the `ui` feature, the account setup every app shows and the Online Accounts page Rivet Manager
 //! and Rivet Shell show (`ui`), drawn with `rivet-look`.
 
+#![forbid(unsafe_code)]
+
 pub mod clients;
 pub mod error;
 pub mod hosts;

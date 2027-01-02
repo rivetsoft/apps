@@ -3,6 +3,8 @@
 //! The tray process (`daemon`) records; the window (`gui`) starts and stops recordings and keeps
 //! the notes. The design, and what comes next, is in docs/recap.md.
 
+#![forbid(unsafe_code)]
+
 mod daemon;
 mod gui;
 mod ipc;

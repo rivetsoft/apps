@@ -22,6 +22,8 @@
 //!
 //! Env: CLAUDE_CONFIG_DIR, CODEX_HOME, GROK_HOME, OPENROUTER_API_KEY, DEEPSEEK_API_KEY.
 
+#![forbid(unsafe_code)]
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
