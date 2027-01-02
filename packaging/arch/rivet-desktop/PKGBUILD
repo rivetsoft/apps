@@ -8,7 +8,7 @@
 # arch.sh, which checks depends against utilities/lib/apps.sh: when an app is released for the
 # first time or held, change the list and raise pkgver, or the published package stays as it is.
 pkgname=rivet-desktop
-pkgver=1.4.1
+pkgver=1.4.2
 pkgrel=1
 pkgdesc="The Rivetsoft desktop: Softcore, Rivet Shell, Rivet Greeter and Rivetsoft's apps"
 arch=('any')
@@ -27,12 +27,15 @@ depends=(
   # Rivetsoft's look: its interface font, and the portal apps open files, share screens and ask
   # through. Its backends are Softcore's, Rivet Shell's and Rivet Files' (docs/portal.md).
   'noto-fonts' 'xdg-desktop-portal'
+  # A laptop's basics that work once they're installed: the volume, sound devices, and the
+  # battery's time left.
+  'wireplumber' 'libpulse' 'upower'
 )
 optdepends=(
-  'pipewire: sound, and screen sharing'
-  'wireplumber: sound, and screen sharing'
+  'pipewire-pulse: sound from apps, and choosing sound devices'
   'xwayland-satellite: X11 programs'
   'networkmanager: Wi-Fi in quick settings'
+  'bluez: Bluetooth in quick settings, with bluez-utils'
   'bluez-utils: Bluetooth in quick settings'
   'power-profiles-daemon: power modes in quick settings'
   'polkit: password prompts for apps that need administrator rights, and for system updates in Rivet Manager'

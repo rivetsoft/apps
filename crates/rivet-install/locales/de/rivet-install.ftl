@@ -317,7 +317,6 @@ doctor-gives-shell-playerctl = Musiksteuerung im Panel und auf dem Sperrbildschi
 doctor-gives-shell-wireplumber = Lautstärke
 doctor-gives-shell-pactl = Audiogeräte in den Einstellungen wählen
 doctor-gives-shell-pw-record = Die Musikvisualisierung
-doctor-gives-shell-brightnessctl = Bildschirmhelligkeit
 doctor-gives-shell-networkmanager = WLAN und Netzwerkeinstellungen
 doctor-gives-shell-bluez = Bluetooth
 doctor-gives-shell-power-profiles-daemon = Energiemodi

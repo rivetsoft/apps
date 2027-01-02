@@ -11,6 +11,8 @@ mod appmenu_ui;
 mod audio;
 mod auth;
 mod auth_pop;
+#[cfg(not(target_os = "freebsd"))]
+mod backlight;
 mod bar;
 mod barlight;
 mod battery_pop;

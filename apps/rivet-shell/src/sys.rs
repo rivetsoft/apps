@@ -211,7 +211,7 @@ pub struct Status {
     pub volume: Option<(u32, bool)>,
     /// Microphone volume and muted.
     pub mic: Option<(u32, bool)>,
-    /// Screen brightness 0–100 (laptops' panels).
+    /// Screen brightness 0–100 (laptops' panels), where it can be set.
     pub brightness: Option<u32>,
     pub media: Option<Media>,
     /// How far into it, and how long it is, in seconds (0 long: the player doesn't say). Kept
@@ -731,15 +731,6 @@ fn volume(target: &str) -> Option<(u32, bool)> {
     Some(((v * 100.0).round() as u32, t.contains("MUTED")))
 }
 
-/// The first backlight's brightness, from the kernel (no tool needed to read it).
-#[cfg(not(target_os = "freebsd"))]
-fn brightness() -> Option<u32> {
-    let d = std::fs::read_dir("/sys/class/backlight").ok()?.flatten().next()?.path();
-    let get = |f: &str| std::fs::read_to_string(d.join(f)).ok()?.trim().parse::<f32>().ok();
-    let (now, max) = (get("brightness")?, get("max_brightness")?);
-    (max > 0.0).then(|| (now / max * 100.0).round() as u32)
-}
-
 /// What's playing, and (seconds in, seconds long).
 fn read_media() -> Option<(Media, (u32, u32))> {
     let t = output("playerctl", &["metadata", "--format", "{{status}}\t{{playerName}}\t{{artist}}\t{{title}}\t{{album}}\t{{mpris:artUrl}}\t{{mpris:length}}\t{{position}}"])?;
@@ -1182,17 +1173,6 @@ pub fn set_volume(pct: u32) {
     spawn("wpctl", &["set-volume", "@DEFAULT_AUDIO_SINK@", &format!("{}%", pct.min(150))]);
 }
 
-#[cfg(not(target_os = "freebsd"))]
-pub fn set_brightness(pct: u32) {
-    // Never quite dark: a black screen can't be turned back up by looking at it.
-    spawn("brightnessctl", &["-q", "set", &format!("{}%", pct.clamp(1, 100))]);
-}
-
-#[cfg(not(target_os = "freebsd"))]
-pub fn change_brightness(up: bool) {
-    spawn("brightnessctl", &["-q", "-n2", "set", if up { "5%+" } else { "5%-" }]);
-}
-
 pub fn set_wifi(on: bool) {
     spawn("nmcli", &["radio", "wifi", if on { "on" } else { "off" }]);
 }
@@ -1270,6 +1250,10 @@ pub fn uptime() -> u64 {
     rivet_xdg::system::uptime().unwrap_or(0)
 }
 
+#[cfg(not(target_os = "freebsd"))]
+use crate::backlight::brightness;
+#[cfg(not(target_os = "freebsd"))]
+pub use crate::backlight::{change_brightness, set_brightness};
 // FreeBSD's battery, network and backlight: crate::freebsd.
 #[cfg(target_os = "freebsd")]
 use crate::freebsd::{brightness, network};

@@ -1,3 +1,10 @@
+rivetsoft-desktop (1.4.2-1) unstable; urgency=medium
+
+  * Recommend pipewire-pulse and pulseaudio-utils (sound devices) and upower
+    (the battery's time left)
+
+ -- ulinaaron <2819298+ulinaaron@users.noreply.github.com>  Sat, 02 Jan 2027 13:00:00 -0500
+
 rivetsoft-desktop (1.4.1-1) unstable; urgency=medium
 
   * rivet-tui and rivet-build, the new names of rivetctl and rivet-cli

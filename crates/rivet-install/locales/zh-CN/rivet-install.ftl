@@ -284,7 +284,6 @@ doctor-gives-shell-playerctl = 面板和锁屏上的音乐控制
 doctor-gives-shell-wireplumber = 音量
 doctor-gives-shell-pactl = 在设置中选择音频设备
 doctor-gives-shell-pw-record = 音乐可视化效果
-doctor-gives-shell-brightnessctl = 屏幕亮度
 doctor-gives-shell-networkmanager = Wi-Fi 和网络设置
 doctor-gives-shell-bluez = 蓝牙
 doctor-gives-shell-power-profiles-daemon = 电源模式

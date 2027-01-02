@@ -122,7 +122,7 @@ app_meta() {
         notes) SUGS="hunspell-en-US" ;;
         edit | terminal | reader | longshot | calendar | color | snip | cinema | vice | ftp | manager) ;;
         shell)
-            SUGS="matugen wl-clipboard playerctl NetworkManager bluez power-profiles-daemon polkit" ;;
+            SUGS="matugen wl-clipboard playerctl wireplumber pulseaudio-utils upower NetworkManager bluez power-profiles-daemon polkit" ;;
         greeter)
             # greetd runs it as its own account, which Fedora's greetd package makes (greetd).
             REQS="$REQS greetd"

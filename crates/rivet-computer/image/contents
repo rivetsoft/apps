@@ -157,6 +157,9 @@ without rivet-manager The system's updater on a desktop: a computer is made agai
 without rivet-lockbox The keyring, unlocked with the login password: a computer has no login, and the person's passwords stay on their desktop
 without rivet-keyring pacman's key for the [rivet] repository: a computer installs nothing from it
 without xdg-desktop-portal Nothing in a computer asks for one: its apps open and save through Rivet Files, and the screen's live view comes from Softcore itself
+without wireplumber The volume: a computer has no sound
+without libpulse Choosing sound devices: a computer has no sound
+without upower The battery: a computer has none
 
 # What Softcore and Rivet Shell are compiled against.
 build pkg-config
