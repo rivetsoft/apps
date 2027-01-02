@@ -187,6 +187,36 @@ pub fn look(file: &File, accent: Option<[u8; 3]>) -> rivet_look::live::Appearanc
     look
 }
 
+/// A list kept on one line with commas between (`with = rivet_app::settings::commas`), for names
+/// that hold none. Spaces around a name and empty ones are left out.
+pub mod commas {
+    use super::{File, Text};
+
+    pub fn read<T: Text>(file: &File, key: &str) -> Option<Vec<T>> {
+        Some(file.get(key)?.split(',').map(str::trim).filter(|x| !x.is_empty()).filter_map(T::from_text).collect())
+    }
+
+    pub fn write<T: Text>(list: &[T], file: &mut File, key: &str) {
+        file.set(key, list.iter().map(Text::to_text).collect::<Vec<_>>().join(","));
+    }
+}
+
+/// A list kept on one line with the unit separator between, which no one types
+/// (`with = rivet_app::settings::units`): for paths, and names a person gives.
+pub mod units {
+    use super::{File, Text};
+
+    const SEP: char = '\u{1f}';
+
+    pub fn read<T: Text>(file: &File, key: &str) -> Option<Vec<T>> {
+        Some(file.get(key)?.split(SEP).filter(|x| !x.is_empty()).filter_map(T::from_text).collect())
+    }
+
+    pub fn write<T: Text>(list: &[T], file: &mut File, key: &str) {
+        file.set(key, list.iter().map(|x| x.to_text().replace(['\n', SEP], " ")).collect::<Vec<_>>().join(&SEP.to_string()));
+    }
+}
+
 /// The in-window menu bar (`#[menubar]`), on or off by default as `rivet_menu::bar` says for
 /// the program, and written only once it's been set or differs from that default.
 pub mod menubar {

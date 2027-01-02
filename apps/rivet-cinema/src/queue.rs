@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use rivet_xdg::mime::MimeDb;
 use rivet_xdg::order::natural_cmp;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, rivet_app::Keyed)]
 pub enum Repeat {
     #[default]
     Off,
@@ -17,22 +17,6 @@ pub enum Repeat {
 }
 
 impl Repeat {
-    pub fn key(self) -> &'static str {
-        match self {
-            Repeat::Off => "off",
-            Repeat::All => "all",
-            Repeat::One => "one",
-        }
-    }
-
-    pub fn from_key(k: &str) -> Repeat {
-        match k {
-            "all" => Repeat::All,
-            "one" => Repeat::One,
-            _ => Repeat::Off,
-        }
-    }
-
     pub fn next(self) -> Repeat {
         match self {
             Repeat::Off => Repeat::All,
