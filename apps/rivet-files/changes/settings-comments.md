@@ -1,1 +1,0 @@
-- **Your comments stay put.** Rivet Files keeps the comments and blank lines you write in its settings file when it saves. Saving used to throw them out.

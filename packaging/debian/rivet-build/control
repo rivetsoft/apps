@@ -11,8 +11,15 @@ Package: rivet-build
 Architecture: amd64 arm64
 Depends: ${shlibs:Depends}, ${misc:Depends}, hicolor-icon-theme, git
 Suggests: rustc, cargo, curl, squashfs-tools, gh
-Provides: rivet-cli
-Replaces: rivet-cli
-Breaks: rivet-cli
+Replaces: rivet-cli (<< ${source:Version})
+Breaks: rivet-cli (<< ${source:Version})
 Description: Make, run, check, picture, bundle and release Rivetsoft apps
  Make, run, check, picture, bundle and release Rivetsoft apps
+
+Package: rivet-cli
+Section: oldlibs
+Architecture: all
+Depends: ${misc:Depends}, rivet-build (>= ${source:Version})
+Description: Renamed to rivet-build (empty package)
+ rivet-cli is rivet-build now. This empty package brings rivet-build in on an
+ upgrade, and can be removed afterwards.

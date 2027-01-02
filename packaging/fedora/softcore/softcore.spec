@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec softcore from utilities/lib/fedora.sh: change it there.
-%global tag softcore-v0.11.0
-%global top apps-softcore-v0.11.0
+%global tag softcore-v0.11.1
+%global top apps-softcore-v0.11.1
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,7 +8,7 @@
 %global _target_dir target
 
 Name:           softcore
-Version:        0.11.0
+Version:        0.11.1
 Release:        1%{?dist}
 Summary:        A scrolling compositor: windows in columns on a strip you scroll through
 License:        MIT OR Apache-2.0
@@ -124,5 +124,5 @@ hyprcursor), and the rivet-cursors program that draws them.
 %{_datadir}/icons/Rivet-*
 
 %changelog
-* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.11.0-1
-- softcore-v0.11.0 (apps/softcore/CHANGELOG.md)
+* Sat Jan 02 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.11.1-1
+- softcore-v0.11.1 (apps/softcore/CHANGELOG.md)

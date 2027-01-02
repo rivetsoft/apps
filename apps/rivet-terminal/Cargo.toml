@@ -1,6 +1,6 @@
 [package]
 name = "rivet-terminal"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2024"
 rust-version = "1.95"
 description = "A terminal with tabs and split panes, in your desktop's colors"

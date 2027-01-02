@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec snip from utilities/lib/fedora.sh: change it there.
-%global tag rivet-snip-v0.6.1
-%global top apps-rivet-snip-v0.6.1
+%global tag rivet-snip-v0.7.0
+%global top apps-rivet-snip-v0.7.0
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,7 +8,7 @@
 %global _target_dir target
 
 Name:           rivet-snip
-Version:        0.6.1
+Version:        0.7.0
 Release:        1%{?dist}
 Summary:        Clip and mark up screenshots, and record the screen, from Rivetsoft
 License:        MIT OR Apache-2.0
@@ -88,5 +88,5 @@ install -Dpm644 apps/rivet-snip/data/rivet-snip-modern.svg %{buildroot}%{_datadi
 
 
 %changelog
-* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.6.1-1
-- rivet-snip-v0.6.1 (apps/rivet-snip/CHANGELOG.md)
+* Sat Jan 02 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.7.0-1
+- rivet-snip-v0.7.0 (apps/rivet-snip/CHANGELOG.md)

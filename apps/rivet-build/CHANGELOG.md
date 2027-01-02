@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- **Next steps.** `rivet-build new` ends with `rivet-build shot` and `rivet-build check`, which it used to give as `utilities/rivet-dev` commands.
+
 ## 0.5.0
 
 - `rivet-build check` is the one command to run before a push: besides the metadata and check-app's rules, it checks the format of changed files, wants a changelog fragment when `src/` changed, checks every language has every word, runs clippy for the app (`--fast` skips it) and, with `--shots`, draws the app's pictures again and compares them. It prints one list of findings, each with its fix, and the same list as JSON with `--json`.

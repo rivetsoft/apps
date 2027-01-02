@@ -79,6 +79,18 @@ SFTP goes through your system's own `sftp` program (OpenSSH), so your keys, ssh 
 `~/.ssh/config` and known_hosts all apply. Drag files between the panes, double-click a file to
 send it across, or use Upload and Download.
 
+## AI tools
+
+AI assistants can use Rivet FTP to list your saved connections and the folders on them, download,
+upload, and open a connection for you. The command is `rivet-ftp mcp`, a tool server that speaks MCP
+over standard input and output. Downloads and uploads never write over a file. With Ask first on,
+which is the default, your AI app asks you before a download or before a connection opens. An upload
+always asks.
+
+`rivet-ftp mcp --all` also offers the tools of your other Rivetsoft apps that have them. The AI
+Tools page in Preferences has a switch for each tool and for Ask first, and it copies the lines your
+AI app's settings need.
+
 ## FTP and FTPS
 
 FTP and FTPS are built in, with TLS from [rustls](https://github.com/rustls/rustls).

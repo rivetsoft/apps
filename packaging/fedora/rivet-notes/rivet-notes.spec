@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec notes from utilities/lib/fedora.sh: change it there.
-%global tag rivet-notes-v0.12.0
-%global top apps-rivet-notes-v0.12.0
+%global tag rivet-notes-v0.13.0
+%global top apps-rivet-notes-v0.13.0
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,7 +8,7 @@
 %global _target_dir target
 
 Name:           rivet-notes
-Version:        0.12.0
+Version:        0.13.0
 Release:        1%{?dist}
 Summary:        Markdown notes in plain folders, with links, tags and todos, from Rivetsoft
 License:        MIT OR Apache-2.0
@@ -90,5 +90,5 @@ install -Dpm644 apps/rivet-notes/data/rivet-notes-modern.svg %{buildroot}%{_data
 
 
 %changelog
-* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.12.0-1
-- rivet-notes-v0.12.0 (apps/rivet-notes/CHANGELOG.md)
+* Sat Jan 02 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.13.0-1
+- rivet-notes-v0.13.0 (apps/rivet-notes/CHANGELOG.md)

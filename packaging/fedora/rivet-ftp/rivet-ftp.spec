@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec ftp from utilities/lib/fedora.sh: change it there.
-%global tag rivet-ftp-v0.7.3
-%global top apps-rivet-ftp-v0.7.3
+%global tag rivet-ftp-v0.8.0
+%global top apps-rivet-ftp-v0.8.0
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,7 +8,7 @@
 %global _target_dir target
 
 Name:           rivet-ftp
-Version:        0.7.3
+Version:        0.8.0
 Release:        1%{?dist}
 Summary:        Copy files to and from servers over SFTP, FTP and FTPS, side by side
 License:        MIT OR Apache-2.0
@@ -87,5 +87,5 @@ install -Dpm644 apps/rivet-ftp/data/rivet-ftp-modern.svg %{buildroot}%{_datadir}
 
 
 %changelog
-* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.7.3-1
-- rivet-ftp-v0.7.3 (apps/rivet-ftp/CHANGELOG.md)
+* Sat Jan 02 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.8.0-1
+- rivet-ftp-v0.8.0 (apps/rivet-ftp/CHANGELOG.md)

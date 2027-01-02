@@ -1,1 +1,0 @@
-- **Straight columns.** `rivet-tui list` makes its name column as wide as the longest name, so Rivet Manager TUI's row lines up with the rest.

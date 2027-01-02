@@ -1,1 +1,0 @@
-- **No false crash window.** Rivet Notes no longer says it closed unexpectedly when its `--help` or `--version` output isn't read, as in `rivet-notes --help | true`.

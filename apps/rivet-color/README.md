@@ -67,6 +67,18 @@ copies that color in the format chosen.
 For a key binding, bind `rivet-color pick`: it picks, copies, keeps the color in the history
 and prints it.
 
+## AI tools
+
+AI assistants can use Rivet Color to convert a color, check contrast, list shades and matching
+colors, read the history and palettes, save a color in a palette, and start the color picker for
+you. The command is `rivet-color mcp`, a tool server that speaks MCP over standard input and output.
+With Ask first on, which is the default, your AI app asks you before a color is saved or the picker
+starts.
+
+`rivet-color mcp --all` also offers the tools of your other Rivetsoft apps that have them. The AI
+Tools page in Preferences has a switch for each tool and for Ask first, and it copies the lines your
+AI app's settings need.
+
 ## Files
 
 | File | What |

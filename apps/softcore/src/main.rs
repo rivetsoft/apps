@@ -103,7 +103,8 @@ Usage:
                             whether it is this one
   softcore --screenshot OUT.png
                             Save a picture of a panel (SOFTCORE_PANEL: keys, quit,
-                            errors, chord or shot; SOFTCORE_THEME: light or dark)
+                            errors, chord or shot; SOFTCORE_THEME: light or dark;
+                            SOFTCORE_SCREEN: the screen's size, WIDTHxHEIGHT)
 
 Options:
   --tty                On displays of its own (the default from a TTY)

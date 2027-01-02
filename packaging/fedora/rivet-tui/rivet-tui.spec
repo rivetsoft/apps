@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec tui from utilities/lib/fedora.sh: change it there.
-%global tag rivet-tui-v0.12.0
-%global top apps-rivet-tui-v0.12.0
+%global tag rivet-tui-v0.13.0
+%global top apps-rivet-tui-v0.13.0
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,7 +8,7 @@
 %global _target_dir target
 
 Name:           rivet-tui
-Version:        0.12.0
+Version:        0.13.0
 Release:        1%{?dist}
 Summary:        Rivet Manager in the terminal: install, update and build Rivetsoft's apps
 License:        MIT OR Apache-2.0
@@ -69,5 +69,5 @@ ln -s rivet-tui %{buildroot}%{_bindir}/rivetctl
 
 
 %changelog
-* Sat Jan 02 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.12.0-1
-- rivet-tui-v0.12.0 (apps/rivet-tui/CHANGELOG.md)
+* Sat Jan 02 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.13.0-1
+- rivet-tui-v0.13.0 (apps/rivet-tui/CHANGELOG.md)
