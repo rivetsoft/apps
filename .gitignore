@@ -3,6 +3,9 @@
 *.swp
 /dist
 __pycache__/
+# What a failed picture check leaves (crates/snapset).
+*.new.png
+*.diff.png
 
 # Rivet's own OAuth client IDs and secret, read by crates/rivet-cal/build.rs (docs/calendar-accounts.md)
 keys.env

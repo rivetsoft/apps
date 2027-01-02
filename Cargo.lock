@@ -4238,6 +4238,7 @@ dependencies = [
  "rivet-menu",
  "rivet-tools",
  "rivet-xdg",
+ "snapset",
 ]
 
 [[package]]
