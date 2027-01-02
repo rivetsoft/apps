@@ -85,6 +85,20 @@ fn answers(h: &mut Host, a: &mut Answers) -> Vec<(String, serde_json::Value)> {
     got
 }
 
+/// Asks until a plugin answers, and returns the answers. The host drops one that takes longer than
+/// its limit (300 ms for suggestions), which a busy machine can need for the first.
+fn answered(h: &mut Host, mut ask: impl FnMut(&mut Host) -> Answers) -> Vec<(String, serde_json::Value)> {
+    let until = Instant::now() + Duration::from_secs(20);
+    loop {
+        let mut a = ask(h);
+        let got = answers(h, &mut a);
+        if !got.is_empty() {
+            return got;
+        }
+        assert!(Instant::now() < until, "no plugin answered");
+    }
+}
+
 fn note(dir: &Path, text: &str, version: u64, cursor: usize) -> Context {
     Context { file: Some(dir.join("Today.md")), folder: Some(dir.to_path_buf()), text: Some(text.into()), selection: Some((cursor, cursor)), language: Some("markdown".into()), version }
 }
@@ -247,8 +261,7 @@ fn emoji_shortcodes_in_edit() {
     assert_eq!(h.triggers(), [':']);
     // `:ta` typed: the emoji in place of the colon and its letters.
     let ctx = code("// Party :ta");
-    let mut a = h.complete(&ctx, 12, None);
-    let got = answers(&mut h, &mut a);
+    let got = answered(&mut h, |h| h.complete(&ctx, 12, None));
     let items = protocol::Completions::from_json(&got[0].1).items;
     assert_eq!(got[0].0, "emoji");
     assert_eq!((items[0].label.as_str(), items[0].text.as_str(), items[0].range, items[0].kind.as_str()), ("tada  🎉", "🎉", Some((9, 12)), "emoji"));
@@ -260,15 +273,14 @@ fn emoji_shortcodes_in_edit() {
     assert!(!h.complete(&code("x ;"), 3, Some(';')).pending());
     // Its Insert setting, changed while it runs: the shortcode goes in instead.
     h.set_value("emoji", "insert", "shortcode");
-    let mut a = h.complete(&ctx, 12, None);
-    let items: Vec<_> = (a.pending(), answers(&mut h, &mut a)).1.into_iter().flat_map(|(_, v)| protocol::Completions::from_json(&v).items).collect();
+    let items: Vec<_> = answered(&mut h, |h| h.complete(&ctx, 12, None)).into_iter().flat_map(|(_, v)| protocol::Completions::from_json(&v).items).collect();
     assert_eq!(items[0].text, ":tada:");
     // Pointing at an emoji, and at a shortcode written out.
-    let mut a = h.hover(&code("ship it 🚀 now"), 8);
-    let hov = frames(&mut h, |_, _| a.hovers().pop());
-    assert_eq!((hov.0.as_str(), hov.1.text.as_str(), hov.1.range), ("emoji", "🚀 `:rocket:`", Some((8, 9))));
-    let mut a = h.hover(&code("so :coffee: please"), 6);
-    assert_eq!(frames(&mut h, |_, _| a.hovers().pop()).1.text, "☕ `:coffee:`");
+    let (id, v) = answered(&mut h, |h| h.hover(&code("ship it 🚀 now"), 8)).remove(0);
+    let hov = protocol::Hover::from_json(&v).unwrap();
+    assert_eq!((id.as_str(), hov.text.as_str(), hov.range), ("emoji", "🚀 `:rocket:`", Some((8, 9))));
+    let got = answered(&mut h, |h| h.hover(&code("so :coffee: please"), 6));
+    assert_eq!(protocol::Hover::from_json(&got[0].1).unwrap().text, "☕ `:coffee:`");
     let mut a = h.hover(&code("plain words"), 3);
     assert!(answers(&mut h, &mut a).iter().all(|(_, v)| v.is_null()));
     let _ = std::fs::remove_dir_all(&root);
@@ -278,8 +290,7 @@ fn emoji_shortcodes_in_edit() {
 fn emoji_shortcodes_in_notes() {
     let root = install("emoji", None);
     let mut h = host("notes", &root, "emoji", NOTES);
-    let mut a = h.complete(&note(&root, "Done :spark", 1, 11), 11, None);
-    let items: Vec<_> = answers(&mut h, &mut a).into_iter().flat_map(|(_, v)| protocol::Completions::from_json(&v).items).collect();
+    let items: Vec<_> = answered(&mut h, |h| h.complete(&note(&root, "Done :spark", 1, 11), 11, None)).into_iter().flat_map(|(_, v)| protocol::Completions::from_json(&v).items).collect();
     assert_eq!((items[0].text.as_str(), items[0].range), ("✨", Some((5, 11))));
     // An address isn't a shortcode.
     let mut a = h.complete(&note(&root, "mailto:ab", 1, 9), 9, None);
@@ -320,11 +331,9 @@ fn mentions_add_links_and_tags() {
     let root = install("mentions", None);
     let mut h = host("notes", &root, "mentions", NOTES);
     let ctx = note(&root, "Coffee with @Ada and @Ada_Lovelace, then mail bob@example.org.", 1, 0);
-    let mut a = h.provide(&ctx, false);
-    let links = protocol::Links::from_json(&answers(&mut h, &mut a)[0].1).links;
+    let links = protocol::Links::from_json(&answered(&mut h, |h| h.provide(&ctx, false))[0].1).links;
     assert_eq!(links.iter().map(|l| (l.target.as_str(), l.start, l.end, l.kind.as_str())).collect::<Vec<_>>(), [("Ada", 12, 16, "mention"), ("Ada Lovelace", 21, 34, "mention")]);
-    let mut a = h.provide(&ctx, true);
-    assert_eq!(protocol::Tags::from_json(&answers(&mut h, &mut a)[0].1).tags, ["people/ada", "people/ada-lovelace"]);
+    assert_eq!(protocol::Tags::from_json(&answered(&mut h, |h| h.provide(&ctx, true))[0].1).tags, ["people/ada", "people/ada-lovelace"]);
     // Without read, a provider is left out of the manifest, so it's never asked.
     let conf = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/mentions/plugin.conf")).unwrap().replace("permissions=read\n", "");
     let bare = install("mentions", Some(&conf));

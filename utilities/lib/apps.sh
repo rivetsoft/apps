@@ -179,6 +179,12 @@ package_name() {
     if [ -n "$OLD_NAME" ] && [ ! -d "$1/$DIST_NAME" ] && [ -d "$1/$OLD_NAME" ]; then echo "$OLD_NAME"; else echo "$DIST_NAME"; fi
 }
 
+# Whether the package names in $1, one per line, bring the selected app's package $2: by that name,
+# or by the one it had before a rename, which the package under the new name provides.
+brings_package() {
+    printf '%s\n' "$1" | grep -qx "$2" || { [ -n "$OLD_NAME" ] && printf '%s\n' "$1" | grep -qx "$OLD_NAME"; }
+}
+
 # The app a release tag belongs to: "rivet-notes-v0.4.1" -> notes, "v0.10.0" -> files.
 app_of_tag() {
     for a in $ALL_APPS; do

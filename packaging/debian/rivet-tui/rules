@@ -1,5 +1,5 @@
 #!/usr/bin/make -f
-# Written by utilities/rivet-dev deb-source cli from utilities/lib/debian.sh: change it there.
+# Written by utilities/rivet-dev deb-source tui from utilities/lib/debian.sh: change it there.
 include /usr/share/dpkg/architecture.mk
 include /usr/share/dpkg/pkg-info.mk
 DEB_REVISION := $(lastword $(subst -, ,$(DEB_VERSION)))
@@ -23,7 +23,7 @@ override_dh_auto_configure:
 
 override_dh_auto_build:
 	rustc --version
-	cargo build --frozen --offline --release $(if $(JOBS),-j $(JOBS)) -p rivet-cli
+	cargo build --frozen --offline --release $(if $(JOBS),-j $(JOBS)) -p rivet-tui
 
 override_dh_auto_test:
 

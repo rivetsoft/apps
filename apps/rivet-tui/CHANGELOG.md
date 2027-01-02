@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0
+
+- **rivetctl is now Rivet Manager TUI.** It's still Rivet Manager in the terminal, and its program is `rivet-tui`. Update an installed rivetctl, with `rivetctl update` or Rivet Manager, and it becomes this one, keeping your per-app channels and any apps you've held at a version. The `rivetctl` command keeps working for now and reminds you of the new name. If an AI app uses its tools, the command is now `rivet-tui mcp`.
+- **Rivet CLI is now Rivet Build.** It's listed under Utilities, and `rivet-tui install build` installs it.
+
 ## 0.11.0
 
 - **Plays nice with dnf, apt and pacman.** rivetctl asks rpm, dpkg or pacman which apps your system's packages installed, and leaves those to them. On the Stable channel it stops updating its own copy when that copy sits in front of a package's, and says how to remove it. On Alpha or Edge, `rivetctl install` puts that channel's newer version in front of the package's. `list --json` names the package.

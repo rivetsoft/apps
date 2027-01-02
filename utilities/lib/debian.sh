@@ -392,7 +392,7 @@ check_deb_desktop() {
         (app_select "$a" && [ -z "$HOLD" ] && case "$APP_ID" in icons | cursors) false ;; esac) || continue
         app_select "$a"
         name=$(package_name "$DOUT")
-        printf '%s\n' "$have" | grep -qx "$name" || { echo "$ctl doesn't depend on $name, a released app." >&2; bad=1; }
+        brings_package "$have" "$name" || { echo "$ctl doesn't depend on $name, a released app." >&2; bad=1; }
         [ -f "$DOUT/$name/control" ] || { echo "No $DOUT/$name: run utilities/rivet-dev deb-source $APP_ID." >&2; bad=1; continue; }
         st=$(sed -n 's/^%global tag //p' "packaging/fedora/$name/$name.spec" 2>/dev/null)
         dt=$(sed -n '3s/^  \* \([^ ]*\) .*/\1/p' "$DOUT/$name/changelog")

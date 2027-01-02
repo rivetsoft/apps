@@ -1,16 +1,16 @@
-# Written by utilities/rivet-dev fedora-spec cli from utilities/lib/fedora.sh: change it there.
-%global tag rivet-cli-v0.4.0
-%global top apps-rivet-cli-v0.4.0
+# Written by utilities/rivet-dev fedora-spec build from utilities/lib/fedora.sh: change it there.
+%global tag rivet-build-v0.5.0
+%global top apps-rivet-build-v0.5.0
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
 %global _lto_cflags %{nil}
 %global _target_dir target
 
-Name:           rivet-cli
-Version:        0.4.0
+Name:           rivet-build
+Version:        0.5.0
 Release:        1%{?dist}
-Summary:        The rivet command: make, run, check, picture, bundle and release Rivetsoft apps
+Summary:        Make, run, check, picture, bundle and release Rivetsoft apps
 License:        MIT OR Apache-2.0
 URL:            https://github.com/rivetsoft/apps
 Source0:        https://github.com/rivetsoft/apps/archive/refs/tags/%{tag}.tar.gz#/%{name}_%{version}.orig.tar.gz
@@ -45,9 +45,11 @@ Suggests:       gh
 BuildRequires:  hicolor-icon-theme
 Requires:       hicolor-icon-theme
 %endif
+Obsoletes:      rivet-cli < %{version}-%{release}
+Provides:       rivet-cli = %{version}-%{release}
 
 %description
-The rivet command: make, run, check, picture, bundle and release Rivetsoft apps
+Make, run, check, picture, bundle and release Rivetsoft apps
 
 %prep
 %autosetup -n %{top} -a 1
@@ -56,18 +58,20 @@ cat vendor/.vendor-config.toml >> .cargo/config.toml
 
 %build
 export CARGO_HOME=$PWD/.cargo-home
-cargo build --frozen --offline --release -j %{_smp_build_ncpus} -p rivet-cli
+cargo build --frozen --offline --release -j %{_smp_build_ncpus} -p rivet-build
 
 %install
-install -Dpm755 %{_target_dir}/release/rivet %{buildroot}%{_bindir}/rivet
-install -Dpm644 apps/rivet-cli/data/rivet-cli-modern.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/rivet-cli.svg
+install -Dpm755 %{_target_dir}/release/rivet-build %{buildroot}%{_bindir}/rivet-build
+install -Dpm644 apps/rivet-build/data/rivet-build-modern.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/rivet-build.svg
+ln -s rivet-build %{buildroot}%{_bindir}/rivet
 %files
 %license LICENSE-MIT LICENSE-APACHE
-%doc apps/rivet-cli/README.md apps/rivet-cli/CHANGELOG.md
+%doc apps/rivet-build/README.md apps/rivet-build/CHANGELOG.md
+%{_bindir}/rivet-build
+%{_datadir}/icons/hicolor/scalable/apps/rivet-build.svg
 %{_bindir}/rivet
-%{_datadir}/icons/hicolor/scalable/apps/rivet-cli.svg
 
 
 %changelog
-* Fri Jan 01 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.4.0-1
-- rivet-cli-v0.4.0 (apps/rivet-cli/CHANGELOG.md)
+* Sat Jan 02 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.5.0-1
+- rivet-build-v0.5.0 (apps/rivet-build/CHANGELOG.md)

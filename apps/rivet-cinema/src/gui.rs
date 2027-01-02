@@ -1222,7 +1222,7 @@ impl PlayApp {
     fn toggle_menubar(&mut self) {
         self.settings.show_menubar = !self.settings.show_menubar;
         if self.live() {
-            self.settings.save();
+            self.settings.save_soon();
         }
     }
 
@@ -1892,7 +1892,7 @@ impl eframe::App for PlayApp {
         self.settings.volume = self.st.volume;
         self.settings.muted = self.st.muted;
         // Written here, not on a thread: the program is about to end.
-        self.settings.save_now();
+        self.settings.save();
         self.screen.free(gl);
         self.player = None;
     }

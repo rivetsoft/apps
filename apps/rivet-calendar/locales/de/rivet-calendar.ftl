@@ -38,6 +38,7 @@ help-folders =
 ## Errors on the command line, after "rivet-calendar: ". Clauses in lower case. $error is the system's reason.
 
 error-no-program = dieses Programm wurde nicht gefunden: { $error }
+error-settings = die Einstellungen konnten nicht gespeichert werden: { $error }
 error-write = { $path } konnte nicht geschrieben werden: { $error }
 error-window = das Fenster konnte nicht geöffnet werden: { $error }
 
