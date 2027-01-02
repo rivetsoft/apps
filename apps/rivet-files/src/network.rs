@@ -91,13 +91,7 @@ pub fn parse_gio_list(text: &str, base: Option<&str>) -> Vec<NetPlace> {
 }
 
 fn gio_list(uri: &str, timeout: Duration) -> Result<String, String> {
-    let mut child = Command::new("gio")
-        .args(["list", "-a", "standard::display-name,standard::target-uri", uri])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| t!("net-error-no-gio", error = e.to_string()))?;
+    let mut child = Command::new("gio").args(["list", "-a", "standard::display-name,standard::target-uri", uri]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| t!("net-error-no-gio", error = e.to_string()))?;
     let start = Instant::now();
     loop {
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
@@ -158,9 +152,7 @@ pub fn list_shares(server: &NetPlace) -> Result<Vec<NetPlace>, String> {
 
 /// Connected shares gvfs exposes as folders: (readable name, folder).
 pub fn connected() -> Vec<(String, PathBuf)> {
-    let mut v: Vec<(String, PathBuf)> = std::fs::read_dir(gvfs_dir())
-        .map(|rd| rd.flatten().map(|e| (pretty_mount_name(&e.file_name().to_string_lossy()), e.path())).collect())
-        .unwrap_or_default();
+    let mut v: Vec<(String, PathBuf)> = std::fs::read_dir(gvfs_dir()).map(|rd| rd.flatten().map(|e| (pretty_mount_name(&e.file_name().to_string_lossy()), e.path())).collect()).unwrap_or_default();
     v.sort();
     v
 }
@@ -195,11 +187,7 @@ pub fn folder_for(uri: &str) -> Option<PathBuf> {
         let scheme_ok = name.starts_with(scheme) || (scheme == "smb" && name.starts_with("smb-share"));
         if host_ok && share_ok && scheme_ok {
             // For sftp/ftp the path below the server root still applies.
-            let below = if scheme == "smb" {
-                uri.split("://").nth(1).unwrap_or("").splitn(3, '/').nth(2).unwrap_or("").to_string()
-            } else {
-                uri.split("://").nth(1).unwrap_or("").split_once('/').map(|x| x.1.to_string()).unwrap_or_default()
-            };
+            let below = if scheme == "smb" { uri.split("://").nth(1).unwrap_or("").splitn(3, '/').nth(2).unwrap_or("").to_string() } else { uri.split("://").nth(1).unwrap_or("").split_once('/').map(|x| x.1.to_string()).unwrap_or_default() };
             Some(e.path().join(below.trim_matches('/')))
         } else {
             None
@@ -215,13 +203,7 @@ pub fn mount(uri: &str, login: Option<&Login>) -> Result<(), MountError> {
     if login.is_some_and(|l| l.anonymous) {
         cmd.arg("-a");
     }
-    let mut child = cmd
-        .arg(uri)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| MountError::Failed(t!("net-error-no-gio", error = e.to_string())))?;
+    let mut child = cmd.arg(uri).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| MountError::Failed(t!("net-error-no-gio", error = e.to_string())))?;
     let mut stdin = child.stdin.take();
     let mut stdout = child.stdout.take().unwrap();
     // Read prompts on a helper thread so we can time out.
@@ -298,14 +280,7 @@ pub fn mount(uri: &str, login: Option<&Login>) -> Result<(), MountError> {
 
 /// Disconnect a connected folder (/run/user/…/gvfs/<name>).
 pub fn unmount_folder(folder: &std::path::Path) -> Result<(), String> {
-    let ok = Command::new("gio")
-        .args(["mount", "-u"])
-        .arg(folder)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
+    let ok = Command::new("gio").args(["mount", "-u"]).arg(folder).stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
     if ok { Ok(()) } else { Err(t!("net-error-disconnect").into()) }
 }
 
@@ -329,7 +304,14 @@ mod tests {
         }
         let t = std::time::Instant::now();
         let r = mount("sftp://rivet-no-such-host.invalid/", Some(&Login { anonymous: true, ..Default::default() }));
-        assert!(matches!(r, Err(MountError::Failed(_))), "{:?}", r.err().map(|e| match e { MountError::Failed(s) => s, MountError::NeedsLogin => "login".into() }));
+        assert!(
+            matches!(r, Err(MountError::Failed(_))),
+            "{:?}",
+            r.err().map(|e| match e {
+                MountError::Failed(s) => s,
+                MountError::NeedsLogin => "login".into(),
+            })
+        );
         assert!(t.elapsed().as_secs() < 30);
     }
 

@@ -1,8 +1,8 @@
 //! Appearance, Window Look: the compositor's gaps, borders, corners, unfocused opacity and
 //! shadows, written to an overrides file the compositor's config includes (see comp.rs).
 
-use rivet_i18n::t;
 use eframe::egui;
+use rivet_i18n::t;
 
 use super::{SettingsApp, hint, section};
 use crate::comp;

@@ -2,8 +2,8 @@
 //! doing, the time until full or empty, the battery's health, the power mode (when a daemon
 //! offers one) and connected devices' batteries. Read through upower.rs.
 
-use rivet_i18n::t;
 use eframe::egui::{self, Align2, Pos2, Rect, Sense, Vec2};
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use rivet_look::icon::{self, Icon};
 use rivet_look::palette::mix;

@@ -35,8 +35,8 @@ use crate::state::{self, Row};
 mod building;
 mod closing;
 mod cloud;
-mod plugins;
 mod intro;
+mod plugins;
 mod system;
 
 /// What a key, a menu row or Quick Actions can ask for.
@@ -1068,7 +1068,8 @@ impl ManagerApp {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let tip = t!("apps-check-tip", keys = self.s.keys.shown(&keys::CHECK));
-                if toolbar::icon_button(ui, rivet_look::glyphs::Glyph::Refresh, "↻", &tip, !self.checking, false, false, Vec2::new(30.0, 28.0)).clicked() { // check-app: allow
+                if toolbar::icon_button(ui, rivet_look::glyphs::Glyph::Refresh, "↻", &tip, !self.checking, false, false, Vec2::new(30.0, 28.0)).clicked() {
+                    // check-app: allow
                     self.check(true);
                 }
                 if n_updates > 0 && primary(ui, t!("apps-update-all")) {

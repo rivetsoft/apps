@@ -138,8 +138,8 @@ impl Tool {
 
     /// Rivet's own glyph for the button, when the icon theme has no icon for it.
     pub fn shared_icon(self) -> Option<rivet_look::glyphs::Glyph> {
-        use rivet_look::glyphs::Glyph;
         use Tool::*;
+        use rivet_look::glyphs::Glyph;
         Some(match self {
             Menu => Glyph::Menu,
             NewConnection | NewFolder => Glyph::Add,

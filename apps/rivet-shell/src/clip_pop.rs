@@ -2,8 +2,8 @@
 //! clipboard`: what was copied, newest first under the pinned ones. Choosing a copy puts it
 //! back on the clipboard; each can be pinned or removed, and Clear All takes the rest.
 
-use rivet_i18n::t;
 use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use rivet_look::palette::mix;
 use rivet_look::theme::{r_md, r_sm};

@@ -102,15 +102,7 @@ pub struct Opts {
 }
 
 fn parse(args: Vec<String>) -> Result<Opts, String> {
-    let mut o = Opts {
-        json: false,
-        held: false,
-        all: false,
-        check: false,
-        yes: false,
-        channel: None,
-        words: Vec::new(),
-    };
+    let mut o = Opts { json: false, held: false, all: false, check: false, yes: false, channel: None, words: Vec::new() };
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -120,15 +112,8 @@ fn parse(args: Vec<String>) -> Result<Opts, String> {
             "--check" => o.check = true,
             "--yes" | "-y" => o.yes = true,
             "--help" | "--version" => {}
-            "--channel" => {
-                o.channel = Some(
-                    it.next()
-                        .ok_or("--channel needs one of stable, alpha or edge")?,
-                )
-            }
-            s if s.starts_with("--channel=") => {
-                o.channel = Some(s["--channel=".len()..].to_string())
-            }
+            "--channel" => o.channel = Some(it.next().ok_or("--channel needs one of stable, alpha or edge")?),
+            s if s.starts_with("--channel=") => o.channel = Some(s["--channel=".len()..].to_string()),
             s if s.starts_with('-') && s.len() > 1 && !matches!(s, "-h" | "-V") => {
                 return Err(format!("unknown option {s} (see rivetctl --help)"));
             }
@@ -151,19 +136,11 @@ fn cli_list(o: &Opts) -> ExitCode {
         eprintln!("rivetctl: {note}: rivetctl update rivetctl");
     }
     if o.json {
-        print_json(&Value::Array(
-            apps::ordered(&w.rows)
-                .iter()
-                .map(|r| apps::row_json(&w, r))
-                .collect(),
-        ));
+        print_json(&Value::Array(apps::ordered(&w.rows).iter().map(|r| apps::row_json(&w, r)).collect()));
         return ExitCode::SUCCESS;
     }
     let mut group = "";
-    println!(
-        "{:<10} {:<16} {:<15} {:<5} {:<10} {:<10} {:<15} channel",
-        "app", "", "installed", "kept", "stable", "alpha", "edge"
-    );
+    println!("{:<10} {:<16} {:<15} {:<5} {:<10} {:<10} {:<15} channel", "app", "", "installed", "kept", "stable", "alpha", "edge");
     for r in apps::ordered(&w.rows) {
         let cat = apps::category(&r.entry);
         if cat != group {
@@ -172,25 +149,14 @@ fn cli_list(o: &Opts) -> ExitCode {
         }
         let have = match &r.installed {
             Some(i) if i.ours => apps::short(i.version.as_ref()),
-            Some(i) => format!(
-                "{} ({})",
-                apps::short(i.version.as_ref()),
-                if i.running == rivet_install::local::Running::No {
-                    apps::source(i.source())
-                } else {
-                    "running"
-                }
-            ),
+            Some(i) => format!("{} ({})", apps::short(i.version.as_ref()), if i.running == rivet_install::local::Running::No { apps::source(i.source()) } else { "running" }),
             None => "-".into(),
         };
         let [s, a, e] = w.offered(&r.entry);
         let mut mark = match (r.update(), r.pinned.is_some()) {
             _ if r.needs_client().is_some() => format!("  {}", r.needs_client().unwrap_or_default()),
             (Some((_, v)), _) => format!("  update: {}{}", v.short(), r.withdrawn_note().map(|n| format!(" ({n})")).unwrap_or_default()),
-            (None, true) => r
-                .available()
-                .map(|(_, v)| format!("  update waiting: {} (kept)", v.short()))
-                .unwrap_or_default(),
+            (None, true) => r.available().map(|(_, v)| format!("  update waiting: {} (kept)", v.short())).unwrap_or_default(),
             (None, false) => r
                 .newer_elsewhere()
                 .zip(r.installed.as_ref())
@@ -218,21 +184,8 @@ fn cli_list(o: &Opts) -> ExitCode {
         if r.installed.is_some() && r.session == Some(rivet_install::session::Status::Bypassed) {
             mark.push_str("  the login screen starts another copy");
         }
-        let channel = if r.own_channel {
-            format!("{} (per-app channel)", r.channel.name())
-        } else {
-            r.channel.name().to_string()
-        };
-        println!(
-            "{:<10} {:<16} {:<15} {:<5} {:<10} {:<10} {:<15} {channel}{mark}",
-            r.entry.id,
-            r.entry.title,
-            have,
-            if r.pinned.is_some() { "yes" } else { "-" },
-            apps::short(s.as_ref()),
-            apps::short(a.as_ref()),
-            apps::short(e.as_ref()),
-        );
+        let channel = if r.own_channel { format!("{} (per-app channel)", r.channel.name()) } else { r.channel.name().to_string() };
+        println!("{:<10} {:<16} {:<15} {:<5} {:<10} {:<10} {:<15} {channel}{mark}", r.entry.id, r.entry.title, have, if r.pinned.is_some() { "yes" } else { "-" }, apps::short(s.as_ref()), apps::short(a.as_ref()), apps::short(e.as_ref()),);
     }
     ExitCode::SUCCESS
 }
@@ -262,10 +215,7 @@ fn cli_install(o: &Opts, update_only: bool) -> ExitCode {
         w = World::from(w.releases, w.offline, o.held);
     }
     let todo: Vec<(&rivet_install::state::Row, Option<&str>)> = if o.words.is_empty() {
-        rivet_install::state::updates(&w.rows)
-            .into_iter()
-            .map(|r| (r, None))
-            .collect()
+        rivet_install::state::updates(&w.rows).into_iter().map(|r| (r, None)).collect()
     } else {
         let mut out = Vec::new();
         for spec in &o.words {
@@ -275,10 +225,7 @@ fn cli_install(o: &Opts, update_only: bool) -> ExitCode {
             };
             match w.find(n, o.held) {
                 Ok(r) if update_only && r.installed.is_none() => {
-                    return fail(format!(
-                        "{} isn't installed; rivetctl install {} installs it",
-                        r.entry.title, r.entry.id
-                    ));
+                    return fail(format!("{} isn't installed; rivetctl install {} installs it", r.entry.title, r.entry.id));
                 }
                 Ok(r) => out.push((r, version)),
                 Err(e) => return fail(e),
@@ -300,12 +247,7 @@ fn cli_install(o: &Opts, update_only: bool) -> ExitCode {
         clear_progress();
         match &result {
             Ok(Done::Installed(v)) if !o.json && version.is_some() && r.pinned.is_none() => {
-                println!(
-                    "Installed {} {}. The next update replaces it; rivetctl pin {} keeps this version.",
-                    r.entry.title,
-                    v.label(),
-                    r.entry.id
-                )
+                println!("Installed {} {}. The next update replaces it; rivetctl pin {} keeps this version.", r.entry.title, v.label(), r.entry.id)
             }
             Ok(Done::Installed(v)) if !o.json => {
                 println!("Installed {} {}.", r.entry.title, v.label())
@@ -314,18 +256,10 @@ fn cli_install(o: &Opts, update_only: bool) -> ExitCode {
                 println!("{} {} is already installed.", r.entry.title, v.label())
             }
             Ok(Done::Kept(v)) if !o.json => {
-                println!(
-                    "{} is kept at {}; rivetctl unpin {} lets it update.",
-                    r.entry.title,
-                    v.label(),
-                    r.entry.id
-                )
+                println!("{} is kept at {}; rivetctl unpin {} lets it update.", r.entry.title, v.label(), r.entry.id)
             }
             Err(e) if !o.json && e.contains("won't show at login") => {
-                eprintln!(
-                    "rivetctl: {e}. rivetctl install {} tries again.",
-                    r.entry.id
-                )
+                eprintln!("rivetctl: {e}. rivetctl install {} tries again.", r.entry.id)
             }
             Err(e) if !o.json => eprintln!("{}: {e}", r.entry.title),
             _ => {}
@@ -347,11 +281,7 @@ fn cli_install(o: &Opts, update_only: bool) -> ExitCode {
     if o.json {
         print_json(&Value::Array(report));
     }
-    if failed {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    }
+    if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
 
 fn cli_remove(o: &Opts) -> ExitCode {
@@ -362,9 +292,7 @@ fn cli_remove(o: &Opts) -> ExitCode {
     let mut failed = false;
     let mut report = Vec::new();
     for n in &o.words {
-        let result = w
-            .find(n, o.held)
-            .and_then(|r| apps::remove(r).map(|()| r.entry.title.clone()));
+        let result = w.find(n, o.held).and_then(|r| apps::remove(r).map(|()| r.entry.title.clone()));
         match &result {
             Ok(t) if !o.json => println!("Removed {t}."),
             Err(e) if !o.json => eprintln!("rivetctl: {e}"),
@@ -379,11 +307,7 @@ fn cli_remove(o: &Opts) -> ExitCode {
     if o.json {
         print_json(&Value::Array(report));
     }
-    if failed {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    }
+    if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
 
 fn cli_channel(o: &Opts) -> ExitCode {
@@ -392,23 +316,15 @@ fn cli_channel(o: &Opts) -> ExitCode {
         [] => {
             let own = rivet_install::channel::own();
             if o.json {
-                print_json(
-                    &json!({ "default": default.name(), "apps": own.iter().map(|(k, v)| (k.clone(), json!(v.name()))).collect::<serde_json::Map<_, _>>() }),
-                );
+                print_json(&json!({ "default": default.name(), "apps": own.iter().map(|(k, v)| (k.clone(), json!(v.name()))).collect::<serde_json::Map<_, _>>() }));
                 return ExitCode::SUCCESS;
             }
-            println!(
-                "Every app follows {} (Rivet Manager's channel).",
-                default.name()
-            );
+            println!("Every app follows {} (Rivet Manager's channel).", default.name());
             let mut own: Vec<_> = own.into_iter().collect();
             own.sort_by(|a, b| a.0.cmp(&b.0));
             let known = rivet_install::catalog::known();
             for (id, c) in own {
-                let title = known
-                    .iter()
-                    .find(|e| e.id == id)
-                    .map_or(id.as_str(), |e| e.title.as_str());
+                let title = known.iter().find(|e| e.id == id).map_or(id.as_str(), |e| e.title.as_str());
                 println!("{title} follows {} instead.", c.name());
             }
             ExitCode::SUCCESS
@@ -417,17 +333,11 @@ fn cli_channel(o: &Opts) -> ExitCode {
             let w = World::cached(o.held);
             match w.find(app, o.held) {
                 Ok(r) if o.json => {
-                    print_json(
-                        &json!({ "app": r.entry.id, "channel": r.channel.name(), "own_channel": r.own_channel }),
-                    );
+                    print_json(&json!({ "app": r.entry.id, "channel": r.channel.name(), "own_channel": r.own_channel }));
                     ExitCode::SUCCESS
                 }
                 Ok(r) => {
-                    let whose = if r.own_channel {
-                        "per-app channel"
-                    } else {
-                        "Rivet Manager's"
-                    };
+                    let whose = if r.own_channel { "per-app channel" } else { "Rivet Manager's" };
                     println!("{} follows {} ({whose}).", r.entry.title, r.channel.name());
                     ExitCode::SUCCESS
                 }
@@ -450,18 +360,12 @@ fn cli_channel(o: &Opts) -> ExitCode {
             };
             let update = r.update().map(|(_, v)| v.label());
             if o.json {
-                print_json(
-                    &json!({ "app": r.entry.id, "channel": r.channel.name(), "own_channel": set.is_some(), "update": update }),
-                );
+                print_json(&json!({ "app": r.entry.id, "channel": r.channel.name(), "own_channel": set.is_some(), "update": update }));
                 return ExitCode::SUCCESS;
             }
             match set {
                 Some(c) => println!("{} follows {} now.", r.entry.title, c.name()),
-                None => println!(
-                    "{} follows Rivet Manager's channel ({}) again.",
-                    r.entry.title,
-                    r.channel.name()
-                ),
+                None => println!("{} follows Rivet Manager's channel ({}) again.", r.entry.title, r.channel.name()),
             }
             if let Some(v) = update {
                 println!("Run rivetctl update {} to install {v}.", r.entry.id);
@@ -470,9 +374,7 @@ fn cli_channel(o: &Opts) -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        _ => {
-            fail("which app, and which channel? rivetctl channel [APP [stable|alpha|edge|default]]")
-        }
+        _ => fail("which app, and which channel? rivetctl channel [APP [stable|alpha|edge|default]]"),
     }
 }
 
@@ -484,11 +386,7 @@ fn cli_pin(o: &Opts) -> ExitCode {
         [app, v] => (app, Some(v.as_str())),
         _ => return fail("keep which app? rivetctl pin APP [VERSION]"),
     };
-    let w = if version.is_some() {
-        World::load(o.held)
-    } else {
-        World::cached(o.held)
-    };
+    let w = if version.is_some() { World::load(o.held) } else { World::cached(o.held) };
     let r = match w.find(name, o.held) {
         Ok(r) => r,
         Err(e) => return fail(e),
@@ -505,34 +403,18 @@ fn cli_pin(o: &Opts) -> ExitCode {
     };
     let waiting = catalog_offer(&w, r).filter(|l| *l > v);
     if o.json {
-        print_json(
-            &json!({ "app": r.entry.id, "ok": true, "pinned": v.to_string(), "update_waiting": waiting.map(|l| l.to_string()) }),
-        );
+        print_json(&json!({ "app": r.entry.id, "ok": true, "pinned": v.to_string(), "update_waiting": waiting.map(|l| l.to_string()) }));
         return ExitCode::SUCCESS;
     }
     match waiting {
-        Some(l) => println!(
-            "{} stays at {}; {} waits until rivetctl unpin {}.",
-            r.entry.title,
-            v.label(),
-            l.label(),
-            r.entry.id
-        ),
-        None => println!(
-            "{} stays at {} until rivetctl unpin {}.",
-            r.entry.title,
-            v.label(),
-            r.entry.id
-        ),
+        Some(l) => println!("{} stays at {}; {} waits until rivetctl unpin {}.", r.entry.title, v.label(), l.label(), r.entry.id),
+        None => println!("{} stays at {} until rivetctl unpin {}.", r.entry.title, v.label(), r.entry.id),
     }
     ExitCode::SUCCESS
 }
 
 /// What the app's channel offers now.
-fn catalog_offer(
-    w: &World,
-    r: &rivet_install::state::Row,
-) -> Option<rivet_install::releases::Version> {
+fn catalog_offer(w: &World, r: &rivet_install::state::Row) -> Option<rivet_install::releases::Version> {
     rivet_install::catalog::latest(&r.entry, &w.releases, r.channel).map(|(_, v)| v)
 }
 
@@ -554,18 +436,11 @@ fn cli_unpin(o: &Opts) -> ExitCode {
     }
     let update = r.available().map(|(_, v)| v.clone());
     if o.json {
-        print_json(
-            &json!({ "app": r.entry.id, "ok": true, "update": update.map(|v| v.to_string()) }),
-        );
+        print_json(&json!({ "app": r.entry.id, "ok": true, "update": update.map(|v| v.to_string()) }));
         return ExitCode::SUCCESS;
     }
     match update {
-        Some(v) => println!(
-            "{} updates again. Run rivetctl update {} to install {}.",
-            r.entry.title,
-            r.entry.id,
-            v.label()
-        ),
+        Some(v) => println!("{} updates again. Run rivetctl update {} to install {}.", r.entry.title, r.entry.id, v.label()),
         None => println!("{} updates again.", r.entry.title),
     }
     ExitCode::SUCCESS
@@ -583,11 +458,7 @@ fn cli_build(o: &Opts) -> ExitCode {
     };
     match build::build(&r.entry, reference, None, None) {
         Ok((v, commit)) => {
-            println!(
-                "Installed {} {v}, built from {reference} ({}).",
-                r.entry.title,
-                commit.get(..7).unwrap_or(&commit)
-            );
+            println!("Installed {} {v}, built from {reference} ({}).", r.entry.title, commit.get(..7).unwrap_or(&commit));
             ExitCode::SUCCESS
         }
         Err(e) => fail(e),
@@ -606,11 +477,7 @@ fn cli_doctor(o: &Opts) -> ExitCode {
         print!("{}", doctor::text(&report));
         print!("{}", catalog_text(&origin));
     }
-    if doctor::failed(&report) {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    }
+    if doctor::failed(&report) { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
 
 fn catalog_json(o: &rivet_install::feed::Origin) -> Value {
@@ -630,11 +497,16 @@ fn catalog_json(o: &rivet_install::feed::Origin) -> Value {
 
 /// Where the catalog came from, for the terminal.
 fn catalog_text(o: &rivet_install::feed::Origin) -> String {
-    let mut s = format!("Catalog: {}
-", o.summary());
+    let mut s = format!(
+        "Catalog: {}
+",
+        o.summary()
+    );
     if let Some(e) = &o.error {
-        s += &format!("  The last check didn't bring a new one: {e}
-");
+        s += &format!(
+            "  The last check didn't bring a new one: {e}
+"
+        );
     }
     if o.needs.is_some() {
         s += "  Update rivetctl to see the latest apps: rivetctl update rivetctl\n";
@@ -672,11 +544,7 @@ fn cli_catalog(o: &Opts) -> ExitCode {
 }
 
 fn main() -> ExitCode {
-    rivet_install::set_host(rivet_install::Host {
-        title: "rivetctl",
-        version: env!("CARGO_PKG_VERSION"),
-        app: "rivetctl",
-    });
+    rivet_install::set_host(rivet_install::Host { title: "rivetctl", version: env!("CARGO_PKG_VERSION"), app: "rivetctl" });
     // Rivet Welcome's folders, from before it was Rivet Manager, move once (checks leave them).
     if std::env::var_os("RIVET_WELCOME_INSTALLED").is_none() {
         rivet_install::paths::migrate();
@@ -696,14 +564,7 @@ fn main() -> ExitCode {
         Some("list" | "ls") => return cli_list(&o),
         Some("install") => return cli_install(&o, false),
         Some("update" | "upgrade") => {
-            let o = if o.all {
-                Opts {
-                    words: Vec::new(),
-                    ..o
-                }
-            } else {
-                o
-            };
+            let o = if o.all { Opts { words: Vec::new(), ..o } } else { o };
             return cli_install(&o, true);
         }
         Some("remove" | "uninstall") => return cli_remove(&o),

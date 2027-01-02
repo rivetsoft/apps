@@ -3,9 +3,9 @@
 //! as columns of items that are dragged to reorder them or move them between zones; "Add Item"
 //! offers the items not on the panel yet.
 
+use eframe::egui::{self, Align2, Color32, Id, LayerId, Order, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
-use eframe::egui::{self, Align2, Color32, Id, LayerId, Order, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
 use rivet_look::theme::{r_lg, r_md, r_sm, selected_tile};
 
@@ -103,7 +103,7 @@ fn row_hint(panels: &[PanelCfg], i: usize) -> Option<String> {
         Some(if n.is_empty() { last } else { t!("set-panel-editor-and", first = n.join(t!("set-panel-editor-list-sep")), last = last) })
     };
     if row.panels.len() > 1 {
-        return Some(t!("set-panel-editor-shares-a-row", panels = names(row.panels.into_iter().filter(|j| *j != i).collect())?))
+        return Some(t!("set-panel-editor-shares-a-row", panels = names(row.panels.into_iter().filter(|j| *j != i).collect())?));
     }
     // The panel before it on this edge: the row it would have joined.
     let prev = panels[..i].iter().rposition(|q| q.sub.is_none() && q.edge == p.edge && q.on(&p.screen))?;
@@ -376,11 +376,16 @@ impl SettingsApp {
                     ui.end_row();
                     caption(ui, t!("set-panel-editor-attached-to"));
                     let shown = sub.host.and_then(|h| hosts.iter().find(|x| x.0 == h)).map(|x| x.1.clone()).unwrap_or_else(|| "No Panel".into());
-                    egui::ComboBox::from_id_salt(("shell-sub-host", sel)).selected_text(shown).width(200.0).show_ui(ui, |ui| {
-                        for (i, name) in &hosts {
-                            ui.selectable_value(&mut sub.host, Some(*i), name);
-                        }
-                    }).response.accessible_name(t!("set-panel-editor-attached-to"));
+                    egui::ComboBox::from_id_salt(("shell-sub-host", sel))
+                        .selected_text(shown)
+                        .width(200.0)
+                        .show_ui(ui, |ui| {
+                            for (i, name) in &hosts {
+                                ui.selectable_value(&mut sub.host, Some(*i), name);
+                            }
+                        })
+                        .response
+                        .accessible_name(t!("set-panel-editor-attached-to"));
                     ui.end_row();
                     no_host = sub.host.is_none();
                 } else {
@@ -403,16 +408,21 @@ impl SettingsApp {
                 }
                 if !is_sub {
                     caption(ui, t!("set-panel-editor-screen"));
-                    egui::ComboBox::from_id_salt(("shell-panel-screen", sel)).selected_text(if p.screen.is_empty() { t!("set-panel-editor-every-screen-2").to_string() } else { p.screen.clone() }).width(200.0).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut p.screen, String::new(), t!("set-panel-editor-every-screen-2"));
-                        let mut names = screens.clone();
-                        if !p.screen.is_empty() && !names.contains(&p.screen) {
-                            names.push(p.screen.clone());
-                        }
-                        for s in names {
-                            ui.selectable_value(&mut p.screen, s.clone(), s);
-                        }
-                    }).response.accessible_name(t!("set-panel-editor-screen"));
+                    egui::ComboBox::from_id_salt(("shell-panel-screen", sel))
+                        .selected_text(if p.screen.is_empty() { t!("set-panel-editor-every-screen-2").to_string() } else { p.screen.clone() })
+                        .width(200.0)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut p.screen, String::new(), t!("set-panel-editor-every-screen-2"));
+                            let mut names = screens.clone();
+                            if !p.screen.is_empty() && !names.contains(&p.screen) {
+                                names.push(p.screen.clone());
+                            }
+                            for s in names {
+                                ui.selectable_value(&mut p.screen, s.clone(), s);
+                            }
+                        })
+                        .response
+                        .accessible_name(t!("set-panel-editor-screen"));
                     ui.end_row();
                 }
                 if simple {
@@ -426,7 +436,7 @@ impl SettingsApp {
                     let length = |ui: &mut egui::Ui| {
                         let mut fit = p.fits();
                         let mut len = p.length.clamp(MIN_LENGTH, 100);
-                                                if !fit && ui.add(egui::Slider::new(&mut len, MIN_LENGTH..=100).suffix("%")).accessible_name(t!("set-panel-editor-length")).on_hover_text(t!("set-panel-editor-how-much-of", side = if p.vertical() { "height" } else { "width" })).changed() {
+                        if !fit && ui.add(egui::Slider::new(&mut len, MIN_LENGTH..=100).suffix("%")).accessible_name(t!("set-panel-editor-length")).on_hover_text(t!("set-panel-editor-how-much-of", side = if p.vertical() { "height" } else { "width" })).changed() {
                             p.length = len;
                         }
                         if super::controls::switch(ui, &mut fit, t!("set-panel-editor-fit")).on_hover_text(t!("set-panel-editor-as-long-as-its-items-need")).changed() {
@@ -661,7 +671,11 @@ impl SettingsApp {
                             }
                             draw(ui.painter(), r, false);
                             let size = crate::panels::spacer(id);
-                            let tip = ITEMS.iter().find(|x| x.0 == id || (size.is_some() && x.0 == "spacer")).map(|x| crate::word(&format!("item-{}-about", x.0), x.2)).unwrap_or(if id.starts_with("sub:") { t!("set-panel-editor-opens-this-sub-panel") } else { t!("set-panel-editor-not-part-of-the-shell-yet") });
+                            let tip = ITEMS.iter().find(|x| x.0 == id || (size.is_some() && x.0 == "spacer")).map(|x| crate::word(&format!("item-{}-about", x.0), x.2)).unwrap_or(if id.starts_with("sub:") {
+                                t!("set-panel-editor-opens-this-sub-panel")
+                            } else {
+                                t!("set-panel-editor-not-part-of-the-shell-yet")
+                            });
                             // Remove, and the item's options (a gear) when it has some, on the right.
                             let xr = Rect::from_center_size(Pos2::new(r.right() - 16.0, r.center().y), Vec2::splat(24.0));
                             let x_resp = ui.interact(xr, ui.scope_id().with(("item-x", z, k)), Sense::click()).role(Role::Button, t!("set-panel-editor-remove-item", item = label(id)));
@@ -1100,7 +1114,9 @@ impl SettingsApp {
             let sel_id = egui::Id::unique(("shell-group-sel", sel));
             let mut g = ui.data(|d| d.get_temp::<usize>(sel_id)).unwrap_or(0).min(p.groups.len() - 1);
             // Checks: RIVET_SHELL_GROUP=2 shows the second group's settings.
-            if crate::config::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed) && let Some(n) = std::env::var("RIVET_SHELL_GROUP").ok().and_then(|n| n.parse::<usize>().ok()) {
+            if crate::config::NO_SAVE.load(std::sync::atomic::Ordering::Relaxed)
+                && let Some(n) = std::env::var("RIVET_SHELL_GROUP").ok().and_then(|n| n.parse::<usize>().ok())
+            {
                 g = n.saturating_sub(1).min(p.groups.len() - 1);
             }
             ui.horizontal_wrapped(|ui| {
@@ -1172,7 +1188,9 @@ impl SettingsApp {
                         }
                         if let Some(h) = group.height.as_mut() {
                             *h = (*h).clamp(crate::panels::GROUP_MIN, bar.max(crate::panels::GROUP_MIN));
-                            ui.add(egui::Slider::new(h, crate::panels::GROUP_MIN..=bar.max(crate::panels::GROUP_MIN)).suffix(format!(" {}", t!("set-panel-editor-pt")))).accessible_name(t!("set-panel-editor-group-height")).on_hover_text(t!("set-panel-editor-at-the-panels-height-the-group-fills-the-panel-e"));
+                            ui.add(egui::Slider::new(h, crate::panels::GROUP_MIN..=bar.max(crate::panels::GROUP_MIN)).suffix(format!(" {}", t!("set-panel-editor-pt"))))
+                                .accessible_name(t!("set-panel-editor-group-height"))
+                                .on_hover_text(t!("set-panel-editor-at-the-panels-height-the-group-fills-the-panel-e"));
                         }
                     });
                     ui.end_row();
@@ -1182,7 +1200,9 @@ impl SettingsApp {
                     ui.end_row();
                     ui.label(if side { t!("set-panel-editor-min-height") } else { t!("set-panel-editor-min-width") });
                     let most = *crate::panels::GROUP_MIN_LEN.end();
-                    ui.add(egui::Slider::new(&mut group.min, 0..=most).step_by(10.0).custom_formatter(|n, _| if n == 0.0 { t!("set-panel-editor-off").into() } else { t!("set-look-opts-radius-pt", n = n.to_string()) })).accessible_name(t!("set-panel-editor-group-min-length")).on_hover_text(t!("set-panel-editor-keeps-the-group-at-least-this-long"));
+                    ui.add(egui::Slider::new(&mut group.min, 0..=most).step_by(10.0).custom_formatter(|n, _| if n == 0.0 { t!("set-panel-editor-off").into() } else { t!("set-look-opts-radius-pt", n = n.to_string()) }))
+                        .accessible_name(t!("set-panel-editor-group-min-length"))
+                        .on_hover_text(t!("set-panel-editor-keeps-the-group-at-least-this-long"));
                     ui.end_row();
                     if group.min > 0 {
                         ui.label(t!("set-panel-editor-align"));
@@ -1197,11 +1217,16 @@ impl SettingsApp {
                             1 => t!("set-panel-editor-its-first-item").to_string(),
                             n => t!("set-panel-editor-its-first-items", n = n),
                         };
-                        egui::ComboBox::from_id_salt(("shell-group-show", sel, g)).selected_text(text(group.show)).width(160.0).show_ui(ui, |ui| {
-                            for n in 0..=6 {
-                                ui.selectable_value(&mut group.show, n, text(n));
-                            }
-                        }).response.accessible_name(t!("set-panel-editor-group-shows"));
+                        egui::ComboBox::from_id_salt(("shell-group-show", sel, g))
+                            .selected_text(text(group.show))
+                            .width(160.0)
+                            .show_ui(ui, |ui| {
+                                for n in 0..=6 {
+                                    ui.selectable_value(&mut group.show, n, text(n));
+                                }
+                            })
+                            .response
+                            .accessible_name(t!("set-panel-editor-group-shows"));
                         if group.show > 0 {
                             ui.label(egui::RichText::new(t!("set-panel-editor-the-rest-fold-behind-an-arrow")).color(v.weak_text_color()).size(12.0 * rivet_look::fonts::scale()));
                         }

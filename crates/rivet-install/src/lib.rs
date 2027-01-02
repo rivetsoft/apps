@@ -64,11 +64,7 @@ pub fn set_host(h: Host) {
 }
 
 pub fn host() -> &'static Host {
-    HOST.get_or_init(|| Host {
-        title: "Rivet Manager",
-        version: env!("CARGO_PKG_VERSION"),
-        app: "manager",
-    })
+    HOST.get_or_init(|| Host { title: "Rivet Manager", version: env!("CARGO_PKG_VERSION"), app: "manager" })
 }
 
 /// Names in a list as the language writes them: "a, b and c".
@@ -82,11 +78,7 @@ pub(crate) fn and_list(items: &[String]) -> String {
 
 /// What it calls itself to GitHub: "rivet-manager/0.5.0".
 pub fn agent() -> String {
-    format!(
-        "{}/{}",
-        host().title.to_lowercase().replace(' ', "-"),
-        host().version
-    )
+    format!("{}/{}", host().title.to_lowercase().replace(' ', "-"), host().version)
 }
 
 /// For a test that needs the environment changed: the folders XDG names, or what a check run

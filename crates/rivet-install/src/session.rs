@@ -108,21 +108,12 @@ fn pretend() -> Option<Status> {
 /// Checks (`RIVET_WELCOME_INSTALLED`) see no entry unless they pretend one, so a screenshot
 /// doesn't depend on this computer's login screen.
 pub fn status() -> Status {
-    pretend().unwrap_or_else(|| {
-        if std::env::var_os("RIVET_WELCOME_INSTALLED").is_some() {
-            Status::Missing
-        } else {
-            status_in(Path::new("/"))
-        }
-    })
+    pretend().unwrap_or_else(|| if std::env::var_os("RIVET_WELCOME_INSTALLED").is_some() { Status::Missing } else { status_in(Path::new("/")) })
 }
 
 /// The program an entry's Exec line starts, without its arguments.
 fn exec(text: &str) -> Option<&str> {
-    text.lines()
-        .find_map(|l| l.trim().strip_prefix("Exec="))?
-        .split_whitespace()
-        .next()
+    text.lines().find_map(|l| l.trim().strip_prefix("Exec="))?.split_whitespace().next()
 }
 
 fn ours(text: &str) -> bool {
@@ -152,11 +143,7 @@ pub fn status_in(root: &Path) -> Status {
         return Status::Bypassed;
     }
     let Some(text) = system else {
-        return if local.is_some() {
-            Status::Other
-        } else {
-            Status::Missing
-        };
+        return if local.is_some() { Status::Other } else { Status::Missing };
     };
     if !ours(&text) {
         return Status::Other;
@@ -164,14 +151,9 @@ pub fn status_in(root: &Path) -> Status {
     // The login manager runs the launcher as the person signing in, so everyone has to be
     // able to run it, not only its owner.
     let launcher = root.join(LAUNCHER);
-    let runnable = std::fs::metadata(&launcher)
-        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o005 == 0o005);
+    let runnable = std::fs::metadata(&launcher).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o005 == 0o005);
     let same = std::fs::read_to_string(&launcher).is_ok_and(|t| t == LAUNCHER_TEXT);
-    if text == entry_text() && runnable && same && !old_entry(root) {
-        Status::Listed
-    } else {
-        Status::Changed
-    }
+    if text == entry_text() && runnable && same && !old_entry(root) { Status::Listed } else { Status::Changed }
 }
 
 /// The root part of adding the entry, as a script for sh: both files from here-documents (so
@@ -202,11 +184,7 @@ fn add_script(root: &Path) -> String {
 fn remove_script(root: &Path) -> String {
     let p = |rel: &str| root.join(rel).display().to_string();
     let entry = p(&format!("{SESSIONS}/{FILE}"));
-    format!(
-        "set -e\nif grep -qx 'X-Rivet-Welcome=true' '{entry}' 2>/dev/null; then rm -f '{entry}'; fi\nrm -f '{launcher}'\n{old}",
-        launcher = p(LAUNCHER),
-        old = old_script(root),
-    )
+    format!("set -e\nif grep -qx 'X-Rivet-Welcome=true' '{entry}' 2>/dev/null; then rm -f '{entry}'; fi\nrm -f '{launcher}'\n{old}", launcher = p(LAUNCHER), old = old_script(root),)
 }
 
 /// Rivet Manager's Softcore entry and launcher from before the Rivetsoft session go, checked
@@ -254,20 +232,12 @@ impl Ask {
         }
         let terminal = unsafe { libc::isatty(0) == 1 && libc::isatty(2) == 1 };
         let window_only = NO_SUDO.load(std::sync::atomic::Ordering::Relaxed);
-        if crate::host().app != "manager" && terminal && !window_only && on_path("sudo") {
-            Ask::Terminal
-        } else {
-            Ask::Window
-        }
+        if crate::host().app != "manager" && terminal && !window_only && on_path("sudo") { Ask::Terminal } else { Ask::Window }
     }
 }
 
 fn on_path(program: &str) -> bool {
-    std::env::var_os("PATH").is_some_and(|p| {
-        std::env::split_paths(&p).any(|d| {
-            std::fs::metadata(d.join(program)).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
-        })
-    })
+    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| std::fs::metadata(d.join(program)).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)))
 }
 
 /// Why the step didn't happen.
@@ -310,13 +280,7 @@ pub fn remove(ask: Ask) -> Result<(), Refusal> {
         return Ok(());
     }
     let root = Path::new("/");
-    run(
-        &remove_script(root),
-        "remove-from-login.sh",
-        ask,
-        root,
-        false,
-    )
+    run(&remove_script(root), "remove-from-login.sh", ask, root, false)
 }
 
 fn system_wide(root: &Path) -> bool {
@@ -341,14 +305,9 @@ pub fn runs() -> Option<(PathBuf, PathBuf)> {
 pub fn runs_in(root: &Path, bin_home: &Path) -> Option<(PathBuf, PathBuf)> {
     let (entry, text) = entries(root).into_iter().find_map(|(p, t)| Some((p, t?)))?;
     let program = match exec(&text)? {
-        e if e == format!("/{LAUNCHER}") || e == format!("/{PACKAGE_LAUNCHER}") => std::iter::once(bin_home.join("softcore"))
-            .chain(SYSTEM_PROGRAMS.iter().map(|p| root.join(p)))
-            .find(|p| runnable(p))?,
+        e if e == format!("/{LAUNCHER}") || e == format!("/{PACKAGE_LAUNCHER}") => std::iter::once(bin_home.join("softcore")).chain(SYSTEM_PROGRAMS.iter().map(|p| root.join(p))).find(|p| runnable(p))?,
         e if e.starts_with('/') => root.join(e.trim_start_matches('/')),
-        name => ["usr/local/bin", "usr/bin"]
-            .iter()
-            .map(|d| root.join(d).join(name))
-            .find(|p| runnable(p))?,
+        name => ["usr/local/bin", "usr/bin"].iter().map(|d| root.join(d).join(name)).find(|p| runnable(p))?,
     };
     runnable(&program).then_some((entry, program))
 }
@@ -364,16 +323,8 @@ pub fn running() -> Vec<(String, PathBuf)> {
     };
     procs
         .flatten()
-        .filter(|d| {
-            d.file_name()
-                .to_string_lossy()
-                .bytes()
-                .all(|b| b.is_ascii_digit())
-        })
-        .filter(|d| {
-            d.metadata()
-                .is_ok_and(|m| std::os::unix::fs::MetadataExt::uid(&m) == me)
-        })
+        .filter(|d| d.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit()))
+        .filter(|d| d.metadata().is_ok_and(|m| std::os::unix::fs::MetadataExt::uid(&m) == me))
         .filter_map(|d| {
             let exe = std::fs::read_link(d.path().join("exe")).ok()?;
             let shown = exe.display().to_string();
@@ -422,21 +373,14 @@ fn as_root(script: &str, ask: Ask) -> Option<(&'static str, std::io::Result<std:
 fn run(script: &str, name: &str, ask: Ask, root: &Path, adding: bool) -> Result<(), Refusal> {
     let dir = script_dir();
     let file = dir.join(name);
-    std::fs::create_dir_all(&dir)
-        .and_then(|()| std::fs::write(&file, script))
-        .map_err(|e| Refusal::Failed(t!("session-write", path = file.display().to_string(), error = e.to_string())))?;
+    std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&file, script)).map_err(|e| Refusal::Failed(t!("session-write", path = file.display().to_string(), error = e.to_string())))?;
     let by_hand = format!("sudo sh {}", file.display());
     let Some((program, out)) = as_root(script, ask) else {
         return Err(Refusal::CantAsk(by_hand));
     };
     let out = out.map_err(|e| Refusal::Failed(t!("session-run", program = program, error = e.to_string())))?;
     let said = String::from_utf8_lossy(&out.stderr);
-    let last = said
-        .lines()
-        .rfind(|l| !l.trim().is_empty())
-        .unwrap_or("")
-        .trim()
-        .to_string();
+    let last = said.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string();
     if !out.status.success() {
         return Err(match (ask, out.status.code()) {
             // pkexec: 126 when the window was closed or the password was wrong, 127 when no
@@ -466,14 +410,7 @@ mod tests {
     }
 
     fn sh(script: &str) {
-        assert!(
-            Command::new("sh")
-                .arg("-c")
-                .arg(script)
-                .status()
-                .unwrap()
-                .success()
-        );
+        assert!(Command::new("sh").arg("-c").arg(script).status().unwrap().success());
     }
 
     #[test]
@@ -496,18 +433,8 @@ mod tests {
         let home = temp("launcher");
         let launcher = home.join("softcore-session");
         std::fs::write(&launcher, LAUNCHER_TEXT).unwrap();
-        let run = || {
-            Command::new("sh")
-                .arg(&launcher)
-                .arg("--version")
-                .env("HOME", &home)
-                .env_remove("XDG_BIN_HOME")
-                .output()
-                .unwrap()
-        };
-        if !Path::new("/usr/local/bin/softcore").exists()
-            && !Path::new("/usr/bin/softcore").exists()
-        {
+        let run = || Command::new("sh").arg(&launcher).arg("--version").env("HOME", &home).env_remove("XDG_BIN_HOME").output().unwrap();
+        if !Path::new("/usr/local/bin/softcore").exists() && !Path::new("/usr/bin/softcore").exists() {
             let out = run();
             assert!(!out.status.success());
             assert!(String::from_utf8_lossy(&out.stderr).contains("isn't installed for"));
@@ -520,10 +447,7 @@ mod tests {
         std::io::Write::write_all(&mut writer.stdin.take().unwrap(), b"#!/bin/sh\necho \"softcore 9.9.9 $*\"\n").unwrap();
         assert!(writer.wait().unwrap().success());
         let out = run();
-        assert_eq!(
-            String::from_utf8_lossy(&out.stdout),
-            "softcore 9.9.9 --version\n"
-        );
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "softcore 9.9.9 --version\n");
         let _ = std::fs::remove_dir_all(&home);
     }
 
@@ -590,7 +514,8 @@ mod tests {
     }
 
     const OLD_ENTRY: &str = "[Desktop Entry]\nName=Softcore\nComment=A scrolling compositor: windows in columns on a strip you scroll through\nExec=/usr/local/bin/softcore-session\nTryExec=/usr/local/bin/softcore-session\nType=Application\nDesktopNames=softcore\nX-Rivet-Welcome=true\n";
-    const OLD_LAUNCHER_TEXT: &str = "#!/bin/sh\n# Starts Softcore from the login screen for whoever signs in: their own copy, which Rivet\n# Welcome and rivetctl keep up to date in ~/.local/bin, or else one installed for everyone.\n# Written by Rivet Manager; removing Softcore there takes it away.\nexit 1\n";
+    const OLD_LAUNCHER_TEXT: &str =
+        "#!/bin/sh\n# Starts Softcore from the login screen for whoever signs in: their own copy, which Rivet\n# Welcome and rivetctl keep up to date in ~/.local/bin, or else one installed for everyone.\n# Written by Rivet Manager; removing Softcore there takes it away.\nexit 1\n";
 
     fn old(root: &Path) -> (PathBuf, PathBuf) {
         let (entry, launcher) = (root.join(SESSIONS).join(OLD_FILE), root.join(OLD_LAUNCHER));
@@ -669,28 +594,16 @@ mod tests {
         exe(&system);
         let entry = root.join(SESSIONS).join(FILE);
         std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
-        let theirs =
-            "[Desktop Entry]\nName=Softcore\nExec=/usr/local/bin/softcore\nType=Application\n";
+        let theirs = "[Desktop Entry]\nName=Softcore\nExec=/usr/local/bin/softcore\nType=Application\n";
         std::fs::write(&entry, theirs).unwrap();
         assert_eq!(status_in(&root), Status::Bypassed);
-        assert!(
-            status_in(&root).needs_writing()
-                && status_in(&root).shown()
-                && !status_in(&root).ours()
-        );
+        assert!(status_in(&root).needs_writing() && status_in(&root).shown() && !status_in(&root).ours());
         assert_eq!(runs_in(&root, &mine), Some((entry.clone(), system.clone())));
         sh(&add_script(&root));
         assert_eq!(status_in(&root), Status::Listed);
-        assert_eq!(
-            std::fs::read_to_string(root.join(SESSIONS).join("rivetsoft.desktop.before-rivet"))
-                .unwrap(),
-            theirs
-        );
+        assert_eq!(std::fs::read_to_string(root.join(SESSIONS).join("rivetsoft.desktop.before-rivet")).unwrap(), theirs);
         assert!(system.is_file());
-        assert_eq!(
-            runs_in(&root, &mine),
-            Some((entry.clone(), mine.join("softcore")))
-        );
+        assert_eq!(runs_in(&root, &mine), Some((entry.clone(), mine.join("softcore"))));
         // Without a copy of their own, someone signing in gets the one for everyone.
         assert_eq!(runs_in(&root, &root.join("nobody")), Some((entry, system)));
         // And removing Softcore from Rivet Manager leaves the login screen to that one.
@@ -707,35 +620,16 @@ mod tests {
         let local = root.join(LOCAL_SESSIONS).join(FILE);
         std::fs::create_dir_all(local.parent().unwrap()).unwrap();
         std::fs::write(&local, "[Desktop Entry]\nExec=softcore --tty\n").unwrap();
-        std::fs::write(
-            root.join(LOCAL_SESSIONS)
-                .join("rivetsoft.desktop.before-rivet"),
-            "earlier",
-        )
-        .unwrap();
+        std::fs::write(root.join(LOCAL_SESSIONS).join("rivetsoft.desktop.before-rivet"), "earlier").unwrap();
         assert_eq!(status_in(&root), Status::Bypassed);
         exe(&root.join("usr/bin/softcore"));
-        assert_eq!(
-            runs_in(&root, &root.join("nobody")).map(|(e, _)| e),
-            Some(local.clone())
-        );
+        assert_eq!(runs_in(&root, &root.join("nobody")).map(|(e, _)| e), Some(local.clone()));
         sh(&add_script(&root));
         assert_eq!(status_in(&root), Status::Listed);
         assert!(!local.exists());
-        let kept: Vec<String> = std::fs::read_dir(local.parent().unwrap())
-            .unwrap()
-            .flatten()
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .collect();
+        let kept: Vec<String> = std::fs::read_dir(local.parent().unwrap()).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
         assert_eq!(kept.len(), 2, "{kept:?}");
-        assert_eq!(
-            std::fs::read_to_string(
-                root.join(LOCAL_SESSIONS)
-                    .join("rivetsoft.desktop.before-rivet")
-            )
-            .unwrap(),
-            "earlier"
-        );
+        assert_eq!(std::fs::read_to_string(root.join(LOCAL_SESSIONS).join("rivetsoft.desktop.before-rivet")).unwrap(), "earlier");
         let _ = std::fs::remove_dir_all(&root);
     }
 

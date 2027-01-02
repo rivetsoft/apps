@@ -181,11 +181,14 @@ pub fn changes(before: &Details, after: &Details) -> Vec<String> {
         set("connection.autoconnect", if after.autoconnect { "yes" } else { "no" });
     }
     if before.metered != after.metered {
-        set("connection.metered", match after.metered {
-            Metered::Auto => "unknown",
-            Metered::Yes => "yes",
-            Metered::No => "no",
-        });
+        set(
+            "connection.metered",
+            match after.metered {
+                Metered::Auto => "unknown",
+                Metered::Yes => "yes",
+                Metered::No => "no",
+            },
+        );
     }
     for (name, b, a, v6) in [("ipv4", &before.v4, &after.v4, false), ("ipv6", &before.v6, &after.v6, true)] {
         if b == a {
@@ -193,11 +196,14 @@ pub fn changes(before: &Details, after: &Details) -> Vec<String> {
         }
         let manual = a.method == Method::Manual;
         if b.method != a.method {
-            set(&format!("{name}.method"), match a.method {
-                Method::Auto => "auto",
-                Method::Manual => "manual",
-                Method::Off => "disabled",
-            });
+            set(
+                &format!("{name}.method"),
+                match a.method {
+                    Method::Auto => "auto",
+                    Method::Manual => "manual",
+                    Method::Off => "disabled",
+                },
+            );
         }
         if b.method != a.method || b.address != a.address || b.gateway != a.gateway {
             set(&format!("{name}.addresses"), &if manual { addresses(&a.address, v6).unwrap_or_default() } else { String::new() });
@@ -389,12 +395,10 @@ pub fn add(n: &WifiNew) -> Result<String, String> {
 
 pub fn add_on(conn: &zbus::blocking::Connection, n: &WifiNew) -> Result<String, String> {
     let uuid = new_uuid().ok_or(t!("radio-it-didnt-work"))?;
-    conn.call_method(Some("org.freedesktop.NetworkManager"), "/org/freedesktop/NetworkManager/Settings", Some("org.freedesktop.NetworkManager.Settings"), "AddConnection", &(wifi_settings(n, &uuid),))
-        .and_then(|m| m.body().deserialize::<OwnedObjectPath>())
-        .map_err(|e| match &e {
-            zbus::Error::MethodError(_, Some(why), _) => short(why),
-            _ => e.to_string(),
-        })?;
+    conn.call_method(Some("org.freedesktop.NetworkManager"), "/org/freedesktop/NetworkManager/Settings", Some("org.freedesktop.NetworkManager.Settings"), "AddConnection", &(wifi_settings(n, &uuid),)).and_then(|m| m.body().deserialize::<OwnedObjectPath>()).map_err(|e| match &e {
+        zbus::Error::MethodError(_, Some(why), _) => short(why),
+        _ => e.to_string(),
+    })?;
     Ok(uuid)
 }
 
@@ -411,13 +415,15 @@ pub fn join(n: &WifiNew) -> Result<(), String> {
 
 /// The text phones read from a Wi-Fi QR code. `kind`: `WPA`, `SAE` or `nopass`.
 pub fn qr_text(ssid: &str, kind: &str, password: &str, hidden: bool) -> String {
-    let esc = |s: &str| s.chars().fold(String::new(), |mut o, c| {
-        if matches!(c, '\\' | ';' | ',' | ':' | '"') {
-            o.push('\\');
-        }
-        o.push(c);
-        o
-    });
+    let esc = |s: &str| {
+        s.chars().fold(String::new(), |mut o, c| {
+            if matches!(c, '\\' | ';' | ',' | ':' | '"') {
+                o.push('\\');
+            }
+            o.push(c);
+            o
+        })
+    };
     let mut out = format!("WIFI:T:{kind};S:{};", esc(ssid));
     if kind != "nopass" {
         out.push_str(&format!("P:{};", esc(password)));
@@ -547,7 +553,9 @@ mod tests {
     fn reads_a_connection() {
         let d = details_from(WIRED);
         assert_eq!((d.name.as_str(), d.wifi, d.autoconnect, d.metered, d.v4.method, d.proxy_auto), ("Wired connection 1", false, true, Metered::Auto, Method::Auto, false));
-        let d = details_from("connection.id:Home\\: 5G\nconnection.type:802-11-wireless\nconnection.autoconnect:no\nconnection.metered:yes\nipv4.method:manual\nipv4.addresses:192.168.1.24/24, 10.0.0.2/8\nipv4.gateway:192.168.1.1\nipv4.dns:1.1.1.1,9.9.9.9\nipv6.method:ignore\nipv6.addresses:fd00\\:\\:5/64\nproxy.method:auto\nproxy.pac-url:http\\://proxy.example/setup.pac\n802-11-wireless-security.key-mgmt:wpa-psk\n");
+        let d = details_from(
+            "connection.id:Home\\: 5G\nconnection.type:802-11-wireless\nconnection.autoconnect:no\nconnection.metered:yes\nipv4.method:manual\nipv4.addresses:192.168.1.24/24, 10.0.0.2/8\nipv4.gateway:192.168.1.1\nipv4.dns:1.1.1.1,9.9.9.9\nipv6.method:ignore\nipv6.addresses:fd00\\:\\:5/64\nproxy.method:auto\nproxy.pac-url:http\\://proxy.example/setup.pac\n802-11-wireless-security.key-mgmt:wpa-psk\n",
+        );
         assert_eq!((d.name.as_str(), d.wifi, d.autoconnect, d.metered), ("Home: 5G", true, false, Metered::Yes));
         assert_eq!(d.v4, Ip { method: Method::Manual, address: "192.168.1.24/24, 10.0.0.2/8".into(), gateway: "192.168.1.1".into(), dns: "1.1.1.1,9.9.9.9".into() });
         assert_eq!((d.v6.method, d.v6.address.as_str()), (Method::Off, "fd00::5/64"));

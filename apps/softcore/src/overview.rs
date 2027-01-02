@@ -70,12 +70,7 @@ impl State {
     pub fn overview_tiles(&self, mi: usize, map: &Map) -> Vec<Tile> {
         let m = &self.layout.mons[mi];
         let screen = Rect::new(0, 0, m.size.0, m.size.1);
-        let mut out: Vec<Tile> = self
-            .layout
-            .all_tiles(mi, &self.float_size())
-            .into_iter()
-            .map(|(ws, t)| Tile { rect: map.place(ws, t.rect), tab: t.tab.map(|r| map.place(ws, r)), zoom: map.zoom, border: t.border && !t.fullscreen, fullscreen: false, above: false, ..t })
-            .collect();
+        let mut out: Vec<Tile> = self.layout.all_tiles(mi, &self.float_size()).into_iter().map(|(ws, t)| Tile { rect: map.place(ws, t.rect), tab: t.tab.map(|r| map.place(ws, r)), zoom: map.zoom, border: t.border && !t.fullscreen, fullscreen: false, above: false, ..t }).collect();
         out.retain(|t| t.rect.intersects(&screen));
         out
     }

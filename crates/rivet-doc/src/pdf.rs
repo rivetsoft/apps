@@ -144,14 +144,8 @@ impl Pdf {
             if out.len() > 5000 || depth > 32 {
                 break;
             }
-            let page = b.destination().and_then(|d| d.page_index().ok()).or_else(|| {
-                b.action().and_then(|a| a.as_local_destination_action().and_then(|l| l.destination().ok()).and_then(|d| d.page_index().ok()))
-            });
-            out.push(OutlineItem {
-                title: b.title().unwrap_or_default().trim().to_string(),
-                page: page.map(|p| p as usize),
-                children: self.outline_from(b.first_child(), depth + 1),
-            });
+            let page = b.destination().and_then(|d| d.page_index().ok()).or_else(|| b.action().and_then(|a| a.as_local_destination_action().and_then(|l| l.destination().ok()).and_then(|d| d.page_index().ok())));
+            out.push(OutlineItem { title: b.title().unwrap_or_default().trim().to_string(), page: page.map(|p| p as usize), children: self.outline_from(b.first_child(), depth + 1) });
             at = b.next_sibling();
         }
         out
@@ -176,13 +170,7 @@ impl Document for Pdf {
         let [x0, y0, x1, y1] = clip.unwrap_or([0, 0, width, height]);
         let (w, h) = (x1.saturating_sub(x0).max(1), y1.saturating_sub(y0).max(1));
         let mut bitmap = PdfBitmap::empty(w as Pixels, h as Pixels, PdfBitmapFormat::BGRA).map_err(|e| format!("{e:?}"))?;
-        let config = PdfRenderConfig::new()
-            .set_target_size(width as Pixels, height as Pixels)
-            .set_origin(-(x0 as Pixels), -(y0 as Pixels))
-            .set_clear_color(PdfColor::WHITE)
-            .render_form_data(true)
-            .render_annotations(true)
-            .set_reverse_byte_order(true);
+        let config = PdfRenderConfig::new().set_target_size(width as Pixels, height as Pixels).set_origin(-(x0 as Pixels), -(y0 as Pixels)).set_clear_color(PdfColor::WHITE).render_form_data(true).render_annotations(true).set_reverse_byte_order(true);
         p.render_into_bitmap_with_config(&mut bitmap, &config).map_err(|e| format!("{e:?}"))?;
         let mut rgba = bitmap.as_rgba_bytes();
         // PDFium's rows can be longer than the picture; egui wants them exact.
@@ -270,12 +258,6 @@ impl Document for Pdf {
             PdfDocumentVersion::Pdf2_0 => Some("2.0"),
             _ => None,
         };
-        Info {
-            title: tag(PdfDocumentMetadataTagType::Title),
-            author: tag(PdfDocumentMetadataTagType::Author),
-            subject: tag(PdfDocumentMetadataTagType::Subject),
-            producer: tag(PdfDocumentMetadataTagType::Producer),
-            version: version.map(String::from),
-        }
+        Info { title: tag(PdfDocumentMetadataTagType::Title), author: tag(PdfDocumentMetadataTagType::Author), subject: tag(PdfDocumentMetadataTagType::Subject), producer: tag(PdfDocumentMetadataTagType::Producer), version: version.map(String::from) }
     }
 }

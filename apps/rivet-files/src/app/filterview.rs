@@ -1,7 +1,7 @@
 //! The Filters sidebar view and the strip above the files that says a filter is on.
 
-use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_look::a11y::{Access, Role};
 
 use super::{RivetApp, r_md, r_sm};
 use crate::filters::{DateRange, Filter, NameMode, Scope, TypeGroup};
@@ -10,14 +10,7 @@ use rivet_i18n::t;
 /// A small funnel, drawn so it looks the same in every icon theme.
 pub(super) fn paint_funnel(p: &egui::Painter, c: Pos2, size: f32, color: Color32) {
     let s = size / 16.0;
-    let pts = vec![
-        c + Vec2::new(-6.5, -5.5) * s,
-        c + Vec2::new(6.5, -5.5) * s,
-        c + Vec2::new(1.5, 0.5) * s,
-        c + Vec2::new(1.5, 5.5) * s,
-        c + Vec2::new(-1.5, 3.8) * s,
-        c + Vec2::new(-1.5, 0.5) * s,
-    ];
+    let pts = vec![c + Vec2::new(-6.5, -5.5) * s, c + Vec2::new(6.5, -5.5) * s, c + Vec2::new(1.5, 0.5) * s, c + Vec2::new(1.5, 5.5) * s, c + Vec2::new(-1.5, 3.8) * s, c + Vec2::new(-1.5, 0.5) * s];
     p.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
 }
 
@@ -170,22 +163,14 @@ impl RivetApp {
         let folder_name = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "/".into());
 
         // ---- which filter to edit
-        let mut rows: Vec<(Scope, String)> = vec![
-            (Scope::Global, t!("filters-global").into()),
-            (Scope::Folder(dir.clone()), t!("filters-this-folder").into()),
-            (Scope::Tree(dir.clone()), t!("filters-this-folder-below").into()),
-        ];
+        let mut rows: Vec<(Scope, String)> = vec![(Scope::Global, t!("filters-global").into()), (Scope::Folder(dir.clone()), t!("filters-this-folder").into()), (Scope::Tree(dir.clone()), t!("filters-this-folder-below").into())];
         if let Some(Scope::Tree(p)) = &active
-            && *p != dir {
-                let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "/".into());
-                rows.push((Scope::Tree(p.clone()), t!("filters-folder-below", name = name)));
-            }
-        let mut pick = self
-            .filter_scope
-            .clone()
-            .filter(|s| rows.iter().any(|(r, _)| r == s))
-            .or_else(|| active.clone())
-            .unwrap_or(Scope::Folder(dir.clone()));
+            && *p != dir
+        {
+            let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "/".into());
+            rows.push((Scope::Tree(p.clone()), t!("filters-folder-below", name = name)));
+        }
+        let mut pick = self.filter_scope.clone().filter(|s| rows.iter().any(|(r, _)| r == s)).or_else(|| active.clone()).unwrap_or(Scope::Folder(dir.clone()));
         // Three icon buttons: global, this folder, this folder & below.
         ui.add_space(8.0);
         let (bar, _) = ui.allocate_exact_size(Vec2::new(w, 44.0), Sense::hover());
@@ -366,10 +351,12 @@ fn paint_globe(p: &egui::Painter, c: Pos2, size: f32, color: Color32) {
     p.circle_stroke(c, r, st);
     p.line_segment([c + Vec2::new(-r, 0.0), c + Vec2::new(r, 0.0)], st);
     // The meridian as an ellipse.
-    let pts: Vec<Pos2> = (0..=24).map(|k| {
-        let a = k as f32 / 24.0 * std::f32::consts::TAU;
-        c + Vec2::new(a.cos() * r * 0.45, a.sin() * r)
-    }).collect();
+    let pts: Vec<Pos2> = (0..=24)
+        .map(|k| {
+            let a = k as f32 / 24.0 * std::f32::consts::TAU;
+            c + Vec2::new(a.cos() * r * 0.45, a.sin() * r)
+        })
+        .collect();
     p.add(egui::Shape::line(pts, st));
 }
 
@@ -378,14 +365,7 @@ fn paint_folder(p: &egui::Painter, c: Pos2, size: f32, color: Color32, plus: boo
     let s = size / 18.0;
     let st = Stroke::new(1.5, color);
     let o = c + Vec2::new(if plus { -2.0 } else { 0.0 }, 0.0) * s;
-    let pts = vec![
-        o + Vec2::new(-8.0, -6.0) * s,
-        o + Vec2::new(-3.0, -6.0) * s,
-        o + Vec2::new(-1.5, -4.0) * s,
-        o + Vec2::new(8.0, -4.0) * s,
-        o + Vec2::new(8.0, 6.0) * s,
-        o + Vec2::new(-8.0, 6.0) * s,
-    ];
+    let pts = vec![o + Vec2::new(-8.0, -6.0) * s, o + Vec2::new(-3.0, -6.0) * s, o + Vec2::new(-1.5, -4.0) * s, o + Vec2::new(8.0, -4.0) * s, o + Vec2::new(8.0, 6.0) * s, o + Vec2::new(-8.0, 6.0) * s];
     p.add(egui::Shape::closed_line(pts, st));
     if plus {
         let b = c + Vec2::new(7.5, 5.0) * s;

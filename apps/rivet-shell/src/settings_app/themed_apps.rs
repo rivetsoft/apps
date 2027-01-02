@@ -1,8 +1,8 @@
 //! Applications, Terminals and editors: the programs that take the theme's colours through a
 //! file of Rivet's in their settings folder (`themed.rs`), a switch each.
 
-use rivet_i18n::t;
 use eframe::egui;
+use rivet_i18n::t;
 
 use super::controls::{self, Icon};
 use super::{SettingsApp, hint, section};

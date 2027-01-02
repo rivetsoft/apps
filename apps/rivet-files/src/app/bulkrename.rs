@@ -1,14 +1,14 @@
 //! The Bulk Rename window: pick a method (insert, date/time, numbering, remove, search &
 //! replace, case), set it up, and see every new name before anything changes.
 
-use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Key, Vec2};
+use rivet_look::a11y::{Access, Role};
 use std::path::PathBuf;
 use std::time::SystemTime;
 
 use super::{Dialog, RivetApp, r_md};
-use rivet_i18n::t;
 use crate::rename::{self, CaseMode, DateSource, From, Mode, Part, Rules};
+use rivet_i18n::t;
 
 pub(super) struct BulkState {
     /// (path, is folder, modified), in the order shown in the folder.
@@ -32,21 +32,7 @@ fn pills<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T, &
 fn field(ui: &mut egui::Ui, text: &mut String, hint: &str, width: f32) -> egui::Response {
     let v = ui.visuals().clone();
     let bg = crate::palette::mix(v.window_fill, v.text_color(), 0.06);
-    egui::Frame::NONE
-        .fill(bg)
-        .corner_radius(r_md())
-        .inner_margin(egui::Margin::symmetric(10, 4))
-        .show(ui, |ui| {
-            ui.add(
-                egui::TextEdit::singleline(text)
-                    .frame(egui::Frame::NONE)
-                    .hint_text(hint)
-                    .align(egui::Align2::LEFT_CENTER)
-                    .min_size(Vec2::new(0.0, 22.0))
-                    .desired_width(width),
-            )
-        })
-        .inner
+    egui::Frame::NONE.fill(bg).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| ui.add(egui::TextEdit::singleline(text).frame(egui::Frame::NONE).hint_text(hint).align(egui::Align2::LEFT_CENTER).min_size(Vec2::new(0.0, 22.0)).desired_width(width))).inner
 }
 
 impl RivetApp {
@@ -100,148 +86,143 @@ impl RivetApp {
             let rl = &mut st.rules;
             let focus = std::mem::take(&mut st.focus);
             ui.horizontal_top(|ui| {
-            // ---- the methods, as a list like the Preferences pages
-            let longest = Mode::ALL.iter().map(|m| ui.painter().layout_no_wrap(m.label().to_string(), crate::fonts::ui_font(13.0), v.text_color()).size().x).fold(0.0, f32::max);
-            let list_w = (longest + 36.0 + 26.0).max(196.0);
-            egui::Frame::NONE.fill(card).corner_radius(r_md()).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
-                ui.set_width(list_w - 12.0);
-                ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                for (i, m) in Mode::ALL.iter().enumerate() {
-                    let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), egui::Sense::click());
-                    let sel = rl.mode == *m;
-                    let resp = resp.role(Role::Tab, m.label()).selected(sel);
-                    if sel {
-                        let (fill, stroke) = super::selected_tile(&v, card);
-                        ui.painter().rect_filled(r, super::r_sm(), fill);
-                        ui.painter().rect_stroke(r, super::r_sm(), stroke, egui::StrokeKind::Inside);
-                    } else if resp.hovered() {
-                        ui.painter().rect_filled(r, super::r_sm(), v.widgets.hovered.weak_bg_fill);
-                    }
-                    let fg = if sel { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else { v.text_color() };
-                    if let Some(t) = &mode_icons[i] {
-                        super::paint_tex(ui.painter(), t, egui::Rect::from_center_size(egui::Pos2::new(r.left() + 18.0, r.center().y), Vec2::splat(16.0)), fg);
-                    }
-                    ui.painter().text(egui::Pos2::new(r.left() + 36.0, r.center().y), egui::Align2::LEFT_CENTER, m.label(), crate::fonts::ui_font(13.0), fg);
-                    if resp.clicked() {
-                        rl.mode = *m;
-                    }
-                }
-                });
-            });
-            // ---- its settings
-            egui::Frame::NONE.fill(card).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.set_min_height(6.0 * 34.0 - 16.0);
-                egui::Grid::new("bulk-opts").num_columns(2).spacing([18.0, 12.0]).min_col_width(110.0).show(ui, |ui| {
-                    let label = |ui: &mut egui::Ui, t: &str| {
-                        ui.label(egui::RichText::new(t).color(weak));
-                    };
-                    match rl.mode {
-                        Mode::Insert => {
-                            label(ui, t!("bulk-text"));
-                            let f = field(ui, &mut rl.insert_text, t!("bulk-hint-text-to-insert"), 280.0);
-                            if focus {
-                                f.request_focus();
+                // ---- the methods, as a list like the Preferences pages
+                let longest = Mode::ALL.iter().map(|m| ui.painter().layout_no_wrap(m.label().to_string(), crate::fonts::ui_font(13.0), v.text_color()).size().x).fold(0.0, f32::max);
+                let list_w = (longest + 36.0 + 26.0).max(196.0);
+                egui::Frame::NONE.fill(card).corner_radius(r_md()).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+                    ui.set_width(list_w - 12.0);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        for (i, m) in Mode::ALL.iter().enumerate() {
+                            let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 32.0), egui::Sense::click());
+                            let sel = rl.mode == *m;
+                            let resp = resp.role(Role::Tab, m.label()).selected(sel);
+                            if sel {
+                                let (fill, stroke) = super::selected_tile(&v, card);
+                                ui.painter().rect_filled(r, super::r_sm(), fill);
+                                ui.painter().rect_stroke(r, super::r_sm(), stroke, egui::StrokeKind::Inside);
+                            } else if resp.hovered() {
+                                ui.painter().rect_filled(r, super::r_sm(), v.widgets.hovered.weak_bg_fill);
                             }
-                            ui.end_row();
-                            label(ui, t!("bulk-position"));
-                            ui.horizontal(|ui| {
-                                ui.add(egui::DragValue::new(&mut rl.insert_at).range(0..=255).suffix(t!("bulk-characters-suffix")));
-                                ui.label(egui::RichText::new(t!("bulk-from")).color(weak));
-                                pills(ui, &mut rl.insert_from, &[(From::Start, t!("bulk-start")), (From::End, t!("bulk-end"))]);
-                            });
-                            ui.end_row();
-                            label(ui, t!("bulk-mode"));
-                            pills(ui, &mut rl.overwrite, &[(false, t!("bulk-insert")), (true, t!("bulk-overwrite"))]);
-                            ui.end_row();
+                            let fg = if sel { rivet_look::theme::selected_text(&v, v.strong_text_color()) } else { v.text_color() };
+                            if let Some(t) = &mode_icons[i] {
+                                super::paint_tex(ui.painter(), t, egui::Rect::from_center_size(egui::Pos2::new(r.left() + 18.0, r.center().y), Vec2::splat(16.0)), fg);
+                            }
+                            ui.painter().text(egui::Pos2::new(r.left() + 36.0, r.center().y), egui::Align2::LEFT_CENTER, m.label(), crate::fonts::ui_font(13.0), fg);
+                            if resp.clicked() {
+                                rl.mode = *m;
+                            }
                         }
-                        Mode::DateTime => {
-                            label(ui, t!("bulk-format"));
-                            ui.vertical(|ui| {
-                                field(ui, &mut rl.date_format, "%Y-%m-%d", 280.0);
-                                ui.horizontal_wrapped(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 4.0;
-                                    for (fmt, show) in [("%Y-%m-%d ", "2026-05-17"), ("%Y%m%d_", "20260517"), ("%Y-%m-%d %H.%M ", "2026-05-17 14.30"), ("%d.%m.%Y ", "17.05.2026")] {
-                                        if ui.selectable_label(rl.date_format == fmt, show).clicked() {
-                                            rl.date_format = fmt.into();
-                                        }
-                                    }
+                    });
+                });
+                // ---- its settings
+                egui::Frame::NONE.fill(card).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.set_min_height(6.0 * 34.0 - 16.0);
+                    egui::Grid::new("bulk-opts").num_columns(2).spacing([18.0, 12.0]).min_col_width(110.0).show(ui, |ui| {
+                        let label = |ui: &mut egui::Ui, t: &str| {
+                            ui.label(egui::RichText::new(t).color(weak));
+                        };
+                        match rl.mode {
+                            Mode::Insert => {
+                                label(ui, t!("bulk-text"));
+                                let f = field(ui, &mut rl.insert_text, t!("bulk-hint-text-to-insert"), 280.0);
+                                if focus {
+                                    f.request_focus();
+                                }
+                                ui.end_row();
+                                label(ui, t!("bulk-position"));
+                                ui.horizontal(|ui| {
+                                    ui.add(egui::DragValue::new(&mut rl.insert_at).range(0..=255).suffix(t!("bulk-characters-suffix")));
+                                    ui.label(egui::RichText::new(t!("bulk-from")).color(weak));
+                                    pills(ui, &mut rl.insert_from, &[(From::Start, t!("bulk-start")), (From::End, t!("bulk-end"))]);
                                 });
-                            });
-                            ui.end_row();
-                            label(ui, t!("bulk-date-of"));
-                            pills(ui, &mut rl.date_source, &[(DateSource::Modified, t!("bulk-last-modified")), (DateSource::Now, t!("bulk-now"))]);
-                            ui.end_row();
-                            label(ui, t!("bulk-position"));
-                            ui.horizontal(|ui| {
-                                ui.add(egui::DragValue::new(&mut rl.date_at).range(0..=255).suffix(t!("bulk-characters-suffix")));
-                                ui.label(egui::RichText::new(t!("bulk-from")).color(weak));
-                                pills(ui, &mut rl.date_from, &[(From::Start, t!("bulk-start")), (From::End, t!("bulk-end"))]);
-                            });
-                            ui.end_row();
-                        }
-                        Mode::Number => {
-                            label(ui, t!("bulk-start-at"));
-                            ui.horizontal(|ui| {
-                                ui.add(egui::DragValue::new(&mut rl.number_start).range(-9999..=999_999));
-                                ui.label(egui::RichText::new(t!("bulk-step")).color(weak));
-                                ui.add(egui::DragValue::new(&mut rl.number_step).range(-999..=999));
-                                ui.label(egui::RichText::new(t!("bulk-digits")).color(weak));
-                                ui.add(egui::DragValue::new(&mut rl.number_digits).range(1..=8));
-                            });
-                            ui.end_row();
-                            label(ui, t!("bulk-text-between"));
-                            field(ui, &mut rl.number_text, t!("bulk-hint-between"), 160.0);
-                            ui.end_row();
-                            label(ui, t!("bulk-number-goes"));
-                            pills(ui, &mut rl.number_after, &[(false, t!("bulk-before-the-name")), (true, t!("bulk-after-the-name"))]);
-                            ui.end_row();
-                        }
-                        Mode::Remove => {
-                            label(ui, t!("bulk-remove"));
-                            ui.horizontal(|ui| {
-                                ui.add(egui::DragValue::new(&mut rl.remove_count).range(0..=255).suffix(t!("bulk-characters-suffix")));
-                            });
-                            ui.end_row();
-                            label(ui, t!("bulk-starting-at"));
-                            ui.horizontal(|ui| {
-                                ui.add(egui::DragValue::new(&mut rl.remove_from).range(0..=255));
-                                ui.label(egui::RichText::new(t!("bulk-from")).color(weak));
-                                pills(ui, &mut rl.remove_side, &[(From::Start, t!("bulk-start")), (From::End, t!("bulk-end"))]);
-                            });
-                            ui.end_row();
-                        }
-                        Mode::Replace => {
-                            label(ui, t!("bulk-find"));
-                            let f = field(ui, &mut rl.find, t!("bulk-hint-text-to-look-for"), 280.0);
-                            if focus {
-                                f.request_focus();
+                                ui.end_row();
+                                label(ui, t!("bulk-mode"));
+                                pills(ui, &mut rl.overwrite, &[(false, t!("bulk-insert")), (true, t!("bulk-overwrite"))]);
+                                ui.end_row();
                             }
-                            ui.end_row();
-                            label(ui, t!("bulk-replace-with"));
-                            field(ui, &mut rl.replace, t!("bulk-hint-leave-empty-to-remove-it"), 280.0);
-                            ui.end_row();
-                            label(ui, "");
-                            ui.checkbox(&mut rl.match_case, t!("bulk-match-case"));
-                            ui.end_row();
+                            Mode::DateTime => {
+                                label(ui, t!("bulk-format"));
+                                ui.vertical(|ui| {
+                                    field(ui, &mut rl.date_format, "%Y-%m-%d", 280.0);
+                                    ui.horizontal_wrapped(|ui| {
+                                        ui.spacing_mut().item_spacing.x = 4.0;
+                                        for (fmt, show) in [("%Y-%m-%d ", "2026-05-17"), ("%Y%m%d_", "20260517"), ("%Y-%m-%d %H.%M ", "2026-05-17 14.30"), ("%d.%m.%Y ", "17.05.2026")] {
+                                            if ui.selectable_label(rl.date_format == fmt, show).clicked() {
+                                                rl.date_format = fmt.into();
+                                            }
+                                        }
+                                    });
+                                });
+                                ui.end_row();
+                                label(ui, t!("bulk-date-of"));
+                                pills(ui, &mut rl.date_source, &[(DateSource::Modified, t!("bulk-last-modified")), (DateSource::Now, t!("bulk-now"))]);
+                                ui.end_row();
+                                label(ui, t!("bulk-position"));
+                                ui.horizontal(|ui| {
+                                    ui.add(egui::DragValue::new(&mut rl.date_at).range(0..=255).suffix(t!("bulk-characters-suffix")));
+                                    ui.label(egui::RichText::new(t!("bulk-from")).color(weak));
+                                    pills(ui, &mut rl.date_from, &[(From::Start, t!("bulk-start")), (From::End, t!("bulk-end"))]);
+                                });
+                                ui.end_row();
+                            }
+                            Mode::Number => {
+                                label(ui, t!("bulk-start-at"));
+                                ui.horizontal(|ui| {
+                                    ui.add(egui::DragValue::new(&mut rl.number_start).range(-9999..=999_999));
+                                    ui.label(egui::RichText::new(t!("bulk-step")).color(weak));
+                                    ui.add(egui::DragValue::new(&mut rl.number_step).range(-999..=999));
+                                    ui.label(egui::RichText::new(t!("bulk-digits")).color(weak));
+                                    ui.add(egui::DragValue::new(&mut rl.number_digits).range(1..=8));
+                                });
+                                ui.end_row();
+                                label(ui, t!("bulk-text-between"));
+                                field(ui, &mut rl.number_text, t!("bulk-hint-between"), 160.0);
+                                ui.end_row();
+                                label(ui, t!("bulk-number-goes"));
+                                pills(ui, &mut rl.number_after, &[(false, t!("bulk-before-the-name")), (true, t!("bulk-after-the-name"))]);
+                                ui.end_row();
+                            }
+                            Mode::Remove => {
+                                label(ui, t!("bulk-remove"));
+                                ui.horizontal(|ui| {
+                                    ui.add(egui::DragValue::new(&mut rl.remove_count).range(0..=255).suffix(t!("bulk-characters-suffix")));
+                                });
+                                ui.end_row();
+                                label(ui, t!("bulk-starting-at"));
+                                ui.horizontal(|ui| {
+                                    ui.add(egui::DragValue::new(&mut rl.remove_from).range(0..=255));
+                                    ui.label(egui::RichText::new(t!("bulk-from")).color(weak));
+                                    pills(ui, &mut rl.remove_side, &[(From::Start, t!("bulk-start")), (From::End, t!("bulk-end"))]);
+                                });
+                                ui.end_row();
+                            }
+                            Mode::Replace => {
+                                label(ui, t!("bulk-find"));
+                                let f = field(ui, &mut rl.find, t!("bulk-hint-text-to-look-for"), 280.0);
+                                if focus {
+                                    f.request_focus();
+                                }
+                                ui.end_row();
+                                label(ui, t!("bulk-replace-with"));
+                                field(ui, &mut rl.replace, t!("bulk-hint-leave-empty-to-remove-it"), 280.0);
+                                ui.end_row();
+                                label(ui, "");
+                                ui.checkbox(&mut rl.match_case, t!("bulk-match-case"));
+                                ui.end_row();
+                            }
+                            Mode::Case => {
+                                label(ui, t!("bulk-change-to"));
+                                pills(ui, &mut rl.case, &[(CaseMode::Lower, t!("bulk-lowercase")), (CaseMode::Upper, t!("bulk-uppercase")), (CaseMode::Title, t!("bulk-title-case")), (CaseMode::Sentence, t!("bulk-sentence-case"))]);
+                                ui.end_row();
+                            }
                         }
-                        Mode::Case => {
-                            label(ui, t!("bulk-change-to"));
-                            pills(
-                                ui,
-                                &mut rl.case,
-                                &[(CaseMode::Lower, t!("bulk-lowercase")), (CaseMode::Upper, t!("bulk-uppercase")), (CaseMode::Title, t!("bulk-title-case")), (CaseMode::Sentence, t!("bulk-sentence-case"))],
-                            );
-                            ui.end_row();
-                        }
-                    }
-                    label(ui, t!("bulk-apply-to"));
-                    pills(ui, &mut rl.part, &[(Part::Name, t!("bulk-name")), (Part::Extension, t!("bulk-extension")), (Part::Both, t!("bulk-name-and-extension"))]);
-                    ui.end_row();
+                        label(ui, t!("bulk-apply-to"));
+                        pills(ui, &mut rl.part, &[(Part::Name, t!("bulk-name")), (Part::Extension, t!("bulk-extension")), (Part::Both, t!("bulk-name-and-extension"))]);
+                        ui.end_row();
+                    });
                 });
-            });
-
             });
 
             // ---- preview
@@ -264,7 +245,13 @@ impl RivetApp {
                             };
                             cell(ui, egui::RichText::new(&old).color(weak));
                             super::arrow_label(ui, weak);
-                            let colr = if p.problem.is_some() { danger } else if p.changes() { v.strong_text_color() } else { weak };
+                            let colr = if p.problem.is_some() {
+                                danger
+                            } else if p.changes() {
+                                v.strong_text_color()
+                            } else {
+                                weak
+                            };
                             let resp = cell(ui, egui::RichText::new(&new).color(colr));
                             if let Some(why) = &p.problem {
                                 resp.on_hover_text(why);

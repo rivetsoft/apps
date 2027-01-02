@@ -3,8 +3,8 @@
 //! menus are, with shortcuts on the right, and submenus open in place with a Back row. Also
 //! About This Computer, which the Rivet menu opens.
 
-use rivet_i18n::t;
 use eframe::egui::{self, Align2, Key, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use rivet_look::palette::mix;
 use rivet_look::theme::r_sm;

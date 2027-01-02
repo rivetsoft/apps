@@ -54,10 +54,7 @@ impl Address {
     /// confirmation for Forget This Server. None when it isn't set.
     pub fn sample() -> Option<Address> {
         let mode = std::env::var("BURROW_BUBBLE_ADDRESS").ok()?;
-        let mut a = Address {
-            sample: Some(None),
-            ..Address::default()
-        };
+        let mut a = Address { sample: Some(None), ..Address::default() };
         let refused = |a: &mut Address| {
             (a.open, a.typed) = (true, "cloud.example.net".into());
             a.error = Some(crate::UNKNOWN_HERE.into());
@@ -80,11 +77,7 @@ impl Address {
 
     /// The form already open, for a window that is only about the address.
     pub fn opened(current: &str) -> Address {
-        Address {
-            open: true,
-            typed: current.to_string(),
-            ..Address::default()
-        }
+        Address { open: true, typed: current.to_string(), ..Address::default() }
     }
 
     /// Draws the actions under the connection's address, `current`: Change Address…, and
@@ -285,12 +278,7 @@ impl Address {
     fn start(&mut self, ctx: &egui::Context, typed: &str) {
         let typed = typed.to_string();
         self.unknown = crate::address(&typed).ok();
-        self.run(ctx, move || {
-            Server::saved()
-                .ok_or_else(|| t!("error-not-paired").to_string())
-                .and_then(|s| s.change_address(&typed))
-                .map(|s| Change::Server(s.url))
-        });
+        self.run(ctx, move || Server::saved().ok_or_else(|| t!("error-not-paired").to_string()).and_then(|s| s.change_address(&typed)).map(|s| Change::Server(s.url)));
     }
 
     /// Pairs with the server that didn't know this computer, which replaces the old pairing.
@@ -342,12 +330,7 @@ impl PairCode {
     /// For screenshots: `BURROW_BUBBLE_PAIR=code` shows a code made. None when it isn't set.
     pub fn sample() -> Option<PairCode> {
         let mode = std::env::var("BURROW_BUBBLE_PAIR").ok()?;
-        Some(PairCode {
-            code: (mode == "code").then(|| "482913".into()),
-            choosing: mode == "choose",
-            sample: true,
-            ..PairCode::default()
-        })
+        Some(PairCode { code: (mode == "code").then(|| "482913".into()), choosing: mode == "choose", sample: true, ..PairCode::default() })
     }
 
     /// Whether it's only its button, which fits on a row with others.
@@ -368,11 +351,7 @@ impl PairCode {
             }
         }
         if let Some(code) = &self.code {
-            let shown = if code.len() == 6 {
-                format!("{} {}", &code[..3], &code[3..])
-            } else {
-                code.clone()
-            };
+            let shown = if code.len() == 6 { format!("{} {}", &code[..3], &code[3..]) } else { code.clone() };
             ui.label(RichText::new(shown).monospace().size(22.0 * rivet_look::fonts::scale()).strong());
             ui.add(egui::Label::new(RichText::new(t!("pair-code-hint", server = url)).small().color(weak)).wrap());
             if ui.button(t!("button-done")).clicked() {
@@ -381,24 +360,11 @@ impl PairCode {
             return;
         }
         if let Some(e) = &self.error {
-            ui.add(
-                egui::Label::new(RichText::new(said(e)).small().color(ui.visuals().error_fg_color))
-                    .wrap(),
-            );
+            ui.add(egui::Label::new(RichText::new(said(e)).small().color(ui.visuals().error_fg_color)).wrap());
         }
         let busy = self.asking.is_some();
         if !self.choosing {
-            if ui
-                .add_enabled(
-                    !busy,
-                    egui::Button::new(if busy {
-                        t!("button-making-code")
-                    } else {
-                        t!("button-pair-device")
-                    }),
-                )
-                .clicked()
-            {
+            if ui.add_enabled(!busy, egui::Button::new(if busy { t!("button-making-code") } else { t!("button-pair-device") })).clicked() {
                 self.choosing = true;
             }
             return;
@@ -415,14 +381,7 @@ impl PairCode {
                 self.choosing = false;
             }
         });
-        ui.add(
-            egui::Label::new(
-                RichText::new(t!("pair-kinds-hint"))
-                    .small()
-                    .color(weak),
-            )
-            .wrap(),
-        );
+        ui.add(egui::Label::new(RichText::new(t!("pair-kinds-hint")).small().color(weak)).wrap());
     }
 
     fn ask(&mut self, ctx: &egui::Context, kind: &str) {
@@ -432,21 +391,7 @@ impl PairCode {
         let (tx, rx) = channel();
         let (ctx, kind) = (ctx.clone(), kind.to_string());
         std::thread::spawn(move || {
-            let r = Server::saved()
-                .ok_or_else(|| t!("error-not-paired").to_string())
-                .and_then(|s| {
-                    s.call(
-                        "POST",
-                        "/api/v1/pairings",
-                        Some(serde_json::json!({ "kind": kind })),
-                    )
-                })
-                .and_then(|v| {
-                    v["code"]
-                        .as_str()
-                        .map(str::to_string)
-                        .ok_or_else(|| t!("error-no-code").to_string())
-                });
+            let r = Server::saved().ok_or_else(|| t!("error-not-paired").to_string()).and_then(|s| s.call("POST", "/api/v1/pairings", Some(serde_json::json!({ "kind": kind })))).and_then(|v| v["code"].as_str().map(str::to_string).ok_or_else(|| t!("error-no-code").to_string()));
             let _ = tx.send(r);
             ctx.request_repaint();
         });

@@ -1,7 +1,7 @@
 //! The Idle & Lock page: what happens as the computer sits untouched, and the lock screen.
 
-use rivet_i18n::t;
 use eframe::egui;
+use rivet_i18n::t;
 
 use super::{SettingsApp, hint, section};
 
@@ -22,16 +22,26 @@ fn time_label(secs: u32) -> String {
 
 /// A time picked from the list (a time set by hand that isn't in it shows too).
 fn time_combo(ui: &mut egui::Ui, id: &str, v: &mut u32) {
-    egui::ComboBox::from_id_salt(id).selected_text(time_label(*v)).width(150.0).show_ui(ui, |ui| {
-        let mut all = TIMES.to_vec();
-        if !all.contains(v) {
-            all.push(*v);
-            all.sort();
-        }
-        for t in all {
-            ui.selectable_value(v, t, time_label(t));
-        }
-    }).response.accessible_name(match id { "idle-dim" => t!("set-idle-lock-dim-the-screen"), "idle-lock" => t!("set-idle-lock-lock"), "idle-off" => t!("set-idle-lock-turn-the-screens-off"), _ => t!("set-idle-lock-suspend") });
+    egui::ComboBox::from_id_salt(id)
+        .selected_text(time_label(*v))
+        .width(150.0)
+        .show_ui(ui, |ui| {
+            let mut all = TIMES.to_vec();
+            if !all.contains(v) {
+                all.push(*v);
+                all.sort();
+            }
+            for t in all {
+                ui.selectable_value(v, t, time_label(t));
+            }
+        })
+        .response
+        .accessible_name(match id {
+            "idle-dim" => t!("set-idle-lock-dim-the-screen"),
+            "idle-lock" => t!("set-idle-lock-lock"),
+            "idle-off" => t!("set-idle-lock-turn-the-screens-off"),
+            _ => t!("set-idle-lock-suspend"),
+        });
 }
 
 /// What the idle times come to, in one line: "Dims at 4 min, locks at 5 min and turns the

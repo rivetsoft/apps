@@ -1,8 +1,8 @@
 //! Appearance's Icons card: the icon themes installed on this system, and the one the shell
 //! takes apps' and the tray's icons from.
 
-use rivet_i18n::t;
 use eframe::egui::{self, Pos2, Rect, Sense, Vec2};
+use rivet_i18n::t;
 use rivet_look::theme::r_md;
 
 use super::{SettingsApp, hint, section};
@@ -40,18 +40,24 @@ impl SettingsApp {
                 ui.horizontal(|ui| {
                     let like = t!("settings-like-the-desktop-name", name = desktop());
                     let shown = if self.s.icon_theme.is_empty() { like.clone() } else { self.s.icon_theme.clone() };
-                    egui::ComboBox::from_id_salt("shell-icon-theme").selected_text(shown).width(240.0).height(320.0).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.s.icon_theme, String::new(), like);
-                        ui.separator();
-                        for name in installed() {
-                            ui.selectable_value(&mut self.s.icon_theme, name.clone(), name);
-                        }
-                        // One chosen before and since removed stays listed, so it can be seen.
-                        if !self.s.icon_theme.is_empty() && !installed().contains(&self.s.icon_theme) {
-                            let gone = self.s.icon_theme.clone();
-                            ui.selectable_value(&mut self.s.icon_theme, gone.clone(), t!("settings-not-installed", name = gone.as_str()));
-                        }
-                    }).response.accessible_name(t!("set-icon-pick-icon-theme"));
+                    egui::ComboBox::from_id_salt("shell-icon-theme")
+                        .selected_text(shown)
+                        .width(240.0)
+                        .height(320.0)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.s.icon_theme, String::new(), like);
+                            ui.separator();
+                            for name in installed() {
+                                ui.selectable_value(&mut self.s.icon_theme, name.clone(), name);
+                            }
+                            // One chosen before and since removed stays listed, so it can be seen.
+                            if !self.s.icon_theme.is_empty() && !installed().contains(&self.s.icon_theme) {
+                                let gone = self.s.icon_theme.clone();
+                                ui.selectable_value(&mut self.s.icon_theme, gone.clone(), t!("settings-not-installed", name = gone.as_str()));
+                            }
+                        })
+                        .response
+                        .accessible_name(t!("set-icon-pick-icon-theme"));
                     if !self.s.icon_theme.is_empty() && super::controls::reset(ui).clicked() {
                         self.s.icon_theme.clear();
                     }

@@ -3,7 +3,7 @@
 //! understands comments, strings, numbers, keywords, function calls and type names
 //! for common languages, plus Markdown headings/code and JSON keys.
 
-use eframe::egui::{text::LayoutJob, Color32, FontId, TextFormat};
+use eframe::egui::{Color32, FontId, TextFormat, text::LayoutJob};
 
 #[derive(Clone, Copy, Debug, PartialEq, Hash)]
 pub struct Colors {
@@ -20,7 +20,10 @@ pub struct Colors {
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Lang {
     /// Code with these comment markers.
-    Code { line: &'static [&'static str], block: Option<(&'static str, &'static str)> },
+    Code {
+        line: &'static [&'static str],
+        block: Option<(&'static str, &'static str)>,
+    },
     Markdown,
     Json,
     Plain,
@@ -56,13 +59,12 @@ fn lang_for(name: &str) -> Lang {
     };
     const C: Option<(&str, &str)> = Some(("/*", "*/"));
     match ext {
-        "rs" | "c" | "h" | "cc" | "cpp" | "hpp" | "cxx" | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" | "go" | "java" | "kt" | "kts" | "swift" | "cs"
-        | "scala" | "dart" | "zig" | "v" | "glsl" | "wgsl" | "qml" | "groovy" | "gradle" | "php" | "jsonc" | "proto" => Lang::Code { line: &["//"], block: C },
-        "css" | "scss" | "less" => Lang::Code { line: &["//"], block: C },
-        "py" | "pyw" | "sh" | "bash" | "zsh" | "fish" | "rb" | "pl" | "pm" | "yaml" | "yml" | "toml" | "conf" | "cfg" | "r" | "nix" | "cmake" | "mk" | "ps1"
-        | "desktop" | "service" | "env" | "gitignore" | "dockerfile" | "makefile" | "properties" | "tf" | "hcl" | "jl" | "ex" | "exs" | "nim" | "cr" => {
-            Lang::Code { line: &["#"], block: None }
+        "rs" | "c" | "h" | "cc" | "cpp" | "hpp" | "cxx" | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" | "go" | "java" | "kt" | "kts" | "swift" | "cs" | "scala" | "dart" | "zig" | "v" | "glsl" | "wgsl" | "qml" | "groovy" | "gradle" | "php" | "jsonc" | "proto" => {
+            Lang::Code { line: &["//"], block: C }
         }
+        "css" | "scss" | "less" => Lang::Code { line: &["//"], block: C },
+        "py" | "pyw" | "sh" | "bash" | "zsh" | "fish" | "rb" | "pl" | "pm" | "yaml" | "yml" | "toml" | "conf" | "cfg" | "r" | "nix" | "cmake" | "mk" | "ps1" | "desktop" | "service" | "env" | "gitignore" | "dockerfile" | "makefile" | "properties" | "tf" | "hcl" | "jl" | "ex" | "exs" | "nim"
+        | "cr" => Lang::Code { line: &["#"], block: None },
         "ini" | "reg" => Lang::Code { line: &[";", "#"], block: None },
         "lua" | "sql" | "hs" | "elm" | "ada" => Lang::Code { line: &["--"], block: None },
         "lisp" | "el" | "clj" | "cljs" | "scm" | "rkt" | "asm" | "s" => Lang::Code { line: &[";"], block: None },
@@ -75,16 +77,174 @@ fn lang_for(name: &str) -> Lang {
 }
 
 const KEYWORDS: &[&str] = &[
-    "fn", "let", "mut", "pub", "use", "mod", "struct", "enum", "impl", "trait", "const", "static", "if", "else", "match", "for", "while", "loop", "return",
-    "break", "continue", "in", "as", "where", "self", "Self", "true", "false", "null", "None", "nil", "def", "class", "import", "from", "lambda", "yield", "async",
-    "await", "function", "var", "new", "this", "typeof", "instanceof", "try", "catch", "finally", "throw", "throws", "package", "func", "go", "defer",
-    "interface", "type", "extends", "implements", "public", "private", "protected", "void", "int", "float", "double", "bool", "boolean", "string", "char",
-    "final", "switch", "case", "default", "do", "elif", "fi", "then", "esac", "done", "local", "export", "echo", "end", "and", "or", "not", "is", "with",
-    "unsafe", "crate", "super", "dyn", "ref", "move", "extern", "include", "define", "ifdef", "ifndef", "endif", "namespace", "using", "template", "typename",
-    "auto", "struct", "union", "sizeof", "goto", "volatile", "inline", "virtual", "override", "delete", "operator", "friend", "elsif", "unless", "until",
-    "begin", "rescue", "ensure", "module", "require", "raise", "pass", "global", "nonlocal", "assert", "del", "except", "print", "select", "insert", "update",
-    "create", "table", "values", "into", "set", "delete", "drop", "alter", "join", "on", "order", "by", "group", "having", "limit", "val", "object", "data",
-    "when", "fun", "it", "readonly", "declare", "enum", "abstract", "sealed", "record", "yield", "undefined", "let", "of", "keyof", "satisfies",
+    "fn",
+    "let",
+    "mut",
+    "pub",
+    "use",
+    "mod",
+    "struct",
+    "enum",
+    "impl",
+    "trait",
+    "const",
+    "static",
+    "if",
+    "else",
+    "match",
+    "for",
+    "while",
+    "loop",
+    "return",
+    "break",
+    "continue",
+    "in",
+    "as",
+    "where",
+    "self",
+    "Self",
+    "true",
+    "false",
+    "null",
+    "None",
+    "nil",
+    "def",
+    "class",
+    "import",
+    "from",
+    "lambda",
+    "yield",
+    "async",
+    "await",
+    "function",
+    "var",
+    "new",
+    "this",
+    "typeof",
+    "instanceof",
+    "try",
+    "catch",
+    "finally",
+    "throw",
+    "throws",
+    "package",
+    "func",
+    "go",
+    "defer",
+    "interface",
+    "type",
+    "extends",
+    "implements",
+    "public",
+    "private",
+    "protected",
+    "void",
+    "int",
+    "float",
+    "double",
+    "bool",
+    "boolean",
+    "string",
+    "char",
+    "final",
+    "switch",
+    "case",
+    "default",
+    "do",
+    "elif",
+    "fi",
+    "then",
+    "esac",
+    "done",
+    "local",
+    "export",
+    "echo",
+    "end",
+    "and",
+    "or",
+    "not",
+    "is",
+    "with",
+    "unsafe",
+    "crate",
+    "super",
+    "dyn",
+    "ref",
+    "move",
+    "extern",
+    "include",
+    "define",
+    "ifdef",
+    "ifndef",
+    "endif",
+    "namespace",
+    "using",
+    "template",
+    "typename",
+    "auto",
+    "struct",
+    "union",
+    "sizeof",
+    "goto",
+    "volatile",
+    "inline",
+    "virtual",
+    "override",
+    "delete",
+    "operator",
+    "friend",
+    "elsif",
+    "unless",
+    "until",
+    "begin",
+    "rescue",
+    "ensure",
+    "module",
+    "require",
+    "raise",
+    "pass",
+    "global",
+    "nonlocal",
+    "assert",
+    "del",
+    "except",
+    "print",
+    "select",
+    "insert",
+    "update",
+    "create",
+    "table",
+    "values",
+    "into",
+    "set",
+    "delete",
+    "drop",
+    "alter",
+    "join",
+    "on",
+    "order",
+    "by",
+    "group",
+    "having",
+    "limit",
+    "val",
+    "object",
+    "data",
+    "when",
+    "fun",
+    "it",
+    "readonly",
+    "declare",
+    "enum",
+    "abstract",
+    "sealed",
+    "record",
+    "yield",
+    "undefined",
+    "let",
+    "of",
+    "keyof",
+    "satisfies",
 ];
 
 fn is_keyword(w: &str) -> bool {
@@ -140,14 +300,15 @@ fn code(text: &str, out: &mut Out, line: &[&str], block: Option<(&str, &str)>, j
         let rest = &text[i..];
         // block comment
         if let Some((open, close)) = block
-            && rest.starts_with(open) {
-                flush(out, plain_start, i);
-                let end = rest[open.len()..].find(close).map(|p| i + open.len() + p + close.len()).unwrap_or(b.len());
-                out.push(&text[i..end], c.comment, true);
-                i = end;
-                plain_start = i;
-                continue;
-            }
+            && rest.starts_with(open)
+        {
+            flush(out, plain_start, i);
+            let end = rest[open.len()..].find(close).map(|p| i + open.len() + p + close.len()).unwrap_or(b.len());
+            out.push(&text[i..end], c.comment, true);
+            i = end;
+            plain_start = i;
+            continue;
+        }
         // line comment (for "#", only at a word boundary so "a#b" or "#[attr]" in Rust aren't comments)
         if let Some(m) = line.iter().find(|m| rest.starts_with(**m)) {
             let ok = *m != "#" || i == 0 || b[i - 1].is_ascii_whitespace();
@@ -287,14 +448,15 @@ fn inline_md(s: &str, out: &mut Out) {
             }
             b'[' => {
                 if let Some(p) = s[i..].find("](")
-                    && let Some(q) = s[i + p..].find(')') {
-                        out.push(&s[start..i], c.text, false);
-                        let end = i + p + q + 1;
-                        out.push(&s[i..end], c.function, false);
-                        i = end;
-                        start = i;
-                        continue;
-                    }
+                    && let Some(q) = s[i + p..].find(')')
+                {
+                    out.push(&s[start..i], c.text, false);
+                    let end = i + p + q + 1;
+                    out.push(&s[i..end], c.function, false);
+                    i = end;
+                    start = i;
+                    continue;
+                }
             }
             b'*' | b'_' if i + 1 < b.len() && b[i + 1] == b[i] => {
                 let mark = &s[i..i + 2];
@@ -360,21 +522,9 @@ fn looks_like_char_or_string(b: &[u8], i: usize, rust: bool) -> bool {
 pub mod defaults {
     use super::Color32;
     /// (keyword, string, number, function, type) on dark backgrounds.
-    pub const DARK: [Color32; 5] = [
-        Color32::from_rgb(0xb8, 0x8c, 0xf0),
-        Color32::from_rgb(0xa5, 0xd3, 0x7c),
-        Color32::from_rgb(0xf2, 0xa6, 0x5e),
-        Color32::from_rgb(0x6f, 0xb5, 0xf2),
-        Color32::from_rgb(0xe9, 0xc8, 0x6c),
-    ];
+    pub const DARK: [Color32; 5] = [Color32::from_rgb(0xb8, 0x8c, 0xf0), Color32::from_rgb(0xa5, 0xd3, 0x7c), Color32::from_rgb(0xf2, 0xa6, 0x5e), Color32::from_rgb(0x6f, 0xb5, 0xf2), Color32::from_rgb(0xe9, 0xc8, 0x6c)];
     /// The same on light backgrounds (deeper, so they read on white).
-    pub const LIGHT: [Color32; 5] = [
-        Color32::from_rgb(0x84, 0x3f, 0xc9),
-        Color32::from_rgb(0x3f, 0x86, 0x26),
-        Color32::from_rgb(0xb3, 0x5a, 0x10),
-        Color32::from_rgb(0x1f, 0x69, 0xbd),
-        Color32::from_rgb(0x95, 0x6a, 0x00),
-    ];
+    pub const LIGHT: [Color32; 5] = [Color32::from_rgb(0x84, 0x3f, 0xc9), Color32::from_rgb(0x3f, 0x86, 0x26), Color32::from_rgb(0xb3, 0x5a, 0x10), Color32::from_rgb(0x1f, 0x69, 0xbd), Color32::from_rgb(0x95, 0x6a, 0x00)];
 }
 
 /// Lean a color toward the theme: its hue turns toward the nearest of the theme's colors
@@ -410,7 +560,6 @@ pub fn lean(c: Color32, trio: [Color32; 3], cap: f32) -> Color32 {
     from_hsv(h + turn, s.clamp(0.25, 0.9), v.clamp(0.3, 0.97))
 }
 
-
 /// Highlight colors for code: Rivet's default palette mixed with the theme's three palette
 /// colors (keywords and types toward the primary, strings toward the secondary, numbers and
 /// functions toward the tertiary), then kept readable on `bg`.
@@ -433,16 +582,7 @@ pub fn colors(text: Color32, bg: Color32, primary: Color32, secondary: Color32, 
     // Each default color leans toward the theme the same way Rivet Terminal's colors do.
     let trio = [primary, secondary, tertiary];
     let tinted: Vec<Color32> = (0..5).map(|i| readable(lean(base[i], trio, 34.0))).collect();
-    Colors {
-        text,
-        keyword: tinted[0],
-        string: tinted[1],
-        number: tinted[2],
-        comment: mix(mix(text, bg, 0.45), primary, 0.08),
-        function: tinted[3],
-        type_: tinted[4],
-        punct: mix(text, bg, 0.3),
-    }
+    Colors { text, keyword: tinted[0], string: tinted[1], number: tinted[2], comment: mix(mix(text, bg, 0.45), primary, 0.08), function: tinted[3], type_: tinted[4], punct: mix(text, bg, 0.3) }
 }
 
 #[cfg(test)]
@@ -470,16 +610,7 @@ mod tests {
 
     #[test]
     fn highlights_rust() {
-        let c = Colors {
-            text: Color32::WHITE,
-            keyword: Color32::RED,
-            string: Color32::GREEN,
-            number: Color32::BLUE,
-            comment: Color32::GRAY,
-            function: Color32::YELLOW,
-            type_: Color32::LIGHT_RED,
-            punct: Color32::DARK_GRAY,
-        };
+        let c = Colors { text: Color32::WHITE, keyword: Color32::RED, string: Color32::GREEN, number: Color32::BLUE, comment: Color32::GRAY, function: Color32::YELLOW, type_: Color32::LIGHT_RED, punct: Color32::DARK_GRAY };
         let src = "fn main() {\n    let x: Vec<u8> = vec![1, 2]; // hi\n    println!(\"hé {}\", x.len());\n}\n";
         let job = layout(src, "main.rs", &c, FontId::monospace(11.0));
         assert_eq!(job.text, src);

@@ -7,10 +7,7 @@ use serde_json::{Value, json};
 
 /// The installed apps among the rows, checked.
 pub fn run(rows: &[Row]) -> Report {
-    let apps: Vec<_> = rows
-        .iter()
-        .filter_map(|r| Some((r.entry.clone(), r.installed.clone()?)))
-        .collect();
+    let apps: Vec<_> = rows.iter().filter_map(|r| Some((r.entry.clone(), r.installed.clone()?))).collect();
     doctor::run(&apps)
 }
 
@@ -25,15 +22,11 @@ fn fix_text(fix: &Fix) -> Option<String> {
         Fix::None => return None,
         Fix::Command { command, .. } => command.clone(),
         Fix::Say(s) => s.clone(),
-        Fix::Action(Action::Reinstall(id)) => format!(
-            "Install it again to bring it back: rivetctl remove {id}, then rivetctl install {id} --held."
-        ),
+        Fix::Action(Action::Reinstall(id)) => format!("Install it again to bring it back: rivetctl remove {id}, then rivetctl install {id} --held."),
         Fix::Action(Action::LoginScreen(id)) => {
             format!("rivetctl install {id} puts it back; it asks for your password.")
         }
-        Fix::Action(Action::LoginProgram(id)) => format!(
-            "rivetctl install {id} makes the login screen start it; it asks for your password. Sign out and back in after."
-        ),
+        Fix::Action(Action::LoginProgram(id)) => format!("rivetctl install {id} makes the login screen start it; it asks for your password. Sign out and back in after."),
         Fix::Action(Action::FilePicker(p)) => {
             format!("{} --file-picker on sets it up again.", p.display())
         }
@@ -69,11 +62,7 @@ pub fn text(r: &Report) -> String {
     } else if let Some(all) = r.install_all() {
         s += &format!("Install everything missing at once:\n  {all}\n");
     }
-    if let Some(after) = r
-        .manager
-        .and_then(|m| m.after())
-        .filter(|_| missing + problems > 0)
-    {
+    if let Some(after) = r.manager.and_then(|m| m.after()).filter(|_| missing + problems > 0) {
         s += &format!("{after}\n");
     }
     if r.manager.is_none() {

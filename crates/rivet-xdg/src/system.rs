@@ -390,17 +390,30 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn reads_procs_files() {
-        assert_eq!(imp::parse_stat("cpu  10 0 5 80 5 0 0 0 0 0
+        assert_eq!(
+            imp::parse_stat(
+                "cpu  10 0 5 80 5 0 0 0 0 0
 cpu0 1 2 3 4
-"), Some((100, 85)));
-        assert_eq!(imp::parse_stat("intr 1 2 3
-"), None);
-        let m = imp::parse_meminfo("MemTotal:       16000 kB
+"
+            ),
+            Some((100, 85))
+        );
+        assert_eq!(
+            imp::parse_stat(
+                "intr 1 2 3
+"
+            ),
+            None
+        );
+        let m = imp::parse_meminfo(
+            "MemTotal:       16000 kB
 MemFree:         1000 kB
 MemAvailable:    8000 kB
 SwapTotal:       2000 kB
 SwapFree:        1500 kB
-").unwrap();
+",
+        )
+        .unwrap();
         assert_eq!((m.total, m.available, m.swap_total, m.swap_free, m.used()), (16000 * 1024, 8000 * 1024, 2000 * 1024, 1500 * 1024, 8000 * 1024));
     }
 }

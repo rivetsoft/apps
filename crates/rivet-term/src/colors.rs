@@ -26,44 +26,10 @@ const fn rgb(c: u32) -> Color32 {
 }
 
 /// Rivet's own sixteen, for dark backgrounds.
-const BASE_DARK: [Color32; 16] = [
-    rgb(0x2a2d33),
-    rgb(0xe8706a),
-    rgb(0x9fcf7c),
-    rgb(0xe9c46a),
-    rgb(0x6faee8),
-    rgb(0xc792e0),
-    rgb(0x5fc6c0),
-    rgb(0xd5d8de),
-    rgb(0x5d636e),
-    rgb(0xf59490),
-    rgb(0xb7e29a),
-    rgb(0xf4d68c),
-    rgb(0x92c4f2),
-    rgb(0xdab1ee),
-    rgb(0x86dcd6),
-    rgb(0xf4f5f7),
-];
+const BASE_DARK: [Color32; 16] = [rgb(0x2a2d33), rgb(0xe8706a), rgb(0x9fcf7c), rgb(0xe9c46a), rgb(0x6faee8), rgb(0xc792e0), rgb(0x5fc6c0), rgb(0xd5d8de), rgb(0x5d636e), rgb(0xf59490), rgb(0xb7e29a), rgb(0xf4d68c), rgb(0x92c4f2), rgb(0xdab1ee), rgb(0x86dcd6), rgb(0xf4f5f7)];
 
 /// The same for light backgrounds (deeper, so they read on white).
-const BASE_LIGHT: [Color32; 16] = [
-    rgb(0x2e3138),
-    rgb(0xc0392b),
-    rgb(0x3d8a28),
-    rgb(0x9a6b00),
-    rgb(0x1f64b8),
-    rgb(0x8b3fb8),
-    rgb(0x0f8079),
-    rgb(0xa9adb5),
-    rgb(0x6b7079),
-    rgb(0xd9493b),
-    rgb(0x4ea333),
-    rgb(0xb78400),
-    rgb(0x2f7bd6),
-    rgb(0xa354d1),
-    rgb(0x16978f),
-    rgb(0xe6e8ec),
-];
+const BASE_LIGHT: [Color32; 16] = [rgb(0x2e3138), rgb(0xc0392b), rgb(0x3d8a28), rgb(0x9a6b00), rgb(0x1f64b8), rgb(0x8b3fb8), rgb(0x0f8079), rgb(0xa9adb5), rgb(0x6b7079), rgb(0xd9493b), rgb(0x4ea333), rgb(0xb78400), rgb(0x2f7bd6), rgb(0xa354d1), rgb(0x16978f), rgb(0xe6e8ec)];
 
 fn hue_of(c: Color32) -> Option<f32> {
     let (r, g, b) = (c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0);
@@ -233,7 +199,6 @@ impl TermColors {
 #[cfg(test)]
 mod tests {
     use super::*;
-
 
     #[test]
     fn colours_from_theme_and_scheme() {

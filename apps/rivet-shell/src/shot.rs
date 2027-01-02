@@ -421,7 +421,13 @@ impl ShotApp {
         // RIVET_SHELL_FONTS=base:panel:launcher sets the three fonts (a part left empty follows).
         if let Ok(f) = std::env::var("RIVET_SHELL_FONTS") {
             let mut it = f.split(':').map(str::to_string);
-            (s.font, s.launcher_font) = (it.next().unwrap_or_default(), { let p = it.next().unwrap_or_default(); if let Some(first) = s.panels.first_mut() { first.font = p; } it.next().unwrap_or_default() });
+            (s.font, s.launcher_font) = (it.next().unwrap_or_default(), {
+                let p = it.next().unwrap_or_default();
+                if let Some(first) = s.panels.first_mut() {
+                    first.font = p;
+                }
+                it.next().unwrap_or_default()
+            });
         }
         // RIVET_SHELL_SIZE=48:10: the first panel's thickness, and the room between its items.
         if let (Some((a, b)), Some(p)) = (std::env::var("RIVET_SHELL_SIZE").ok().and_then(|v| v.split_once(':').map(|(a, b)| (a.parse().ok(), b.parse().ok()))), s.panels.first_mut()) {
@@ -579,7 +585,21 @@ impl ShotApp {
             Ok("calendar") => Some(Popup { kind: PopupKind::Calendar { month: 0, day: None }, anchor_x: 550.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             // RIVET_SHELL_CONFIRM=logout|restart|shutdown: the dialog asking about it, six seconds
             // into its countdown; RIVET_SHELL_SEL=N: where the keyboard is.
-            Ok("power") => Some(Popup { kind: PopupKind::Power { confirm: std::env::var("RIVET_SHELL_CONFIRM").ok().and_then(|c| crate::power_ui::actions().into_iter().find(|a| a.key == c)).map(|a| a.power), sel: std::env::var("RIVET_SHELL_SEL").ok().and_then(|v| v.parse().ok()).unwrap_or(0), since: std::time::Instant::now().checked_sub(Duration::from_millis(5500)) }, anchor_x: 1080.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("power") => Some(Popup {
+                kind: PopupKind::Power {
+                    confirm: std::env::var("RIVET_SHELL_CONFIRM").ok().and_then(|c| crate::power_ui::actions().into_iter().find(|a| a.key == c)).map(|a| a.power),
+                    sel: std::env::var("RIVET_SHELL_SEL").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
+                    since: std::time::Instant::now().checked_sub(Duration::from_millis(5500)),
+                },
+                anchor_x: 1080.0,
+                output: String::new(),
+                focus: false,
+                from: None,
+                attach: None,
+                panel: None,
+                join: None,
+                card: None,
+            }),
             Ok("control") => Some(Popup { kind: PopupKind::Control { drag: None }, anchor_x: 1050.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             Ok("network") => Some(Popup { kind: PopupKind::Network { ask: std::env::var("RIVET_SHELL_ASK").ok().map(|a| (a, "secret".into())) }, anchor_x: 1000.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             Ok("bluetooth") => Some(Popup { kind: PopupKind::Bluetooth, anchor_x: 1000.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
@@ -604,9 +624,13 @@ impl ShotApp {
             }
             Ok("media") => Some(Popup { kind: PopupKind::Media, anchor_x: 760.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             Ok("auth" | "keyring") => Some(Popup { kind: PopupKind::Auth { typed: "secret".into(), round: 1 }, anchor_x: 0.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
-            Ok("plugin") => Some(Popup { kind: PopupKind::Plugin { id: if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("bookmarks") { "bookmarks".into() } else { "disk".into() } }, anchor_x: 640.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
+            Ok("plugin") => {
+                Some(Popup { kind: PopupKind::Plugin { id: if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("bookmarks") { "bookmarks".into() } else { "disk".into() } }, anchor_x: 640.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None })
+            }
             Ok("tray") => Some(Popup { kind: PopupKind::TrayMenu { key: ":1.chat/StatusNotifierItem".into(), path: Vec::new() }, anchor_x: 760.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
-            Ok("panel-dock-menu") => Some(Popup { kind: PopupKind::DockMenu { app: "rivet-files".into(), pinned: true }, anchor_x: 330.0, output: String::new(), focus: false, from: Some((Edge::Top, if attached { 40.0 } else { 44.0 })), attach: attached.then_some(0), panel: Some(0), join: None, card: None }),
+            Ok("panel-dock-menu") => {
+                Some(Popup { kind: PopupKind::DockMenu { app: "rivet-files".into(), pinned: true }, anchor_x: 330.0, output: String::new(), focus: false, from: Some((Edge::Top, if attached { 40.0 } else { 44.0 })), attach: attached.then_some(0), panel: Some(0), join: None, card: None })
+            }
             Ok("downloads") => Some(Popup { kind: PopupKind::Downloads, anchor_x: 200.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             Ok("trash") => Some(Popup { kind: PopupKind::TrashMenu { confirm: std::env::var("RIVET_SHELL_CONFIRM").is_ok() }, anchor_x: 240.0, output: String::new(), focus: false, from: None, attach: None, panel: None, join: None, card: None }),
             // RIVET_SHELL_POPUP=hud: the HUD; hud-edit: being arranged; widgets-edit: the
@@ -708,11 +732,7 @@ impl ShotApp {
             auth: Some(if std::env::var("RIVET_SHELL_POPUP").as_deref() == Ok("keyring") { crate::keyring::demo_view() } else { crate::polkit::demo() }),
             viz: Some(crate::viz::demo()),
             drop: None,
-            clip: if std::env::var("RIVET_SHELL_CLIP").as_deref() == Ok("empty") {
-                Some(Vec::new())
-            } else {
-                (clip_on || query_clip).then(crate::clip::sample)
-            },
+            clip: if std::env::var("RIVET_SHELL_CLIP").as_deref() == Ok("empty") { Some(Vec::new()) } else { (clip_on || query_clip).then(crate::clip::sample) },
             // RIVET_SHELL_FILES=1: files the launcher's words found (with RIVET_SHELL_QUERY=budget).
             files: std::env::var("RIVET_SHELL_FILES").is_ok().then(|| std::sync::Arc::new(crate::find::sample(&std::env::var("RIVET_SHELL_QUERY").unwrap_or_default()))),
             can_edit: true,
@@ -742,7 +762,19 @@ impl ShotApp {
                 let (work, home, fam) = ([0x72, 0x87, 0xfd], [0xe0, 0x57, 0x3f], [0x40, 0xa0, 0x2b]);
                 // Today's standup is on Google Meet, so its row has a Join button.
                 let standup = crate::plugins::DayEvent { join: "https://meet.google.com/abc-defg-hij".into(), service: "Google Meet".into(), ..ev(0, t!("shot-standup"), "09:30", work) };
-                let events = vec![standup, ev(0, t!("shot-lunch-with-sam"), "12:00", home), ev(0, t!("shot-design-review"), "13:00", work), ev(1, t!("shot-gym"), "18:00", home), ev(2, t!("shot-release-planning"), "10:00", work), ev(3, t!("shot-bins-out"), "", fam), ev(5, t!("shot-dentist"), "08:30", home), ev(8, t!("shot-trip-to-the-coast"), "", fam), ev(9, t!("shot-trip-to-the-coast"), "", fam), ev(-3, t!("shot-mums-birthday"), "", fam), ev(-1, t!("shot-standup"), "09:30", work)];
+                let events = vec![
+                    standup,
+                    ev(0, t!("shot-lunch-with-sam"), "12:00", home),
+                    ev(0, t!("shot-design-review"), "13:00", work),
+                    ev(1, t!("shot-gym"), "18:00", home),
+                    ev(2, t!("shot-release-planning"), "10:00", work),
+                    ev(3, t!("shot-bins-out"), "", fam),
+                    ev(5, t!("shot-dentist"), "08:30", home),
+                    ev(8, t!("shot-trip-to-the-coast"), "", fam),
+                    ev(9, t!("shot-trip-to-the-coast"), "", fam),
+                    ev(-3, t!("shot-mums-birthday"), "", fam),
+                    ev(-1, t!("shot-standup"), "09:30", work),
+                ];
                 vec![("calendar".to_string(), crate::plugins::Item { name: t!("shot-calendar").into(), hidden: true, calendar: true, events, ..Default::default() })]
             } else if std::env::var("RIVET_SHELL_PLUGIN").as_deref() == Ok("bookmarks") {
                 // RIVET_SHELL_PLUGIN=bookmarks: a menu whose rows open rows of their own (with
@@ -776,7 +808,17 @@ impl ShotApp {
                 ]
             } else if on("RIVET_SHELL_PLUGIN") {
                 let row = |id: &str, label: &str, sub: &str| crate::plugins::MenuRow { id: id.into(), label: label.into(), sub: sub.into(), ..Default::default() };
-                vec![("disk".to_string(), crate::plugins::Item { name: t!("shot-disk-space").into(), text: "212 GB".into(), icon: "drive-harddisk".into(), tooltip: "212 GB free on /".into(), menu: vec![row("/", "/", t!("shot-212-gb-free-of-476-gb")), row("/home", "/home", "640 GB free of 1.8 TB"), row("/boot", "/boot", t!("shot-410-mb-free-of-1-gb"))], ..Default::default() })]
+                vec![(
+                    "disk".to_string(),
+                    crate::plugins::Item {
+                        name: t!("shot-disk-space").into(),
+                        text: "212 GB".into(),
+                        icon: "drive-harddisk".into(),
+                        tooltip: "212 GB free on /".into(),
+                        menu: vec![row("/", "/", t!("shot-212-gb-free-of-476-gb")), row("/home", "/home", "640 GB free of 1.8 TB"), row("/boot", "/boot", t!("shot-410-mb-free-of-1-gb"))],
+                        ..Default::default()
+                    },
+                )]
             } else {
                 Vec::new()
             },
@@ -957,7 +999,9 @@ impl eframe::App for ShotApp {
         }
         if let Some(pop) = self.popup.as_mut() {
             // From a side panel: beside it, a third of the way down.
-            if let Some(p) = s.panels.first().filter(|p| p.vertical()) && !matches!(pop.kind, PopupKind::Launcher { .. } | PopupKind::DockMenu { .. }) {
+            if let Some(p) = s.panels.first().filter(|p| p.vertical())
+                && !matches!(pop.kind, PopupKind::Launcher { .. } | PopupKind::DockMenu { .. })
+            {
                 pop.from = Some((p.edge, crate::panels::reach(&s.panels, 0, "") + 4.0));
                 pop.anchor_x = full.height() / 3.0;
             }

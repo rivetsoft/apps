@@ -33,10 +33,7 @@ pub enum Running {
 
 /// Where programs are installed (the release archives' installers use the same folder).
 pub fn bin_home() -> PathBuf {
-    std::env::var_os("XDG_BIN_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| rivet_xdg::places::home().join(".local/bin"))
+    std::env::var_os("XDG_BIN_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| rivet_xdg::places::home().join(".local/bin"))
 }
 
 /// This program's file. When Rivet Manager has updated itself, Linux calls the file it started
@@ -69,10 +66,7 @@ impl Installed {
         let p = self.path.to_string_lossy();
         if p.contains("/flatpak/") {
             Source::Flatpak
-        } else if ["/usr/bin/", "/bin/", "/usr/sbin/", "/usr/games/"]
-            .iter()
-            .any(|d| p.starts_with(d))
-        {
+        } else if ["/usr/bin/", "/bin/", "/usr/sbin/", "/usr/games/"].iter().any(|d| p.starts_with(d)) {
             Source::Package
         } else {
             Source::Elsewhere
@@ -102,13 +96,7 @@ impl Installed {
 /// program isn't on PATH under the app's name, so it's looked for where Flatpak exports it.
 fn flatpak(e: &Entry) -> Option<PathBuf> {
     let id = format!("io.github.rivetsoft.{}", e.dist);
-    [
-        rivet_xdg::places::data_home().join("flatpak/exports/bin"),
-        PathBuf::from("/var/lib/flatpak/exports/bin"),
-    ]
-    .into_iter()
-    .map(|d| d.join(&id))
-    .find(|p| is_exe(p))
+    [rivet_xdg::places::data_home().join("flatpak/exports/bin"), PathBuf::from("/var/lib/flatpak/exports/bin")].into_iter().map(|d| d.join(&id)).find(|p| is_exe(p))
 }
 
 /// Is the install folder on PATH (so the apps run from a terminal too)?
@@ -129,9 +117,7 @@ pub fn find(bin: &str) -> Option<PathBuf> {
         return Some(mine);
     }
     let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
-        .map(|d| d.join(bin))
-        .find(|p| is_exe(p))
+    std::env::split_paths(&path).map(|d| d.join(bin)).find(|p| is_exe(p))
 }
 
 /// How long a program is given to say its version: one that's listed, and one just installed,
@@ -171,29 +157,16 @@ pub fn name_taken(e: &Entry) -> Result<(), String> {
 /// Whether `PROGRAM --version` names the app (`Rivet Files 0.12.0`), so a program of another
 /// app by the same name is never taken for it.
 fn says_it_is(path: &Path, e: &Entry) -> bool {
-    version_text(path, ASKED).is_some_and(|out| {
-        out.lines()
-            .next()
-            .and_then(|l| l.trim().strip_prefix(e.title.as_str()))
-            .is_some_and(|rest| rest.starts_with(' '))
-    })
+    version_text(path, ASKED).is_some_and(|out| out.lines().next().and_then(|l| l.trim().strip_prefix(e.title.as_str())).is_some_and(|rest| rest.starts_with(' ')))
 }
 
 fn version_text(path: &Path, given: Duration) -> Option<String> {
-    let mut child = Command::new(path)
-        .arg("--version")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
+    let mut child = Command::new(path).arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let start = Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(_)) => break,
-            Ok(None) if start.elapsed() < given => {
-                std::thread::sleep(Duration::from_millis(20))
-            }
+            Ok(None) if start.elapsed() < given => std::thread::sleep(Duration::from_millis(20)),
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -255,11 +228,7 @@ pub fn packaged(e: &Entry) -> Option<Packaged> {
 /// Checks: `RIVET_WELCOME_PACKAGED=files=0.16.0` pretends the system's packages have those.
 fn pretend_packaged(e: &Entry) -> Option<Option<Packaged>> {
     let spec = std::env::var("RIVET_WELCOME_PACKAGED").ok()?;
-    let found = spec.split(',').filter_map(|p| p.split_once('=')).find(|(id, _)| *id == e.id).map(|(_, v)| Packaged {
-        path: PathBuf::from("/usr/bin").join(&e.bin),
-        version: Version::parse(v),
-        owner: Owner { tool: "rpm", package: e.dist.clone() },
-    });
+    let found = spec.split(',').filter_map(|p| p.split_once('=')).find(|(id, _)| *id == e.id).map(|(_, v)| Packaged { path: PathBuf::from("/usr/bin").join(&e.bin), version: Version::parse(v), owner: Owner { tool: "rpm", package: e.dist.clone() } });
     Some(found)
 }
 
@@ -270,11 +239,7 @@ pub fn owner(path: &Path) -> Option<Owner> {
     let paths = if real == path { vec![path.to_path_buf()] } else { vec![path.to_path_buf(), real] };
     for p in &paths {
         let arg = p.to_string_lossy().into_owned();
-        let asked: [(&'static str, &str, Vec<&str>); 3] = [
-            ("rpm", "rpm", vec!["-qf", "--qf", "%{NAME}\\n", &arg]),
-            ("dpkg", "dpkg-query", vec!["-S", &arg]),
-            ("pacman", "pacman", vec!["-Qqo", &arg]),
-        ];
+        let asked: [(&'static str, &str, Vec<&str>); 3] = [("rpm", "rpm", vec!["-qf", "--qf", "%{NAME}\\n", &arg]), ("dpkg", "dpkg-query", vec!["-S", &arg]), ("pacman", "pacman", vec!["-Qqo", &arg])];
         for (tool, program, args) in asked {
             if !on_path(program) {
                 continue;
@@ -332,25 +297,11 @@ pub(crate) fn pretending() -> bool {
 /// Checks: `RIVET_WELCOME_INSTALLED=files=0.6.0,notes=0.2.0` pretends those are installed.
 fn pretend(e: &Entry) -> Option<Option<Installed>> {
     let spec = std::env::var("RIVET_WELCOME_INSTALLED").ok()?;
-    let found = spec
-        .split(',')
-        .filter_map(|p| p.split_once('='))
-        .find(|(id, _)| *id == e.id)
-        .map(|(_, v)| match v {
-            // `manager=appimage`: Rivet Manager as it is when run from an AppImage.
-            "appimage" => Installed {
-                path: "/home/you/Rivet_Manager.AppImage".into(),
-                version: Version::parse(crate::host().version),
-                ours: false,
-                running: Running::AppImage,
-            },
-            _ => Installed {
-                path: bin_home().join(&e.bin),
-                version: Version::parse(v),
-                ours: true,
-                running: Running::No,
-            },
-        });
+    let found = spec.split(',').filter_map(|p| p.split_once('=')).find(|(id, _)| *id == e.id).map(|(_, v)| match v {
+        // `manager=appimage`: Rivet Manager as it is when run from an AppImage.
+        "appimage" => Installed { path: "/home/you/Rivet_Manager.AppImage".into(), version: Version::parse(crate::host().version), ours: false, running: Running::AppImage },
+        _ => Installed { path: bin_home().join(&e.bin), version: Version::parse(v), ours: true, running: Running::No },
+    });
     Some(found)
 }
 
@@ -361,31 +312,14 @@ pub fn detect(e: &Entry) -> Option<Installed> {
     }
     // An install from before a rename (Rivet Welcome's, or Rivet Files' `rivet`) is this app,
     // to update.
-    let found = find(&e.bin)
-        .filter(|p| anothers_old_program(p, e).is_none())
-        .or_else(|| e.was.as_deref().and_then(find))
-        .or_else(|| e.bin_was.as_deref().and_then(find).filter(|p| says_it_is(p, e)))
-        .and_then(|path| {
+    let found = find(&e.bin).filter(|p| anothers_old_program(p, e).is_none()).or_else(|| e.was.as_deref().and_then(find)).or_else(|| e.bin_was.as_deref().and_then(find).filter(|p| says_it_is(p, e))).and_then(|path| {
         let version = version_of(&path);
         let ours = path.parent() == Some(bin_home().as_path());
-        Some(Installed {
-            path,
-            version,
-            ours,
-            running: Running::No,
-        })
-        .filter(|i| is_this_app(e, i))
+        Some(Installed { path, version, ours, running: Running::No }).filter(|i| is_this_app(e, i))
     });
     // A Flatpak can take longer than the few seconds given to say its version: it's installed
     // either way.
-    let found = found.or_else(|| {
-        flatpak(e).map(|path| Installed {
-            version: version_of(&path),
-            path,
-            ours: false,
-            running: Running::No,
-        })
-    });
+    let found = found.or_else(|| flatpak(e).map(|path| Installed { version: version_of(&path), path, ours: false, running: Running::No }));
     // The program using this (Rivet Manager, rivetctl) is here even when it isn't installed:
     // someone is using it.
     found.or_else(|| (e.id == crate::host().app).then(this_program).flatten())
@@ -406,12 +340,7 @@ fn this_program() -> Option<Installed> {
         Some(file) => (file, Running::AppImage),
         None => (exe, Running::Folder),
     };
-    Some(Installed {
-        path,
-        version: Version::parse(crate::host().version),
-        ours: false,
-        running,
-    })
+    Some(Installed { path, version: Version::parse(crate::host().version), ours: false, running })
 }
 
 /// The AppImage file this program was started from. Both variables are checked against where
@@ -426,10 +355,7 @@ fn appimage(exe: &Path) -> Option<PathBuf> {
 pub fn open(e: &Entry, path: &Path) -> Result<(), String> {
     use std::os::unix::process::CommandExt;
     let mut cmd = Command::new(path);
-    cmd.args(&e.open_args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+    cmd.args(&e.open_args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     // Its own session, so closing this window doesn't take it along.
     // SAFETY: setsid is async-signal-safe, so it may run between fork and exec.
     unsafe {
@@ -472,11 +398,7 @@ pub fn launchers(bin: &Path) -> Vec<PathBuf> {
             let p = f.path();
             if p.extension().is_some_and(|x| x == "desktop")
                 && let Ok(text) = std::fs::read_to_string(&p)
-                && text.lines().any(|l| {
-                    l.starts_with("Exec=")
-                        && (l.contains(&quoted)
-                            || l[5..].split_whitespace().next() == Some(plain.as_str()))
-                })
+                && text.lines().any(|l| l.starts_with("Exec=") && (l.contains(&quoted) || l[5..].split_whitespace().next() == Some(plain.as_str())))
             {
                 out.push(p);
             }
@@ -496,11 +418,7 @@ pub fn installed_files(e: &Entry) -> Vec<PathBuf> {
     }
     let before = e.was.as_ref().map(|w| Entry { bin: w.clone(), dist: w.clone(), ..e.clone() });
     let old = old_program(e);
-    let mut out: Vec<PathBuf> = std::iter::once(bin_home().join(&e.bin))
-        .chain(before.as_ref().map(|b| bin_home().join(&b.bin)))
-        .chain(old.clone())
-        .filter(|p| p.symlink_metadata().is_ok())
-        .collect();
+    let mut out: Vec<PathBuf> = std::iter::once(bin_home().join(&e.bin)).chain(before.as_ref().map(|b| bin_home().join(&b.bin))).chain(old.clone()).filter(|p| p.symlink_metadata().is_ok()).collect();
     out.extend(app_files(e));
     out.extend(before.iter().flat_map(app_files));
     out.extend(old.iter().flat_map(|p| launchers(p)));
@@ -559,11 +477,7 @@ fn files_in(dir: &Path, out: &mut Vec<PathBuf>) {
 
 /// The launcher reads its entries again.
 pub fn entries_changed() {
-    let _ = Command::new("update-desktop-database")
-        .arg(rivet_xdg::places::data_home().join("applications"))
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+    let _ = Command::new("update-desktop-database").arg(rivet_xdg::places::data_home().join("applications")).stdout(Stdio::null()).stderr(Stdio::null()).status();
 }
 
 /// Take the app's programs, launcher entries, icons and own folders away (the caller holds its
@@ -627,16 +541,11 @@ pub fn remove_old_program(e: &Entry) -> Result<(), String> {
     };
     let entries = launchers(&old);
     repoint_services(&old, &new);
-    std::fs::remove_file(&old)
-        .map_err(|err| t!("error-remove", path = old.display().to_string(), error = err.to_string()))?;
+    std::fs::remove_file(&old).map_err(|err| t!("error-remove", path = old.display().to_string(), error = err.to_string()))?;
     for f in entries {
         let _ = std::fs::remove_file(f);
     }
-    let _ = Command::new("update-desktop-database")
-        .arg(rivet_xdg::places::data_home().join("applications"))
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+    let _ = Command::new("update-desktop-database").arg(rivet_xdg::places::data_home().join("applications")).stdout(Stdio::null()).stderr(Stdio::null()).status();
     Ok(())
 }
 
@@ -685,11 +594,7 @@ pub fn remove_before(e: &Entry) -> Result<(), String> {
     let Some(old) = leftover_before(e) else {
         return Ok(());
     };
-    let before = Entry {
-        bin: e.was.clone().unwrap_or_default(),
-        dist: e.was.clone().unwrap_or_default(),
-        ..e.clone()
-    };
+    let before = Entry { bin: e.was.clone().unwrap_or_default(), dist: e.was.clone().unwrap_or_default(), ..e.clone() };
     let mut files = app_files(&before);
     if e.kind == Kind::Manager {
         files.push(crate::paths::old_tray_autostart());
@@ -698,11 +603,7 @@ pub fn remove_before(e: &Entry) -> Result<(), String> {
     for f in files {
         let _ = std::fs::remove_file(f);
     }
-    let _ = Command::new("update-desktop-database")
-        .arg(rivet_xdg::places::data_home().join("applications"))
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+    let _ = Command::new("update-desktop-database").arg(rivet_xdg::places::data_home().join("applications")).stdout(Stdio::null()).stderr(Stdio::null()).status();
     Ok(())
 }
 
@@ -714,12 +615,7 @@ pub fn remove(e: &Entry) -> Result<(), String> {
     let bin = bin_home().join(&e.bin);
     // A compositor takes its session's files away itself, while its program is still here.
     if e.kind == Kind::Compositor && is_exe(&bin) {
-        let _ = Command::new(&bin)
-            .arg("uninstall")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        let _ = Command::new(&bin).arg("uninstall").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
     }
     unregister(e);
     clear(e)?;
@@ -899,43 +795,19 @@ mod tests {
 
     #[test]
     fn where_installs_came_from() {
-        let at = |p: &str| Installed {
-            path: p.into(),
-            version: None,
-            ours: false,
-            running: Running::No,
-        };
+        let at = |p: &str| Installed { path: p.into(), version: None, ours: false, running: Running::No };
         assert_eq!(at("/usr/bin/rivet-files").source(), Source::Package);
-        assert_eq!(
-            at("/var/lib/flatpak/exports/bin/io.github.rivetsoft.rivet-files").source(),
-            Source::Flatpak
-        );
+        assert_eq!(at("/var/lib/flatpak/exports/bin/io.github.rivetsoft.rivet-files").source(), Source::Flatpak);
         assert_eq!(at("/usr/local/bin/rivet-shell").source(), Source::Elsewhere);
-        assert!(
-            at("/usr/local/bin/rivet-shell")
-                .origin()
-                .contains("/usr/local/bin")
-        );
+        assert!(at("/usr/local/bin/rivet-shell").origin().contains("/usr/local/bin"));
     }
 
     #[test]
     fn version_lines() {
-        assert_eq!(
-            parse_version_line("Rivet Files 0.7.0\n"),
-            Version::parse("0.7.0")
-        );
-        assert_eq!(
-            parse_version_line("rivet-notes 0.2.0"),
-            Version::parse("0.2.0")
-        );
-        assert_eq!(
-            parse_version_line("rivet-shell 0.1.0-beta.1"),
-            Version::parse("0.1.0-beta.1")
-        );
-        assert_eq!(
-            parse_version_line("softcore 0.1.0\n"),
-            Version::parse("0.1.0")
-        );
+        assert_eq!(parse_version_line("Rivet Files 0.7.0\n"), Version::parse("0.7.0"));
+        assert_eq!(parse_version_line("rivet-notes 0.2.0"), Version::parse("0.2.0"));
+        assert_eq!(parse_version_line("rivet-shell 0.1.0-beta.1"), Version::parse("0.1.0-beta.1"));
+        assert_eq!(parse_version_line("softcore 0.1.0\n"), Version::parse("0.1.0"));
         assert_eq!(parse_version_line("gaugectl 0.1.0\n"), Version::parse("0.1.0"));
         assert_eq!(parse_version_line("softcorex 0.1.0"), None);
         assert_eq!(parse_version_line("gaugectlx 0.1.0"), None);
