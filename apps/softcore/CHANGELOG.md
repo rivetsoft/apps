@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1
+
+- `softcore doctor` now says `rivet-tui`, the new name for rivetctl.
+
 ## 0.11.0
 
 - An input method's list of candidates (fcitx5, IBus) shows by the caret: under it, above it where there is no room beneath, and never off the display's edge. It used to sit in the window's corner for GTK and Rivet apps, whose carets have no width.
