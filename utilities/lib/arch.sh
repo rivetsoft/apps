@@ -42,8 +42,8 @@ check_desktop() {
     want=
     for a in $(released_apps); do
         pk=$(app_select "$a" && package_name packaging/arch)
-        want="$want $pk"
-        printf '%s\n' "$have" | grep -qx "$pk" || { echo "$desk/PKGBUILD doesn't depend on $pk, a released app." >&2; bad=1; }
+        want="$want $pk $(app_select "$a" && echo "$OLD_NAME")"
+        (app_select "$a" && brings_package "$have" "$pk") || { echo "$desk/PKGBUILD doesn't depend on $pk, a released app." >&2; bad=1; }
     done
     for pk in $have; do
         case " $want " in *" $pk "*) continue ;; esac

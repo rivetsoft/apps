@@ -526,7 +526,7 @@ check_desktop() {
         app_select "$a"
         case "$APP_ID" in icons | cursors) continue ;; esac
         name=$(package_name "$OUT")
-        printf '%s\n' "$have" | grep -qx "$name" || { echo "$spec doesn't require $name, a released app." >&2; bad=1; }
+        brings_package "$have" "$name" || { echo "$spec doesn't require $name, a released app." >&2; bad=1; }
     done
     for pk in $have; do
         is_app "$pk" || continue
