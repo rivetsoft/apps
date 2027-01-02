@@ -139,9 +139,11 @@ fn cli_list(o: &Opts) -> ExitCode {
         print_json(&Value::Array(apps::ordered(&w.rows).iter().map(|r| apps::row_json(&w, r)).collect()));
         return ExitCode::SUCCESS;
     }
+    let rows = apps::ordered(&w.rows);
+    let names = rows.iter().map(|r| r.entry.title.chars().count()).max().unwrap_or(0);
     let mut group = "";
-    println!("{:<10} {:<16} {:<15} {:<5} {:<10} {:<10} {:<15} channel", "app", "", "installed", "kept", "stable", "alpha", "edge");
-    for r in apps::ordered(&w.rows) {
+    println!("{:<10} {:<names$} {:<15} {:<5} {:<10} {:<10} {:<15} channel", "app", "", "installed", "kept", "stable", "alpha", "edge");
+    for r in rows {
         let cat = apps::category(&r.entry);
         if cat != group {
             println!("\n{cat}");
@@ -185,7 +187,7 @@ fn cli_list(o: &Opts) -> ExitCode {
             mark.push_str("  the login screen starts another copy");
         }
         let channel = if r.own_channel { format!("{} (per-app channel)", r.channel.name()) } else { r.channel.name().to_string() };
-        println!("{:<10} {:<16} {:<15} {:<5} {:<10} {:<10} {:<15} {channel}{mark}", r.entry.id, r.entry.title, have, if r.pinned.is_some() { "yes" } else { "-" }, apps::short(s.as_ref()), apps::short(a.as_ref()), apps::short(e.as_ref()),);
+        println!("{:<10} {:<names$} {:<15} {:<5} {:<10} {:<10} {:<15} {channel}{mark}", r.entry.id, r.entry.title, have, if r.pinned.is_some() { "yes" } else { "-" }, apps::short(s.as_ref()), apps::short(a.as_ref()), apps::short(e.as_ref()),);
     }
     ExitCode::SUCCESS
 }
