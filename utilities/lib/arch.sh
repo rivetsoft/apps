@@ -42,8 +42,8 @@ check_desktop() {
     want=
     for a in $(released_apps); do
         pk=$(app_select "$a" && package_name packaging/arch)
-        want="$want $pk"
-        printf '%s\n' "$have" | grep -qx "$pk" || { echo "$desk/PKGBUILD doesn't depend on $pk, a released app." >&2; bad=1; }
+        want="$want $pk $(app_select "$a" && echo "$OLD_NAME")"
+        (app_select "$a" && brings_package "$have" "$pk") || { echo "$desk/PKGBUILD doesn't depend on $pk, a released app." >&2; bad=1; }
     done
     for pk in $have; do
         case " $want " in *" $pk "*) continue ;; esac
@@ -144,7 +144,7 @@ app_meta() {
             CONFLICTS="'rivetctl'" REPLACES="'rivetctl'" PROVIDES="'rivetctl'" ;;
         build)
             # A tool for developers, with no public words of its own (docs/copy.md).
-            DESC="The rivet-build command: make, run, check, picture, bundle and release Rivetsoft apps"
+            DESC="Make, run, check, picture, bundle and release Rivetsoft apps"
             DEPS="'libgcc' 'glibc' 'hicolor-icon-theme' 'git'"
             OPTDEPS="'rust: build and run the apps' 'curl: fetch PDFium for apps that bundle it' 'squashfs-tools: bundle AppImages' 'github-cli: ship and publish releases'"
             # It was the rivet-cli package, which an upgrade swaps for this one. Rivet Files'

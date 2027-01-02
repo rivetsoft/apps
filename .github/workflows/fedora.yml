@@ -135,15 +135,23 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           set -eu
-          # A tag is its package's name and -vVERSION; Rivet Files' are plain vVERSION.
-          case "$TAG" in v[0-9]*) n=rivet-files ;; *) n=${TAG%-v[0-9]*} ;; esac
-          [ -d "packaging/fedora/$n" ] || { echo "$TAG has no Fedora package."; exit 0; }
+          . utilities/lib/apps.sh
+          app=$(app_of_tag "$TAG")
+          [ -n "$app" ] || { echo "$TAG isn't a release of an app with packages."; exit 0; }
+          app_select "$app"
+          n=$DIST_NAME
+          # A renamed app's first release under its new name: its folders are under the old one.
+          [ -d "packaging/fedora/$(package_name packaging/fedora)" ] || { echo "$TAG has no Fedora package."; exit 0; }
+          debian=
+          [ ! -d "packaging/debian/$(package_name packaging/debian)" ] || debian=1
           sh utilities/lib/fedora.sh spec "$n"
           git add "packaging/fedora/$n"
-          if [ -d "packaging/debian/$n" ]; then
+          if [ -n "$debian" ]; then
             sh utilities/lib/debian.sh source "$n"
             git add "packaging/debian/$n"
           fi
+          # The package under the new name takes the old one's place.
+          [ -z "$OLD_NAME" ] || git rm -rq --ignore-unmatch "packaging/fedora/$OLD_NAME" "packaging/debian/$OLD_NAME"
           if git diff --cached --quiet; then
             echo "packaging/fedora/$n and packaging/debian/$n already match $TAG."
             exit 0

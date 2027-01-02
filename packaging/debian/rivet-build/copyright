@@ -1,5 +1,5 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: rivet-cli
+Upstream-Name: rivet-build
 Source: https://github.com/rivetsoft/apps
 
 Files: *
