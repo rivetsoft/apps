@@ -1,0 +1,1 @@
+- **No false crash window.** Rivet Vice no longer says it closed unexpectedly after another program asked for its version or help and stopped reading.
