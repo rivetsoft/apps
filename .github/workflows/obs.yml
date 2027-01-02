@@ -47,7 +47,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: obs-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  # A release's run has a group of its own: when several go live at once, each one runs.
+  group: obs-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'release' && github.event.release.tag_name || 'publish' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:

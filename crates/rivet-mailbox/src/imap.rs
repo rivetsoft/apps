@@ -437,6 +437,10 @@ impl Imap {
             }
             let Some(open) = t.iter().rposition(|&c| c == b'{') else { return Ok(out) };
             let Some(n) = std::str::from_utf8(&t[open + 1..t.len() - 1]).ok().and_then(|s| s.trim_end_matches('+').parse::<usize>().ok()) else { return Ok(out) };
+            // One response holds one message's worth at most, however many literals it's in.
+            if n.saturating_add(out.len()) > net::MAX_LITERAL {
+                return Err("the server announced more than any message holds".into());
+            }
             let lit = self.conn.exact(n).map_err(|e| e.to_string())?;
             out.extend_from_slice(&lit);
             let more = self.conn.line().map_err(|e| e.to_string())?;
@@ -658,6 +662,21 @@ mod tests {
         let v = parse_values(b"BODY[HEADER.FIELDS (FROM TO)] {3}\r\nabc");
         assert_eq!(v[0], Value::Atom("BODY[HEADER.FIELDS (FROM TO)]".into()));
         assert_eq!(v[1], Value::Str(b"abc".to_vec()));
+    }
+
+    #[test]
+    fn a_server_announcing_a_huge_literal_is_turned_away() {
+        use std::io::Write;
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let _ = s.write_all(b"* OK {4000000000}\r\n");
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        });
+        let cred = Credential::Password { user: "ada".into(), pass: "pw".into() };
+        let Err(err) = Imap::connect(&Server::new("127.0.0.1", port, Security::Plain), &cred) else { panic!("connected") };
+        assert!(err.to_string().contains("more than any message"), "{err}");
     }
 
     #[test]
