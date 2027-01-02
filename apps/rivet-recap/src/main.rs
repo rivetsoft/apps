@@ -54,7 +54,13 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     let symbolic = data.join("icons/hicolor/symbolic/apps");
     let style = rivet_look::style::desktop();
     let text = include_str!("../data/rivet-recap.desktop").replace("Exec=rivet-recap", &format!("Exec=\"{}\"", exe.display()));
-    let files = [(entry.clone(), text.as_str()), (icon, gui::ICON.desktop()), (symbolic.join("rivet-recap-symbolic.svg"), trayicon::Shown::Idle.source_in(style)), (symbolic.join("rivet-recap-recording-symbolic.svg"), trayicon::Shown::Recording.source_in(style)), (symbolic.join("rivet-recap-transcribing-symbolic.svg"), trayicon::Shown::Transcribing.source_in(style))];
+    let files = [
+        (entry.clone(), text.as_str()),
+        (icon, gui::ICON.desktop()),
+        (symbolic.join("rivet-recap-symbolic.svg"), trayicon::Shown::Idle.source_in(style)),
+        (symbolic.join("rivet-recap-recording-symbolic.svg"), trayicon::Shown::Recording.source_in(style)),
+        (symbolic.join("rivet-recap-transcribing-symbolic.svg"), trayicon::Shown::Transcribing.source_in(style)),
+    ];
     for (p, body) in &files {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
@@ -191,31 +197,9 @@ fn main() -> ExitCode {
         None => {}
     }
     if screenshot.is_some() {
-        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         meeting::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
-        let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
-            let (w, h) = v.split_once('x')?;
-            Some([w.parse().ok()?, h.parse().ok()?])
-        });
-        rivet_kit::headless::run(size.unwrap_or([900.0, 620.0]), move |cc| Box::new(gui::RecapApp::new(cc, screenshot, false)));
-        return ExitCode::SUCCESS;
     }
-    let glass = rivet_kit::glass::see_through("rivet-recap");
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Recap").with_app_id("rivet-recap").with_inner_size([900.0, 620.0]).with_min_inner_size([480.0, 380.0]).with_transparent(glass);
-    if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
-        viewport = viewport.with_icon(icon);
-    }
-    let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    rivet_kit::gui_libs::require();
-    match eframe::run_native(
-        "Rivet Recap",
-        options,
-        Box::new(move |cc| {
-            let app: Box<dyn eframe::App> = Box::new(gui::RecapApp::new(cc, None, record));
-            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
-        }),
-    ) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => fail(format!("couldn't open the window: {e}")),
-    }
+    let record = record && screenshot.is_none();
+    let window = rivet_kit::app::Window { program: "rivet-recap", title: "Rivet Recap", icon: &gui::ICON, size: [900.0, 620.0], min_size: [480.0, 380.0], shot_size: None, glow: false };
+    rivet_kit::app::run(&window, screenshot, move |cc, shot| Box::new(gui::RecapApp::new(cc, shot.map(|s| s.path), record)))
 }

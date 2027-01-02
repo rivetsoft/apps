@@ -121,58 +121,29 @@ fn main() -> ExitCode {
         _ => {}
     }
     let start = app::Start::from_args(&args);
-    if screenshot.is_some() {
-        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
-        // RIVET_SHOT_SIZE=WxH for documentation pictures (1200x760 by default).
-        let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
-            let (w, h) = v.split_once('x')?;
-            Some([w.parse().ok()?, h.parse().ok()?])
-        });
-        // RIVET_MAIL_SCENE=main (the default) | compose | compose-window | compose-new | compose-suggest |
-        // compose-quote | compose-plain | compose-attach | compose-forgot | sending | reply-all | forward |
-        // bulk | bulk-filter | bulk-suggest | bulk-people | bulk-matching | bulk-progress | bulk-undo | bulk-failed |
-        // draft-restored | drafts | draft-resumed | send-failed | newsletter | attachment | search | tabs |
-        // split | split-menu | setup |
-        // setup-password | setup-google | empty | sample-NAME (a rendering sample, see sample.rs).
-        // RIVET_MAIL_SHOW=pictures,quoted shows a sample's pictures and quoted history; reply opens
-        // a reply to it.
-        // RIVET_MAIL_PREFS=PAGE opens Preferences on a page; RIVET_MAIL_PREFS_SEARCH=WORDS types
-        // them into its search.
-        // RIVET_MAIL_REMOTE=ask|known|always selects Pictures from the internet.
-        // RIVET_MAIL_REPLIES=window opens replies and forwards in a window of their own.
-        // RIVET_MAIL_FOLDERS=many gives both sample accounts many folders, duplicates of Drafts,
-        // Sent and Junk among them. Mail opens on All Inboxes in the main scene (and "combined").
-        // RIVET_MAIL_CLICK=X,Y clicks there once the window has settled (a menu on the bar);
-        // RIVET_MAIL_HOVER=X,Y holds the pointer there.
-        rivet_kit::headless::run(size.unwrap_or([1200.0, 760.0]), move |cc| Box::new(app::MailApp::new(cc, start, screenshot, None)));
-        return ExitCode::SUCCESS;
-    }
+    // RIVET_MAIL_SCENE=main (the default) | compose | compose-window | compose-new | compose-suggest |
+    // compose-quote | compose-plain | compose-attach | compose-forgot | sending | reply-all | forward |
+    // bulk | bulk-filter | bulk-suggest | bulk-people | bulk-matching | bulk-progress | bulk-undo | bulk-failed |
+    // draft-restored | drafts | draft-resumed | send-failed | newsletter | attachment | search | tabs |
+    // split | split-menu | setup |
+    // setup-password | setup-google | empty | sample-NAME (a rendering sample, see sample.rs).
+    // RIVET_MAIL_SHOW=pictures,quoted shows a sample's pictures and quoted history; reply opens
+    // a reply to it.
+    // RIVET_MAIL_PREFS=PAGE opens Preferences on a page; RIVET_MAIL_PREFS_SEARCH=WORDS types
+    // them into its search.
+    // RIVET_MAIL_REMOTE=ask|known|always selects Pictures from the internet.
+    // RIVET_MAIL_REPLIES=window opens replies and forwards in a window of their own.
+    // RIVET_MAIL_FOLDERS=many gives both sample accounts many folders, duplicates of Drafts,
+    // Sent and Junk among them. Mail opens on All Inboxes in the main scene (and "combined").
+    // RIVET_MAIL_CLICK=X,Y clicks there once the window has settled (a menu on the bar);
+    // RIVET_MAIL_HOVER=X,Y holds the pointer there.
     // One window: a later `rivet-mail mailto:…` hands its arguments to the window already open,
     // which writes the message.
-    let inbox = match rivet_xdg::instance::claim("rivet-mail", &rivet_xdg::instance::Message::from_args(args.iter().cloned())) {
-        rivet_xdg::instance::Claim::Handed => return ExitCode::SUCCESS,
-        rivet_xdg::instance::Claim::First(inbox) => Some(inbox),
-        rivet_xdg::instance::Claim::Alone => None,
+    let inbox = match screenshot.is_none().then(|| rivet_xdg::instance::claim("rivet-mail", &rivet_xdg::instance::Message::from_args(args.iter().cloned()))) {
+        Some(rivet_xdg::instance::Claim::Handed) => return ExitCode::SUCCESS,
+        Some(rivet_xdg::instance::Claim::First(inbox)) => Some(inbox),
+        Some(rivet_xdg::instance::Claim::Alone) | None => None,
     };
-    let glass = rivet_kit::glass::see_through("rivet-mail");
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Mail").with_app_id("rivet-mail").with_inner_size([1200.0, 780.0]).with_min_inner_size([760.0, 480.0]).with_transparent(glass);
-    if let Some(icon) = rivet_look::app_icon::start(&app::ICON) {
-        viewport = viewport.with_icon(icon);
-    }
-    let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    rivet_kit::gui_libs::require();
-    match eframe::run_native(
-        "Rivet Mail",
-        options,
-        Box::new(move |cc| {
-            let app: Box<dyn eframe::App> = Box::new(app::MailApp::new(cc, start, None, inbox));
-            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
-        }),
-    ) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("rivet-mail: couldn't open the window: {e}");
-            ExitCode::FAILURE
-        }
-    }
+    let window = rivet_kit::app::Window { program: "rivet-mail", title: "Rivet Mail", icon: &app::ICON, size: [1200.0, 780.0], min_size: [760.0, 480.0], shot_size: Some([1200.0, 760.0]), glow: false };
+    rivet_kit::app::run(&window, screenshot, move |cc, shot| Box::new(app::MailApp::new(cc, start, shot.map(|s| s.path), inbox)))
 }

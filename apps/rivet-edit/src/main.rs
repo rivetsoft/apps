@@ -184,46 +184,27 @@ fn main() -> ExitCode {
         start.folder = kept.iter().find_map(|l| l.strip_prefix("folder ")).map(PathBuf::from).filter(|p| p.is_dir());
         start.files = kept.iter().filter_map(|l| l.strip_prefix("file ")).map(PathBuf::from).filter(|p| p.is_file()).collect();
     }
+    let mut inbox = None;
     if screenshot.is_some() {
-        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         if start.folder.is_none() && start.files.is_empty() && std::env::var_os("RIVET_EDIT_EMPTY").is_none() {
             start.folder = sample_workspace();
         }
-        let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
-            let (w, h) = v.split_once('x')?;
-            Some([w.parse().ok()?, h.parse().ok()?])
-        });
-        rivet_kit::headless::run(size.unwrap_or([1100.0, 700.0]), move |cc| Box::new(gui::EditApp::new(cc, start, screenshot, None)));
-        return ExitCode::SUCCESS;
-    }
-    // With nothing given, the last folder.
-    // Files, or nothing, go to the Rivet Edit already open; a folder or a new window opens its own.
-    let mut inbox = None;
-    if start.folder.is_none() && !new_window {
-        match rivet_xdg::instance::claim(settings::PROGRAM, &rivet_xdg::instance::Message::from_args(&args)) {
-            rivet_xdg::instance::Claim::Handed => return ExitCode::SUCCESS,
-            rivet_xdg::instance::Claim::First(i) => inbox = Some(i),
-            rivet_xdg::instance::Claim::Alone => {}
+    } else {
+        // With nothing given, the last folder.
+        // Files, or nothing, go to the Rivet Edit already open; a folder or a new window opens its own.
+        if start.folder.is_none() && !new_window {
+            match rivet_xdg::instance::claim(settings::PROGRAM, &rivet_xdg::instance::Message::from_args(&args)) {
+                rivet_xdg::instance::Claim::Handed => return ExitCode::SUCCESS,
+                rivet_xdg::instance::Claim::First(i) => inbox = Some(i),
+                rivet_xdg::instance::Claim::Alone => {}
+            }
+        }
+        if start.folder.is_none() && start.files.is_empty() && !new_window {
+            start.folder = settings::Settings::load().recent.into_iter().find(|p| p.is_dir());
         }
     }
-    if start.folder.is_none() && start.files.is_empty() && !new_window {
-        start.folder = settings::Settings::load().recent.into_iter().find(|p| p.is_dir());
-    }
-    let glass = rivet_kit::glass::see_through("rivet-edit");
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Edit").with_app_id("rivet-edit").with_inner_size([1180.0, 760.0]).with_min_inner_size([620.0, 400.0]).with_transparent(glass);
-    if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
-        viewport = viewport.with_icon(icon);
-    }
-    let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    rivet_kit::gui_libs::require();
-    match eframe::run_native(
-        "Rivet Edit",
-        options,
-        Box::new(move |cc| {
-            let app: Box<dyn eframe::App> = Box::new(gui::EditApp::new(cc, start, None, inbox));
-            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
-        }),
-    ) {
+    let window = rivet_kit::app::Window { program: "rivet-edit", title: "Rivet Edit", icon: &gui::ICON, size: [1180.0, 760.0], min_size: [620.0, 400.0], shot_size: Some([1100.0, 700.0]), glow: false };
+    match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::EditApp::new(cc, start, shot.map(|s| s.path), inbox))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{}", t!("cli-window-failed", error = e.to_string()));

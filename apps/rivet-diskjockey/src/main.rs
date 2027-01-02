@@ -80,7 +80,7 @@ fn main() -> ExitCode {
     }
     // An image to write, or a drive to show.
     let open = args.first().map(PathBuf::from);
-    let window = rivet_kit::app::Window { program: "rivet-diskjockey", title: "Rivet Disk Jockey", icon: &ICON, size: [1100.0, 720.0], min_size: [560.0, 400.0] };
+    let window = rivet_kit::app::Window { program: "rivet-diskjockey", title: "Rivet Disk Jockey", icon: &ICON, size: [1100.0, 720.0], min_size: [560.0, 400.0], shot_size: None, glow: false };
     rivet_kit::app::run(&window, screenshot, |cc, shot| Box::new(app::App::new(cc, shot, open)))
 }
 

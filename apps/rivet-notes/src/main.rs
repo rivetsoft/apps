@@ -252,34 +252,11 @@ fn main() -> ExitCode {
         }
     }
     let mut open = args.first().map(|a| home_path(a)).or_else(|| vault_arg.as_deref().map(home_path));
-    if screenshot.is_some() {
-        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
-        if open.is_none() && std::env::var_os("RIVET_NOTES_EMPTY").is_none() {
-            open = sample_vault();
-        }
-        // RIVET_SHOT_SIZE=WxH for documentation pictures (1100x700 by default).
-        let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
-            let (w, h) = v.split_once('x')?;
-            Some([w.parse().ok()?, h.parse().ok()?])
-        });
-        rivet_kit::headless::run(size.unwrap_or([1100.0, 700.0]), move |cc| Box::new(gui::NotesApp::new(cc, open, screenshot)));
-        return ExitCode::SUCCESS;
+    if screenshot.is_some() && open.is_none() && std::env::var_os("RIVET_NOTES_EMPTY").is_none() {
+        open = sample_vault();
     }
-    let glass = rivet_kit::glass::see_through("rivet-notes");
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Notes").with_app_id("rivet-notes").with_inner_size([1100.0, 720.0]).with_min_inner_size([620.0, 400.0]).with_transparent(glass);
-    if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
-        viewport = viewport.with_icon(icon);
-    }
-    let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    rivet_kit::gui_libs::require();
-    match eframe::run_native(
-        "Rivet Notes",
-        options,
-        Box::new(move |cc| {
-            let app: Box<dyn eframe::App> = Box::new(gui::NotesApp::new(cc, open, None));
-            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
-        }),
-    ) {
+    let window = rivet_kit::app::Window { program: "rivet-notes", title: "Rivet Notes", icon: &gui::ICON, size: [1100.0, 720.0], min_size: [620.0, 400.0], shot_size: Some([1100.0, 700.0]), glow: false };
+    match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::NotesApp::new(cc, open, shot.map(|s| s.path)))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{}", t!("cli-window-failed", error = e.to_string()));

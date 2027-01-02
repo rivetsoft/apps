@@ -19,13 +19,7 @@ pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Re
 
 /// `rivet-reader --help`: each command with what it does, lined up after it.
 fn help() -> String {
-    let rows = [
-        ("rivet-reader", t!("help-open-empty")),
-        ("rivet-reader FILE", t!("help-open-file")),
-        ("rivet-reader --install-desktop-entry", t!("help-desktop-entry")),
-        ("rivet-reader -h, --help", t!("help-help")),
-        ("rivet-reader -V, --version", t!("help-version")),
-    ];
+    let rows = [("rivet-reader", t!("help-open-empty")), ("rivet-reader FILE", t!("help-open-file")), ("rivet-reader --install-desktop-entry", t!("help-desktop-entry")), ("rivet-reader -h, --help", t!("help-help")), ("rivet-reader -V, --version", t!("help-version"))];
     let (col, under) = (34, 32);
     let mut out = format!("{}\n\n{}\n", t!("help-title"), t!("help-usage"));
     for (cmd, what) in rows {
@@ -120,30 +114,11 @@ fn main() -> ExitCode {
     if screenshot.is_some() && file.is_none() {
         file = std::env::var_os("RIVET_READER_FILE").map(PathBuf::from);
     }
-    if screenshot.is_some() {
-        let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
-            let (w, h) = v.split_once('x')?;
-            Some([w.parse().ok()?, h.parse().ok()?])
-        });
-        rivet_kit::headless::run(size.unwrap_or([1100.0, 760.0]), move |cc| Box::new(gui::DocsApp::new(cc, file, screenshot)));
-        return ExitCode::SUCCESS;
+    if screenshot.is_none() {
+        rivet_xdg::crash::install(CRASH);
     }
-    rivet_xdg::crash::install(CRASH);
-    let glass = rivet_kit::glass::see_through("rivet-reader");
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Reader").with_app_id("rivet-reader").with_inner_size([1100.0, 780.0]).with_min_inner_size([560.0, 400.0]).with_transparent(glass);
-    if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
-        viewport = viewport.with_icon(icon);
-    }
-    let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    rivet_kit::gui_libs::require();
-    match eframe::run_native(
-        "Rivet Reader",
-        options,
-        Box::new(move |cc| {
-            let app: Box<dyn eframe::App> = Box::new(gui::DocsApp::new(cc, file, None));
-            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
-        }),
-    ) {
+    let window = rivet_kit::app::Window { program: "rivet-reader", title: "Rivet Reader", icon: &gui::ICON, size: [1100.0, 780.0], min_size: [560.0, 400.0], shot_size: Some([1100.0, 760.0]), glow: false };
+    match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::DocsApp::new(cc, file, shot.map(|s| s.path)))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-reader: {}", t!("error-window", error = e.to_string()));

@@ -133,31 +133,12 @@ fn main() -> ExitCode {
         i += 1;
     }
     if screenshot.is_some() {
-        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         settings::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
-        let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
-            let (w, h) = v.split_once('x')?;
-            Some([w.parse().ok()?, h.parse().ok()?])
-        });
-        rivet_kit::headless::run(size.unwrap_or([1100.0, 720.0]), move |cc| Box::new(gui::ViewApp::new(cc, start, screenshot)));
-        return ExitCode::SUCCESS;
+    } else {
+        rivet_xdg::crash::install(CRASH);
     }
-    rivet_xdg::crash::install(CRASH);
-    let glass = rivet_kit::glass::see_through("rivet-longshot");
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Long Shot").with_app_id("rivet-longshot").with_inner_size([1100.0, 720.0]).with_min_inner_size([480.0, 320.0]).with_transparent(glass);
-    if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
-        viewport = viewport.with_icon(icon);
-    }
-    let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    rivet_kit::gui_libs::require();
-    match eframe::run_native(
-        "Rivet Long Shot",
-        options,
-        Box::new(move |cc| {
-            let app: Box<dyn eframe::App> = Box::new(gui::ViewApp::new(cc, start, None));
-            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
-        }),
-    ) {
+    let window = rivet_kit::app::Window { program: "rivet-longshot", title: "Rivet Long Shot", icon: &gui::ICON, size: [1100.0, 720.0], min_size: [480.0, 320.0], shot_size: None, glow: false };
+    match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::ViewApp::new(cc, start, shot.map(|s| s.path)))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-longshot: {}", t!("error-window", error = e.to_string()));

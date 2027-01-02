@@ -117,8 +117,7 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     let data = rivet_xdg::places::data_home();
     let entry = data.join("applications/rivet-manager.desktop");
     let icon = data.join("icons/hicolor/scalable/apps/rivet-manager.svg");
-    let text = include_str!("../data/rivet-manager.desktop")
-        .replace("Exec=rivet-manager", &format!("Exec=\"{}\"", exe.display()));
+    let text = include_str!("../data/rivet-manager.desktop").replace("Exec=rivet-manager", &format!("Exec=\"{}\"", exe.display()));
     for (p, body) in [(&entry, text.as_str()), (&icon, gui::ICON.desktop())] {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
@@ -137,19 +136,13 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
         let alias = local::bin_home().join("rivet-welcome");
         let beside = local::bin_home().join(".rivet-welcome.rivet-manager-new");
         let _ = std::fs::remove_file(&beside);
-        std::os::unix::fs::symlink(name, &beside)
-            .and_then(|()| std::fs::rename(&beside, &alias))
-            .map_err(|e| t!("error-make", path = alias.display().to_string(), error = e.to_string()))?;
+        std::os::unix::fs::symlink(name, &beside).and_then(|()| std::fs::rename(&beside, &alias)).map_err(|e| t!("error-make", path = alias.display().to_string(), error = e.to_string()))?;
     }
     // The tray starts this copy at sign-in from now on.
     if settings::Settings::load().tray {
         settings::set_autostart(true)?;
     }
-    let _ = std::process::Command::new("update-desktop-database")
-        .arg(data.join("applications"))
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
+    let _ = std::process::Command::new("update-desktop-database").arg(data.join("applications")).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
     Ok(entry)
 }
 
@@ -181,11 +174,7 @@ fn cli_list() -> ExitCode {
     for r in rows(&list, settings::Settings::load().channel) {
         let have = match &r.installed {
             Some(i) => {
-                let v = i
-                    .version
-                    .as_ref()
-                    .map(|v| v.to_string())
-                    .unwrap_or_else(|| "?".into());
+                let v = i.version.as_ref().map(|v| v.to_string()).unwrap_or_else(|| "?".into());
                 if i.ours {
                     v
                 } else if i.running != local::Running::No {
@@ -196,11 +185,7 @@ fn cli_list() -> ExitCode {
             }
             None => "-".into(),
         };
-        let out = r
-            .latest
-            .as_ref()
-            .map(|(_, v)| v.to_string())
-            .unwrap_or_else(|| if crate::catalog::builds_here() { t!("cli-not-released") } else { t!("cli-no-download") }.into());
+        let out = r.latest.as_ref().map(|(_, v)| v.to_string()).unwrap_or_else(|| if crate::catalog::builds_here() { t!("cli-not-released") } else { t!("cli-no-download") }.into());
         let needs = r.needs_client().map(|n| format!("  {n}")).unwrap_or_default();
         let mark = if !needs.is_empty() {
             needs
@@ -237,11 +222,7 @@ fn cli_check() -> ExitCode {
     }
     for r in ups {
         if let (Some(i), Some((_, v))) = (&r.installed, r.update()) {
-            let have = i
-                .version
-                .as_ref()
-                .map(|v| v.label())
-                .unwrap_or_else(|| "?".into());
+            let have = i.version.as_ref().map(|v| v.label()).unwrap_or_else(|| "?".into());
             println!("{}: {have} → {}", r.entry.title, v.label());
         }
     }
@@ -302,9 +283,7 @@ fn cli_install(names: &[String]) -> ExitCode {
             failed = true;
             continue;
         };
-        if r.install_copy().is_none()
-            && r.installed.as_ref().and_then(|i| i.version.as_ref()) == Some(v)
-        {
+        if r.install_copy().is_none() && r.installed.as_ref().and_then(|i| i.version.as_ref()) == Some(v) {
             println!("{}", t!("cli-already-installed", app = r.entry.title.as_str(), version = v.label()));
             if let Err(e) = install::list_on_login(&r.entry, &|_| {}) {
                 eprintln!("{e}");
@@ -321,9 +300,7 @@ fn cli_install(names: &[String]) -> ExitCode {
                 println!("{}", s.label());
             }
         };
-        match rivet_install::build::or_download(&r.entry, rel, saw, &show, &cancel)
-            .and_then(|v| install::list_on_login(&r.entry, &|_| {}).map(|()| v))
-        {
+        match rivet_install::build::or_download(&r.entry, rel, saw, &show, &cancel).and_then(|v| install::list_on_login(&r.entry, &|_| {}).map(|()| v)) {
             Ok(v) => println!("{}", t!("cli-installed", app = r.entry.title.as_str(), version = v.label())),
             Err(e) => {
                 eprintln!("{}: {e}", r.entry.title);
@@ -331,11 +308,7 @@ fn cli_install(names: &[String]) -> ExitCode {
             }
         }
     }
-    if failed {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    }
+    if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
 
 fn cli_remove(names: &[String]) -> ExitCode {
@@ -346,11 +319,7 @@ fn cli_remove(names: &[String]) -> ExitCode {
     let mut failed = false;
     for n in names {
         let n = n.to_lowercase();
-        let Some(e) =
-            catalog::with_discovered(&releases::load_cached().map(|(l, _)| l).unwrap_or_default())
-                .into_iter()
-                .find(|e| e.named(&n))
-        else {
+        let Some(e) = catalog::with_discovered(&releases::load_cached().map(|(l, _)| l).unwrap_or_default()).into_iter().find(|e| e.named(&n)) else {
             eprintln!("{}", t!("cli-no-app", name = n));
             failed = true;
             continue;
@@ -368,11 +337,7 @@ fn cli_remove(names: &[String]) -> ExitCode {
             }
         }
     }
-    if failed {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    }
+    if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
 
 pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Manager", id: "manager", state: "rivet-manager", version: env!("CARGO_PKG_VERSION"), repo: env!("CARGO_PKG_REPOSITORY") };
@@ -380,11 +345,7 @@ pub const CRASH: rivet_xdg::crash::App = rivet_xdg::crash::App { name: "Rivet Ma
 fn main() -> ExitCode {
     rivet_kit::mem::alloc::setup();
     rivet_i18n::register(&I18N);
-    rivet_install::set_host(rivet_install::Host {
-        title: "Rivet Manager",
-        version: env!("CARGO_PKG_VERSION"),
-        app: "manager",
-    });
+    rivet_install::set_host(rivet_install::Host { title: "Rivet Manager", version: env!("CARGO_PKG_VERSION"), app: "manager" });
     rivet_xdg::crash::install(CRASH);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let mut screenshot = None;
@@ -460,33 +421,22 @@ fn main() -> ExitCode {
         None => {}
     }
     let raise = Arc::new(AtomicBool::new(false));
-    if screenshot.is_some() {
-        let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
-            let (w, h) = v.split_once('x')?;
-            Some([w.parse().ok()?, h.parse().ok()?])
-        });
-        rivet_kit::headless::run(size.unwrap_or([1000.0, 720.0]), move |cc| {
-            Box::new(gui::ManagerApp::new(cc, screenshot, raise, goto))
-        });
-        return ExitCode::SUCCESS;
-    }
     // One window: a second start brings the first forward instead.
     let ctx_slot: Arc<std::sync::Mutex<Option<eframe::egui::Context>>> = Arc::default();
-    let _bus = zbus::blocking::connection::Builder::session()
-        .and_then(|b| b.serve_at(WINDOW_PATH, Raise(raise.clone(), ctx_slot.clone(), goto.clone())))
-        .and_then(|b| b.build())
-        .ok()
-        .and_then(|conn| {
-            use zbus::fdo::{RequestNameFlags, RequestNameReply};
-            match conn.request_name_with_flags(WINDOW_NAME, RequestNameFlags::DoNotQueue.into()) {
-                Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner) => {
-                    Some(Ok(conn))
+    let _bus = screenshot
+        .is_none()
+        .then(|| {
+            zbus::blocking::connection::Builder::session().and_then(|b| b.serve_at(WINDOW_PATH, Raise(raise.clone(), ctx_slot.clone(), goto.clone()))).and_then(|b| b.build()).ok().and_then(|conn| {
+                use zbus::fdo::{RequestNameFlags, RequestNameReply};
+                match conn.request_name_with_flags(WINDOW_NAME, RequestNameFlags::DoNotQueue.into()) {
+                    Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner) => Some(Ok(conn)),
+                    // zbus answers a name someone else holds with NameTaken, not Exists.
+                    Ok(_) | Err(zbus::Error::NameTaken) => Some(Err(conn)),
+                    Err(_) => None,
                 }
-                // zbus answers a name someone else holds with NameTaken, not Exists.
-                Ok(_) | Err(zbus::Error::NameTaken) => Some(Err(conn)),
-                Err(_) => None,
-            }
-        });
+            })
+        })
+        .flatten();
     if let Some(Err(conn)) = &_bus {
         let _ = match goto.load(Ordering::Relaxed) {
             0 => conn.call_method(Some(WINDOW_NAME), WINDOW_PATH, Some("io.github.ulinaaron.RivetManager1"), "Show", &()),
@@ -495,33 +445,14 @@ fn main() -> ExitCode {
         println!("{}", t!("cli-already-open"));
         return ExitCode::SUCCESS;
     }
-    let glass = rivet_kit::glass::see_through("rivet-manager");
-    let mut viewport = eframe::egui::ViewportBuilder::default()
-        .with_title("Rivet Manager")
-        .with_app_id("rivet-manager")
-        .with_inner_size([1000.0, 720.0])
-        .with_min_inner_size([520.0, 380.0])
-        .with_transparent(glass);
-    if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
-        viewport = viewport.with_icon(icon);
-    }
-    let options = eframe::NativeOptions {
-        viewport,
-        persist_window: false,
-        ..Default::default()
-    };
-    rivet_kit::gui_libs::require();
-    match eframe::run_native(
-        "Rivet Manager",
-        options,
-        Box::new(move |cc| {
-            if let Ok(mut c) = ctx_slot.lock() {
-                *c = Some(cc.egui_ctx.clone());
-            }
-            let app: Box<dyn eframe::App> = Box::new(gui::ManagerApp::new(cc, None, raise, goto));
-            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
-        }),
-    ) {
+    let window = rivet_kit::app::Window { program: "rivet-manager", title: "Rivet Manager", icon: &gui::ICON, size: [1000.0, 720.0], min_size: [520.0, 380.0], shot_size: None, glow: false };
+    let open = rivet_kit::app::open(&window, screenshot, move |cc, shot| {
+        if let Ok(mut c) = ctx_slot.lock() {
+            *c = Some(cc.egui_ctx.clone());
+        }
+        Box::new(gui::ManagerApp::new(cc, shot.map(|s| s.path), raise, goto))
+    });
+    match open {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{}", t!("cli-window-failed", error = e.to_string()));
