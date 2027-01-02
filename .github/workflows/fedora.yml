@@ -152,11 +152,12 @@ jobs:
           fi
           # The package under the new name takes the old one's place.
           [ -z "$OLD_NAME" ] || git rm -rq --ignore-unmatch "packaging/fedora/$OLD_NAME" "packaging/debian/$OLD_NAME"
+          # Even when main has them already: a run started again still has to ask COPR for the build.
+          echo "CHANGED=$n" >> "$GITHUB_ENV"
           if git diff --cached --quiet; then
             echo "packaging/fedora/$n and packaging/debian/$n already match $TAG."
             exit 0
           fi
-          echo "CHANGED=$n" >> "$GITHUB_ENV"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -q -m "packaging: $n from $TAG"
