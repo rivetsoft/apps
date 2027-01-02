@@ -23,11 +23,11 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Cell, Clear, Gauge, Paragraph, Row as TableRow, Table, TableState, Wrap};
 use ratatui::{DefaultTerminal, Frame};
+use rivet_install::apps::{self, Done, World};
 use rivet_install::channel::{self, Channel};
 use rivet_install::install::Stage;
 use rivet_install::state::Row;
 
-use crate::apps::{self, Done, World};
 use rivet_install::build;
 
 enum Msg {

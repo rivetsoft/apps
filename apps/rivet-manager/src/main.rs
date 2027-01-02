@@ -3,6 +3,7 @@
 
 mod gui;
 mod keys;
+mod mcp;
 mod settings;
 mod tray;
 
@@ -29,6 +30,7 @@ fn help() -> String {
         ("rivet-manager update", t!("help-update")),
         ("rivet-manager remove APP...", t!("help-remove")),
         ("rivet-manager remove-welcome", t!("help-remove-welcome")),
+        ("rivet-manager mcp", t!("help-mcp")),
         ("rivet-manager --install-desktop-entry", t!("help-desktop-entry")),
         ("rivet-manager -h, --help", t!("help-help")),
         ("rivet-manager -V, --version", t!("help-version")),
@@ -146,17 +148,14 @@ fn install_desktop_entry() -> Result<PathBuf, String> {
     Ok(entry)
 }
 
-/// What Rivet Manager lists: the apps, with Rivet Shell and Softcore only where it installed
-/// them itself, to update or remove. The desktop comes from its packages, Rivet Mixtape or rivet-tui.
+/// What Rivet Manager lists ([rivet_install::apps::manager_lists]).
 fn rows(list: &[releases::Release], channel: settings::Channel) -> Vec<state::Row> {
     let mut rows = state::rows(list, channel);
     rows.retain(listed);
     rows
 }
 
-fn listed(r: &state::Row) -> bool {
-    !matches!(r.entry.kind, catalog::Kind::Shell | catalog::Kind::Compositor) || r.installed.as_ref().is_some_and(|i| i.ours)
-}
+use rivet_install::apps::manager_lists as listed;
 
 /// The list, from GitHub (or the last one, when GitHub can't be reached).
 fn releases_now() -> Vec<releases::Release> {
@@ -384,6 +383,11 @@ fn main() -> ExitCode {
         // The window on its System view; --system-update also starts the update.
         Some("--system") => goto.store(1, Ordering::Relaxed),
         Some("--system-update") => goto.store(2, Ordering::Relaxed),
+        Some("mcp") => {
+            rivet_xdg::settings::hold();
+            mcp::app().serve();
+            return ExitCode::SUCCESS;
+        }
         Some("check") => return cli_check(),
         Some("list") => return cli_list(),
         Some("install") => {
@@ -444,6 +448,9 @@ fn main() -> ExitCode {
         };
         println!("{}", t!("cli-already-open"));
         return ExitCode::SUCCESS;
+    }
+    if screenshot.is_none() {
+        rivet_tools::announce("manager", "rivet-manager", "Rivet Manager", env!("CARGO_PKG_VERSION"), &rivet_install::tools::manager_tools());
     }
     let window = rivet_kit::app::Window { program: "rivet-manager", title: "Rivet Manager", icon: &gui::ICON, size: [1000.0, 720.0], min_size: [520.0, 380.0], shot_size: None, glow: false };
     let open = rivet_kit::app::open(&window, screenshot, move |cc, shot| {

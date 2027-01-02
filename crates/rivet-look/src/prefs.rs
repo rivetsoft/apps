@@ -636,7 +636,7 @@ pub fn about(ui: &mut egui::Ui, icon: Option<&egui::TextureHandle>, name: &str, 
 /// The AI Tools page every app with tools shows (docs/app-tools.md): whether AI tools may use
 /// the app, whether a change waits for the person's OK, and each tool with what it does, whether
 /// it reads or changes, and its own switch. `id` is the front of the tools' names (`notes`, empty
-/// for rivet-tui's own). True when a switch changed, for the app to save its settings.
+/// for Rivet Manager's, whose switches are kept under the names rivet-tui lists). True when a switch changed, for the app to save its settings.
 pub fn tools(ui: &mut egui::Ui, app: &str, id: &str, tools: &[rivet_tools::Tool], s: &mut rivet_tools::Switches) -> bool {
     use rivet_tools::Effect;
     let before = s.clone();
@@ -674,10 +674,7 @@ pub fn tools(ui: &mut egui::Ui, app: &str, id: &str, tools: &[rivet_tools::Tool]
             ui.label(egui::RichText::new(t!("tools-off-hint", app = app)).small().color(weak));
         }
     });
-    // An app's own tool server; rivet-tui's own tools (no id) are set up from rivet-tui.
-    if !id.is_empty() {
-        card(ui, t!("tools-connect"), |ui| tools_setup(ui, s.on));
-    }
+    card(ui, t!("tools-connect"), |ui| tools_setup(ui, s.on));
     *s != before
 }
 

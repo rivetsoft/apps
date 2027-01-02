@@ -1,8 +1,8 @@
-//! `rivet-tui doctor`: the doctor's report (rivet-install's `doctor`, which Rivet Manager's Doctor
-//! page shows too) as text for the terminal or as JSON. It changes nothing.
+//! The doctor's report ([crate::doctor], which Rivet Manager's Doctor page shows) as text or as
+//! JSON, for `rivet-tui doctor` and the `doctor` tool. It changes nothing.
 
-use rivet_install::doctor::{self, Action, Fix, Level, Report};
-use rivet_install::state::Row;
+use crate::doctor::{self, Action, Fix, Level, Report};
+use crate::state::Row;
 use serde_json::{Value, json};
 
 /// The installed apps among the rows, checked.
@@ -18,10 +18,12 @@ pub fn failed(r: &Report) -> bool {
 
 /// What to do, for the terminal: the command, or a sentence.
 fn fix_text(fix: &Fix) -> Option<String> {
+    let in_manager = crate::host().app == "manager";
     Some(match fix {
         Fix::None => return None,
         Fix::Command { command, .. } => command.clone(),
         Fix::Say(s) => s.clone(),
+        Fix::Action(Action::Reinstall(_) | Action::LoginScreen(_) | Action::LoginProgram(_)) if in_manager => "Rivet Manager's Doctor page has a button that fixes it.".into(),
         Fix::Action(Action::Reinstall(id)) => format!("Install it again to bring it back: rivet-tui remove {id}, then rivet-tui install {id} --held."),
         Fix::Action(Action::LoginScreen(id)) => {
             format!("rivet-tui install {id} puts it back; it asks for your password.")

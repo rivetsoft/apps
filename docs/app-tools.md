@@ -77,7 +77,7 @@ A tool's full name is `app_verb_object`: the app's id, then the tool's own name 
 
 The names Rivets saw through computer-mcp were already full names, so nothing changed for them. The visible change is for anyone who pointed an AI program straight at `rivet-notes mcp` (or another app). Each app's changelog lists the renames.
 
-rivet-tui's own tools are the controller's, so they have no prefix (`list_apps`, `install_app`).
+rivet-tui's own tools are the controller's, so they have no prefix (`list_apps`, `install_app`). Rivet Manager serves the same ones as an app does, named `manager_list_apps`, `manager_install_app` and so on.
 
 ### Reads, changes and the person's OK
 
@@ -109,7 +109,7 @@ rivet-tui's own tools that change the computer (install, update, pin, remove, an
 - **Access**: Let AI tools use *App* (the main switch), and Ask first.
 - **Tools**: one row per tool, showing its title, the first sentence of its description, a tag (Reads, Asks first or Changes, Always asks), and its own switch. A tool that destroys something can still be turned off, but it can never skip the ask.
 
-The page sits before Keyboard in Notes, Files, Calendar, Edit, Bookmarks and Mail. Rivet Manager's Settings shows it for rivet-tui's own tools, which are declared in `rivet_install::tools` so that Manager and rivet-tui list them from one place.
+The page sits before Keyboard in Notes, Files, Calendar, Edit, Bookmarks and Mail. Rivet Manager's Settings shows it for its own tools, which are rivet-tui's too: both are declared and run in `rivet_install::tools`. Manager's take no `confirm`, because its server asks the person as every app's does. One switch turns a tool off in both, kept in Manager's settings under the name rivet-tui lists (`remove_app`).
 
 The switches live in the app's own settings file through `rivet_xdg::settings`:
 
@@ -150,7 +150,7 @@ docs/app-actions.md proposed a D-Bus interface for the same layer. Building on t
 
 ### rivet-tui as the controller
 
-`rivet-tui mcp` lists its own tools and then every installed app's tools: each app in `known::APPS` whose program is on the PATH, listed through the app's own server and filtered by its switches.
+`rivet-tui mcp` lists its own tools and then every installed app's tools: each app in `known::APPS` whose program is on the PATH (but Rivet Manager, whose tools are rivet-tui's own), listed through the app's own server and filtered by its switches.
 
 A call to an app's tool goes through the same steps every time:
 

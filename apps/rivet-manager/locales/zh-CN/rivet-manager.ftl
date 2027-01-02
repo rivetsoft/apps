@@ -225,7 +225,7 @@ page-updates-about = 获取哪些版本，以及 Manager 何时检查
 page-appearance-about = Rivet Manager 的外观
 page-apps-about = 安装的应用存放在哪里
 page-accounts-about = Rivetsoft 应用都能使用的账户
-page-tools-about = AI 助手可以对 Rivetsoft 应用做什么
+page-tools-about = AI 助手可以使用什么，以及何时询问
 page-keyboard-about = 按键及其功能
 
 ## Settings: Updates.
@@ -328,6 +328,7 @@ help-list = 所有应用，以及已安装和已发布的版本
 help-install = 按名称安装或更新应用（files、notes、edit 等）
 help-update = 安装所有更新
 help-remove = 卸载由它安装的应用（设置和文件会保留）
+help-mcp = 通过标准输入输出向 AI 助手提供工具
 help-remove-welcome = 卸载改名前遗留的 Rivet Welcome
 help-desktop-entry = 将 Rivet Manager 添加到应用启动器（仅当前用户）
 help-help = 显示此帮助
@@ -379,30 +380,30 @@ error-write = 无法写入 { $path }：{ $error }
 error-remove = 无法删除 { $path }：{ $error }
 error-make = 无法创建 { $path }：{ $error }
 
-## The AI Tools page: what AI assistants can do through rivet-tui, one row per tool.
+## The AI Tools page: what AI assistants can do, one row per tool.
 
 tool-list_apps = 列出 Rivetsoft 应用
-tool-list_apps-about = 所有 Rivetsoft 应用，包括已安装的内容、各通道（stable、alpha、edge）提供的版本，以及哪些有更新。
-tool-app_status = 单个应用的状态
-tool-app_status-about = 一个 Rivetsoft 应用：已安装的内容和位置、其通道、各通道提供的版本，以及是否有更新。
+tool-list_apps-about = 查看 Rivetsoft 应用的安装情况、各渠道（stable、alpha、edge）提供的版本，以及哪些有更新。
+tool-app_status = 查看单个应用的详情
+tool-app_status-about = 查看某个 Rivetsoft 应用的安装内容和位置、所用渠道、各渠道提供的版本，以及是否有更新。
 tool-install_app = 安装应用
-tool-install_app-about = 从发布版本安装 Rivetsoft 应用；如已安装，则更新它。
+tool-install_app-about = 从发布版本安装 Rivetsoft 应用；如果已经安装，则更新它。
 tool-update_apps = 安装更新
-tool-update_apps-about = 安装一个 Rivetsoft 应用的更新；省略 app 时安装所有应用的更新。
+tool-update_apps-about = 安装某个 Rivetsoft 应用的更新，或一次安装所有应用的更新。
 tool-pin_app = 将应用保持在某个版本
-tool-pin_app-about = 将 Rivetsoft 应用保持在当前版本或 version 指定的版本（如非此处安装的版本则先安装），使更新不再改动它；使用 unpin: true 可让它重新更新。
+tool-pin_app-about = 将 Rivetsoft 应用保持在某个版本，使其不被更新，或让它恢复更新。
 tool-remove_app = 卸载应用
-tool-remove_app-about = 卸载这台电脑当前用户安装的 Rivetsoft 应用：其程序、启动器条目和图标。
-tool-doctor = 检查这台电脑
-tool-doctor-about = 对每个已安装的 Rivetsoft 应用，列出它在此缺少的程序和库（如 Rivet Cinema 的 libmpv）及各自的作用，以及 PATH、登录界面、文件选择器和托盘的情况，并附上适用于此系统的安装命令或处理方法。
+tool-remove_app-about = 卸载用户安装的 Rivetsoft 应用，包括其启动器条目和图标。设置和文档会保留。
+tool-doctor = 检查已安装的应用缺少什么
+tool-doctor-about = 查看已安装的应用缺少哪些程序和库、各自的作用以及安装方法。
 tool-list_plugins = 列出插件
-tool-list_plugins-about = Rivet Notes、Rivet Edit 和 Rivet Files 的插件：已安装或随应用提供的插件，以及插件列表中的插件，包括各自支持的应用、版本、是否开启以及是否有更新。
+tool-list_plugins-about = 查看 Rivet Notes、Rivet Edit 和 Rivet Files 的插件，包括已安装的和插件列表中的。
 tool-install_plugin = 安装插件
-tool-install_plugin-about = 从插件列表安装插件；如已安装则更新。开启前保持关闭。
+tool-install_plugin-about = 从插件列表安装插件；如果已经安装，则更新它。新插件在开启前保持关闭。
 tool-turn_plugin = 开启或关闭插件
 tool-turn_plugin-about = 在已安装插件支持的所有应用中开启或关闭它。
 tool-remove_plugin = 移除插件
-tool-remove_plugin-about = 移除此人安装的插件。其设置会保留。
+tool-remove_plugin-about = 移除用户安装的插件。其设置会保留。
 
 ## Keyboard page groups of Rivet Manager's own.
 

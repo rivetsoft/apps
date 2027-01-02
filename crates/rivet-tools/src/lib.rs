@@ -39,7 +39,13 @@ impl Family for Rivet {
     const ALSO_ASKED: Option<&'static str> = Some(ASKED);
 
     fn switches(program: &str) -> Switches {
-        Switches::from_file(&rivet_xdg::settings::Settings::load(program))
+        let mut s = Switches::from_file(&rivet_xdg::settings::Settings::load(program));
+        // Rivet Manager's tools are rivet-tui's own too, and are switched off under the names
+        // rivet-tui lists (`remove_app`), so one switch turns a tool off in both.
+        if program == "rivet-manager" {
+            s.off = s.off.iter().map(|n| full_name("manager", n)).collect();
+        }
+        s
     }
 
     fn known() -> Vec<(&'static str, &'static str, &'static str)> {

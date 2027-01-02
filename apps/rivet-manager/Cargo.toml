@@ -18,6 +18,7 @@ rivet-app = { path = "../../crates/rivet-app" }
 rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
 rivet-look = { path = "../../crates/rivet-look" }
 rivet-menu = { path = "../../crates/rivet-menu" }
+# Its tools for AI assistants (`rivet-manager mcp`) and the AI Tools page: docs/app-tools.md.
 rivet-tools = { path = "../../crates/rivet-tools" }
 rivet-xdg = { path = "../../crates/rivet-xdg", features = ["portal"] }
 # Its words in the person's language (locales/).
@@ -31,6 +32,9 @@ eframe = { version = "0.37.0", default-features = false, features = ["accesskit"
 # The tray icon (StatusNotifierItem and its dbusmenu) and notifications.
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
 
+[dev-dependencies]
+serde_json = "1.0.154"
+
 # What the rivet-build command knows about this app (docs/cli.md).
 [package.metadata.rivet]
 id = "manager"
@@ -40,6 +44,7 @@ icon = "rivet-manager"
 desktop = "rivet-manager.desktop"
 launcher = true
 kind = "gui"
+tools = true
 role = "manager"
 aliases = ["rivet-manager", "welcome", "rivet-welcome"]
 system-deps = ["xkbcommon"]

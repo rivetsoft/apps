@@ -303,7 +303,7 @@ page-updates-about = Which versions you get, and when Manager looks for them
 page-appearance-about = How Rivet Manager looks
 page-apps-about = Where the apps you install are kept
 page-accounts-about = Accounts Rivetsoft's apps can use
-page-tools-about = What AI assistants can do with Rivetsoft's apps
+page-tools-about = What AI assistants can use, and when they ask
 page-keyboard-about = Keys and what they do
 
 ## Settings: Updates.
@@ -426,6 +426,7 @@ help-list = Every app, with what's installed and what's released
 help-install = Install or update apps by name (files, notes, edit, …)
 help-update = Install every update
 help-remove = Remove apps it installed (their settings and files stay)
+help-mcp = Serve its tools to AI assistants, on standard input and output
 help-remove-welcome = Remove a Rivet Welcome still here from before the rename
 help-desktop-entry = Add Rivet Manager to the app launcher (for this user)
 help-help = This help
@@ -488,26 +489,26 @@ error-write = couldn't write { $path }: { $error }
 error-remove = couldn't remove { $path }: { $error }
 error-make = couldn't make { $path }: { $error }
 
-## The AI Tools page: what AI assistants can do through rivet-tui, one row per tool.
+## The AI Tools page: what AI assistants can do, one row per tool.
 
 tool-list_apps = List Rivetsoft's apps
-tool-list_apps-about = Each of Rivetsoft's apps, with what is installed and the version each channel (stable, alpha, edge) offers, and which have updates.
-tool-app_status = One app's status
-tool-app_status-about = One Rivetsoft app: what is installed and where, its channel, what each channel offers and whether there is an update.
+tool-list_apps-about = See Rivetsoft's apps, with what is installed, the version each channel (stable, alpha, edge) offers and which have updates.
+tool-app_status = See one app's details
+tool-app_status-about = For one Rivetsoft app, see what is installed and where, its channel, what each channel offers and whether there is an update.
 tool-install_app = Install an app
-tool-install_app-about = Install a Rivetsoft app from its release, or update it if it is installed.
+tool-install_app-about = Install a Rivetsoft app from its release, or update it if it is already installed.
 tool-update_apps = Install updates
-tool-update_apps-about = Install the updates of one Rivetsoft app, or of every app when app is left out.
+tool-update_apps-about = Install the updates for one Rivetsoft app, or for all of them at once.
 tool-pin_app = Keep an app at a version
-tool-pin_app-about = Keep a Rivetsoft app at the version it has, or at version (installed first when it isn't the one here), so updates leave it alone; with unpin: true, let it update again.
+tool-pin_app-about = Keep a Rivetsoft app at one version so updates leave it alone, or let it update again.
 tool-remove_app = Remove an app
-tool-remove_app-about = Remove a Rivetsoft app this computer's user installed: its program, launcher entry and icons.
-tool-doctor = Check this computer
-tool-doctor-about = For each installed Rivetsoft app, the programs and libraries it does without here (such as libmpv for Rivet Cinema) and what each adds, plus PATH, the login screen, the file picker and the tray, each with the install command for this system or what to do.
+tool-remove_app-about = Remove a Rivetsoft app the person installed, with its launcher entry and icons. Its settings and documents stay.
+tool-doctor = Check what installed apps are missing
+tool-doctor-about = See which programs and libraries the installed apps are missing, what each one adds and how to install it.
 tool-list_plugins = List plugins
-tool-list_plugins-about = The plugins for Rivet Notes, Rivet Edit and Rivet Files: the ones installed or that come with an app, and the ones in the plugin list, with the apps each adds to, its version, whether it is on and whether there is an update.
+tool-list_plugins-about = See the plugins for Rivet Notes, Rivet Edit and Rivet Files, installed or in the plugin list.
 tool-install_plugin = Install a plugin
-tool-install_plugin-about = Install a plugin from the plugin list, or update it if it is installed. It stays off until turned on.
+tool-install_plugin-about = Install a plugin from the plugin list, or update it if it is already installed. A new plugin stays off until it is turned on.
 tool-turn_plugin = Turn a plugin on or off
 tool-turn_plugin-about = Turn an installed plugin on or off, in every app it adds to.
 tool-remove_plugin = Remove a plugin

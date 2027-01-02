@@ -1634,7 +1634,7 @@ impl ManagerApp {
                     self.accounts.show(ui, &|ui, title, body| prefs::card(ui, title, |ui| body(ui)), true);
                 }
                 SettingsPage::Tools => {
-                    prefs::tools(ui, "Rivet Manager", "", &rivet_install::tools::tools(), &mut self.s.ai);
+                    prefs::tools(ui, "Rivet Manager", "", &rivet_install::tools::manager_tools(), &mut self.s.ai);
                 }
                 SettingsPage::Keyboard => {
                     rivet_look::keys::page(ui, "manager-keys", &mut self.s.keys, crate::keys::FIXED);

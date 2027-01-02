@@ -11,6 +11,7 @@ use std::path::Path;
 use rivet_ext::state::{self, State};
 use rivet_ext::store::{self, Listing, Revocation, Store};
 use rivet_ext::{Manifest, places};
+use serde_json::{Value, json};
 
 use crate::catalog;
 
@@ -152,6 +153,83 @@ pub fn set_on(id: &str, on: bool) -> Result<(), String> {
 /// Is this plugin turned on?
 pub fn is_on(id: &str) -> bool {
     State::load(&state::path()).is_on(id)
+}
+
+/// One plugin as JSON (`plugin list --json`, the `list_plugins` tool).
+pub fn row_json(p: &Plugin) -> Value {
+    json!({
+        "id": p.id,
+        "name": p.name,
+        "description": p.description,
+        "author": p.author,
+        "apps": p.apps,
+        "installed": p.installed.as_ref().map(|m| m.version.clone()),
+        "available": p.listing.as_ref().map(|l| l.version.clone()),
+        "update": p.update(),
+        "on": p.on,
+        "came_with_an_app": p.came_with,
+        "removable": p.removable,
+        "revoked": p.revoked,
+        "needs": p.needs,
+    })
+}
+
+/// One plugin as a line of text.
+pub fn row_line(p: &Plugin) -> String {
+    let have = match (&p.installed, p.update(), p.came_with) {
+        (Some(m), Some(v), _) => format!("{} installed, update to {v}", m.version),
+        (Some(_), None, true) => "comes with the app".to_string(),
+        (Some(m), None, false) => format!("{} installed", m.version),
+        (None, _, _) => format!("{} in the list", p.listing.as_ref().map(|l| l.version.as_str()).unwrap_or("")),
+    };
+    let state = match (&p.revoked, &p.needs, p.installed.is_some(), p.on) {
+        (Some(why), _, _, _) => format!(", turned off by the plugin list: {why}"),
+        (None, Some(n), true, _) => format!(", needs {n}"),
+        (None, None, true, true) => ", on".to_string(),
+        (None, None, true, false) => ", off".to_string(),
+        _ => String::new(),
+    };
+    format!("{:<14} {:<18} {:<16} {have}{state}", p.id, p.name, p.apps.join(","))
+}
+
+/// What an assistant's call would do to this plugin, said for the person, or why it can't.
+pub fn plan(tool: &str, p: &Plugin, on: Option<bool>) -> Result<String, String> {
+    match tool {
+        "install_plugin" if p.came_with => Err(format!("{} comes with an app, which updates it.", p.name)),
+        "install_plugin" => match (&p.installed, &p.listing, p.update()) {
+            (_, None, _) => Err(format!("{} isn't in the plugin list, so there's nothing to install.", p.name)),
+            (Some(m), Some(_), Some(v)) => Ok(format!("update {} from {} to {v}", p.name, m.version)),
+            (Some(_), Some(_), None) => Err(format!("{} is installed and up to date.", p.name)),
+            (None, Some(l), _) => Ok(format!("install {} {} by {} for {}, off until it's turned on", p.name, l.version, p.author, p.apps.join(", "))),
+        },
+        "remove_plugin" if p.came_with => Err(format!("{} comes with an app; turn it off with turn_plugin instead.", p.name)),
+        "remove_plugin" if !p.removable => Err(format!("{} isn't one the person installed, so it stays.", p.name)),
+        "remove_plugin" => Ok(format!("remove {}; its settings stay", p.name)),
+        _ if p.installed.is_none() => Err(format!("{} isn't installed; install_plugin installs it.", p.name)),
+        _ if on == Some(true) && p.revoked.is_some() => Err(format!("{} was turned off by the plugin list: {}", p.name, p.revoked.as_deref().unwrap_or(""))),
+        _ if on == Some(p.on) => Err(format!("{} is already {}.", p.name, if p.on { "on" } else { "off" })),
+        _ if on == Some(true) => Ok(format!("turn {} on in {}, where it runs as the person", p.name, p.apps.join(", "))),
+        _ => Ok(format!("turn {} off", p.name)),
+    }
+}
+
+/// Does what [plan] said.
+pub fn act(tool: &str, p: &Plugin, on: Option<bool>) -> Result<String, String> {
+    match tool {
+        "install_plugin" => {
+            let l = p.listing.as_ref().ok_or_else(|| format!("{} isn't in the plugin list.", p.name))?;
+            let was = p.installed.as_ref().map(|m| m.version.clone());
+            install(l).map(|m| match was {
+                Some(v) => format!("Updated {} from {v} to {}.", m.name, m.version),
+                None => format!("Installed {} {}. {}", m.name, m.version, if is_on(&m.id) { "It's on, as it was before it was removed." } else { "It's off until it's turned on." }),
+            })
+        }
+        "remove_plugin" => remove(&p.id).map(|()| format!("Removed {}.", p.name)),
+        _ => {
+            let on = on.unwrap_or(false);
+            set_on(&p.id, on).map(|()| format!("{} is {}.", p.name, if on { "on" } else { "off" }))
+        }
+    }
 }
 
 /// Sample plugins, for screenshots.

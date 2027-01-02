@@ -3,8 +3,6 @@
 //! `rivet-tui mcp` lets an AI assistant do the same through the Model Context Protocol. It runs
 //! on rivet-install, Rivet Manager's engine, so both read and change the same things.
 
-mod apps;
-mod doctor;
 mod mcp;
 mod plugins;
 mod system;
@@ -12,11 +10,11 @@ mod tui;
 
 use std::process::ExitCode;
 
+use rivet_install::apps::{self, Done, World};
 use rivet_install::build;
 use rivet_install::install::Stage;
+use rivet_install::report;
 use serde_json::{Value, json};
-
-use apps::{Done, World};
 
 const HELP: &str = "rivet-tui: Rivet Manager in the terminal: install, update and build Rivetsoft's apps
 
@@ -469,17 +467,17 @@ fn cli_build(o: &Opts) -> ExitCode {
 
 fn cli_doctor(o: &Opts) -> ExitCode {
     let w = World::cached(true);
-    let report = doctor::run(&w.rows);
+    let report = report::run(&w.rows);
     let origin = rivet_install::feed::origin();
     if o.json {
-        let mut v = doctor::json(&report);
+        let mut v = report::json(&report);
         v["catalog"] = catalog_json(&origin);
         print_json(&v);
     } else {
-        print!("{}", doctor::text(&report));
+        print!("{}", report::text(&report));
         print!("{}", catalog_text(&origin));
     }
-    if doctor::failed(&report) { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+    if report::failed(&report) { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
 
 fn catalog_json(o: &rivet_install::feed::Origin) -> Value {
