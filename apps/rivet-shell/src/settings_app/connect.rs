@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 use eframe::egui::{self, Color32, Pos2, Sense, Vec2};
 
 use super::{SettingsApp, controls, section};
-use crate::glyph;
 use crate::bluez::{self, Answer, Ask};
+use crate::glyph;
 use crate::radio::{self, BtDevice, Job, Link, RadioLive, Radios, WifiNet, Wired};
 
 /// What the open device's settings show beyond the list, read on a thread.
@@ -52,7 +52,19 @@ pub(super) struct State {
 
 impl State {
     pub(super) fn new(demo: bool) -> State {
-        let mut st = State { live: None, demo: demo.then(crate::shot::demo_radios), power: Arc::new(Mutex::new(if demo { Power { wifi: Some(true), bt: Some(true) } } else { Power::default() })), read_at: -10.0, pressed: None, ask: None, bt_open: None, bt_more: Arc::default(), bt_read_at: -10.0, bt_code: String::new(), bt_trust: None };
+        let mut st = State {
+            live: None,
+            demo: demo.then(crate::shot::demo_radios),
+            power: Arc::new(Mutex::new(if demo { Power { wifi: Some(true), bt: Some(true) } } else { Power::default() })),
+            read_at: -10.0,
+            pressed: None,
+            ask: None,
+            bt_open: None,
+            bt_more: Arc::default(),
+            bt_read_at: -10.0,
+            bt_code: String::new(),
+            bt_trust: None,
+        };
         // Checks: RIVET_SHELL_SHOW=bt-details opens the first device's settings, and bt-pair
         // has the device nearby ask whether its code matches.
         if let Some(radios) = st.demo.as_mut() {
@@ -156,7 +168,11 @@ impl State {
     fn press(&mut self, which: u8, on: bool, now: f64) {
         self.pressed = Some((which, on, now));
         if self.demo.is_none() {
-            if which == radio::WIFI { crate::sys::set_wifi(on) } else { crate::sys::set_bluetooth(on) }
+            if which == radio::WIFI {
+                crate::sys::set_wifi(on)
+            } else {
+                crate::sys::set_bluetooth(on)
+            }
             if on {
                 self.run(if which == radio::WIFI { Job::WifiRescan } else { Job::BtScan });
             }

@@ -6,11 +6,7 @@ use std::path::Path;
 
 /// What each one is called in the build, and the other names it may have in `keys.env`
 /// (`clientID` and `clientSecret` alone are Google's, as its console names them).
-const KEYS: [(&str, &[&str]); 3] = [
-    ("RIVET_GOOGLE_CLIENT_ID", &["GOOGLE_CLIENT_ID", "clientID"]),
-    ("RIVET_GOOGLE_CLIENT_SECRET", &["GOOGLE_CLIENT_SECRET", "clientSecret"]),
-    ("RIVET_MICROSOFT_CLIENT_ID", &["MICROSOFT_CLIENT_ID", "AZURE_CLIENT_ID"]),
-];
+const KEYS: [(&str, &[&str]); 3] = [("RIVET_GOOGLE_CLIENT_ID", &["GOOGLE_CLIENT_ID", "clientID"]), ("RIVET_GOOGLE_CLIENT_SECRET", &["GOOGLE_CLIENT_SECRET", "clientSecret"]), ("RIVET_MICROSOFT_CLIENT_ID", &["MICROSOFT_CLIENT_ID", "AZURE_CLIENT_ID"])];
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");

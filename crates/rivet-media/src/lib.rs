@@ -11,9 +11,9 @@ use rivet_look::icons;
 use rivet_xdg::places;
 
 pub mod lightbox;
-pub mod picture;
 #[cfg(feature = "mpv")]
 pub mod mpv;
+pub mod picture;
 pub mod preview;
 pub mod stage;
 pub mod thumbs;

@@ -2,9 +2,9 @@
 //! says how wide it wants to be and draws itself in the room it's given; an item the shell
 //! doesn't know (a plugin not installed yet) takes no room.
 
+use chrono::Local;
 use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
-use chrono::Local;
 
 /// The time the clock shows: now, or in checks a fixed time, since the clock's width changes
 /// with the time and the layout with it.
@@ -18,12 +18,12 @@ fn now() -> chrono::DateTime<Local> {
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Vec2};
 use rivet_look::palette::mix;
 
+use crate::chrome::{self, Kind, State};
 use crate::config::{Edge, MediaText, Show, WsStyle};
 use crate::glyph;
 use crate::panels::{ISLAND_GAP, ISLAND_IN, PanelCfg};
-use crate::sys::Net;
-use crate::chrome::{self, Kind, State};
 use crate::style;
+use crate::sys::Net;
 use crate::ui::{Act, Kit, Model, Popup, PopupKind, on, one_line, ui_font};
 
 #[cfg(test)]
@@ -652,17 +652,37 @@ fn ws_w(b: &Bar, label: &str, active: bool) -> f32 {
     if b.vert {
         // How tall, down a side panel.
         return match b.m.s.ws_style {
-            WsStyle::Pills => if active { 30.0 } else { 22.0 },
-            WsStyle::Dots => if active { 30.0 } else { 14.0 },
+            WsStyle::Pills => {
+                if active {
+                    30.0
+                } else {
+                    22.0
+                }
+            }
+            WsStyle::Dots => {
+                if active {
+                    30.0
+                } else {
+                    14.0
+                }
+            }
             WsStyle::Numbers | WsStyle::Squares => 22.0,
         };
     }
     match b.m.s.ws_style {
         WsStyle::Pills => {
-            if active { (text() + 26.0).max(38.0) } else { (text() + 14.0).max(24.0) }
+            if active {
+                (text() + 26.0).max(38.0)
+            } else {
+                (text() + 14.0).max(24.0)
+            }
         }
         WsStyle::Dots => {
-            if active { 30.0 } else { 14.0 }
+            if active {
+                30.0
+            } else {
+                14.0
+            }
         }
         WsStyle::Numbers => (text() + 14.0).max(22.0),
         // Square unless a name needs more.
@@ -811,11 +831,52 @@ pub fn panel(ui: &mut egui::Ui, m: &mut Model, kit: &mut Kit, idx: usize) {
         let shows = m.status.media.as_ref().filter(|_| m.s.media_art && cfg.has("media"));
         let cover = shows.and_then(|md| kit.cover(ui.ctx(), &md.art)).map(|c| c.tex);
         let player_icon = shows.filter(|_| cover.is_none()).and_then(|md| kit.player_icon(ui.ctx(), m.apps, &md.app, COVER));
-        let plug_icons = m.extra.plugins.iter().filter(|(id, it)| !it.icon.is_empty() && cfg.has(&format!("plugin:{id}"))).map(|(id, it)| (id.clone(), if m.s.plugin_icon(id) == crate::config::TrayColor::Own { kit.named_icon(ui.ctx(), &it.icon, ICON) } else { kit.named_mask(ui.ctx(), &it.icon, ICON) })).collect();
+        let plug_icons = m
+            .extra
+            .plugins
+            .iter()
+            .filter(|(id, it)| !it.icon.is_empty() && cfg.has(&format!("plugin:{id}")))
+            .map(|(id, it)| (id.clone(), if m.s.plugin_icon(id) == crate::config::TrayColor::Own { kit.named_icon(ui.ctx(), &it.icon, ICON) } else { kit.named_mask(ui.ctx(), &it.icon, ICON) }))
+            .collect();
         let roles = style::Roles::new(&kit.look, m.s);
-        let group_r = if rivet_look::theme::square() { 0.0 } else if cfg.floating { (look.radius - 4.0).clamp(0.0, 14.0) } else { 8.0 };
+        let group_r = if rivet_look::theme::square() {
+            0.0
+        } else if cfg.floating {
+            (look.radius - 4.0).clamp(0.0, 14.0)
+        } else {
+            8.0
+        };
         let halo = 1.0 - look.opacity / style::OPACITY_MIN;
-        let mut b = Bar { p: ui.painter().clone(), v, accent, hover_r, kind, cy: bar.center().y, vert: cfg.vertical(), cx: bar.center().x, idx, from: (cfg.edge, if look.attach { reach - cfg.gap() } else { reach + 4.0 }), attach: look.attach, m: &*m, acts: Vec::new(), tray, dock, launcher, rivet, cover, player_icon, plug_icons, roles, surface, group_r, gap: cfg.spacing(), cell: (cfg.bar() - 8.0).max(12.0), halo, isle: (look.opacity, border, style::radius(&look).nw as f32), xf: Default::default() };
+        let mut b = Bar {
+            p: ui.painter().clone(),
+            v,
+            accent,
+            hover_r,
+            kind,
+            cy: bar.center().y,
+            vert: cfg.vertical(),
+            cx: bar.center().x,
+            idx,
+            from: (cfg.edge, if look.attach { reach - cfg.gap() } else { reach + 4.0 }),
+            attach: look.attach,
+            m: &*m,
+            acts: Vec::new(),
+            tray,
+            dock,
+            launcher,
+            rivet,
+            cover,
+            player_icon,
+            plug_icons,
+            roles,
+            surface,
+            group_r,
+            gap: cfg.spacing(),
+            cell: (cfg.bar() - 8.0).max(12.0),
+            halo,
+            isle: (look.opacity, border, style::radius(&look).nw as f32),
+            xf: Default::default(),
+        };
         let need = layout(ui, &mut b, &cfg, bar).ceil();
         if let Some(l) = light {
             let p = ui.painter().with_clip_rect(clip);
@@ -1217,7 +1278,13 @@ fn plugin_draw(ui: &mut egui::Ui, b: &mut Bar, pid: &str, r: Rect) {
         p.circle_filled(c, 4.0, b.v.panel_fill);
         p.circle_filled(c, 3.0, b.accent);
     }
-    let tip = if it.failed { t!("bar-plugin-stopped", name = it.name.as_str()) } else if it.tooltip.is_empty() { it.name.clone() } else { it.tooltip.clone() };
+    let tip = if it.failed {
+        t!("bar-plugin-stopped", name = it.name.as_str())
+    } else if it.tooltip.is_empty() {
+        it.name.clone()
+    } else {
+        it.tooltip.clone()
+    };
     let has_menu = !it.menu.is_empty();
     let has_popup = it.popup.is_some();
     let hovered = resp.hovered();
@@ -1550,7 +1617,13 @@ fn app_menu(ui: &mut egui::Ui, b: &mut Bar, r: Rect) {
             p.galley(at + Vec2::new(0.6, 0.0), g, fg);
             continue;
         };
-        let name = if menu == RIVET || menu == RIVET_ALL { t!("bar-rivet-menu").to_string() } else if label == "»" { t!("bar-more-menus").to_string() } else { label.clone() };
+        let name = if menu == RIVET || menu == RIVET_ALL {
+            t!("bar-rivet-menu").to_string()
+        } else if label == "»" {
+            t!("bar-more-menus").to_string()
+        } else {
+            label.clone()
+        };
         let resp = ui.interact(pr, egui::Id::unique(("app-menu", b.idx, menu)), Sense::click()).role(Role::MenuItem, name).selected(open == Some(menu));
         let lit = open == Some(menu) || resp.hovered();
         if lit {
@@ -1892,13 +1965,21 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
                         p.galley(Pos2::new(x, cy - g.size().y / 2.0), g.clone(), weak);
                         x += g.size().x + 4.0;
                     }
-                    let col = if part.used >= 90.0 { sc.danger } else if part.used >= 75.0 { sc.warning } else { fg };
+                    let col = if part.used >= 90.0 {
+                        sc.danger
+                    } else if part.used >= 75.0 {
+                        sc.warning
+                    } else {
+                        fg
+                    };
                     let g = p.layout_no_wrap(part.val.clone(), ui_font(12.5), col);
                     p.galley(Pos2::new(x, cy - g.size().y / 2.0), g.clone(), col);
                     x += g.size().x;
                 }
             }
-            if q.claude_busy && let Some(c) = busy_at {
+            if q.claude_busy
+                && let Some(c) = busy_at
+            {
                 p.circle_filled(c + Vec2::new(0.5, 1.5), 3.5, b.v.panel_fill);
                 p.circle_filled(c + Vec2::new(0.5, 1.5), 2.5, accent);
             }
@@ -1994,7 +2075,13 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
                 let own = b.m.s.look.highlight.is_some() || b.m.s.panels.get(b.idx).is_some_and(|c| c.look.highlight.is_some());
                 p.circle_filled(r.center() + Vec2::new(6.0, -6.0), 3.5, if own { accent } else { b.roles.tone(style::Slot::Notify, b.m.s.color_use) });
             }
-            let tip = if ex.dnd { t!("bar-do-not-disturb").to_string() } else if n == 0 { t!("bar-no-notifications").to_string() } else { t!("bar-notifications-count", count = n) };
+            let tip = if ex.dnd {
+                t!("bar-do-not-disturb").to_string()
+            } else if n == 0 {
+                t!("bar-no-notifications").to_string()
+            } else {
+                t!("bar-notifications-count", count = n)
+            };
             if resp.on_hover_text(tip).clicked() {
                 let a = b.popup(PopupKind::Notifications, b.at(r));
                 b.acts.push(a);
@@ -2024,7 +2111,13 @@ fn draw(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) {
             {
                 p.text(r.center(), egui::Align2::CENTER_CENTER, &now.label, rivet_look::fonts::ui_font(12.5), fg);
                 let resp = resp.on_hover_text(&now.name);
-                let by = if resp.clicked() { 1 } else if resp.secondary_clicked() { -1 } else { 0 };
+                let by = if resp.clicked() {
+                    1
+                } else if resp.secondary_clicked() {
+                    -1
+                } else {
+                    0
+                };
                 if by != 0
                     && let Some(to) = input.step(by)
                 {
@@ -2136,7 +2229,13 @@ fn draw_down(ui: &mut egui::Ui, b: &mut Bar, id: &str, r: Rect) -> bool {
                 if part.id == "claude" && b.m.extra.ai.claude_busy {
                     p.circle_filled(lr.right_top() + Vec2::new(0.5, 1.5), 2.5, accent);
                 }
-                let col = if part.used >= 90.0 { sc.danger } else if part.used >= 75.0 { sc.warning } else { fg };
+                let col = if part.used >= 90.0 {
+                    sc.danger
+                } else if part.used >= 75.0 {
+                    sc.warning
+                } else {
+                    fg
+                };
                 small(&p, Pos2::new(c.x, y + STACK - 9.0), part.val.trim_end_matches('%'), SMALL, col);
                 y += STACK + 4.0;
             }

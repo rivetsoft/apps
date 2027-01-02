@@ -1,11 +1,11 @@
 //! The connection editor and the small questions: new folder, rename, delete, replace.
 
+use super::draw::corner;
 use eframe::egui::{self, Color32, Key, Sense, Stroke, Vec2};
 use rivet_connections::Protocol;
-use rivet_look::palette;
 use rivet_look::dialog::{self, Answer, Question};
+use rivet_look::palette;
 use rivet_look::theme::{paint_tex, r_button, r_md, retro_ink, retro_line, status};
-use super::draw::corner;
 
 use super::logic::expand;
 use super::*;
@@ -485,7 +485,10 @@ impl FtpApp {
             };
             let first = !nk.focused_once;
             nk.focused_once = true;
-            row(ui, t!("key-file-name"), &mut |ui| { let w = ui.available_width(); enter |= raised(ui, "k-name", &mut nk.name, "id_ed25519", w, accent, first) });
+            row(ui, t!("key-file-name"), &mut |ui| {
+                let w = ui.available_width();
+                enter |= raised(ui, "k-name", &mut nk.name, "id_ed25519", w, accent, first)
+            });
             row(ui, t!("form-type"), &mut |ui| {
                 ui.spacing_mut().button_padding = Vec2::new(12.0, 6.0);
                 let before = nk.kind;
@@ -499,9 +502,18 @@ impl FtpApp {
                     }
                 }
             });
-            row(ui, t!("key-comment"), &mut |ui| { let w = ui.available_width(); enter |= raised(ui, "k-comment", &mut nk.comment, "you@this-computer", w, accent, false) });
-            row(ui, t!("key-passphrase"), &mut |ui| { let w = ui.available_width(); enter |= secret(ui, "k-pass", &mut nk.pass, t!("key-passphrase-hint"), w, accent) });
-            row(ui, t!("key-repeat"), &mut |ui| { let w = ui.available_width(); enter |= secret(ui, "k-pass2", &mut nk.pass2, "", w, accent) });
+            row(ui, t!("key-comment"), &mut |ui| {
+                let w = ui.available_width();
+                enter |= raised(ui, "k-comment", &mut nk.comment, "you@this-computer", w, accent, false)
+            });
+            row(ui, t!("key-passphrase"), &mut |ui| {
+                let w = ui.available_width();
+                enter |= secret(ui, "k-pass", &mut nk.pass, t!("key-passphrase-hint"), w, accent)
+            });
+            row(ui, t!("key-repeat"), &mut |ui| {
+                let w = ui.available_width();
+                enter |= secret(ui, "k-pass2", &mut nk.pass2, "", w, accent)
+            });
             ui.add_space(4.0);
             ui.add(egui::Label::new(egui::RichText::new(t!("key-passphrase-line")).size(12.0 * rivet_look::fonts::scale()).color(weak)).wrap());
             if let Some(e) = &nk.error {
@@ -801,11 +813,16 @@ impl FtpApp {
                         self.enqueue(p, true);
                     } else if newer_only {
                         // Keep the ones that are as new or newer there; replace the rest.
-                        let keep: Vec<String> = p.clashes.iter().filter(|name| {
-                            let src = p.items.iter().find(|e| &e.name == *name);
-                            let dst = p.existing.iter().find(|e| &e.name == *name);
-                            matches!((src, dst), (Some(s), Some(d)) if compare_times(s, d) != std::cmp::Ordering::Greater)
-                        }).cloned().collect();
+                        let keep: Vec<String> = p
+                            .clashes
+                            .iter()
+                            .filter(|name| {
+                                let src = p.items.iter().find(|e| &e.name == *name);
+                                let dst = p.existing.iter().find(|e| &e.name == *name);
+                                matches!((src, dst), (Some(s), Some(d)) if compare_times(s, d) != std::cmp::Ordering::Greater)
+                            })
+                            .cloned()
+                            .collect();
                         p.clashes = keep;
                         self.enqueue(p, false);
                     } else if skip {

@@ -1,9 +1,9 @@
 //! Appearance's Colors card: one choice of where the colours come from (the wallpaper, a
 //! built-in palette, or a style and accent of the shell's own) and that choice's settings.
 
+use eframe::egui::{self, Color32, Sense, Stroke, Vec2};
 use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
-use eframe::egui::{self, Color32, Sense, Stroke, Vec2};
 use rivet_look::palette;
 use rivet_look::theme::{ACCENTS, Mode, SURFACES_DARK, SURFACES_LIGHT, r_lg, r_md};
 
@@ -69,11 +69,14 @@ impl SettingsApp {
                 src.set(&mut self.s, dark);
             }
             ui.add_space(6.0);
-            hint(ui, match src {
-                Source::Wallpaper => t!("set-colors-colors-come-from-the-wallpaper-in-the-shell-and"),
-                Source::Palette => t!("set-colors-a-ready-made-color-set-for-the-shell-and-every-r"),
-                Source::Accent => t!("set-colors-light-or-dark-an-accent-and-a-surface-color-for"),
-            });
+            hint(
+                ui,
+                match src {
+                    Source::Wallpaper => t!("set-colors-colors-come-from-the-wallpaper-in-the-shell-and"),
+                    Source::Palette => t!("set-colors-a-ready-made-color-set-for-the-shell-and-every-r"),
+                    Source::Accent => t!("set-colors-light-or-dark-an-accent-and-a-surface-color-for"),
+                },
+            );
             ui.add_space(12.0);
             match src {
                 Source::Wallpaper => self.wallpaper_colors(ui),
@@ -174,11 +177,16 @@ impl SettingsApp {
             if !self.s.settings_simple {
                 ui.label(t!("set-colors-scheme"));
                 let shown = scheme_name(self.s.scheme_type.trim_start_matches("scheme-"));
-                egui::ComboBox::from_id_salt("shell-scheme-type").selected_text(shown).width(200.0).show_ui(ui, |ui| {
-                    for t in ["tonal-spot", "content", "expressive", "fidelity", "fruit-salad", "monochrome", "neutral", "rainbow", "vibrant"] {
-                        ui.selectable_value(&mut self.s.scheme_type, format!("scheme-{t}"), scheme_name(t));
-                    }
-                }).response.accessible_name(t!("set-colors-scheme"));
+                egui::ComboBox::from_id_salt("shell-scheme-type")
+                    .selected_text(shown)
+                    .width(200.0)
+                    .show_ui(ui, |ui| {
+                        for t in ["tonal-spot", "content", "expressive", "fidelity", "fruit-salad", "monochrome", "neutral", "rainbow", "vibrant"] {
+                            ui.selectable_value(&mut self.s.scheme_type, format!("scheme-{t}"), scheme_name(t));
+                        }
+                    })
+                    .response
+                    .accessible_name(t!("set-colors-scheme"));
                 ui.end_row();
                 ui.label(t!("set-colors-contrast"));
                 ui.horizontal(|ui| {
@@ -192,13 +200,18 @@ impl SettingsApp {
                 if !self.s.wallpaper_screens.is_empty() || self.screens.len() > 1 {
                     ui.label(t!("set-colors-made-from"));
                     let shown = if self.s.matugen_screen.is_empty() { t!("set-colors-the-shared-picture").to_string() } else { t!("set-colors-screens-picture", screen = self.s.matugen_screen.as_str()) };
-                    egui::ComboBox::from_id_salt("shell-matugen-screen").selected_text(shown).width(200.0).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.s.matugen_screen, String::new(), t!("set-colors-the-shared-picture"));
-                        for name in self.wall_screens() {
-                            let own = self.s.has_own_wallpaper(&name);
-                            ui.selectable_value(&mut self.s.matugen_screen, name.clone(), if own { t!("set-colors-screens-picture", screen = name.as_str()) } else { t!("set-colors-screen-shows-the-shared-picture", screen = name.as_str()) });
-                        }
-                    }).response.accessible_name(t!("set-colors-made-from"));
+                    egui::ComboBox::from_id_salt("shell-matugen-screen")
+                        .selected_text(shown)
+                        .width(200.0)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.s.matugen_screen, String::new(), t!("set-colors-the-shared-picture"));
+                            for name in self.wall_screens() {
+                                let own = self.s.has_own_wallpaper(&name);
+                                ui.selectable_value(&mut self.s.matugen_screen, name.clone(), if own { t!("set-colors-screens-picture", screen = name.as_str()) } else { t!("set-colors-screen-shows-the-shared-picture", screen = name.as_str()) });
+                            }
+                        })
+                        .response
+                        .accessible_name(t!("set-colors-made-from"));
                     ui.end_row();
                 }
             }
@@ -353,5 +366,11 @@ fn role_pick(ui: &mut egui::Ui, salt: &str, slot: &mut Option<[u8; 3]>, made: Co
 
 /// A matugen scheme as a choice shows it: "tonal-spot" as "Tonal Spot".
 fn scheme_name(t: &str) -> String {
-    t.split('-').map(|w| { let mut c = w.chars(); c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default() }).collect::<Vec<_>>().join(" ")
+    t.split('-')
+        .map(|w| {
+            let mut c = w.chars();
+            c.next().map(|f| f.to_uppercase().chain(c).collect::<String>()).unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }

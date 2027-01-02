@@ -256,11 +256,7 @@ fn parse(text: &str) -> Option<(Now, Vec<Hour>, Vec<Day>)> {
         })
         .collect();
     let (dates, codes, highs, lows, wets) = (list("daily", "time"), list("daily", "weather_code"), list("daily", "temperature_2m_max"), list("daily", "temperature_2m_min"), list("daily", "precipitation_probability_max"));
-    let days = dates
-        .iter()
-        .enumerate()
-        .filter_map(|(i, d)| Some(Day { date: d.as_str()?.to_string(), code: codes.get(i)?.as_u64()? as u16, high: num(highs.get(i)?)?, low: num(lows.get(i)?)?, wet: wets.get(i).and_then(|w| w.as_u64()).unwrap_or(0).min(100) as u8 }))
-        .collect();
+    let days = dates.iter().enumerate().filter_map(|(i, d)| Some(Day { date: d.as_str()?.to_string(), code: codes.get(i)?.as_u64()? as u16, high: num(highs.get(i)?)?, low: num(lows.get(i)?)?, wet: wets.get(i).and_then(|w| w.as_u64()).unwrap_or(0).min(100) as u8 })).collect();
     Some((now, hours, days))
 }
 

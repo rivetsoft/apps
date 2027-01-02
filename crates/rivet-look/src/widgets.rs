@@ -311,15 +311,18 @@ fn segments<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, choices: &[(T
     // Each choice's place from the control's corner, and the control's size.
     let mut at = Vec2::ZERO;
     let mut widest = 0.0f32;
-    let places: Vec<Vec2> = widths.iter().map(|w| {
-        if at.x > 0.0 && at.x + w + 4.0 > width {
-            at = Vec2::new(0.0, at.y + h - 4.0);
-        }
-        let place = at;
-        at.x += w;
-        widest = widest.max(at.x);
-        place
-    }).collect();
+    let places: Vec<Vec2> = widths
+        .iter()
+        .map(|w| {
+            if at.x > 0.0 && at.x + w + 4.0 > width {
+                at = Vec2::new(0.0, at.y + h - 4.0);
+            }
+            let place = at;
+            at.x += w;
+            widest = widest.max(at.x);
+            place
+        })
+        .collect();
     let (r, mut whole) = ui.allocate_exact_size(Vec2::new(widest + 4.0, at.y + h), egui::Sense::hover());
     let radius = crate::theme::r_md();
     let beige = crate::theme::beige_drawn();

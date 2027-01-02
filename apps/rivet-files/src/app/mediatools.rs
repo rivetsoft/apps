@@ -1,7 +1,7 @@
 //! The Media tools windows (need ffmpeg): Convert To… and Resize…
 
-use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Key, Vec2};
+use rivet_look::a11y::{Access, Role};
 use std::path::PathBuf;
 
 use super::{Dialog, RivetApp, r_md};
@@ -78,8 +78,7 @@ fn footer(ui: &mut egui::Ui, note: &str, action: &str, enabled: bool) -> (bool, 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             ui.spacing_mut().button_padding = Vec2::new(14.0, 5.0);
-            let btn = egui::Button::new(egui::RichText::new(action).color(if enabled { rivet_look::theme::on(success) } else { weak }))
-                .fill(if enabled { success } else { ui.visuals().widgets.inactive.weak_bg_fill });
+            let btn = egui::Button::new(egui::RichText::new(action).color(if enabled { rivet_look::theme::on(success) } else { weak })).fill(if enabled { success } else { ui.visuals().widgets.inactive.weak_bg_fill });
             ok = ui.add_enabled(enabled, btn).clicked();
             cancel = ui.button(rivet_look::dialog::cancel()).clicked();
         });

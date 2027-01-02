@@ -35,16 +35,35 @@ pub struct Job {
 pub enum Request {
     /// `past_limit`: the person was asked about a comic book that unpacks to a great deal, and
     /// said to open it.
-    Open { doc: DocId, path: PathBuf, password: Option<String>, past_limit: bool },
-    Close { doc: DocId },
+    Open {
+        doc: DocId,
+        path: PathBuf,
+        password: Option<String>,
+        past_limit: bool,
+    },
+    Close {
+        doc: DocId,
+    },
     /// The pages the window shows now, with those just above and below.
-    Showing { doc: DocId, pages: HashSet<usize> },
+    Showing {
+        doc: DocId,
+        pages: HashSet<usize>,
+    },
     Render(Job),
     /// A page's text and links.
-    Text { doc: DocId, page: usize },
+    Text {
+        doc: DocId,
+        page: usize,
+    },
     /// Search the whole document, from `from` round to the page before it. An empty query
     /// stops the search under way.
-    Find { doc: DocId, query: String, match_case: bool, from: usize, serial: u64 },
+    Find {
+        doc: DocId,
+        query: String,
+        match_case: bool,
+        from: usize,
+        serial: u64,
+    },
 }
 
 /// A document, opened.
@@ -56,15 +75,36 @@ pub struct Opened {
 }
 
 pub enum Reply {
-    Opened { doc: DocId, result: Result<Opened, OpenError> },
-    Rendered { job: Job, bitmap: Result<Bitmap, String> },
-    Text { doc: DocId, page: usize, text: Option<PageText>, links: Vec<Link> },
+    Opened {
+        doc: DocId,
+        result: Result<Opened, OpenError>,
+    },
+    Rendered {
+        job: Job,
+        bitmap: Result<Bitmap, String>,
+    },
+    Text {
+        doc: DocId,
+        page: usize,
+        text: Option<PageText>,
+        links: Vec<Link>,
+    },
     /// What a search found on one page: each match's boxes. `searched` pages are done of the
     /// document's; `done` when it has been round them all.
-    Found { doc: DocId, serial: u64, page: usize, hits: Vec<Vec<Area>>, searched: usize, done: bool },
+    Found {
+        doc: DocId,
+        serial: u64,
+        page: usize,
+        hits: Vec<Vec<Area>>,
+        searched: usize,
+        done: bool,
+    },
     /// A document open in the helper process is gone with it: the helper stopped, or took too
     /// long and was given up on. `why` says which, as a sentence.
-    Lost { doc: DocId, why: String },
+    Lost {
+        doc: DocId,
+        why: String,
+    },
 }
 
 pub struct Worker {
@@ -238,11 +278,7 @@ pub(crate) fn run(requests: Receiver<Request>, answers: Sender<Reply>, wake: imp
             Request::Text { doc, .. } => docs.contains_key(doc),
             _ => true,
         });
-        let next = queue
-            .iter()
-            .position(|r| matches!(r, Request::Text { .. }))
-            .or_else(|| queue.iter().position(|r| matches!(r, Request::Render(j) if !j.thumb)))
-            .or_else(|| (!queue.is_empty()).then_some(0));
+        let next = queue.iter().position(|r| matches!(r, Request::Text { .. })).or_else(|| queue.iter().position(|r| matches!(r, Request::Render(j) if !j.thumb))).or_else(|| (!queue.is_empty()).then_some(0));
         if let Some(i) = next {
             beat.busy();
             let r = queue.remove(i).expect("present");

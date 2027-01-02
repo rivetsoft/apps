@@ -123,11 +123,7 @@ impl TabDrag {
 
     /// The painter for tab `i`: the dragged one is drawn above the others.
     pub fn painter(&self, ui: &egui::Ui, i: usize) -> egui::Painter {
-        if self.state.held.is_some_and(|h| h.0 == i) {
-            ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, self.id))
-        } else {
-            ui.painter().clone()
-        }
+        if self.state.held.is_some_and(|h| h.0 == i) { ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, self.id)) } else { ui.painter().clone() }
     }
 
     /// Whether tab `i` is the one lifted.

@@ -268,11 +268,7 @@ pub fn answer() -> Option<Answer> {
 
 /// The folder to start in: the request's, else the last one used (if it still exists), else Home.
 pub fn start_folder(r: &Request) -> PathBuf {
-    r.folder
-        .clone()
-        .filter(|f| f.is_dir())
-        .or_else(|| std::fs::read_to_string(last_folder_file()).ok().map(|t| PathBuf::from(t.trim())).filter(|p| p.is_dir()))
-        .unwrap_or_else(crate::places::home)
+    r.folder.clone().filter(|f| f.is_dir()).or_else(|| std::fs::read_to_string(last_folder_file()).ok().map(|t| PathBuf::from(t.trim())).filter(|p| p.is_dir())).unwrap_or_else(crate::places::home)
 }
 
 pub fn remember_folder(dir: &Path) {
@@ -301,10 +297,7 @@ mod tests {
             directory: false,
             folder: Some("/home/me/Pictures".into()),
             name: "photo.png".into(),
-            filters: vec![
-                TypeFilter { name: "PNG".into(), globs: vec!["*.png".into()], mimes: vec![] },
-                TypeFilter { name: "Images".into(), globs: vec![], mimes: vec!["image/*".into()] },
-            ],
+            filters: vec![TypeFilter { name: "PNG".into(), globs: vec!["*.png".into()], mimes: vec![] }, TypeFilter { name: "Images".into(), globs: vec![], mimes: vec!["image/*".into()] }],
             current_filter: Some(1),
             files: vec![],
             app: "org.example.App".into(),

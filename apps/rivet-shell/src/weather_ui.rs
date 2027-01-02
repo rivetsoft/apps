@@ -4,8 +4,8 @@
 //! anything else that wants the weather (another widget, a sub panel) are different choices of
 //! parts over the same reading.
 
-use rivet_i18n::t;
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Shape, Stroke, Vec2};
+use rivet_i18n::t;
 use rivet_look::palette::mix;
 
 use crate::glyph;

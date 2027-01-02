@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::{Action, DragFiles, RivetApp, accent_color, fmt_time, paint_tex, r_lg, r_sm, r_xs};
-use rivet_i18n::t;
 use crate::launch;
 use crate::model::{Entry, Location};
 use crate::settings::{SortKey, ViewMode};
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 
 /// What the item menu needs to know about the selection, worked out once per selection rather
@@ -188,7 +188,11 @@ impl RivetApp {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                 rivet_look::empty::page(ui, None, msg, "", "");
             });
-            rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.background_menu(ui) });
+            rivet_menu::context(&resp, |menu| {
+                if let Some(ui) = menu.ui() {
+                    self.background_menu(ui)
+                }
+            });
             if let Some(p) = resp.dnd_release_payload::<DragFiles>()
                 && let Some(d) = self.current_dir()
             {
@@ -247,7 +251,11 @@ impl RivetApp {
         if resp.drag_stopped() {
             self.tab_mut().rubber = None;
         }
-        rivet_menu::context(resp, |menu| if let Some(ui) = menu.ui() { self.background_menu(ui) });
+        rivet_menu::context(resp, |menu| {
+            if let Some(ui) = menu.ui() {
+                self.background_menu(ui)
+            }
+        });
         if let Some(p) = resp.dnd_release_payload::<DragFiles>()
             && let Some(d) = self.current_dir()
         {
@@ -370,7 +378,11 @@ impl RivetApp {
                 self.click_item(vi, ctx, &resp);
                 self.dnd_item(ctx, vi, &resp);
                 let resp = resp.on_hover_text_at_pointer(self.tooltip(&e));
-                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.item_menu(ui, &e) });
+                rivet_menu::context(&resp, |menu| {
+                    if let Some(ui) = menu.ui() {
+                        self.item_menu(ui, &e)
+                    }
+                });
             }
             if let Some((tile, tex, icon_rect, tint, galley, pos, fg, is_link, ent)) = expanded {
                 let v = ui.visuals().clone();
@@ -518,7 +530,11 @@ impl RivetApp {
                 }
                 self.click_item(vi, ctx, &resp);
                 self.dnd_item(ctx, vi, &resp);
-                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.item_menu(ui, &e) });
+                rivet_menu::context(&resp, |menu| {
+                    if let Some(ui) = menu.ui() {
+                        self.item_menu(ui, &e)
+                    }
+                });
             }
         });
     }
@@ -579,7 +595,11 @@ impl RivetApp {
                 self.click_item(vi, ctx, &resp);
                 self.dnd_item(ctx, vi, &resp);
                 let resp = resp.on_hover_text_at_pointer(self.tooltip(&e));
-                rivet_menu::context(&resp, |menu| if let Some(ui) = menu.ui() { self.item_menu(ui, &e) });
+                rivet_menu::context(&resp, |menu| {
+                    if let Some(ui) = menu.ui() {
+                        self.item_menu(ui, &e)
+                    }
+                });
             }
         });
         rows_per_col

@@ -203,7 +203,13 @@ fn with_line(old: &str, line: &str, first: bool) -> String {
     if first {
         format!("{WHY}\n{line}\n\n{old}")
     } else {
-        let gap = if old.is_empty() || old.ends_with("\n\n") { "" } else if old.ends_with('\n') { "\n" } else { "\n\n" };
+        let gap = if old.is_empty() || old.ends_with("\n\n") {
+            ""
+        } else if old.ends_with('\n') {
+            "\n"
+        } else {
+            "\n\n"
+        };
         format!("{old}{gap}{WHY}\n{line}\n")
     }
 }
@@ -286,7 +292,22 @@ fn reload(a: &App) {
 const HEAD: &str = "Rivet writes this file from the theme (Settings, Applications). Changes here are lost.";
 
 fn kitty(c: &Colors) -> String {
-    let mut t = format!("# {HEAD}\nforeground {}\nbackground {}\ncursor {}\ncursor_text_color {}\nselection_background {}\nselection_foreground {}\nurl_color {}\nactive_border_color {}\ninactive_border_color {}\nactive_tab_background {}\nactive_tab_foreground {}\ninactive_tab_background {}\ninactive_tab_foreground {}\n", hex(c.fg), hex(c.bg), hex(c.accent), hex(c.bg), hex(c.selection()), hex(c.fg), hex(c.secondary), hex(c.accent), hex(c.ansi[8]), hex(c.selection()), hex(c.fg), hex(mix(c.bg, c.fg, 0.06)), hex(mix(c.fg, c.bg, 0.4)));
+    let mut t = format!(
+        "# {HEAD}\nforeground {}\nbackground {}\ncursor {}\ncursor_text_color {}\nselection_background {}\nselection_foreground {}\nurl_color {}\nactive_border_color {}\ninactive_border_color {}\nactive_tab_background {}\nactive_tab_foreground {}\ninactive_tab_background {}\ninactive_tab_foreground {}\n",
+        hex(c.fg),
+        hex(c.bg),
+        hex(c.accent),
+        hex(c.bg),
+        hex(c.selection()),
+        hex(c.fg),
+        hex(c.secondary),
+        hex(c.accent),
+        hex(c.ansi[8]),
+        hex(c.selection()),
+        hex(c.fg),
+        hex(mix(c.bg, c.fg, 0.06)),
+        hex(mix(c.fg, c.bg, 0.4))
+    );
     for (i, a) in c.ansi.iter().enumerate() {
         t.push_str(&format!("color{i} {}\n", hex(*a)));
     }
@@ -478,7 +499,26 @@ fn discord(c: &Colors) -> String {
         (hex(mix(c.fg, far, 0.5)), &["text-strong", "header-primary", "embed-title", "interactive-active", "interactive-text-active", "interactive-icon-active"]),
         (at(0.68), &["text-muted", "text-subtle", "text-secondary", "header-secondary", "header-muted", "chat-text-muted", "interactive-normal", "interactive-icon-default", "channels-default", "channel-icon", "icon-secondary", "icon-muted"]),
         (at(0.45), &["text-tertiary", "interactive-muted", "icon-tertiary", "input-placeholder-text-default", "channel-text-area-placeholder"]),
-        (hex(c.accent), &["brand-500", "brand-experiment", "brand-experiment-500", "bg-brand", "background-brand", "text-brand", "text-link", "control-brand-foreground", "control-brand-foreground-new", "mention-foreground", "focus-primary", "button-filled-brand-background", "control-primary-background-default", "button-outline-brand-text", "redesign-input-control-selected"]),
+        (
+            hex(c.accent),
+            &[
+                "brand-500",
+                "brand-experiment",
+                "brand-experiment-500",
+                "bg-brand",
+                "background-brand",
+                "text-brand",
+                "text-link",
+                "control-brand-foreground",
+                "control-brand-foreground-new",
+                "mention-foreground",
+                "focus-primary",
+                "button-filled-brand-background",
+                "control-primary-background-default",
+                "button-outline-brand-text",
+                "redesign-input-control-selected",
+            ],
+        ),
         (hex(mix(c.accent, far, 0.14)), &["brand-360", "brand-400", "brand-experiment-360", "button-filled-brand-background-hover", "control-primary-background-hover"]),
         (hex(mix(c.accent, c.bg, 0.2)), &["brand-560", "brand-600", "button-filled-brand-background-active", "control-primary-background-active"]),
         (hex(on_accent), &["button-filled-brand-text", "control-primary-text-default", "control-primary-text-hover", "control-primary-text-active", "control-primary-icon-default", "control-primary-icon-hover", "control-primary-icon-active", "badge-text-brand"]),

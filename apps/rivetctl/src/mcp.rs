@@ -43,18 +43,11 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
     Ok(match name {
         "list_apps" => {
             let w = World::load(held);
-            let list: Vec<Value> = apps::ordered(&w.rows)
-                .iter()
-                .map(|r| apps::row_json(&w, r))
-                .collect();
+            let list: Vec<Value> = apps::ordered(&w.rows).iter().map(|r| apps::row_json(&w, r)).collect();
             let lines: Vec<String> = apps::ordered(&w.rows)
                 .iter()
                 .map(|r| {
-                    let have = r
-                        .installed
-                        .as_ref()
-                        .map(|i| format!("{} installed", apps::short(i.version.as_ref())))
-                        .unwrap_or_else(|| "not installed".into());
+                    let have = r.installed.as_ref().map(|i| format!("{} installed", apps::short(i.version.as_ref()))).unwrap_or_else(|| "not installed".into());
                     let up = match (r.update(), &r.pinned) {
                         (Some((_, v)), _) => format!(", update to {}", v.short()),
                         (None, Some(p)) => match r.available() {
@@ -63,19 +56,12 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                         },
                         (None, None) => String::new(),
                     };
-                    format!(
-                        "{} ({}): {have}{up}, follows {}",
-                        r.entry.title,
-                        r.entry.id,
-                        r.channel.name()
-                    )
+                    format!("{} ({}): {have}{up}, follows {}", r.entry.title, r.entry.id, r.channel.name())
                 })
                 .collect();
             let mut text = lines.join("\n");
             if let Some(e) = &w.offline {
-                text = format!(
-                    "GitHub couldn't be reached ({e}); these are the releases from the last check.\n{text}"
-                );
+                text = format!("GitHub couldn't be reached ({e}); these are the releases from the last check.\n{text}");
             }
             answer(text, json!({ "apps": list, "offline": w.offline }))
         }
@@ -87,10 +73,7 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
             match w.find(app, held) {
                 Ok(r) => {
                     let data = apps::row_json(&w, r);
-                    answer(
-                        serde_json::to_string_pretty(&data).unwrap_or_default(),
-                        data,
-                    )
+                    answer(serde_json::to_string_pretty(&data).unwrap_or_default(), data)
                 }
                 Err(e) => refused(e),
             }
@@ -104,10 +87,7 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                 Some(c) => match Channel::parse(c) {
                     Some(c) => Some(c),
                     None => {
-                        return Err((
-                            -32602,
-                            format!("{c} isn't a channel: use stable, alpha or edge"),
-                        ));
+                        return Err((-32602, format!("{c} isn't a channel: use stable, alpha or edge")));
                     }
                 },
                 None => None,
@@ -116,18 +96,12 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
             let picked: Vec<String> = match app {
                 Some(a) => match w.find(a, held) {
                     Ok(r) if !install && r.installed.is_none() => {
-                        return Ok(refused(format!(
-                            "{} isn't installed, so there is nothing to update; install_app installs it",
-                            r.entry.title
-                        )));
+                        return Ok(refused(format!("{} isn't installed, so there is nothing to update; install_app installs it", r.entry.title)));
                     }
                     Ok(r) => vec![r.entry.id.clone()],
                     Err(e) => return Ok(refused(e)),
                 },
-                None => rivet_install::state::updates(&w.rows)
-                    .iter()
-                    .map(|r| r.entry.id.clone())
-                    .collect(),
+                None => rivet_install::state::updates(&w.rows).iter().map(|r| r.entry.id.clone()).collect(),
             };
             if picked.is_empty() {
                 return Ok(answer(apps::up_to_date(&w.rows), json!({ "done": [] })));
@@ -148,37 +122,16 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                     .iter()
                     .map(|p| {
                         if let Some(k) = p["pinned"].as_str() {
-                            return format!(
-                                "{}: kept at {k}, so nothing would change (pin_app with unpin: true lets it update)",
-                                p["title"].as_str().unwrap_or("")
-                            );
+                            return format!("{}: kept at {k}, so nothing would change (pin_app with unpin: true lets it update)", p["title"].as_str().unwrap_or(""));
                         }
-                        let to = p["would_install"]
-                            .as_str()
-                            .unwrap_or("nothing (no release on that channel)");
-                        let from = p["installed"]
-                            .as_str()
-                            .map(|v| format!(" over {v}"))
-                            .unwrap_or_default();
-                        let login = if p["app"] == "softcore" {
-                            ", and add it to the login screen if it isn't there (a password window asks the person first)"
-                        } else {
-                            ""
-                        };
-                        format!(
-                            "{}: would install {to}{from} from the {} channel{login}",
-                            p["title"].as_str().unwrap_or(""),
-                            p["channel"].as_str().unwrap_or("")
-                        )
+                        let to = p["would_install"].as_str().unwrap_or("nothing (no release on that channel)");
+                        let from = p["installed"].as_str().map(|v| format!(" over {v}")).unwrap_or_default();
+                        let login = if p["app"] == "softcore" { ", and add it to the login screen if it isn't there (a password window asks the person first)" } else { "" };
+                        format!("{}: would install {to}{from} from the {} channel{login}", p["title"].as_str().unwrap_or(""), p["channel"].as_str().unwrap_or(""))
                     })
                     .collect::<Vec<_>>()
                     .join("\n");
-                return Ok(answer(
-                    format!(
-                        "Nothing changed yet.\n{text}\nCall {name} again with confirm set to true to go ahead."
-                    ),
-                    json!({ "confirmed": false, "plan": plan }),
-                ));
+                return Ok(answer(format!("Nothing changed yet.\n{text}\nCall {name} again with confirm set to true to go ahead."), json!({ "confirmed": false, "plan": plan })));
             }
             if let Some(c) = channel {
                 for id in &picked {
@@ -201,19 +154,11 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                         done.push(json!({ "app": id, "ok": true, "installed": v.to_string() }));
                     }
                     Ok(Done::Already(v)) => {
-                        lines.push(format!(
-                            "{} {} is already installed.",
-                            r.entry.title,
-                            v.label()
-                        ));
+                        lines.push(format!("{} {} is already installed.", r.entry.title, v.label()));
                         done.push(json!({ "app": id, "ok": true, "already": v.to_string() }));
                     }
                     Ok(Done::Kept(v)) => {
-                        lines.push(format!(
-                            "{} is kept at {}; its update waits.",
-                            r.entry.title,
-                            v.label()
-                        ));
+                        lines.push(format!("{} is kept at {}; its update waits.", r.entry.title, v.label()));
                         done.push(json!({ "app": id, "ok": true, "kept": v.to_string() }));
                     }
                     Err(e) => {
@@ -233,11 +178,7 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
             };
             let version = args.get("version").and_then(Value::as_str);
             let unpin = flag(args, "unpin");
-            let w = if version.is_some() {
-                World::load(held)
-            } else {
-                World::cached(held)
-            };
+            let w = if version.is_some() { World::load(held) } else { World::cached(held) };
             let r = match w.find(app, held) {
                 Ok(r) => r,
                 Err(e) => return Ok(refused(e)),
@@ -246,56 +187,29 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
             if !confirm {
                 let what = match (unpin, version) {
                     (true, _) if r.pinned.is_none() => {
-                        return Ok(refused(format!(
-                            "{} isn't kept at a version",
-                            r.entry.title
-                        )));
+                        return Ok(refused(format!("{} isn't kept at a version", r.entry.title)));
                     }
                     (true, _) => format!("pin_app would let {} update again", r.entry.title),
-                    (false, Some(v))
-                        if have.is_none_or(|h| Some(h) != Version::parse(v).as_ref()) =>
-                    {
-                        format!(
-                            "pin_app would install {} {v}{} and keep it there",
-                            r.entry.title,
-                            have.map(|h| format!(" over {h}")).unwrap_or_default()
-                        )
+                    (false, Some(v)) if have.is_none_or(|h| Some(h) != Version::parse(v).as_ref()) => {
+                        format!("pin_app would install {} {v}{} and keep it there", r.entry.title, have.map(|h| format!(" over {h}")).unwrap_or_default())
                     }
                     (false, _) => match have.map(|h| h.to_string()).or(version.map(String::from)) {
                         Some(v) => format!("pin_app would keep {} at {v}", r.entry.title),
                         None => {
-                            return Ok(refused(format!(
-                                "{} isn't installed; give a version to install and keep",
-                                r.entry.title
-                            )));
+                            return Ok(refused(format!("{} isn't installed; give a version to install and keep", r.entry.title)));
                         }
                     },
                 };
-                return Ok(answer(
-                    format!(
-                        "Nothing changed yet. {what}. Call pin_app again with confirm set to true to go ahead."
-                    ),
-                    json!({ "confirmed": false, "app": r.entry.id }),
-                ));
+                return Ok(answer(format!("Nothing changed yet. {what}. Call pin_app again with confirm set to true to go ahead."), json!({ "confirmed": false, "app": r.entry.id })));
             }
             if unpin {
                 return Ok(match apps::unpin_app(r) {
-                    Ok(()) => answer(
-                        format!("{} updates again.", r.entry.title),
-                        json!({ "confirmed": true, "app": r.entry.id, "pinned": null, "update": r.available().map(|(_, v)| v.to_string()) }),
-                    ),
+                    Ok(()) => answer(format!("{} updates again.", r.entry.title), json!({ "confirmed": true, "app": r.entry.id, "pinned": null, "update": r.available().map(|(_, v)| v.to_string()) })),
                     Err(e) => refused(e),
                 });
             }
             match apps::pin_app(&w, r, version, &|_| {}) {
-                Ok(v) => answer(
-                    format!(
-                        "{} stays at {} until it's let go.",
-                        r.entry.title,
-                        v.label()
-                    ),
-                    json!({ "confirmed": true, "app": r.entry.id, "pinned": v.to_string() }),
-                ),
+                Ok(v) => answer(format!("{} stays at {} until it's let go.", r.entry.title, v.label()), json!({ "confirmed": true, "app": r.entry.id, "pinned": v.to_string() })),
                 Err(e) => refused(e),
             }
         }
@@ -309,44 +223,21 @@ fn call(name: &str, args: &Value) -> Result<Value, (i64, String)> {
                 Err(e) => return Ok(refused(e)),
             };
             if !confirm {
-                let login = if r.session.is_some_and(|s| s.ours()) {
-                    ", and take it off the login screen (a password window asks the person first)"
-                } else {
-                    ""
-                };
+                let login = if r.session.is_some_and(|s| s.ours()) { ", and take it off the login screen (a password window asks the person first)" } else { "" };
                 let what = match &r.installed {
-                    Some(i) if i.ours => format!(
-                        "Nothing changed yet. remove_app would remove {} {} ({}), its launcher entry and icons{login}; its settings and documents stay. Call remove_app again with confirm set to true to go ahead.",
-                        r.entry.title,
-                        apps::short(i.version.as_ref()),
-                        i.path.display()
-                    ),
-                    None if !login.is_empty() => format!(
-                        "Nothing changed yet. {} is already removed, but the login screen still lists it: remove_app would take it off (a password window asks the person first). Call remove_app again with confirm set to true to go ahead.",
-                        r.entry.title
-                    ),
+                    Some(i) if i.ours => {
+                        format!("Nothing changed yet. remove_app would remove {} {} ({}), its launcher entry and icons{login}; its settings and documents stay. Call remove_app again with confirm set to true to go ahead.", r.entry.title, apps::short(i.version.as_ref()), i.path.display())
+                    }
+                    None if !login.is_empty() => format!("Nothing changed yet. {} is already removed, but the login screen still lists it: remove_app would take it off (a password window asks the person first). Call remove_app again with confirm set to true to go ahead.", r.entry.title),
                     Some(i) => {
-                        return Ok(refused(format!(
-                            "{} can't be removed here: {}",
-                            r.entry.title,
-                            i.left_alone()
-                        )));
+                        return Ok(refused(format!("{} can't be removed here: {}", r.entry.title, i.left_alone())));
                     }
                     None => return Ok(refused(format!("{} isn't installed", r.entry.title))),
                 };
-                return Ok(answer(
-                    what,
-                    json!({ "confirmed": false, "app": r.entry.id }),
-                ));
+                return Ok(answer(what, json!({ "confirmed": false, "app": r.entry.id })));
             }
             match apps::remove(r) {
-                Ok(()) => answer(
-                    format!(
-                        "Removed {}. Its settings and documents are still there.",
-                        r.entry.title
-                    ),
-                    json!({ "confirmed": true, "app": r.entry.id, "removed": true }),
-                ),
+                Ok(()) => answer(format!("Removed {}. Its settings and documents are still there.", r.entry.title), json!({ "confirmed": true, "app": r.entry.id, "removed": true })),
                 Err(e) => refused(e),
             }
         }
@@ -420,10 +311,7 @@ fn ask_own(name: &str, args: &Value, switches: &Switches, asker: &mut dyn Asker)
 }
 
 /// The name rivetctl gives itself to the apps' tool servers.
-const CLIENT: client::Client = client::Client {
-    name: "rivetctl",
-    version: env!("CARGO_PKG_VERSION"),
-};
+const CLIENT: client::Client = client::Client { name: "rivetctl", version: env!("CARGO_PKG_VERSION") };
 /// How long an app's tool server may take to list its tools, and to answer a call.
 const LIST_LIMIT: Duration = Duration::from_secs(30);
 const CALL_LIMIT: Duration = Duration::from_secs(120);
@@ -446,11 +334,7 @@ pub struct Controller {
 impl Controller {
     /// The controller for this computer: the apps with tools whose program is on the path.
     pub fn here() -> Controller {
-        let apps = known::APPS
-            .iter()
-            .filter(|a| on_path(a.program))
-            .copied()
-            .collect();
+        let apps = known::APPS.iter().filter(|a| on_path(a.program)).copied().collect();
         Controller {
             apps,
             runner: Box::new(Local),
@@ -464,11 +348,7 @@ impl Controller {
 
     fn app_tools(&self, target: &Target) -> Vec<Value> {
         let switches = (self.switches)(Some(target.program));
-        let tools: Vec<Value> = client::list(self.runner.as_ref(), target, CLIENT, LIST_LIMIT)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|t| t["name"].as_str().is_some_and(|n| switches.allows(n)))
-            .collect();
+        let tools: Vec<Value> = client::list(self.runner.as_ref(), target, CLIENT, LIST_LIMIT).unwrap_or_default().into_iter().filter(|t| t["name"].as_str().is_some_and(|n| switches.allows(n))).collect();
         if let Ok(mut listed) = self.listed.lock() {
             for t in &tools {
                 if let Some(n) = t["name"].as_str() {
@@ -482,37 +362,20 @@ impl Controller {
 
 /// Whether a program is on the path.
 fn on_path(program: &str) -> bool {
-    std::env::var_os("PATH")
-        .is_some_and(|path| std::env::split_paths(&path).any(|d| d.join(program).is_file()))
+    std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|d| d.join(program).is_file()))
 }
 
 impl Provider for Controller {
     fn about(&self) -> About {
-        About {
-            name: "rivetctl".into(),
-            title: "Rivetsoft's apps".into(),
-            version: env!("CARGO_PKG_VERSION").into(),
-            instructions: INSTRUCTIONS.into(),
-        }
+        About { name: "rivetctl".into(), title: "Rivetsoft's apps".into(), version: env!("CARGO_PKG_VERSION").into(), instructions: INSTRUCTIONS.into() }
     }
 
     fn list(&self) -> Vec<Value> {
         let own = (self.switches)(None);
-        let mut list: Vec<Value> = tools()
-            .iter()
-            .filter(|t| own.allows(t.name))
-            .map(|t| t.listing(""))
-            .collect();
+        let mut list: Vec<Value> = tools().iter().filter(|t| own.allows(t.name)).map(|t| t.listing("")).collect();
         let found: Vec<Vec<Value>> = std::thread::scope(|s| {
-            let asked: Vec<_> = self
-                .apps
-                .iter()
-                .map(|a| s.spawn(move || self.app_tools(a)))
-                .collect();
-            asked
-                .into_iter()
-                .map(|h| h.join().unwrap_or_default())
-                .collect()
+            let asked: Vec<_> = self.apps.iter().map(|a| s.spawn(move || self.app_tools(a))).collect();
+            asked.into_iter().map(|h| h.join().unwrap_or_default()).collect()
         });
         list.extend(found.into_iter().flatten());
         list
@@ -537,39 +400,16 @@ impl Provider for Controller {
             return Ok(no);
         }
         let known = self.listed.lock().ok().and_then(|l| l.get(name).cloned());
-        let Some(tool) = known.or_else(|| {
-            self.app_tools(target)
-                .into_iter()
-                .find(|t| t["name"] == name)
-        }) else {
+        let Some(tool) = known.or_else(|| self.app_tools(target).into_iter().find(|t| t["name"] == name)) else {
             return Err((-32602, format!("no tool called {name}")));
         };
         let effect = Effect::of(&tool);
         let title = tool["title"].as_str().unwrap_or(name);
-        if let Some(no) =
-            server::ask_first(target.name, title, effect, args, &switches, false, asker)
-        {
+        if let Some(no) = server::ask_first(target.name, title, effect, args, &switches, false, asker) {
             return Ok(no);
         }
         let asked = switches.needs_ok(effect);
-        client::call(
-            self.runner.as_ref(),
-            target,
-            &own,
-            args.clone(),
-            asked,
-            CLIENT,
-            CALL_LIMIT,
-        )
-        .map_err(|e| {
-            (
-                e["code"].as_i64().unwrap_or(-32603),
-                e["message"]
-                    .as_str()
-                    .unwrap_or("the app's tool server failed")
-                    .to_string(),
-            )
-        })
+        client::call(self.runner.as_ref(), target, &own, args.clone(), asked, CLIENT, CALL_LIMIT).map_err(|e| (e["code"].as_i64().unwrap_or(-32603), e["message"].as_str().unwrap_or("the app's tool server failed").to_string()))
     }
 }
 
@@ -585,16 +425,9 @@ mod tests {
 
     /// Rivet Notes' tool server, stood in for: two tools, one that changes, and a call answered
     /// with its name and whether the person's OK came with it.
-    fn notes(
-        argv: &[&str],
-        input: &[u8],
-        env: &[(String, String)],
-        _: Duration,
-    ) -> Result<Ran, String> {
+    fn notes(argv: &[&str], input: &[u8], env: &[(String, String)], _: Duration) -> Result<Ran, String> {
         assert_eq!(argv, ["rivet-notes", "mcp"]);
-        let msg: Value =
-            serde_json::from_str(std::str::from_utf8(input).unwrap().lines().nth(2).unwrap())
-                .unwrap();
+        let msg: Value = serde_json::from_str(std::str::from_utf8(input).unwrap().lines().nth(2).unwrap()).unwrap();
         let result = match msg["method"].as_str() {
             Some("tools/list") => json!({ "tools": [
                 { "name": "notes_search", "title": "Search notes", "description": "Find notes.", "annotations": { "readOnlyHint": true } },
@@ -606,29 +439,11 @@ mod tests {
                 json!({ "content": [{ "type": "text", "text": format!("{} asked={asked}", msg["params"]["name"].as_str().unwrap()) }], "isError": false })
             }
         };
-        Ok(Ran {
-            code: Some(0),
-            output: format!(
-                "{}\n{}\n",
-                json!({ "id": 1, "result": {} }),
-                json!({ "id": 2, "result": result })
-            ),
-        })
+        Ok(Ran { code: Some(0), output: format!("{}\n{}\n", json!({ "id": 1, "result": {} }), json!({ "id": 2, "result": result })) })
     }
 
     fn controller(own: Switches, app: Switches) -> Controller {
-        Controller {
-            apps: vec![known::by_program("rivet-notes").unwrap()],
-            runner: Box::new(notes),
-            switches: Box::new(move |p| {
-                if p.is_some() {
-                    app.clone()
-                } else {
-                    own.clone()
-                }
-            }),
-            listed: Mutex::default(),
-        }
+        Controller { apps: vec![known::by_program("rivet-notes").unwrap()], runner: Box::new(notes), switches: Box::new(move |p| if p.is_some() { app.clone() } else { own.clone() }), listed: Mutex::default() }
     }
 
     struct Says(Option<bool>, Vec<String>);
@@ -644,11 +459,7 @@ mod tests {
         let text: String = messages.iter().map(|m| format!("{m}\n")).collect();
         let mut out = Vec::new();
         rivet_tools::serve(c, text.as_bytes(), &mut out);
-        String::from_utf8(out)
-            .unwrap()
-            .lines()
-            .map(|l| serde_json::from_str(l).unwrap())
-            .collect()
+        String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect()
     }
 
     #[test]
@@ -668,35 +479,9 @@ mod tests {
         assert_eq!(r[0]["result"]["protocolVersion"], "2025-06-18");
         assert_eq!(r[0]["result"]["serverInfo"]["name"], "rivetctl");
         // A version it doesn't know gets its newest.
-        assert_eq!(
-            r[1]["result"]["protocolVersion"],
-            rivet_tools::server::VERSIONS[0]
-        );
-        let names: Vec<&str> = r[2]["result"]["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|t| t["name"].as_str().unwrap())
-            .collect();
-        assert_eq!(
-            names,
-            [
-                "list_apps",
-                "app_status",
-                "install_app",
-                "update_apps",
-                "pin_app",
-                "remove_app",
-                "list_plugins",
-                "install_plugin",
-                "turn_plugin",
-                "remove_plugin",
-                "doctor",
-                "notes_search",
-                "notes_tick_todo",
-                "notes_write_note"
-            ]
-        );
+        assert_eq!(r[1]["result"]["protocolVersion"], rivet_tools::server::VERSIONS[0]);
+        let names: Vec<&str> = r[2]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["list_apps", "app_status", "install_app", "update_apps", "pin_app", "remove_app", "list_plugins", "install_plugin", "turn_plugin", "remove_plugin", "doctor", "notes_search", "notes_tick_todo", "notes_write_note"]);
         assert_eq!(r[2]["id"], "a");
         assert_eq!(r[3]["error"]["code"], -32601);
         assert_eq!(r[4]["error"]["code"], -32602);
@@ -737,45 +522,16 @@ mod tests {
 
     #[test]
     fn switches_hide_tools_of_its_own_and_the_apps() {
-        let own = Switches {
-            off: vec!["remove_app".into()],
-            ..Switches::default()
-        };
-        let app = Switches {
-            off: vec!["notes_search".into()],
-            ..Switches::default()
-        };
+        let own = Switches { off: vec!["remove_app".into()], ..Switches::default() };
+        let app = Switches { off: vec!["notes_search".into()], ..Switches::default() };
         let c = controller(own, app);
-        let names: Vec<String> = c
-            .list()
-            .iter()
-            .map(|t| t["name"].as_str().unwrap().to_string())
-            .collect();
-        assert!(
-            !names.contains(&"remove_app".to_string())
-                && !names.contains(&"notes_search".to_string())
-                && names.contains(&"notes_tick_todo".to_string())
-        );
+        let names: Vec<String> = c.list().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
+        assert!(!names.contains(&"remove_app".to_string()) && !names.contains(&"notes_search".to_string()) && names.contains(&"notes_tick_todo".to_string()));
         let mut asker = Says(Some(true), Vec::new());
         let no = c.call("notes_search", &json!({}), &mut asker).unwrap();
-        assert!(
-            no["content"][0]["text"]
-                .as_str()
-                .unwrap()
-                .contains("turned off notes_search in Rivet Notes' Preferences")
-        );
-        assert_eq!(
-            c.call("remove_app", &json!({ "app": "snip" }), &mut asker)
-                .unwrap()["isError"],
-            true
-        );
-        let off = controller(
-            Switches::default(),
-            Switches {
-                on: false,
-                ..Switches::default()
-            },
-        );
+        assert!(no["content"][0]["text"].as_str().unwrap().contains("turned off notes_search in Rivet Notes' Preferences"));
+        assert_eq!(c.call("remove_app", &json!({ "app": "snip" }), &mut asker).unwrap()["isError"], true);
+        let off = controller(Switches::default(), Switches { on: false, ..Switches::default() });
         assert_eq!(off.list().len(), tools().len());
         assert!(asker.1.is_empty());
     }
@@ -783,57 +539,19 @@ mod tests {
     #[test]
     fn an_apps_change_asks_the_person_through_this_program() {
         let c = controller(Switches::default(), Switches::default());
-        let text = |r: Reply| {
-            r.unwrap()["content"][0]["text"]
-                .as_str()
-                .unwrap()
-                .to_string()
-        };
+        let text = |r: Reply| r.unwrap()["content"][0]["text"].as_str().unwrap().to_string();
         let mut yes = Says(Some(true), Vec::new());
-        assert_eq!(
-            text(c.call("notes_search", &json!({ "query": "x" }), &mut yes)),
-            "search asked=false",
-            "reading asks nothing"
-        );
+        assert_eq!(text(c.call("notes_search", &json!({ "query": "x" }), &mut yes)), "search asked=false", "reading asks nothing");
         assert!(yes.1.is_empty());
-        assert_eq!(
-            text(c.call("notes_tick_todo", &json!({ "note": "Inbox" }), &mut yes)),
-            "tick_todo asked=true"
-        );
-        assert!(
-            yes.1[0].starts_with("Let an AI assistant check or uncheck a todo in Rivet Notes?"),
-            "{}",
-            yes.1[0]
-        );
-        assert!(
-            text(c.call(
-                "notes_write_note",
-                &json!({}),
-                &mut Says(Some(false), Vec::new())
-            ))
-            .contains("said no")
-        );
-        assert!(
-            text(c.call("notes_write_note", &json!({}), &mut Says(None, Vec::new())))
-                .contains("always asks the person")
-        );
+        assert_eq!(text(c.call("notes_tick_todo", &json!({ "note": "Inbox" }), &mut yes)), "tick_todo asked=true");
+        assert!(yes.1[0].starts_with("Let an AI assistant check or uncheck a todo in Rivet Notes?"), "{}", yes.1[0]);
+        assert!(text(c.call("notes_write_note", &json!({}), &mut Says(Some(false), Vec::new()))).contains("said no"));
+        assert!(text(c.call("notes_write_note", &json!({}), &mut Says(None, Vec::new()))).contains("always asks the person"));
         // With Ask before a change off, a change goes ahead and a tool that destroys still asks.
-        let c = controller(
-            Switches::default(),
-            Switches {
-                ask: false,
-                ..Switches::default()
-            },
-        );
+        let c = controller(Switches::default(), Switches { ask: false, ..Switches::default() });
         let mut yes = Says(Some(true), Vec::new());
-        assert_eq!(
-            text(c.call("notes_tick_todo", &json!({}), &mut yes)),
-            "tick_todo asked=false"
-        );
-        assert_eq!(
-            text(c.call("notes_write_note", &json!({}), &mut yes)),
-            "write_note asked=true"
-        );
+        assert_eq!(text(c.call("notes_tick_todo", &json!({}), &mut yes)), "tick_todo asked=false");
+        assert_eq!(text(c.call("notes_write_note", &json!({}), &mut yes)), "write_note asked=true");
         assert_eq!(yes.1.len(), 1);
     }
 }

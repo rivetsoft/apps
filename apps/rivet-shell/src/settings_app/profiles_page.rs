@@ -70,12 +70,13 @@ fn now() -> i64 {
 
 /// A day as the page shows it: December 16, 2026.
 fn day(at: i64) -> String {
-    chrono::DateTime::from_timestamp(at, 0).map(|d| {
-        use chrono::Datelike;
-        let d = d.with_timezone(&chrono::Local);
-        t!("set-profiles-page-day", month = rivet_i18n::fmt::month_name(d.month(), true), day = d.day().to_string(), year = d.year().to_string())
-    })
-    .unwrap_or_default()
+    chrono::DateTime::from_timestamp(at, 0)
+        .map(|d| {
+            use chrono::Datelike;
+            let d = d.with_timezone(&chrono::Local);
+            t!("set-profiles-page-day", month = rivet_i18n::fmt::month_name(d.month(), true), day = d.day().to_string(), year = d.year().to_string())
+        })
+        .unwrap_or_default()
 }
 
 /// The server's list, keeping only entries with an id the server makes.

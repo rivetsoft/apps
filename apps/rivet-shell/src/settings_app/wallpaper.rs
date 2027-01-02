@@ -137,14 +137,12 @@ impl SettingsApp {
     /// The popover under "Change…": the folder and its pictures.
     fn chooser(&mut self, ui: &mut egui::Ui, button: &egui::Response, dir: &Path, now: &str, accent: Color32) {
         let width = 580.0f32.min(ui.ctx().content_rect().width() - 40.0);
-        let mut popup = egui::Popup::from_toggle_button_response(button)
-            .layout(egui::Layout::top_down(egui::Align::Min))
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .gap(6.0)
-            .width(width)
-            .frame(egui::Frame::popup(ui.style()).corner_radius(r_lg()).inner_margin(egui::Margin::same(16)));
+        let mut popup =
+            egui::Popup::from_toggle_button_response(button).layout(egui::Layout::top_down(egui::Align::Min)).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).gap(6.0).width(width).frame(egui::Frame::popup(ui.style()).corner_radius(r_lg()).inner_margin(egui::Margin::same(16)));
         // Checks: RIVET_SHELL_WALL_PICK=1 scrolls to it and opens it (=0 only scrolls).
-        if self.shot.is_some() && let Ok(v) = std::env::var("RIVET_SHELL_WALL_PICK") {
+        if self.shot.is_some()
+            && let Ok(v) = std::env::var("RIVET_SHELL_WALL_PICK")
+        {
             ui.scroll_to_rect(button.rect.expand(140.0), Some(egui::Align::Center));
             if v == "1" {
                 popup = popup.open_memory(Some(egui::SetOpenCommand::Bool(true)));

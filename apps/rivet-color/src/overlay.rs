@@ -189,10 +189,15 @@ pub fn pick() -> Result<Option<Rgb>, String> {
     if outs.is_empty() {
         return Err("no screens".into());
     }
-    let shots: Vec<_> = outs.iter().map(|(_, name)| std::thread::spawn({
-        let name = name.clone();
-        move || capture(&name)
-    })).collect();
+    let shots: Vec<_> = outs
+        .iter()
+        .map(|(_, name)| {
+            std::thread::spawn({
+                let name = name.clone();
+                move || capture(&name)
+            })
+        })
+        .collect();
     for ((output, _), shot) in outs.iter().zip(shots) {
         let picture = shot.join().map_err(|_| "capture failed".to_string())??;
         let surface = p.compositor.create_surface(&qh);
