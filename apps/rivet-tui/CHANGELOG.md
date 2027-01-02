@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.12.1
+## 0.13.0
 
+- **Tools from seven more apps.** `rivet-tui mcp` now also offers the tools of Rivet Vice, Rivet Reader, Rivet Terminal, Rivet FTP, Rivet Cinema, Rivet Snip and Rivet Shell. Reading a terminal or your notifications asks you first unless you turn that off, and running a command always asks.
 - **Straight columns.** `rivet-tui list` makes its name column as wide as the longest name, so Rivet Manager TUI's row lines up with the rest.
 
 ## 0.12.0

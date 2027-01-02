@@ -83,8 +83,8 @@ utilities/rivet-dev install calendar        # into ~/.local/bin and the app laun
 list events, add an event and change one. It opens no window, so it works with no display. A
 calendar whose server keeps it from AI is left out, and subscriptions can't be changed.
 
-`rivet-calendar mcp --all` adds the tools of each other Rivetsoft app on this computer that has
-them. Preferences, AI Tools has a switch for each tool and for Ask first, and copies the lines your
+`rivet-calendar mcp --all` also offers the tools of your other Rivetsoft apps that have them. The AI
+Tools page in Preferences has a switch for each tool and for Ask first, and it copies the lines your
 AI app's settings need.
 
 Checks: `rivet-calendar --screenshot out.png` draws sample calendars around today, never your

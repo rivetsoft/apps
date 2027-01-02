@@ -101,8 +101,8 @@ utilities/rivet-dev install notes                      # into ~/.local/bin and t
 the vaults, search them, read and write notes, and check or uncheck todos. It opens no window, so
 it works with no display.
 
-`rivet-notes mcp --all` adds the tools of each other Rivetsoft app on this computer that has them.
-Preferences, AI Tools has a switch for each tool and for Ask first, and copies the lines your AI
-app's settings need.
+`rivet-notes mcp --all` also offers the tools of your other Rivetsoft apps that have them. The AI
+Tools page in Preferences has a switch for each tool and for Ask first, and it copies the lines your
+AI app's settings need.
 
 Screenshots come from a throwaway demo vault: `utilities/rivet-dev notes-screenshots`.

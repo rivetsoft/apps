@@ -130,14 +130,15 @@ also needs git, Rust, a C compiler and the app's system libraries.
 
 ## AI tools
 
-`rivet-manager mcp` is a tool server for AI assistants (MCP, over standard input and output): see
-which of Rivetsoft's apps and plugins you have, install, update and remove them, turn plugins on or
-off, keep an app at a version, and run the Doctor's checks. With Ask first on, as it is to begin
-with, your AI app asks you before a change. Removing something always asks.
+AI assistants can use Rivet Manager to see which of Rivetsoft's apps and plugins you have, install,
+update and remove them, turn plugins on or off, keep an app at a version, and check what your apps
+are missing. The command is `rivet-manager mcp`, a tool server that speaks MCP over standard input
+and output. With Ask first on, which is the default, your AI app asks you before a change. Removing
+something always asks.
 
-`rivet-manager mcp --all` adds the tools of each other Rivetsoft app on this computer that has them.
-Settings, AI Tools has a switch for each tool and for Ask first, and copies the lines your AI app's
-settings need.
+`rivet-manager mcp --all` also offers the tools of your other Rivetsoft apps that have them. The AI
+Tools page in Settings has a switch for each tool and for Ask first, and it copies the lines your AI
+app's settings need.
 
 ## When something goes wrong
 

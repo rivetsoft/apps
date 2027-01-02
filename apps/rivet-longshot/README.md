@@ -100,13 +100,13 @@ rivet-longshot --slideshow PICTURE
 
 ## AI tools
 
-`rivet-longshot mcp` is a tool server for AI assistants (MCP, over standard input and output): list
-a folder's pictures, read a picture's size and camera details, turn or flip a picture and save it,
-and open one for you. With Ask first on, as it is to begin with, your AI app asks you before a
-picture is saved or opened.
+AI assistants can use Rivet Long Shot to list a folder's pictures, read a picture's size and camera
+details, turn or flip a picture and save it, and open one for you. The command is `rivet-longshot
+mcp`, a tool server that speaks MCP over standard input and output. With Ask first on, which is the
+default, your AI app asks you before a picture is saved or opened.
 
-`rivet-longshot mcp --all` adds the tools of each other Rivetsoft app on this computer that has
-them. Preferences, AI Tools has a switch for each tool and for Ask first, and copies the lines your
+`rivet-longshot mcp --all` also offers the tools of your other Rivetsoft apps that have them. The AI
+Tools page in Preferences has a switch for each tool and for Ask first, and it copies the lines your
 AI app's settings need.
 
 ## Settings

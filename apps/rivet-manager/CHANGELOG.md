@@ -4,7 +4,7 @@
 
 - **No false crash window.** Rivet Manager no longer says it closed unexpectedly when its `--help` or `--version` output isn't read, as in `rivet-manager --help | true`.
 - **Tools for AI assistants.** An AI app can see which of Rivetsoft's apps and plugins you have, install, update and remove them, turn plugins on or off, keep an app at a version, and check what your apps are missing. The AI Tools page in Settings has a switch for each tool. A change asks you first unless you turn that off, and removing something always asks. The command is `rivet-manager mcp`.
-- **One line for the AI tools in Rivetsoft's apps.** `rivet-manager mcp --all` gives an AI app the tools of each Rivetsoft app on this computer that has them. An AppImage has to have been started once to be found. Each app still follows its own AI Tools switches and asks before a change unless you turn that off. Anything that deletes or ends something always asks.
+- **One line for the AI tools in Rivetsoft's apps.** `rivet-manager mcp --all` gives an AI app the tools of each Rivetsoft app on this computer that has them. An AppImage has to have been started once to be found. Each app still follows its own AI Tools switches, and asks before a change or a private read unless you turn that off. Some tools always ask, such as the ones that delete something, run a command or upload files.
 - **Copy MCP setup.** The AI Tools page in Settings copies the lines your AI app's settings need, with the command that works for this copy of the app. Choose this app alone, or Rivetsoft's apps that have AI tools.
 
 ## 0.14.0

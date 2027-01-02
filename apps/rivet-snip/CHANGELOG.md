@@ -4,7 +4,7 @@
 
 - **Your comments stay put.** Rivet Snip keeps the comments and blank lines you write in its settings file while it's closed. Saving used to throw them out.
 - **Tools for AI assistants.** An AI app can take a screenshot, start and stop a screen recording, list the ones you have, and open a picture for you to mark up. The new AI Tools page in Preferences has a switch for each tool, and a screenshot or recording asks you first. The command is `rivet-snip mcp`.
-- **One line for the AI tools in Rivetsoft's apps.** `rivet-snip mcp --all` gives an AI app the tools of each Rivetsoft app on this computer that has them. An AppImage has to have been started once to be found. Each app still follows its own AI Tools switches and asks before a change unless you turn that off. Anything that deletes or ends something always asks.
+- **One line for the AI tools in Rivetsoft's apps.** `rivet-snip mcp --all` gives an AI app the tools of each Rivetsoft app on this computer that has them. An AppImage has to have been started once to be found. Each app still follows its own AI Tools switches, and asks before a change or a private read unless you turn that off. Some tools always ask, such as the ones that delete something, run a command or upload files.
 - **Copy MCP setup.** The AI Tools page in Preferences copies the lines your AI app's settings need, with the command that works for this copy of the app. Choose this app alone, or Rivetsoft's apps that have AI tools.
 - **No false crash window.** Rivet Snip no longer says it closed unexpectedly when its `--help` or `--version` output isn't read, as in `rivet-snip --help | true`.
 

@@ -107,14 +107,14 @@ every workspace yet.
 
 ## AI tools
 
-`rivet-cinema mcp` is a tool server for AI assistants (MCP, over standard input and output): see
-what is playing and what is in the queue, play files or add them to the queue, and pause, skip or
-seek. With Ask first on, as it is to begin with, your AI app asks you before it plays, queues or
-controls anything.
+AI assistants can use Rivet Cinema to see what is playing and what is in the queue, play files or
+add them to the queue, and pause, skip or seek. The command is `rivet-cinema mcp`, a tool server
+that speaks MCP over standard input and output. With Ask first on, which is the default, your AI app
+asks you before it plays, queues or controls anything.
 
-`rivet-cinema mcp --all` adds the tools of each other Rivetsoft app on this computer that has them.
-Preferences, AI Tools has a switch for each tool and for Ask first, and copies the lines your AI
-app's settings need.
+`rivet-cinema mcp --all` also offers the tools of your other Rivetsoft apps that have them. The AI
+Tools page in Preferences has a switch for each tool and for Ask first, and it copies the lines your
+AI app's settings need.
 
 ## Files
 

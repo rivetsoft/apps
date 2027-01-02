@@ -66,13 +66,14 @@ that draws it), so Rivet Edit can have a terminal panel with the same code.
 
 ## AI tools
 
-`rivet-terminal mcp` is a tool server for AI assistants (MCP, over standard input and output): list
-the terminals you have open, read what one shows, and run a command in a new tab where you can watch
-it. With Ask first on, as it is to begin with, your AI app asks you before it reads a terminal,
-which can show passwords and keys. Running a command always asks.
+AI assistants can use Rivet Terminal to list the terminals you have open, read what one shows, and
+run a command in a new tab where you can watch it. The command is `rivet-terminal mcp`, a tool
+server that speaks MCP over standard input and output. With Ask first on, which is the default, your
+AI app asks you before it reads a terminal, which can show passwords and keys. Running a command
+always asks.
 
-`rivet-terminal mcp --all` adds the tools of each other Rivetsoft app on this computer that has
-them. Preferences, AI Tools has a switch for each tool and for Ask first, and copies the lines your
+`rivet-terminal mcp --all` also offers the tools of your other Rivetsoft apps that have them. The AI
+Tools page in Preferences has a switch for each tool and for Ask first, and it copies the lines your
 AI app's settings need.
 
 ## Credits

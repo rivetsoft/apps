@@ -81,14 +81,15 @@ send it across, or use Upload and Download.
 
 ## AI tools
 
-`rivet-ftp mcp` is a tool server for AI assistants (MCP, over standard input and output): list your
-saved connections and the folders on them, download, upload, and open a connection for you.
-Downloads and uploads never write over a file. With Ask first on, as it is to begin with, your AI
-app asks you before a download or before a connection opens. An upload always asks.
+AI assistants can use Rivet FTP to list your saved connections and the folders on them, download,
+upload, and open a connection for you. The command is `rivet-ftp mcp`, a tool server that speaks MCP
+over standard input and output. Downloads and uploads never write over a file. With Ask first on,
+which is the default, your AI app asks you before a download or before a connection opens. An upload
+always asks.
 
-`rivet-ftp mcp --all` adds the tools of each other Rivetsoft app on this computer that has them.
-Preferences, AI Tools has a switch for each tool and for Ask first, and copies the lines your AI
-app's settings need.
+`rivet-ftp mcp --all` also offers the tools of your other Rivetsoft apps that have them. The AI
+Tools page in Preferences has a switch for each tool and for Ask first, and it copies the lines your
+AI app's settings need.
 
 ## FTP and FTPS
 

@@ -69,14 +69,15 @@ and prints it.
 
 ## AI tools
 
-`rivet-color mcp` is a tool server for AI assistants (MCP, over standard input and output): convert
-a color, check contrast, list shades and matching colors, read the history and palettes, save a
-color in a palette, and start the color picker for you. With Ask first on, as it is to begin with,
-your AI app asks you before a color is saved or the picker starts.
+AI assistants can use Rivet Color to convert a color, check contrast, list shades and matching
+colors, read the history and palettes, save a color in a palette, and start the color picker for
+you. The command is `rivet-color mcp`, a tool server that speaks MCP over standard input and output.
+With Ask first on, which is the default, your AI app asks you before a color is saved or the picker
+starts.
 
-`rivet-color mcp --all` adds the tools of each other Rivetsoft app on this computer that has them.
-Preferences, AI Tools has a switch for each tool and for Ask first, and copies the lines your AI
-app's settings need.
+`rivet-color mcp --all` also offers the tools of your other Rivetsoft apps that have them. The AI
+Tools page in Preferences has a switch for each tool and for Ask first, and it copies the lines your
+AI app's settings need.
 
 ## Files
 

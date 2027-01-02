@@ -4,7 +4,7 @@
 
 - **Your comments stay put.** Rivet FTP keeps the comments and blank lines you write in its settings file while it's closed. Saving used to throw them out.
 - **Tools for AI assistants.** An AI app can list your saved connections and the folders on them, download from a server, upload to one, and open a connection for you. Downloads and uploads never write over a file. An upload always asks you first, and so does a download unless you turn that off. The new AI Tools page in Preferences has a switch for each tool. The command is `rivet-ftp mcp`.
-- **One line for the AI tools in Rivetsoft's apps.** `rivet-ftp mcp --all` gives an AI app the tools of each Rivetsoft app on this computer that has them. An AppImage has to have been started once to be found. Each app still follows its own AI Tools switches and asks before a change unless you turn that off. Anything that deletes or ends something always asks.
+- **One line for the AI tools in Rivetsoft's apps.** `rivet-ftp mcp --all` gives an AI app the tools of each Rivetsoft app on this computer that has them. An AppImage has to have been started once to be found. Each app still follows its own AI Tools switches, and asks before a change or a private read unless you turn that off. Some tools always ask, such as the ones that delete something, run a command or upload files.
 - **Copy MCP setup.** The AI Tools page in Preferences copies the lines your AI app's settings need, with the command that works for this copy of the app. Choose this app alone, or Rivetsoft's apps that have AI tools.
 
 ## 0.7.3

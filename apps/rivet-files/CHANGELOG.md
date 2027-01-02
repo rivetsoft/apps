@@ -3,7 +3,7 @@
 ## 0.18.0
 
 - **The icon loses its sparkle.** The little yellow star at the corner of the folder is gone, in both the Retro and Modern icons.
-- **One line for the AI tools in Rivetsoft's apps.** `rivet-files mcp --all` gives an AI app the tools of each Rivetsoft app on this computer that has them. An AppImage has to have been started once to be found. Each app still follows its own AI Tools switches and asks before a change unless you turn that off. Anything that deletes or ends something always asks.
+- **One line for the AI tools in Rivetsoft's apps.** `rivet-files mcp --all` gives an AI app the tools of each Rivetsoft app on this computer that has them. An AppImage has to have been started once to be found. Each app still follows its own AI Tools switches, and asks before a change or a private read unless you turn that off. Some tools always ask, such as the ones that delete something, run a command or upload files.
 - **Copy MCP setup.** The AI Tools page in Preferences copies the lines your AI app's settings need, with the command that works for this copy of the app. Choose this app alone, or Rivetsoft's apps that have AI tools.
 - **Your comments stay put.** Rivet Files keeps the comments and blank lines you write in its settings file when it saves. Saving used to throw them out.
 - **No false crash window.** Rivet Files no longer says it closed unexpectedly when its `--help` or `--version` output isn't read, as in `rivet-files --help | true`.
