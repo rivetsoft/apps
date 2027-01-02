@@ -22,6 +22,7 @@ cli-added = Se añadió { $path }
 cli-window-failed = rivet-edit: no se pudo abrir la ventana: { $error }
 desktop-dev-launcher = una entrada del lanzador
 error-no-program = no se encontró este programa: { $error }
+error-settings = no se pudieron guardar los ajustes: { $error }
 error-write = no se pudo escribir { $path }: { $error }
 
 ## Keyboard actions: their names in the menus, the command list and the Keyboard page.

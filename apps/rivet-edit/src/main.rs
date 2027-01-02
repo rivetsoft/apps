@@ -181,7 +181,7 @@ fn main() -> ExitCode {
         && !new_window
         && start.folder.is_none()
         && start.files.is_empty()
-        && let Some(kept) = rivet_xdg::session::restore(settings::PROGRAM)
+        && let Some(kept) = rivet_xdg::session::restore(settings::Settings::PROGRAM)
     {
         start.folder = kept.iter().find_map(|l| l.strip_prefix("folder ")).map(PathBuf::from).filter(|p| p.is_dir());
         start.files = kept.iter().filter_map(|l| l.strip_prefix("file ")).map(PathBuf::from).filter(|p| p.is_file()).collect();
@@ -195,7 +195,7 @@ fn main() -> ExitCode {
         // With nothing given, the last folder.
         // Files, or nothing, go to the Rivet Edit already open; a folder or a new window opens its own.
         if start.folder.is_none() && !new_window {
-            match rivet_xdg::instance::claim(settings::PROGRAM, &rivet_xdg::instance::Message::from_args(&args)) {
+            match rivet_xdg::instance::claim(settings::Settings::PROGRAM, &rivet_xdg::instance::Message::from_args(&args)) {
                 rivet_xdg::instance::Claim::Handed => return ExitCode::SUCCESS,
                 rivet_xdg::instance::Claim::First(i) => inbox = Some(i),
                 rivet_xdg::instance::Claim::Alone => {}

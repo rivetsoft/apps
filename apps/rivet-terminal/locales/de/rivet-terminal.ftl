@@ -24,6 +24,7 @@ help =
 cli-added = { $path } hinzugefügt
 cli-unknown = unbekannte Option { $option } (siehe --help)
 error-find-program = dieses Programm wurde nicht gefunden: { $error }
+error-settings = die Einstellungen konnten nicht gespeichert werden: { $error }
 error-write = { $path } konnte nicht geschrieben werden: { $error }
 error-window = das Fenster konnte nicht geöffnet werden: { $error }
 

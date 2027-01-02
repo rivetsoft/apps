@@ -329,7 +329,7 @@ impl EditApp {
         let front = self.tabs.get(self.active).and_then(|t| t.path.as_ref());
         let files = self.tabs.iter().filter_map(|t| t.path.as_ref()).filter(|p| Some(*p) != front).chain(front);
         let lines: Vec<String> = self.root.iter().map(|r| format!("folder {}", r.display())).chain(files.map(|f| format!("file {}", f.display()))).collect();
-        let _ = rivet_xdg::session::save(crate::settings::PROGRAM, &lines);
+        let _ = rivet_xdg::session::save(crate::settings::Settings::PROGRAM, &lines);
     }
 
     pub fn new(cc: &eframe::CreationContext, start: Start, screenshot: Option<PathBuf>, inbox: Option<rivet_xdg::instance::Inbox>) -> EditApp {

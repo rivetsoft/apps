@@ -24,6 +24,7 @@ help =
 cli-added = { $path }を追加しました
 cli-unknown = 不明なオプション{ $option }（--helpを参照）
 error-find-program = このプログラムが見つかりません: { $error }
+error-settings = 設定を保存できませんでした：{ $error }
 error-write = { $path }を書き込めません: { $error }
 error-window = ウィンドウを開けません: { $error }
 

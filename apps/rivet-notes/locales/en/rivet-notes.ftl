@@ -38,6 +38,7 @@ cli-new-failed = rivet-notes: couldn't make the note: { $error }
 cli-added = Added { $path }
 cli-window-failed = rivet-notes: couldn't open the window: { $error }
 error-no-program = couldn't find this program: { $error }
+error-settings = couldn't save the settings: { $error }
 error-write = couldn't write { $path }: { $error }
 # What a development build won't add, put into rivet-xdg's dev-build-refuses: "This is a build, not an installed copy, so it doesn't add a launcher entry."
 desktop-dev-launcher = a launcher entry
@@ -1070,8 +1071,6 @@ slash-paragraph = Paragraph
 slash-paragraph-hint = More words under this bullet
 slash-table = Table
 slash-table-hint = Rows and columns
-# $program is rivet-notes.
-cli-settings-failed = { $program }: couldn't save the settings: { $error }
 
 ## AI Tools in Preferences: what AI assistants can do in Rivet Notes. Each tool's name, then a
 ## line about it. A vault is a folder of notes.
