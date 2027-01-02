@@ -114,7 +114,7 @@ lane() {
             cat "$state/$app/log"
             echo "::endgroup::"
             # A job's log needs a sign-in to read, a check's annotations don't.
-            [ "$code" = 0 ] || echo "::error title=Portable release ($app)::$([ "$code" = 124 ] && echo "Stopped after ${APP_TIMEOUT:-30m}. ")$(tail -n 25 "$state/$app/log" | head -c 3500 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+            [ "$code" = 0 ] || echo "::error title=Portable release ($app)::$([ "$code" = 124 ] && echo "Stopped after ${APP_TIMEOUT:-30m}. ")$(grep -vE '^ *(Blocking|Compiling) ' "$state/$app/log" | tail -n 25 | head -c 3500 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
         ) 9> "$state/lock"
     done
     [ "$dir" = "$PWD/target" ] || rm -rf "$dir"
