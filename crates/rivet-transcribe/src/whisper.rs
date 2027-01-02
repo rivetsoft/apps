@@ -30,9 +30,8 @@ pub fn transcribe(ask: &Ask) -> Result<Transcript, String> {
     if !ask.model.is_file() {
         return Err("The transcription model isn't downloaded yet.".into());
     }
-    let dir = std::env::temp_dir().join(format!("rivet-transcribe-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let out = dir.join(format!("out-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));
+    let dir = rivet_xdg::private::Dir::new("rivet-transcribe").map_err(|e| e.to_string())?;
+    let out = dir.path().join("out");
     let mut cmd = Command::new(ask.program);
     cmd.args(["-m", &ask.model.to_string_lossy(), "-f", &ask.audio.to_string_lossy(), "-t", &ask.threads.max(1).to_string(), "-l", if ask.language.is_empty() { "auto" } else { ask.language }, "-oj", "-of", &out.to_string_lossy(), "-np"]);
     if !ask.prompt.trim().is_empty() {
