@@ -24,6 +24,27 @@ pub enum Panel {
     Share,
 }
 
+/// How far down the keys panel is scrolled, when the screen is too short for all of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Scroll {
+    at: f32,
+    /// As far as it goes: nothing when every line fits.
+    max: f32,
+    /// How much of it shows at once.
+    page: f32,
+}
+
+/// A press or a movement that scrolls the keys panel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ScrollTo {
+    Start,
+    End,
+    /// By so many points, down when positive.
+    By(f32),
+    /// By a share of what shows.
+    Page(f32),
+}
+
 /// The size of a picture in the sharing picker.
 pub const THUMB: (f32, f32) = (168.0, 100.0);
 
@@ -131,6 +152,9 @@ pub struct Ui {
     pub panel: Panel,
     buffer: Option<(MemoryRenderBuffer, (i32, i32))>,
     dirty: bool,
+    /// The keys panel's size on a screen this big, as last measured.
+    keys_size: Option<((i32, i32), (i32, i32))>,
+    scroll: Scroll,
     look: Option<Look>,
     /// The colors last drawn with, and the ones being faded from to the new look.
     drawn: Option<Look>,
@@ -187,6 +211,8 @@ impl Ui {
             panel: Panel::None,
             buffer: None,
             dirty: true,
+            keys_size: None,
+            scroll: Scroll::default(),
             look: None,
             drawn: None,
             fade_look: None,
@@ -207,8 +233,29 @@ impl Ui {
     pub fn show(&mut self, panel: Panel) {
         if self.panel != panel {
             self.panel = panel;
+            self.scroll = Scroll::default();
             self.dirty = true;
         }
+    }
+
+    /// Whether the keys panel is open with more in it than the screen shows.
+    pub fn scrolls(&self) -> bool {
+        self.panel == Panel::Keys && self.scroll.max > 0.0
+    }
+
+    /// Scroll the keys panel, as far as it goes; true when it moved.
+    pub fn scroll(&mut self, to: ScrollTo) -> bool {
+        let s = &mut self.scroll;
+        let at = match to {
+            ScrollTo::Start => 0.0,
+            ScrollTo::End => s.max,
+            ScrollTo::By(d) => s.at + d,
+            ScrollTo::Page(share) => s.at + s.page * share,
+        };
+        let moved = at.clamp(0.0, s.max) != s.at;
+        s.at = at.clamp(0.0, s.max);
+        self.dirty |= moved;
+        moved
     }
 
     /// Paint the panel again next frame (what it shows changed).
@@ -367,7 +414,7 @@ impl Ui {
             self.buffer = None;
             return None;
         }
-        let size = panel_size(self.panel, c, screen, picker.as_ref().map_or(1, |p| p.items.len()));
+        let size = if self.panel == Panel::Keys { self.keys_size(c, mod_is_alt, screen) } else { panel_size(self.panel, c, screen, picker.as_ref().map_or(1, |p| p.items.len())) };
         if !self.dirty
             && let Some((b, s)) = &self.buffer
             && *s == size
@@ -449,10 +496,46 @@ impl Ui {
         Some((buffer, size))
     }
 
+    /// The keys panel's size on a screen this big: as tall as its lines come out in the font and
+    /// text size in use, or as the screen has room for.
+    fn keys_size(&mut self, c: &Config, mod_is_alt: bool, screen: (i32, i32)) -> (i32, i32) {
+        if !self.dirty
+            && let Some((s, size)) = self.keys_size
+            && s == screen
+        {
+            return size;
+        }
+        let (w, most) = fit(screen, KEYS_WIDE, i32::MAX);
+        let (_, all) = self.lay_out(c, (w, most), false, |ui| keys(ui, c, mod_is_alt, None));
+        let size = (w, (all.height().ceil() as i32).min(most));
+        self.keys_size = Some((screen, size));
+        size
+    }
+
+    fn paint_keys(&mut self, c: &Config, mod_is_alt: bool, size: (i32, i32)) -> egui::FullOutput {
+        let (_, all) = self.lay_out(c, size, false, |ui| keys(ui, c, mod_is_alt, None));
+        if all.height().ceil() as i32 <= size.1 {
+            self.scroll = Scroll::default();
+            return self.lay_out(c, size, true, |ui| keys(ui, c, mod_is_alt, None)).0;
+        }
+        let mut scroll = self.scroll;
+        let mut out = self.lay_out(c, size, true, |ui| keys(ui, c, mod_is_alt, Some(&mut scroll))).0;
+        // Scrolled past the end (the text got smaller): once more, at the end.
+        if scroll.at > scroll.max {
+            scroll.at = scroll.max;
+            out = self.lay_out(c, size, true, |ui| keys(ui, c, mod_is_alt, Some(&mut scroll))).0;
+        }
+        self.scroll = scroll;
+        out
+    }
+
     fn paint(&mut self, c: &Config, mod_is_alt: bool, size: (i32, i32), picker: Option<&mut crate::picker::Picker>) -> Vec<u8> {
         let panel = self.panel;
+        if panel == Panel::Keys {
+            let out = self.paint_keys(c, mod_is_alt, size);
+            return self.pixels(out, size);
+        }
         self.paint_with(c, size, |ui| match panel {
-            Panel::Keys => keys(ui, c, mod_is_alt),
             Panel::Quit => {
                 heading(ui, "Leave Softcore?");
                 ui.add_space(6.0);
@@ -485,7 +568,7 @@ impl Ui {
                     share(ui, p);
                 }
             }
-            Panel::None => {}
+            Panel::Keys | Panel::None => {}
         })
     }
 
@@ -517,6 +600,14 @@ impl Ui {
 
     /// A panel in the Rivet look, as pixels.
     fn paint_with(&mut self, c: &Config, size: (i32, i32), body: impl FnOnce(&mut egui::Ui)) -> Vec<u8> {
+        let out = self.lay_out(c, size, true, body).0;
+        self.pixels(out, size)
+    }
+
+    /// A panel in the Rivet look, as shapes, and the room it takes: all of `size` when it is to
+    /// `fill` it, else what is in it, however tall.
+    fn lay_out(&mut self, c: &Config, size: (i32, i32), fill: bool, body: impl FnOnce(&mut egui::Ui)) -> (egui::FullOutput, Rect) {
+        let mut took = Rect::NOTHING;
         let ch = choice(c);
         let ctx = self.ctx.clone();
         let t = self.fade_at();
@@ -537,20 +628,27 @@ impl Ui {
             } else {
                 egui::Stroke::new(v.window_stroke.width.max(1.0), rivet_look::palette::mix(v.window_stroke.color, v.selection.bg_fill, 0.35))
             };
-            let fill = if glass.is_some() { v.panel_fill } else { v.window_fill };
-            let shown = egui::Frame::new().fill(fill).stroke(edge).corner_radius(theme::r_lg()).inner_margin(20.0).show(ui, |ui| {
-                ui.set_min_size(ui.available_size());
+            let back = if glass.is_some() { v.panel_fill } else { v.window_fill };
+            let shown = egui::Frame::new().fill(back).stroke(edge).corner_radius(theme::r_lg()).inner_margin(20.0).show(ui, |ui| {
+                if fill {
+                    ui.set_min_size(ui.available_size());
+                }
                 if let Some(body) = body.take() {
                     body(ui);
                 }
             });
+            took = shown.response.rect;
             if let Some(g) = glass {
                 rivet_look::glass::paint_light(ui.painter(), shown.response.rect, egui::CornerRadius::same(theme::r_lg()), &g, v.dark_mode);
             }
         });
         self.tex.update(&out.textures_delta);
         out.textures_delta.clear();
-        let prims = ctx.tessellate(out.shapes, 1.0);
+        (out, took)
+    }
+
+    fn pixels(&mut self, out: egui::FullOutput, size: (i32, i32)) -> Vec<u8> {
+        let prims = self.ctx.tessellate(out.shapes, 1.0);
         let (w, h) = (size.0 as usize, size.1 as usize);
         let mut buf = vec![0u8; w * h * 4];
         soft::draw(&mut buf, w, h, soft::Order::Rgba, &prims, &self.tex, 1.0);
@@ -558,11 +656,15 @@ impl Ui {
     }
 }
 
-/// A panel's size on a screen this big. `items`: how many cards the sharing picker has.
+/// A panel's size, kept inside a screen this big.
+fn fit(screen: (i32, i32), w: i32, h: i32) -> (i32, i32) {
+    (w.min(screen.0 - 40).max(120), h.min(screen.1 - 40).max(80))
+}
+
+/// The size of a panel other than the keys on a screen this big. `items`: how many cards the sharing picker has.
 fn panel_size(panel: Panel, c: &Config, screen: (i32, i32), items: usize) -> (i32, i32) {
-    let fit = |w: i32, h: i32| (w.min(screen.0 - 40).max(120), h.min(screen.1 - 40).max(80));
+    let fit = |w, h| fit(screen, w, h);
     match panel {
-        Panel::Keys => fit(1240, 84 + key_columns(c).iter().map(|p| key_height(p)).fold(0.0, f32::max) as i32),
         Panel::Quit => fit(440, 150),
         Panel::Share => {
             let n = items as i32;
@@ -585,7 +687,8 @@ fn shot_size(screen: (i32, i32), view: &crate::shot::View) -> (i32, i32) {
 /// `softcore --screenshot OUT.png`: one of Softcore's panels with sample content, drawn in
 /// memory in the desktop's colors and saved as a picture, for checks and the docs.
 /// SOFTCORE_PANEL picks it: keys (the default), quit, errors, chord or shot. SOFTCORE_THEME:
-/// light or dark (else as the default settings say). Nothing is read from the settings file.
+/// light or dark (else as the default settings say). SOFTCORE_SCREEN: the screen it is made to
+/// fit, as WIDTHxHEIGHT (1920x1080). Nothing is read from the settings file.
 pub fn screenshot(out: &std::path::Path) -> Result<(), String> {
     let mut c = Config::from_text("");
     match std::env::var("SOFTCORE_THEME").as_deref() {
@@ -593,7 +696,10 @@ pub fn screenshot(out: &std::path::Path) -> Result<(), String> {
         Ok("dark") => c.theme = crate::config::Theme::Dark,
         _ => {}
     }
-    let screen = (1920, 1080);
+    let screen = match std::env::var("SOFTCORE_SCREEN") {
+        Ok(s) => s.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))).ok_or(format!("SOFTCORE_SCREEN: {s:?} isn't WIDTHxHEIGHT"))?,
+        Err(_) => (1920, 1080),
+    };
     let mut ui = Ui::new();
     // The look is taken up in a frame of its own, as it is in a session before any panel shows.
     ui.look(&c);
@@ -620,7 +726,7 @@ pub fn screenshot(out: &std::path::Path) -> Result<(), String> {
             if ui.panel == Panel::Errors {
                 c.errors = vec!["bind.Mod+Shift+Q: there is no key called \"Qq\"".into(), "gaps: \"wide\" isn't a number".into()];
             }
-            let size = panel_size(ui.panel, &c, screen, 1);
+            let size = if ui.panel == Panel::Keys { ui.keys_size(&c, false, screen) } else { panel_size(ui.panel, &c, screen, 1) };
             (ui.paint(&c, false, size, None), size)
         }
     };
@@ -772,16 +878,49 @@ fn chord(ui: &mut egui::Ui, view: &crate::chord::View, mod_is_alt: bool) {
     });
 }
 
-/// The bindings, in sections over three columns. The nine workspace keys are shown as one line
-/// each way.
-fn keys(ui: &mut egui::Ui, c: &Config, mod_is_alt: bool) {
-    heading(ui, "Keys");
+/// The bindings, in sections over as many columns as their keys and words have room in. The nine
+/// workspace keys are shown as one line each way. `scroll`: the sections scroll under the title,
+/// in the room there is.
+fn keys(ui: &mut egui::Ui, c: &Config, mod_is_alt: bool, scroll: Option<&mut Scroll>) {
+    ui.horizontal(|ui| {
+        heading(ui, "Keys");
+        if scroll.is_some() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.weak("Scroll");
+                key_cap(ui, "Arrows");
+            });
+        }
+    });
     ui.add_space(8.0);
     let modname = if mod_is_alt { "Alt" } else { "Super" };
+    let mut sections = key_sections(c);
+    for (_, rows) in &mut sections {
+        for k in rows.iter_mut().flat_map(|(ks, _)| ks) {
+            *k = k.replace("Mod", modname);
+        }
+    }
+    let Some(scroll) = scroll else { return key_columns(ui, sections) };
+    if rivet_look::style::of(ui.ctx()) != Style::Beige {
+        // Always there to be seen, beside the keys: nothing here is hovered to bring it out.
+        ui.spacing_mut().scroll = egui::style::ScrollStyle { bar_width: 8.0, ..egui::style::ScrollStyle::solid() };
+    }
+    if rivet_look::glass::of(ui.ctx()).is_some() {
+        // Lines fade out into a solid color at the ends, which shows as a band on glass.
+        ui.spacing_mut().scroll.fade.strength = 0.0;
+    }
+    let shown = egui::ScrollArea::vertical().auto_shrink([false, false]).scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible).vertical_scroll_offset(scroll.at).show(ui, |ui| key_columns(ui, sections));
+    scroll.page = shown.inner_rect.height();
+    scroll.max = (shown.content_size.y - scroll.page).max(0.0);
+}
+
+/// The sections, side by side.
+fn key_columns(ui: &mut egui::Ui, sections: Vec<Section>) {
+    let gap = ui.spacing().item_spacing.x;
+    let need = sections.iter().flat_map(|(_, rows)| rows).map(|(ks, label)| keys_wide(ui, ks) + gap + words_wide(ui, label)).fold(0.0, f32::max);
+    let n = (((ui.available_width() + gap) / (need + gap)) as usize).clamp(1, KEY_COLUMNS);
     let section = accent_text(ui.visuals());
-    let columns = key_columns(c);
-    ui.columns(KEY_COLUMNS, |cols| {
-        for (col, part) in cols.iter_mut().zip(&columns) {
+    ui.columns(n, |cols| {
+        for (col, part) in cols.iter_mut().zip(split_sections(sections, n)) {
             for (i, (name, rows)) in part.iter().enumerate() {
                 if i > 0 {
                     col.add_space(8.0);
@@ -789,26 +928,70 @@ fn keys(ui: &mut egui::Ui, c: &Config, mod_is_alt: bool) {
                 col.label(RichText::new(*name).strong().color(section));
                 col.add_space(4.0);
                 for (ks, label) in rows {
-                    col.horizontal(|ui| {
-                        for k in ks {
-                            key_cap(ui, &k.replace("Mod", modname));
-                        }
-                        ui.add(egui::Label::new(label).truncate());
-                    });
+                    key_row(col, ks, label);
                 }
             }
         }
     });
 }
 
+/// How wide a text is in the panel's own size.
+fn text_wide(ui: &egui::Ui, text: &str) -> f32 {
+    ui.painter().layout_no_wrap(text.to_string(), egui::TextStyle::Body.resolve(ui.style()), Color32::WHITE).size().x
+}
+
+/// How wide some key caps are side by side.
+fn keys_wide(ui: &egui::Ui, ks: &[String]) -> f32 {
+    ks.iter().map(|k| text_wide(ui, k) + CAP_WIDE).sum::<f32>() + ui.spacing().item_spacing.x * ks.len().saturating_sub(1) as f32
+}
+
+/// The least room for a line's words beside its keys: all of them, or enough that they wrap
+/// well.
+fn words_wide(ui: &egui::Ui, label: &str) -> f32 {
+    text_wide(ui, label).min(egui::TextStyle::Body.resolve(ui.style()).size * 11.0)
+}
+
+/// Keys that do the same thing, and what that is beside them, on more lines where it doesn't
+/// fit on one.
+fn key_row(ui: &mut egui::Ui, ks: &[String], label: &str) {
+    let wide = ui.available_width();
+    let gap = ui.spacing().item_spacing.x;
+    let mut from = 0;
+    while from < ks.len() {
+        let mut to = from + 1;
+        while to < ks.len() && keys_wide(ui, &ks[from..=to]) <= wide {
+            to += 1;
+        }
+        let beside = to == ks.len() && keys_wide(ui, &ks[from..to]) + gap + words_wide(ui, label) <= wide;
+        ui.horizontal_top(|ui| {
+            for k in &ks[from..to] {
+                key_cap(ui, k);
+            }
+            if beside {
+                ui.vertical(|ui| {
+                    // Level with the words in the caps.
+                    ui.add_space(CAP_TOP);
+                    ui.add(egui::Label::new(label).wrap());
+                });
+            }
+        });
+        if to == ks.len() && !beside {
+            ui.add(egui::Label::new(label).wrap());
+        }
+        from = to;
+    }
+}
+
 /// The keys panel's sections, in order.
 const SECTIONS: [&str; 5] = ["Focus", "Windows and columns", "Workspaces and displays", "Screenshots", "Apps and session"];
 
-/// How many columns the keys panel has, how tall a line of it is, and how much a section's
-/// heading adds.
+/// How wide the keys panel is, and the most columns it has.
+const KEYS_WIDE: i32 = 1240;
 const KEY_COLUMNS: usize = 3;
-const KEY_ROW: f32 = 28.0;
-const KEY_SECTION: f32 = 32.0;
+
+/// What a key cap adds to the width of its text, and over it: its margin and its outline.
+const CAP_WIDE: f32 = 14.0;
+const CAP_TOP: f32 = 3.0;
 
 /// Which of the sections a binding goes in.
 fn section(a: &Action) -> usize {
@@ -824,9 +1007,8 @@ fn section(a: &Action) -> usize {
 /// A section's heading and its lines: the keys that do the same thing, and what that is.
 type Section = (&'static str, Vec<(Vec<String>, String)>);
 
-/// The sections with something in them, split into the columns in order, as near the same
-/// height as whole sections allow.
-fn key_columns(c: &Config) -> Vec<Vec<Section>> {
+/// The sections with something in them, in order.
+fn key_sections(c: &Config) -> Vec<Section> {
     let mut sections: Vec<Section> = SECTIONS.iter().map(|s| (*s, Vec::new())).collect();
     for (s, k, l) in key_rows(c) {
         // Keys that do the same (the arrows and H J K L) share a line.
@@ -836,17 +1018,20 @@ fn key_columns(c: &Config) -> Vec<Vec<Section>> {
         }
     }
     sections.retain(|(_, rows)| !rows.is_empty());
+    sections
+}
+
+/// The sections split into `columns` (three at most) in order, as near the same height as whole
+/// sections allow.
+fn split_sections(mut sections: Vec<Section>, columns: usize) -> Vec<Vec<Section>> {
+    // In lines: a section's heading and the room over it take a little more than one.
+    let tall = |part: &[Section]| part.iter().map(|(_, rows)| 1.2 + rows.len() as f32).sum::<f32>();
     let n = sections.len();
-    let tallest = |a: usize, b: usize| key_height(&sections[..a]).max(key_height(&sections[a..b])).max(key_height(&sections[b..]));
-    let (a, b) = (0..=n).flat_map(|a| (a..=n).map(move |b| (a, b))).min_by(|x, y| tallest(x.0, x.1).total_cmp(&tallest(y.0, y.1))).unwrap_or((n, n));
+    let tallest = |a: usize, b: usize| tall(&sections[..a]).max(tall(&sections[a..b])).max(tall(&sections[b..]));
+    let (a, b) = (0..=n).flat_map(|a| (a..=n).map(move |b| (a, b))).filter(|(a, b)| (columns > 1 || *a == n) && (columns > 2 || *b == n)).min_by(|x, y| tallest(x.0, x.1).total_cmp(&tallest(y.0, y.1))).unwrap_or((n, n));
     let third = sections.split_off(b);
     let second = sections.split_off(a);
     vec![sections, second, third]
-}
-
-/// How tall a column of sections is on the keys panel.
-fn key_height(part: &[Section]) -> f32 {
-    part.iter().map(|(_, rows)| KEY_SECTION + KEY_ROW * rows.len() as f32).sum()
 }
 
 /// The lines of the keys panel: the section each goes in, the keys as written, and what they do.
@@ -985,5 +1170,89 @@ mod tests {
         let m = a.towards(&b, 0.5);
         assert_eq!((m.active, m.radius), ([100, 50, 0], 12));
         assert_eq!(a.towards(&b, 1.0), b);
+    }
+
+    /// The words that can be read in full on the keys panel as it is painted: inside it, inside
+    /// what scrolls, and not cut short.
+    fn readable(out: &egui::FullOutput, size: (i32, i32)) -> Vec<String> {
+        let panel = Rect::from_min_size(Pos2::ZERO, Vec2::new(size.0 as f32, size.1 as f32));
+        let mut texts = Vec::new();
+        for s in &out.shapes {
+            if let egui::Shape::Text(t) = &s.shape
+                && !t.galley.elided
+                && panel.intersect(s.clip_rect).expand(0.5).contains_rect(t.galley.rect.translate(t.pos.to_vec2()))
+            {
+                texts.push(t.galley.text().to_string());
+            }
+        }
+        texts
+    }
+
+    #[test]
+    fn every_key_can_be_read_at_any_text_size_on_any_screen() {
+        let mut c = Config::from_text("");
+        c.animations = false;
+        let mut all: Vec<String> = Vec::new();
+        for (_, rows) in key_sections(&c) {
+            for (ks, label) in rows {
+                all.extend(ks.iter().map(|k| k.replace("Mod", "Super")));
+                all.push(label);
+            }
+        }
+        for style in [Style::Modern, Style::Retro, Style::Glass, Style::Beige] {
+            // As in the desktop's font, larger, twice as large, and in a wider and taller font.
+            for (larger, family) in [(1.0, egui::FontFamily::Proportional), (1.1, egui::FontFamily::Proportional), (1.5, egui::FontFamily::Proportional), (2.0, egui::FontFamily::Proportional), (1.2, egui::FontFamily::Monospace)] {
+                let mut ui = Ui::new();
+                ui.live.set_style(Some(style));
+                ui.look(&c);
+                ui.ctx.all_styles_mut(|s| {
+                    for f in s.text_styles.values_mut() {
+                        f.size *= larger;
+                        f.family = family.clone();
+                    }
+                });
+                // 1366x768 and 1920x1080, each also at a scale of 1.5, and a display on its side.
+                for screen in [(1366, 768), (1920, 1080), (911, 512), (1280, 720), (720, 1280)] {
+                    let about = format!("{style:?}, text {larger} {family:?}, {screen:?}");
+                    ui.show(Panel::None);
+                    ui.show(Panel::Keys);
+                    let size = ui.keys_size(&c, false, screen);
+                    assert!(size.0 <= screen.0 && size.1 <= screen.1, "{about}: {size:?} is larger than the screen");
+                    let mut seen = Vec::new();
+                    loop {
+                        let out = ui.paint_keys(&c, false, size);
+                        seen.extend(readable(&out, size));
+                        if !ui.scroll(ScrollTo::Page(0.5)) {
+                            break;
+                        }
+                    }
+                    let missing: Vec<&String> = all.iter().filter(|t| !seen.contains(t)).collect();
+                    assert!(missing.is_empty(), "{about}: can't be read: {missing:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_keys_panel_scrolls_only_when_it_is_too_long_and_no_further_than_its_end() {
+        let c = Config::from_text("");
+        let mut ui = Ui::new();
+        ui.look(&c);
+        ui.show(Panel::Keys);
+        let size = ui.keys_size(&c, false, (4000, 4000));
+        ui.paint_keys(&c, false, size);
+        assert!(!ui.scrolls());
+        assert!(!ui.scroll(ScrollTo::End));
+        ui.touch();
+        let size = ui.keys_size(&c, false, (900, 400));
+        ui.paint_keys(&c, false, size);
+        assert!(ui.scrolls());
+        assert!(!ui.scroll(ScrollTo::By(-50.0)), "it is at the start");
+        assert!(ui.scroll(ScrollTo::By(1e6)));
+        assert_eq!(ui.scroll.at, ui.scroll.max);
+        assert!(!ui.scroll(ScrollTo::End), "it is at the end");
+        ui.show(Panel::None);
+        ui.show(Panel::Keys);
+        assert_eq!(ui.scroll.at, 0.0, "opened again, it starts at the top");
     }
 }

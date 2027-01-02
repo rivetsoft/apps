@@ -11,7 +11,7 @@ use smithay::wayland::shell::wlr_layer::KeyboardInteractivity;
 
 use crate::config::{Action, Bind};
 use crate::state::State;
-use crate::ui::Panel;
+use crate::ui::{Panel, ScrollTo};
 
 impl State {
     /// The binding of Super alone, for the Super key let go (`sym`: which side), when nothing
@@ -60,6 +60,19 @@ impl State {
         }
         if self.ui.panel != Panel::None && !self.lock.locked {
             // An open panel has the keyboard to itself.
+            let scroll = match sym {
+                Keysym::Up | Keysym::KP_Up | Keysym::k => Some(ScrollTo::Page(-0.2)),
+                Keysym::Down | Keysym::KP_Down | Keysym::j => Some(ScrollTo::Page(0.2)),
+                Keysym::Page_Up | Keysym::KP_Page_Up => Some(ScrollTo::Page(-0.9)),
+                Keysym::Page_Down | Keysym::KP_Page_Down | Keysym::space => Some(ScrollTo::Page(0.9)),
+                Keysym::Home | Keysym::KP_Home => Some(ScrollTo::Start),
+                Keysym::End | Keysym::KP_End => Some(ScrollTo::End),
+                _ => None,
+            };
+            if let Some(to) = scroll {
+                self.scroll_keys(to);
+                return Some(None);
+            }
             let quit = self.ui.panel == Panel::Quit && matches!(sym, Keysym::Return | Keysym::KP_Enter);
             if quit || matches!(sym, Keysym::Escape | Keysym::Return | Keysym::KP_Enter) {
                 self.ui.show(Panel::None);
@@ -366,7 +379,23 @@ impl State {
         self.queue_redraw();
     }
 
+    /// Scroll the keys panel, when it is open and longer than the screen.
+    pub fn scroll_keys(&mut self, to: ScrollTo) {
+        if self.ui.scroll(to) {
+            self.queue_redraw();
+        }
+    }
+
     fn wheel<I: InputBackend>(&mut self, event: I::PointerAxisEvent) {
+        if self.ui.scrolls() && !self.lock.locked {
+            // A wheel's click goes two lines or so; fingers on a touchpad move it as far as they do.
+            let by = match event.amount_v120(Axis::Vertical) {
+                Some(v) if event.source() == AxisSource::Wheel => v / 120.0 * 60.0 * self.config.scroll_speed,
+                _ => event.amount(Axis::Vertical).unwrap_or(0.0),
+            };
+            self.scroll_keys(ScrollTo::By(by as f32));
+            return;
+        }
         let mods = self.seat.get_keyboard().map(|k| k.modifier_state()).unwrap_or_default();
         let mod_down = if self.mod_is_alt() { mods.alt } else { mods.logo };
         if (mod_down || self.overview.on) && !self.lock.locked {
