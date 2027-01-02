@@ -11,6 +11,8 @@
 //! Nothing here depends on the compositor or on a toolkit: Softcore reads with it, a settings
 //! window reads and writes with it.
 
+#![forbid(unsafe_code)]
+
 mod file;
 mod rules;
 mod schema;

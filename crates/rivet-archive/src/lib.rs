@@ -4,6 +4,8 @@
 //! the same things. Everything here runs a program and waits: call it from a thread, and set
 //! the stop flag to end it early (it then fails with "Cancelled").
 
+#![forbid(unsafe_code)]
+
 rivet_i18n::catalog!("rivet-archive");
 
 use rivet_i18n::t;

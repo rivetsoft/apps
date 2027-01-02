@@ -3,6 +3,8 @@
 //! `[[wiki links]]` and `#tags`. Anything it doesn't know is shown as plain text. `format` writes
 //! it from the keyboard, for Notes' editor and Mail's composer.
 
+#![forbid(unsafe_code)]
+
 pub mod format;
 
 #[derive(Clone, Debug, PartialEq)]

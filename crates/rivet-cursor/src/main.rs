@@ -1,6 +1,8 @@
 //! `rivet-cursors`: Rivet's cursor themes, and plugins', installed as ordinary cursor themes
 //! (Xcursor and hyprcursor) for any desktop and any app. See docs/cursors.md.
 
+#![forbid(unsafe_code)]
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 

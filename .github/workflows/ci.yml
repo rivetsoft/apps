@@ -62,7 +62,11 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
+
+      # Formatted as rustfmt.toml says; `cargo fmt` fixes it.
+      - name: Format (rustfmt)
+        run: cargo fmt --all --check
 
       # Saved from main only: a pull request's copy would push main's out of the 10 GB GitHub keeps,
       # and every pull request starts from main's.
@@ -123,6 +127,7 @@ jobs:
           python3 utilities/lib/new-app.py scaffoldcheck --line "Checks that a new app builds."
           cargo clippy -p rivet-scaffoldcheck --all-targets -- -D warnings
           cargo test -p rivet-scaffoldcheck -p rivet-install every_released_app_is_known
+          cargo test -p rivet-scaffoldcheck --test smoke
           cargo test -p rivet-build manifests_match_the_release_scripts
           cargo run -q -p rivet-build -- check scaffoldcheck
           RIVET_SHOT_SIZE=1280x800 cargo run -q -p rivet-scaffoldcheck -- --screenshot /tmp/scaffold.png

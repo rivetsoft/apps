@@ -7,6 +7,8 @@
 //! account file is the same shape Calendar uses, and a Google or Microsoft account uses the
 //! sign-in Calendar and Mail already share, grown to reach contacts.
 
+#![forbid(unsafe_code)]
+
 pub mod accounts;
 pub mod carddav;
 pub mod contact;

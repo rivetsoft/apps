@@ -1,6 +1,8 @@
 //! Rivet Contacts: people kept as vCard files, one address book a folder, shared with khard and
 //! vdirsyncer.
 
+#![forbid(unsafe_code)]
+
 mod app;
 mod keys;
 mod prefs;

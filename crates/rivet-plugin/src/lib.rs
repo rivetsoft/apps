@@ -27,6 +27,8 @@
 //!
 //! Standard error is the author's: it shows in the terminal the app was started from.
 
+#![forbid(unsafe_code)]
+
 use std::collections::{HashSet, VecDeque};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;

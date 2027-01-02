@@ -1,21 +1,21 @@
 # Maintainer: ulinaaron <2819298+ulinaaron@users.noreply.github.com>
 # Written by utilities/rivet-dev arch-pkgbuild cli from utilities/lib/arch.sh: change it there.
 pkgname=rivet-cli
-pkgver=0.1.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc='The rivet command: make, run, check, picture, bundle and release Rivetsoft apps'
 arch=('x86_64' 'aarch64')
 url='https://github.com/rivetsoft/apps'
 license=('MIT OR Apache-2.0')
-depends=('gcc-libs' 'glibc' 'hicolor-icon-theme' 'git')
+depends=('libgcc' 'glibc' 'hicolor-icon-theme' 'git')
 makedepends=('cargo')
 optdepends=('rust: build and run the apps' 'curl: fetch PDFium for apps that bundle it' 'squashfs-tools: bundle AppImages' 'github-cli: ship and publish releases')
 conflicts=('rivet-files<0.14.0')
 options=('!lto')
-_tag=rivet-cli-v0.1.0
-_dir=apps-rivet-cli-v0.1.0
+_tag=rivet-cli-v0.4.0
+_dir=apps-rivet-cli-v0.4.0
 source=("$pkgname-$pkgver.tar.gz::https://github.com/rivetsoft/apps/archive/refs/tags/$_tag.tar.gz")
-sha256sums=('84b0126a521fc6e5e6aa0af79b20478f7e556904523885cf87997883c91ac7b5')
+sha256sums=('294f61deb7cba7ee897229561999b59add4ddd362c9d79d925c4fe2e75cdd70d')
 
 prepare() {
   cd "$_dir"

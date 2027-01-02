@@ -7,6 +7,8 @@
 //! needed. A controller (rivet-tui, a Rivet's computer) lists and calls the apps' tools through
 //! [client]. Design and rules: docs/app-tools.md.
 
+#![forbid(unsafe_code)]
+
 use serde_json::{Value, json};
 
 pub mod client;

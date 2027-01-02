@@ -394,7 +394,8 @@ fn split_exec(exec: &str) -> Vec<String> {
 /// Run the installed thumbnailer for this file into a temporary PNG and load it.
 fn run_thumbnailer(path: &Path, mime: &str, uri: &str) -> Option<image::RgbaImage> {
     let exec = thumbnailer_for(mime)?;
-    let out = std::env::temp_dir().join(format!("rivet-thumb-{}-{}.png", std::process::id(), hex(&md5(uri.as_bytes()))));
+    let dir = rivet_xdg::private::Dir::new("rivet-thumb").ok()?;
+    let out = dir.path().join("thumb.png");
     let args: Vec<String> = split_exec(exec).into_iter().map(|w| w.replace("%s", &THUMB_PX.to_string()).replace("%u", uri).replace("%i", &path.to_string_lossy()).replace("%o", &out.to_string_lossy()).replace("%%", "%")).collect();
     let (prog, rest) = args.split_first()?;
     let mut child = std::process::Command::new(prog).args(rest).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().ok()?;
@@ -412,7 +413,7 @@ fn run_thumbnailer(path: &Path, mime: &str, uri: &str) -> Option<image::RgbaImag
         }
     };
     let img = if ok { image::open(&out).ok() } else { None };
-    let _ = std::fs::remove_file(&out);
+    drop(dir);
     let img = img?;
     let img = if img.width() > THUMB_PX || img.height() > THUMB_PX { img.thumbnail(THUMB_PX, THUMB_PX) } else { img };
     Some(img.to_rgba8())

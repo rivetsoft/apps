@@ -17,6 +17,8 @@
 //! it on the app's own thread, so the very same `if m.item(…)` runs. docs/app-menu.md has the
 //! design.
 
+#![forbid(unsafe_code)]
+
 mod export;
 pub mod standard;
 

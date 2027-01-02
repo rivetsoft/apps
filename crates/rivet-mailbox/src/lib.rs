@@ -11,6 +11,8 @@
 //!
 //! Everything here blocks: an app runs it on a thread. `docs/mail.md` is the design.
 
+#![forbid(unsafe_code)]
+
 pub mod account;
 pub mod autoconfig;
 pub mod bulk;

@@ -16,7 +16,7 @@ The rules, and the fix each one asks for:
   prefs       A Preferences window not drawn by rivet_look::prefs::show (or prefs::layout).
   menus       Menus not written through rivet_menu::Menus (egui's MenuBar, ui.menu_button("File")).
   no-menu     A window with neither rivet_menu nor rivet_look::toolbar::menu_button.
-  screenshot  No --screenshot hook (rivet_kit::app::run or rivet_kit::headless).
+  screenshot  No --screenshot hook (rivet_app::run, rivet_kit::app::run or rivet_kit::headless).
   alloc       main() doesn't call rivet_kit::mem::alloc::setup() first.
   changelog   No CHANGELOG.md, or no "## Unreleased" (or released version) section in it.
   desktop     No data/PROGRAM.desktop (with Name, Exec=PROGRAM and Icon=PROGRAM), data/PROGRAM.svg
@@ -328,11 +328,13 @@ def check_structure(app, srcs):
             app.add(None, 0, "menus", f"menus drawn with {m.group(0)} and not through rivet_menu")
         if not uses_menu and "toolbar::menu_button" not in allsrc and "menu_button(" not in allsrc:
             app.add(None, 0, "no-menu", "the window has no menu")
-        if not re.search(r"--screenshot|screenshot_arg", allsrc):
+        # rivet_app::run (docs/app-layer.md) does the screenshot hook, the allocator and crash reports.
+        layer = bool(re.search(r"rivet_app::(?:App::new|run)\(", main))
+        if not layer and not re.search(r"--screenshot|screenshot_arg", allsrc):
             app.add(os.path.join(app.dir, "src/main.rs"), 0, "screenshot", "no --screenshot hook")
-        if main and "alloc::setup()" not in main:
+        if main and not layer and "alloc::setup()" not in main:
             app.add(os.path.join(app.dir, "src/main.rs"), 0, "alloc", "main() doesn't call rivet_kit::mem::alloc::setup()")
-        if main and "crash::install(" not in allsrc:
+        if main and not layer and "crash::install(" not in allsrc:
             app.add(os.path.join(app.dir, "src/main.rs"), 0, "crash", "no crash reports: rivet_xdg::crash::install is never called")
         elif main and not re.search(r"crash::show_unseen\(|crash::Notice\b", allsrc):
             app.add(None, 0, "crash", "crash reports are kept but never shown: no rivet_look::crash::show_unseen")
@@ -364,7 +366,7 @@ def check_structure(app, srcs):
 def check_tools(app, main, allsrc):
     """An app that serves tools to AI assistants does it through rivet-tools, and says so."""
     cargo = read(os.path.join(app.dir, "Cargo.toml"))
-    serves = re.search(r'Some\(\s*"mcp"\s*\)|==\s*Some\(\s*"mcp"\s*\)|"mcp"\s*=>', main)
+    serves = re.search(r'Some\(\s*"mcp"\s*\)|==\s*Some\(\s*"mcp"\s*\)|"mcp"\s*=>|\.tools\(', main)
     marked = re.search(r"^\[package\.metadata\.rivet\]\n(?:(?!\[).*\n)*?tools\s*=\s*true", cargo, re.M)
     main_path = os.path.join(app.dir, "src/main.rs")
     if serves and not re.search(r"^rivet-tools\s*=", cargo, re.M):

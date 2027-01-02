@@ -2,6 +2,8 @@
 //! new archives. The work is the `rivet-archive` crate's, which Rivet Files' Compress and
 //! Extract use too; this is the window around it, and a command line for other programs.
 
+#![forbid(unsafe_code)]
+
 mod gui;
 mod keys;
 mod prefs;

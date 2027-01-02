@@ -47,6 +47,7 @@ app, or `--workspace` for everything.
 | --- | --- |
 | `rivet-look` | The shared look: live desktop colors, fonts (with color emoji from the system's emoji font, through epaint's `color_fonts`), icon themes, Rivetsoft's own icons, code colors, the egui theme, in-app windows. For input methods (fcitx5, IBus), `ime` drops the windowing library's reports that change nothing, which otherwise made a window with a text field draw itself over and over. |
 | `rivet-kit` | Checks and screenshots: the software renderer that draws a window in memory. Built optimised even in debug builds, so put pixel-heavy code here. Re-exports `rivet-mem` as `rivet_kit::mem`. |
+| `rivet-app` | The Rivetsoft app layer (docs/app-layer.md): `App::new(…).run()` is an app's whole `main` (the allocator, its words, crash reports, `--help`, `--version`, `--install-desktop-entry`, `mcp`, `shell-plugin`, its own commands, `--screenshot`, files and the session put back, then the window); `#[derive(Settings)]` keeps each setting in one place, a field with its key (`#[key]`, `#[look]`, `#[menubar]`, `#[ai]`, `#[keys]`, `#[file]`); `#[derive(Keyed)]` writes `ALL`, `name` and `parse` for an enum kept by name; `test` has `Fixture` (the app's program in a throwaway home), `shot_matches` and `TempDir`. Its derives are `rivet-app-macros`. `rivet-build new` generates against it. |
 | `rivet-mem` | Memory hygiene with no interface: the allocator's setup (call `alloc::setup()` first in `main`), handing freed memory back, caches kept to a size in bytes, file bytes read once per process, and how much memory a process uses. Numbers in `docs/memory.md`. |
 | `rivet-xdg` | Desktop plumbing with no interface: XDG folders, bookmarks, drives, file types, default apps, launching, the trash, secrets in the keyring, what an app had open, kept for the desktop to put back after a login (`session`: Files' tabs, Edit's folder and files), and what starts at sign-in (`autostart`: XDG autostart read and written, for Shell Settings, Gauge and Softcore). |
 | `rivet-capture` | Recording sound through PipeWire, with no interface: the microphone and what the computer plays, as tracks in step, by running `pw-record` and `pw-dump`. |
@@ -104,6 +105,7 @@ No app depends on another app; they only depend on crates. Burrow Bubble, in riv
 
 | Crate | Used by |
 | --- | --- |
+| `rivet-app` | Calc, Vice and Long Shot's settings, and every app `rivet-build new` makes; the rest move to it in batches (plans: Buckingbar §9) |
 | `rivet-look`, `rivet-kit`, `rivet-xdg` | every app (Fetch and rivet-tui: `rivet-xdg` only; gaugectl: none of them directly; Burrow Bubble: none), and Softcore |
 | `rivet-mem` | through `rivet-kit`, `rivet-look` and `rivet-media`; Fetch directly. `alloc::setup()`: Shell, Files, Terminal, Long Shot, Reader, Cinema, Greeter |
 | `rivet-media` | Files, FTP, Shell, Long Shot, Cinema (with `mpv`) |
@@ -330,7 +332,7 @@ of the two you checked.
 ## Conventions
 
 **Code**
-- Rust 2024, `rustfmt` with long lines; match the file you are in.
+- Rust 2024, formatted with `cargo fmt` (long lines, from `rustfmt.toml`); CI checks it.
 - Comments say what a thing is for or why it is so, in plain sentences, as the surrounding
   code does. No comments that restate the line.
 - No new toolkit dependencies (GTK, Qt). Prefer a small amount of code over a large crate; a

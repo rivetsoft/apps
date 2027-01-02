@@ -1,5 +1,7 @@
 //! Rivet Terminal: a terminal with tabs and split panes, in the Rivet apps' look.
 
+#![forbid(unsafe_code)]
+
 mod gui;
 mod instance;
 mod keys;

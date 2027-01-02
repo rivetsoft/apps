@@ -14,6 +14,8 @@
 //! Plain text goes through the same form (`from_text`), so a window draws every message one way.
 //! Mail reads messages with it (`rivet_mailbox::html`), and Calendar an event's notes.
 
+#![forbid(unsafe_code)]
+
 /// A run of text with one look.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Span {

@@ -12,6 +12,8 @@
 //! them, as `NAME-STYLE-THEME.png`: for looking at a change to a shared part in all four styles.
 //! The pictures in docs/ are still light, dark and Retro.
 
+#![forbid(unsafe_code)]
+
 mod compose;
 mod icons;
 mod scenes;

@@ -2,6 +2,8 @@
 //! into ~/.local/share/icons/Rivet-Dynamic in the desktop's colors, and can keep it in step with
 //! them. See docs/dynamic-icons.md.
 
+#![forbid(unsafe_code)]
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 

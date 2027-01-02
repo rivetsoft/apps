@@ -4,6 +4,8 @@
 //! Shell's panel and in its launcher (`shell`). A link opens in the default browser wherever
 //! it's chosen.
 
+#![cfg_attr(not(test), forbid(unsafe_code))]
+
 mod browsers;
 mod cloud;
 mod group_icons;

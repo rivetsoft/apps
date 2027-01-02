@@ -109,7 +109,7 @@ has_release() {
 
 # What each package says about itself and needs beyond the window libraries. The window
 # libraries are loaded at run time (winit, glutin), so ldd doesn't show them; they're listed here.
-WINDOW_DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig'"
+WINDOW_DEPS="'libgcc' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' 'libxcb' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'wayland' 'fontconfig'"
 app_meta() {
     # The description is the app's short, from [package.metadata.rivet.copy], as rivet-build copy words it for a package.
     DESC=$(python3 "$ROOT/utilities/lib/rivet_copy.py" get "$APP_ID" package 2>/dev/null) || DESC=
@@ -136,16 +136,16 @@ app_meta() {
         color)
             OPTDEPS="'grim: pick on Sway, Hyprland and other wlroots compositors' 'slurp: choose the point to pick with grim' 'hyprpicker: pick on Hyprland' 'wl-clipboard: copy the color'" ;;
         fetch)
-            DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme'" ;;
+            DEPS="'libgcc' 'glibc' 'hicolor-icon-theme'" ;;
         tui)
-            DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'curl' 'tar' 'coreutils'"
+            DEPS="'libgcc' 'glibc' 'hicolor-icon-theme' 'curl' 'tar' 'coreutils'"
             OPTDEPS="'git: build apps from source' 'rust: build apps from source'"
             # It was the rivetctl package, which an upgrade swaps for this one.
             CONFLICTS="'rivetctl'" REPLACES="'rivetctl'" PROVIDES="'rivetctl'" ;;
         build)
             # A tool for developers, with no public words of its own (docs/copy.md).
             DESC="The rivet-build command: make, run, check, picture, bundle and release Rivetsoft apps"
-            DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'git'"
+            DEPS="'libgcc' 'glibc' 'hicolor-icon-theme' 'git'"
             OPTDEPS="'rust: build and run the apps' 'curl: fetch PDFium for apps that bundle it' 'squashfs-tools: bundle AppImages' 'github-cli: ship and publish releases'"
             # It was the rivet-cli package, which an upgrade swaps for this one. Rivet Files'
             # package had the program /usr/bin/rivet before 0.14.0, which this one links to itself.
@@ -161,7 +161,7 @@ app_meta() {
             # What the compositor links (smithay, libpipewire, EGL through libglvnd). libdisplay-info
             # is the system's here, not linked in as the release archive's is. PipeWire's
             # bindings are made with bindgen, which needs clang.
-            DEPS="'gcc-libs' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'wayland' 'fontconfig' 'seatd' 'libinput' 'systemd-libs' 'mesa' 'libdisplay-info' 'libpipewire'"
+            DEPS="'libgcc' 'glibc' 'hicolor-icon-theme' 'libglvnd' 'libxkbcommon' 'wayland' 'fontconfig' 'seatd' 'libinput' 'systemd-libs' 'mesa' 'libdisplay-info' 'libpipewire'"
             MAKEDEPS="'clang'"
             OPTDEPS="'rivet-shell: the panel, dock, launcher and lock screen it starts' 'pipewire: screen sharing' 'xwayland-satellite: X11 programs' 'xdg-desktop-portal: screen sharing, screenshots and the file picker in apps' 'rivet-files: the file picker apps open and save with'" ;;
         greeter)
@@ -171,7 +171,7 @@ app_meta() {
         lockbox)
             # A daemon with no window, and its PAM module. It answers as the Secret Service, as
             # GNOME Keyring does, but takes the name only when nothing else has it, so no conflicts.
-            DEPS="'gcc-libs' 'glibc' 'pam' 'dbus'"
+            DEPS="'libgcc' 'glibc' 'pam' 'dbus'"
             PROVIDES="'org.freedesktop.secrets'"
             OPTDEPS="'xdg-desktop-portal: secrets for Flatpak apps'" ;;
         manager)
@@ -464,7 +464,7 @@ write_cursors_package() {
 
 package_rivet-cursors() {
   pkgdesc="Rivetsoft's Modern, Retro, Glass and Aged Beige cursor themes for any desktop (Xcursor and hyprcursor)"
-  depends=('gcc-libs' 'glibc')
+  depends=('libgcc' 'glibc')
   optdepends=()
   cd "$_dir"
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-cursors" "$pkgdir/usr/bin/rivet-cursors"
@@ -482,7 +482,7 @@ write_icons_package() {
 
 package_rivet-icons() {
   pkgdesc="Rivetsoft's dynamic icons: your apps on matching tiles, in your desktop's colors, for any desktop"
-  depends=('gcc-libs' 'glibc')
+  depends=('libgcc' 'glibc')
   optdepends=()
   cd "$_dir"
   install -Dm755 "${CARGO_TARGET_DIR:-target}/release/rivet-icons" "$pkgdir/usr/bin/rivet-icons"

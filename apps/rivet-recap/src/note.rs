@@ -286,8 +286,8 @@ pub fn summarize(base: &str, key: &str, model: &str, transcript: &str, notes: &s
         "temperature": 0.2,
     });
     let url = format!("{base}/chat/completions");
-    let tmp = std::env::temp_dir().join(format!("rivet-recap-summary-{}.json", std::process::id()));
-    std::fs::write(&tmp, body.to_string()).map_err(|e| e.to_string())?;
+    let scratch = rivet_xdg::private::Dir::new("rivet-recap").map_err(|e| e.to_string())?;
+    let tmp = scratch.write("summary.json", body.to_string()).map_err(|e| e.to_string())?;
     let mut cfg = format!("url = {}\nheader = \"Content-Type: application/json\"\n", quoted(&url));
     if !key.is_empty() {
         cfg.push_str(&format!("header = {}\n", quoted(&format!("Authorization: Bearer {key}"))));
@@ -299,7 +299,7 @@ pub fn summarize(base: &str, key: &str, model: &str, transcript: &str, notes: &s
         child.stdin.take().ok_or("no stdin")?.write_all(cfg.as_bytes()).map_err(|e| e.to_string())?;
     }
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
-    let _ = std::fs::remove_file(&tmp);
+    drop(scratch);
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).trim().trim_start_matches("curl: ").to_string());
     }
@@ -317,8 +317,23 @@ pub fn summarize(base: &str, key: &str, model: &str, transcript: &str, notes: &s
     Ok(parse_sections(&content))
 }
 
+/// A value for curl's config: in double quotes, with what needs it escaped. A line break is
+/// written as `\n`, so the value stays one option; other control characters are left out.
 fn quoted(s: &str) -> String {
-    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 /// Read the four headings back out of a model's reply.
@@ -378,6 +393,13 @@ mod tests {
     use crate::meeting::{Meeting, State};
     use crate::transcribe::Saved;
     use chrono::{Local, TimeZone};
+
+    #[test]
+    fn a_curl_value_stays_one_option() {
+        let v = quoted("gpt\nsilent\r\"q\" \\ \u{7}");
+        assert_eq!(v, "\"gpt\\nsilent\\r\\\"q\\\" \\\\ \"");
+        assert!(!v.chars().any(char::is_control));
+    }
 
     #[test]
     fn a_note_is_found_in_its_vault() {

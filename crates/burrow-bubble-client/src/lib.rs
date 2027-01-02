@@ -14,6 +14,8 @@
 //! that names an old address as this server's, and writes the new one on its next pass
 //! (`Server::same`, `Server::rebase`), so nothing is paired or sent again.
 
+#![cfg_attr(not(test), forbid(unsafe_code))]
+
 pub mod ai;
 pub mod apps;
 pub mod desktop;
