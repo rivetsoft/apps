@@ -163,7 +163,13 @@ impl Stage {
         let room = ((size - area.size()) / 2.0).max(Vec2::ZERO);
         self.pan = self.pan.clamp(-room, room);
         if room.x > 0.0 || room.y > 0.0 {
-            ui.ctx().set_cursor_icon(if resp.dragged() { egui::CursorIcon::Grabbing } else if resp.hovered() { egui::CursorIcon::Grab } else { egui::CursorIcon::Default });
+            ui.ctx().set_cursor_icon(if resp.dragged() {
+                egui::CursorIcon::Grabbing
+            } else if resp.hovered() {
+                egui::CursorIcon::Grab
+            } else {
+                egui::CursorIcon::Default
+            });
         }
 
         let rect = Rect::from_center_size(area.center() + self.pan, size);

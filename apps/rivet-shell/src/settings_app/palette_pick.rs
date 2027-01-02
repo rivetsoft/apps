@@ -2,15 +2,15 @@
 //! colour code with) as the desktop's colours, for when matugen isn't making them from the
 //! wallpaper. The chosen one is written as a colour file that every Rivet app reads.
 
+use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
-use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
 use rivet_look::schemes::{SCHEMES, Scheme};
 use rivet_look::theme::r_md;
 
-use super::panel_editor::segmented;
 use super::SettingsApp;
+use super::panel_editor::segmented;
 
 const TILE_W: f32 = 148.0;
 const TILE_H: f32 = 58.0;
@@ -39,11 +39,15 @@ impl SettingsApp {
             ui.add_space(10.0);
 
             let chosen = Scheme::by_name(&self.s.palette).map(|s| s.name);
-            let list: Vec<Option<&Scheme>> = SCHEMES.iter().filter(|s| match show {
-                Show::All => true,
-                Show::Dark => s.dark,
-                Show::Light => !s.dark,
-            }).map(Some).collect();
+            let list: Vec<Option<&Scheme>> = SCHEMES
+                .iter()
+                .filter(|s| match show {
+                    Show::All => true,
+                    Show::Dark => s.dark,
+                    Show::Light => !s.dark,
+                })
+                .map(Some)
+                .collect();
             // Whole tiles across the card, sharing what's left over.
             let room = ui.available_width();
             let cols = (((room + GAP) / (TILE_W + GAP)).floor() as usize).max(1);

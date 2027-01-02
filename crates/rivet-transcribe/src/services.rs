@@ -28,13 +28,7 @@ pub fn deepgram(ask: &Ask) -> Result<Transcript, String> {
     if ask.language != "auto" && !ask.language.is_empty() {
         url.push_str(&format!("&language={}", ask.language));
     }
-    let cfg = format!(
-        "url = {}\nheader = {}\nheader = {}\ndata-binary = {}\nsilent\nshow-error\nwrite-out = \"\\n%{{http_code}}\"\n",
-        quote(&url),
-        quote(&format!("Authorization: Token {}", ask.key.trim())),
-        quote("Content-Type: audio/wav"),
-        quote(&format!("@{}", ask.audio.display())),
-    );
+    let cfg = format!("url = {}\nheader = {}\nheader = {}\ndata-binary = {}\nsilent\nshow-error\nwrite-out = \"\\n%{{http_code}}\"\n", quote(&url), quote(&format!("Authorization: Token {}", ask.key.trim())), quote("Content-Type: audio/wav"), quote(&format!("@{}", ask.audio.display())),);
     let (code, body) = curl(&cfg)?;
     refused(code, "Deepgram")?;
     parse_deepgram(&body).map(clean).map_err(|e| fail("Deepgram", &e))
@@ -43,7 +37,13 @@ pub fn deepgram(ask: &Ask) -> Result<Transcript, String> {
 pub fn assemblyai(ask: &Ask) -> Result<Transcript, String> {
     need(ask.key, "AssemblyAI")?;
     let key = ask.key.trim();
-    let upload = format!("url = {}\nheader = {}\nheader = {}\ndata-binary = {}\nsilent\nshow-error\nwrite-out = \"\\n%{{http_code}}\"\n", quote("https://api.assemblyai.com/v2/upload"), quote(&format!("Authorization: {key}")), quote("Content-Type: application/octet-stream"), quote(&format!("@{}", ask.audio.display())));
+    let upload = format!(
+        "url = {}\nheader = {}\nheader = {}\ndata-binary = {}\nsilent\nshow-error\nwrite-out = \"\\n%{{http_code}}\"\n",
+        quote("https://api.assemblyai.com/v2/upload"),
+        quote(&format!("Authorization: {key}")),
+        quote("Content-Type: application/octet-stream"),
+        quote(&format!("@{}", ask.audio.display()))
+    );
     let (code, body) = curl(&upload)?;
     refused(code, "AssemblyAI")?;
     let uploaded: Value = serde_json::from_str(&body).map_err(|e| format!("AssemblyAI didn't take the audio ({e})"))?;

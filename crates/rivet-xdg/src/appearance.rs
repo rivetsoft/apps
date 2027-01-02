@@ -57,10 +57,7 @@ fn gtk_setting(key: &str) -> Option<String> {
 }
 
 fn from_gtk() -> Prefs {
-    Prefs {
-        high_contrast: gtk_setting("gtk-theme-name").is_some_and(|t| t.to_lowercase().contains("highcontrast")),
-        reduced_motion: gtk_setting("gtk-enable-animations").is_some_and(|v| v == "0" || v == "false"),
-    }
+    Prefs { high_contrast: gtk_setting("gtk-theme-name").is_some_and(|t| t.to_lowercase().contains("highcontrast")), reduced_motion: gtk_setting("gtk-enable-animations").is_some_and(|v| v == "0" || v == "false") }
 }
 
 fn from_portal(settings: &Proxy) -> Prefs {
@@ -69,10 +66,7 @@ fn from_portal(settings: &Proxy) -> Prefs {
     let gnome_contrast = read_one(settings, "org.gnome.desktop.a11y.interface", "high-contrast").and_then(|v| as_bool(&v));
     let reduced = read_one(settings, "org.freedesktop.appearance", "reduced-motion").and_then(|v| as_u32(&v)).map(|r| r == 1);
     let animations = read_one(settings, "org.gnome.desktop.interface", "enable-animations").and_then(|v| as_bool(&v));
-    Prefs {
-        high_contrast: contrast.unwrap_or(false) || gnome_contrast.unwrap_or(false) || gtk.high_contrast,
-        reduced_motion: reduced.unwrap_or(false) || animations == Some(false) || gtk.reduced_motion,
-    }
+    Prefs { high_contrast: contrast.unwrap_or(false) || gnome_contrast.unwrap_or(false) || gtk.high_contrast, reduced_motion: reduced.unwrap_or(false) || animations == Some(false) || gtk.reduced_motion }
 }
 
 fn settings(conn: &Connection) -> Option<Proxy<'_>> {

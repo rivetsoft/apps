@@ -159,14 +159,19 @@ pub struct Ui {
 }
 
 fn choice(c: &Config) -> Choice {
-    Choice { mode: match c.theme {
-        // Nothing tells Softcore's own panels what the desktop chose, as a window system
-        // tells an app: ask the desktop's settings directly.
-        crate::config::Theme::System if rivet_look::palette::prefers_dark() => theme::Mode::Dark,
-        crate::config::Theme::System => theme::Mode::Light,
-        crate::config::Theme::Light => theme::Mode::Light,
-        crate::config::Theme::Dark => theme::Mode::Dark,
-    }, accent: c.accent, follow_desktop_colors: c.follow_desktop_colors, text_size: 0.0 }
+    Choice {
+        mode: match c.theme {
+            // Nothing tells Softcore's own panels what the desktop chose, as a window system
+            // tells an app: ask the desktop's settings directly.
+            crate::config::Theme::System if rivet_look::palette::prefers_dark() => theme::Mode::Dark,
+            crate::config::Theme::System => theme::Mode::Light,
+            crate::config::Theme::Light => theme::Mode::Light,
+            crate::config::Theme::Dark => theme::Mode::Dark,
+        },
+        accent: c.accent,
+        follow_desktop_colors: c.follow_desktop_colors,
+        text_size: 0.0,
+    }
 }
 
 fn rgb(c: Color32) -> [u8; 3] {
@@ -175,7 +180,28 @@ fn rgb(c: Color32) -> [u8; 3] {
 
 impl Ui {
     pub fn new() -> Ui {
-        Ui { ctx: egui::Context::default(), tex: soft::Textures::default(), live: LiveLook::new(), panel: Panel::None, buffer: None, dirty: true, look: None, drawn: None, fade_look: None, dress: Dress::default(), fade: None, dark: rivet_look::palette::prefers_dark(), style: rivet_look::style::desktop(), strength: rivet_look::style::strength(), glass: crate::glass::desktop(), bars: rivet_look::decor::desktop(), chord: None, shot: None, switcher: None, look_count: 0 }
+        Ui {
+            ctx: egui::Context::default(),
+            tex: soft::Textures::default(),
+            live: LiveLook::new(),
+            panel: Panel::None,
+            buffer: None,
+            dirty: true,
+            look: None,
+            drawn: None,
+            fade_look: None,
+            dress: Dress::default(),
+            fade: None,
+            dark: rivet_look::palette::prefers_dark(),
+            style: rivet_look::style::desktop(),
+            strength: rivet_look::style::strength(),
+            glass: crate::glass::desktop(),
+            bars: rivet_look::decor::desktop(),
+            chord: None,
+            shot: None,
+            switcher: None,
+            look_count: 0,
+        }
     }
 
     pub fn show(&mut self, panel: Panel) {
@@ -425,45 +451,41 @@ impl Ui {
 
     fn paint(&mut self, c: &Config, mod_is_alt: bool, size: (i32, i32), picker: Option<&mut crate::picker::Picker>) -> Vec<u8> {
         let panel = self.panel;
-        self.paint_with(c, size, |ui| {
-            {
-                match panel {
-                    Panel::Keys => keys(ui, c, mod_is_alt),
-                    Panel::Quit => {
-                        heading(ui, "Leave Softcore?");
-                        ui.add_space(6.0);
-                        ui.label("Every open window closes with it.");
-                        ui.add_space(14.0);
-                        ui.horizontal(|ui| {
-                            main_key_cap(ui, "Enter");
-                            ui.label("Leave");
-                            ui.add_space(16.0);
-                            key_cap(ui, "Esc");
-                            ui.label("Stay");
-                        });
-                    }
-                    Panel::Errors => {
-                        heading(ui, "Some settings couldn't be read");
-                        ui.add_space(6.0);
-                        for e in c.errors.iter().take(12) {
-                            ui.add(egui::Label::new(e).truncate());
-                        }
-                        ui.add_space(8.0);
-                        ui.add(egui::Label::new(RichText::new(crate::config::config_file().display().to_string()).weak()).truncate());
-                        ui.add_space(8.0);
-                        ui.horizontal(|ui| {
-                            key_cap(ui, "Esc");
-                            ui.weak("Close");
-                        });
-                    }
-                    Panel::Share => {
-                        if let Some(p) = picker {
-                            share(ui, p);
-                        }
-                    }
-                    Panel::None => {}
+        self.paint_with(c, size, |ui| match panel {
+            Panel::Keys => keys(ui, c, mod_is_alt),
+            Panel::Quit => {
+                heading(ui, "Leave Softcore?");
+                ui.add_space(6.0);
+                ui.label("Every open window closes with it.");
+                ui.add_space(14.0);
+                ui.horizontal(|ui| {
+                    main_key_cap(ui, "Enter");
+                    ui.label("Leave");
+                    ui.add_space(16.0);
+                    key_cap(ui, "Esc");
+                    ui.label("Stay");
+                });
+            }
+            Panel::Errors => {
+                heading(ui, "Some settings couldn't be read");
+                ui.add_space(6.0);
+                for e in c.errors.iter().take(12) {
+                    ui.add(egui::Label::new(e).truncate());
+                }
+                ui.add_space(8.0);
+                ui.add(egui::Label::new(RichText::new(crate::config::config_file().display().to_string()).weak()).truncate());
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    key_cap(ui, "Esc");
+                    ui.weak("Close");
+                });
+            }
+            Panel::Share => {
+                if let Some(p) = picker {
+                    share(ui, p);
                 }
             }
+            Panel::None => {}
         })
     }
 
@@ -620,7 +642,19 @@ fn title_bar(ui: &mut egui::Ui, c: &Config, view: &crate::titlebar::View) {
         Part::Bar => None,
     });
     let r = Rect::from_min_size(Pos2::ZERO, Vec2::new(view.size.0 as f32, view.size.1 as f32));
-    let state = State { title: &view.title, active: view.active, hover, over_buttons: view.over_buttons, pressed: false, maximized: view.maximized, floating: view.floating, icon: icon.as_ref().map(|t| t.id()), minimize_is: Button::Float, fill: own(if view.active { c.title_bar_active } else { c.title_bar_inactive }), ink: own(c.title_bar_text) };
+    let state = State {
+        title: &view.title,
+        active: view.active,
+        hover,
+        over_buttons: view.over_buttons,
+        pressed: false,
+        maximized: view.maximized,
+        floating: view.floating,
+        icon: icon.as_ref().map(|t| t.id()),
+        minimize_is: Button::Float,
+        fill: own(if view.active { c.title_bar_active } else { c.title_bar_inactive }),
+        ink: own(c.title_bar_text),
+    };
     paint(ui.painter(), r, &view.bar, &state);
 }
 
@@ -637,7 +671,11 @@ fn shot(ui: &mut egui::Ui, view: &crate::shot::View) {
             if key == "E" && !view.edit {
                 continue;
             }
-            if i == 0 { main_key_cap(ui, key) } else { key_cap(ui, key) }
+            if i == 0 {
+                main_key_cap(ui, key)
+            } else {
+                key_cap(ui, key)
+            }
             ui.label(what);
             ui.add_space(10.0);
         }
@@ -655,7 +693,8 @@ fn shot(ui: &mut egui::Ui, view: &crate::shot::View) {
 /// The accent as a color for headings on the panel: as it is where it stands out from the
 /// panel enough to read at that size, else darker (lighter on a dark panel) until it does, so
 /// it keeps its hue.
-fn accent_text(v: &egui::Visuals) -> Color32 { // check-app: allow (the accent as text on the panel, not text on a fill; rivet-look has no helper for that yet)
+fn accent_text(v: &egui::Visuals) -> Color32 {
+    // check-app: allow (the accent as text on the panel, not text on a fill; rivet-look has no helper for that yet)
     let away = if rivet_look::palette::luminance(v.window_fill) > 0.18 { Color32::BLACK } else { Color32::WHITE };
     [0.0, 0.15, 0.3, 0.45, 0.6].into_iter().map(|t| rivet_look::palette::mix(v.selection.bg_fill, away, t)).find(|c| theme::contrast(*c, v.window_fill) >= 3.0).unwrap_or(v.strong_text_color())
 }
@@ -847,11 +886,7 @@ fn key_rows(c: &Config) -> Vec<(usize, String, String)> {
 /// The window switcher: a card for each window, the chosen one outlined. A letter stands in
 /// until the window's picture is ready.
 fn switcher_panel(ui: &mut egui::Ui, sw: &mut crate::switcher::Switcher) {
-    let heading = if sw.app {
-        sw.cards.first().map(|c| if c.app.is_empty() { "This app".to_string() } else { c.app.clone() }).unwrap_or_else(|| "This app".to_string())
-    } else {
-        "Windows".to_string()
-    };
+    let heading = if sw.app { sw.cards.first().map(|c| if c.app.is_empty() { "This app".to_string() } else { c.app.clone() }).unwrap_or_else(|| "This app".to_string()) } else { "Windows".to_string() };
     self::heading(ui, heading);
     ui.add_space(8.0);
     let v = ui.visuals().clone();
@@ -860,11 +895,7 @@ fn switcher_panel(ui: &mut egui::Ui, sw: &mut crate::switcher::Switcher) {
         ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
         for (i, card) in sw.cards.iter().enumerate() {
             let chosen = i == sw.selected;
-            let frame = egui::Frame::new()
-                .fill(if chosen { v.selection.bg_fill.gamma_multiply(0.35) } else { v.faint_bg_color })
-                .stroke(if chosen { egui::Stroke::new(2.0, v.selection.bg_fill) } else { v.widgets.noninteractive.bg_stroke })
-                .corner_radius(theme::r_md())
-                .inner_margin(8.0);
+            let frame = egui::Frame::new().fill(if chosen { v.selection.bg_fill.gamma_multiply(0.35) } else { v.faint_bg_color }).stroke(if chosen { egui::Stroke::new(2.0, v.selection.bg_fill) } else { v.widgets.noninteractive.bg_stroke }).corner_radius(theme::r_md()).inner_margin(8.0);
             let shown = frame.show(ui, |ui| {
                 ui.vertical(|ui| {
                     ui.set_width(crate::switcher::THUMB.0);
@@ -911,11 +942,7 @@ fn share(ui: &mut egui::Ui, p: &mut crate::picker::Picker) {
         ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
         for (i, item) in p.items.iter().enumerate() {
             let chosen = i == p.selected;
-            let frame = egui::Frame::new()
-                .fill(if chosen { v.selection.bg_fill.gamma_multiply(0.35) } else { v.faint_bg_color })
-                .stroke(if chosen { egui::Stroke::new(2.0, v.selection.bg_fill) } else { v.widgets.noninteractive.bg_stroke })
-                .corner_radius(theme::r_md())
-                .inner_margin(8.0);
+            let frame = egui::Frame::new().fill(if chosen { v.selection.bg_fill.gamma_multiply(0.35) } else { v.faint_bg_color }).stroke(if chosen { egui::Stroke::new(2.0, v.selection.bg_fill) } else { v.widgets.noninteractive.bg_stroke }).corner_radius(theme::r_md()).inner_margin(8.0);
             let shown = frame.show(ui, |ui| {
                 ui.vertical(|ui| {
                     ui.set_width(THUMB.0);

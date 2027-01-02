@@ -4,9 +4,9 @@
 //! accent tint with an accent edge, never a solid block), and what's playing as a plain row
 //! with toolbar buttons. (The notifications have their own panel: notes_pop.rs.)
 
+use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
-use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
 use rivet_look::theme::{Mode, r_md, r_sm, selected_tile};
 
@@ -56,7 +56,19 @@ fn toggles(m: &Model) -> Vec<Toggle> {
         t.push(Toggle { title: "Bluetooth", sub: if on { t!("quick-on") } else { t!("quick-off") }.into(), on, glyph: glyph::bluetooth, act: Act::Bluetooth(!on) });
     }
     if let Some((key, name, on)) = crate::vpn::chosen(&st.vpns, &m.s.quick_vpn) {
-        t.push(Toggle { title: "VPN", sub: if on && !name.is_empty() { name } else if on { t!("quick-on").into() } else { t!("quick-off").into() }, on, glyph: glyph::vpn, act: Act::Vpn(key, !on) });
+        t.push(Toggle {
+            title: "VPN",
+            sub: if on && !name.is_empty() {
+                name
+            } else if on {
+                t!("quick-on").into()
+            } else {
+                t!("quick-off").into()
+            },
+            on,
+            glyph: glyph::vpn,
+            act: Act::Vpn(key, !on),
+        });
     }
     if let Some(night) = &ex.night {
         use crate::night::Blocked;
@@ -196,11 +208,14 @@ pub fn tool_button(ui: &mut egui::Ui, r: Rect, id: &str, tip: &str, draw: &dyn F
 fn slider(ui: &mut egui::Ui, which: u8, value: u32, drag: &mut Option<(u8, u32)>, accent: Color32, width: f32) -> Option<u32> {
     let v = ui.visuals().clone();
     let (r, resp) = ui.allocate_exact_size(Vec2::new(width, 24.0), Sense::click_and_drag());
-    let resp = resp.role(Role::Slider, match which {
-        0 => t!("quick-volume"),
-        1 => t!("quick-brightness"),
-        _ => t!("quick-level"),
-    });
+    let resp = resp.role(
+        Role::Slider,
+        match which {
+            0 => t!("quick-volume"),
+            1 => t!("quick-brightness"),
+            _ => t!("quick-level"),
+        },
+    );
     resp.ctx.accesskit_node_builder(resp.id, |n| {
         n.set_numeric_value(value as f64);
         n.set_min_numeric_value(0.0);

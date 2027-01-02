@@ -6,9 +6,9 @@
 //! start menu): [`shown`] is the list for this person and system, and [`choose`] is what picking
 //! one does.
 
+use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Vec2};
 use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
-use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Vec2};
 use rivet_look::palette::mix;
 use rivet_look::theme::r_md;
 

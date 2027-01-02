@@ -5,8 +5,8 @@
 //! In the settings file each panel is one line:
 //! `panel.0=edge=top;floating=true;screen=;left=launcher,workspaces;center=clock;right=power`.
 
-use rivet_i18n::t;
 use eframe::egui::{Pos2, Rect, Vec2};
+use rivet_i18n::t;
 
 use crate::config::{Along, DockHide, Edge};
 
@@ -653,11 +653,7 @@ impl PanelCfg {
             Along::Center => ((whole - len) / 2.0).round(),
             Along::End => whole - len,
         };
-        if self.vertical() {
-            Rect::from_min_size(Pos2::new(inner.left(), inner.top() + off), Vec2::new(inner.width(), len))
-        } else {
-            Rect::from_min_size(Pos2::new(inner.left() + off, inner.top()), Vec2::new(len, inner.height()))
-        }
+        if self.vertical() { Rect::from_min_size(Pos2::new(inner.left(), inner.top() + off), Vec2::new(inner.width(), len)) } else { Rect::from_min_size(Pos2::new(inner.left() + off, inner.top()), Vec2::new(len, inner.height())) }
     }
 
     /// The part of its surface that takes the pointer: the bar out to the screen's edge, or,
@@ -752,15 +748,7 @@ impl PanelCfg {
     }
 
     pub fn text(&self) -> String {
-        let mut t = format!(
-            "edge={};floating={};screen={};left={};center={};right={}",
-            self.edge.name(),
-            self.floating,
-            self.screen.replace([';', '\n'], ""),
-            self.zones[0].join(","),
-            self.zones[1].join(","),
-            self.zones[2].join(",")
-        );
+        let mut t = format!("edge={};floating={};screen={};left={};center={};right={}", self.edge.name(), self.floating, self.screen.replace([';', '\n'], ""), self.zones[0].join(","), self.zones[1].join(","), self.zones[2].join(","));
         if !self.anchor.is_empty() && self.zones[1].contains(&self.anchor) {
             t.push_str(&format!(";anchor={}", self.anchor));
         }
@@ -1108,7 +1096,11 @@ pub fn bar_rect(panels: &[PanelCfg], idx: usize, full: Rect) -> Rect {
     } else {
         return r;
     };
-    if p.vertical() { (r.min.y, r.max.y) = (from, from + len) } else { (r.min.x, r.max.x) = (from, from + len) }
+    if p.vertical() {
+        (r.min.y, r.max.y) = (from, from + len)
+    } else {
+        (r.min.x, r.max.x) = (from, from + len)
+    }
     r
 }
 
@@ -1222,7 +1214,15 @@ pub fn swap(panels: &mut [PanelCfg], a: usize, b: usize) {
     }
     panels.swap(a, b);
     for s in panels.iter_mut().filter_map(|p| p.sub.as_mut()) {
-        s.host = s.host.map(|h| if h == a { b } else if h == b { a } else { h });
+        s.host = s.host.map(|h| {
+            if h == a {
+                b
+            } else if h == b {
+                a
+            } else {
+                h
+            }
+        });
     }
 }
 

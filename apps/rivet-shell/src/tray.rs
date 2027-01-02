@@ -293,10 +293,7 @@ fn run(l: &TrayLive) -> Result<(), String> {
     }
     let registered: Arc<Mutex<Vec<String>>> = Arc::default();
     let watcher = Watcher { items: registered.clone(), tx: Mutex::new(tx.clone()) };
-    let conn = zbus::blocking::connection::Builder::session()
-        .and_then(|b| b.method_timeout(Duration::from_secs(3)).serve_at(WATCHER_PATH, watcher))
-        .and_then(|b| b.build())
-        .map_err(|e| format!("no session bus ({e})"))?;
+    let conn = zbus::blocking::connection::Builder::session().and_then(|b| b.method_timeout(Duration::from_secs(3)).serve_at(WATCHER_PATH, watcher)).and_then(|b| b.build()).map_err(|e| format!("no session bus ({e})"))?;
     use zbus::fdo::{RequestNameFlags, RequestNameReply};
     let own = matches!(conn.request_name_with_flags(WATCHER, RequestNameFlags::DoNotQueue.into()), Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner));
     let host = format!("org.kde.StatusNotifierHost-{}", std::process::id());
@@ -310,13 +307,7 @@ fn run(l: &TrayLive) -> Result<(), String> {
         Some(Ev::Changed(h.sender()?.to_string(), h.path()?.to_string()))
     })?;
     // Apps going away.
-    let rule = zbus::MatchRule::builder()
-        .msg_type(MsgType::Signal)
-        .sender("org.freedesktop.DBus")
-        .and_then(|b| b.interface("org.freedesktop.DBus"))
-        .and_then(|b| b.member("NameOwnerChanged"))
-        .map_err(|e| e.to_string())?
-        .build();
+    let rule = zbus::MatchRule::builder().msg_type(MsgType::Signal).sender("org.freedesktop.DBus").and_then(|b| b.interface("org.freedesktop.DBus")).and_then(|b| b.member("NameOwnerChanged")).map_err(|e| e.to_string())?.build();
     listen(&conn, rule, tx.clone(), |m| {
         let (name, _old, new): (String, String, String) = m.body().deserialize().ok()?;
         new.is_empty().then_some(Ev::Gone(name))
@@ -500,7 +491,10 @@ fn refresh(l: &TrayLive, conn: &Connection, key: &str, stamp: &mut u64) {
         attention_name: s("AttentionIconName"),
         pixmap: props.get("IconPixmap").and_then(|v| pixmap(v)),
         attention_pixmap: props.get("AttentionIconPixmap").and_then(|v| pixmap(v)),
-        has_menu: { let m = s("Menu"); !m.is_empty() && m != "/" },
+        has_menu: {
+            let m = s("Menu");
+            !m.is_empty() && m != "/"
+        },
         is_menu: props.get("ItemIsMenu").and_then(|v| val_bool(v)).unwrap_or(false),
         ..Default::default()
     };
@@ -582,10 +576,14 @@ pub(crate) fn menu_item(v: &Value) -> Option<MenuItem> {
 fn shortcut(v: &Value) -> String {
     let presses = match v {
         Value::Value(b) => return shortcut(b),
-        Value::Array(a) => a.inner().iter().map(|p| match p {
-            Value::Array(keys) => keys.inner().iter().map(val_str).collect::<Vec<String>>(),
-            _ => Vec::new(),
-        }).collect::<Vec<_>>(),
+        Value::Array(a) => a
+            .inner()
+            .iter()
+            .map(|p| match p {
+                Value::Array(keys) => keys.inner().iter().map(val_str).collect::<Vec<String>>(),
+                _ => Vec::new(),
+            })
+            .collect::<Vec<_>>(),
         _ => return String::new(),
     };
     rivet_menu::shortcut_text(&presses)
@@ -699,15 +697,7 @@ pub fn demo() -> Tray {
         Some(Pixmap { w: n, h: n, rgba: Arc::new(rgba) })
     };
     let item = |k: &str, title: &str, px: Option<Pixmap>, status: Status| TrayItem { key: format!(":1.{k}/StatusNotifierItem"), id: k.into(), title: title.into(), pixmap: px, status, has_menu: true, stamp: 1, ..Default::default() };
-    Tray {
-        items: vec![
-            item("chat", t!("tray-chat"), disc(0x58, 0x65, 0xf2), Status::NeedsAttention),
-            item("sync", t!("tray-sync"), disc(0x00, 0x82, 0xc9), Status::Active),
-            item("games", t!("tray-games"), disc(0x1b, 0x28, 0x38), Status::Active),
-        ],
-        watcher: true,
-        ..Default::default()
-    }
+    Tray { items: vec![item("chat", t!("tray-chat"), disc(0x58, 0x65, 0xf2), Status::NeedsAttention), item("sync", t!("tray-sync"), disc(0x00, 0x82, 0xc9), Status::Active), item("games", t!("tray-games"), disc(0x1b, 0x28, 0x38), Status::Active)], watcher: true, ..Default::default() }
 }
 
 /// A tray item for checks from an app's real pixels, saved by `busctl --user --json=short

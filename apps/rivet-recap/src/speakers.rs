@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use sherpa_onnx::{FastClusteringConfig, OfflineSpeakerDiarization, OfflineSpeakerDiarizationConfig, OfflineSpeakerSegmentationModelConfig, OfflineSpeakerSegmentationPyannoteModelConfig, SpeakerEmbeddingExtractorConfig};
 
-use crate::people::{assign, guess, speaker_count, Span};
+use crate::people::{Span, assign, guess, speaker_count};
 use crate::transcribe::Saved;
 
 struct File {

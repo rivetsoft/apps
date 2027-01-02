@@ -1,8 +1,8 @@
 //! Default Apps: which app opens links, folders and each kind of file, a dropdown a role. The
 //! choices go in the desktop's own lists through rivet-xdg, so every app follows them.
 
-use rivet_i18n::t;
 use eframe::egui::{self, Vec2};
+use rivet_i18n::t;
 use rivet_xdg::defaults::Role;
 use rivet_xdg::launch::DesktopApp;
 

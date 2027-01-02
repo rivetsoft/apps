@@ -180,7 +180,13 @@ pub fn own_css(dark: bool, accent: Color32, surface: Option<Color32>) -> String 
         None if dark => (Color32::from_gray(0x30), Color32::from_gray(0x24), Color32::from_gray(0x3a)),
         None => (Color32::from_rgb(0xea, 0xea, 0xec), Color32::WHITE, Color32::from_rgb(0xfb, 0xfb, 0xfc)),
     };
-    let fg = if luminance(chrome) < 0.5 { Color32::from_gray(0xd6) } else if surface.is_some() { Color32::from_gray(0x2a) } else { fg };
+    let fg = if luminance(chrome) < 0.5 {
+        Color32::from_gray(0xd6)
+    } else if surface.is_some() {
+        Color32::from_gray(0x2a)
+    } else {
+        fg
+    };
     let on = if luminance(accent) > 0.6 { Color32::BLACK } else { Color32::WHITE };
     let hex = |c: Color32| format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
     let mut t = String::from("/* Rivet colors: the style and accent chosen in Rivet Shell */\n");
@@ -206,14 +212,7 @@ pub fn from_css(css: &str) -> Option<Palette> {
 /// Files that may hold desktop colors, most specific first.
 fn candidates() -> Vec<PathBuf> {
     let c = places::config_home();
-    vec![
-        chosen_file(),
-        rivet_colors_file(),
-        c.join("gtk-4.0/gtk.css"),
-        c.join("gtk-4.0/colors.css"),
-        c.join("gtk-3.0/gtk.css"),
-        c.join("gtk-3.0/colors.css"),
-    ]
+    vec![chosen_file(), rivet_colors_file(), c.join("gtk-4.0/gtk.css"), c.join("gtk-4.0/colors.css"), c.join("gtk-3.0/gtk.css"), c.join("gtk-3.0/colors.css")]
 }
 
 /// Other files whose change means "the desktop theme changed" (icon theme, dark mode).
@@ -252,9 +251,7 @@ fn collect(path: &Path, defs: &mut HashMap<String, String>, theme_defs: &mut Has
     visited.push(path.to_path_buf());
     let Ok(text) = std::fs::read_to_string(path) else { return };
     let text = strip_comments(&text);
-    let dir = std::fs::canonicalize(path).ok().and_then(|p| p.parent().map(|d| d.to_path_buf()))
-        .or_else(|| path.parent().map(|d| d.to_path_buf()))
-        .unwrap_or_default();
+    let dir = std::fs::canonicalize(path).ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).or_else(|| path.parent().map(|d| d.to_path_buf())).unwrap_or_default();
     for stmt in text.split(';') {
         let stmt = stmt.trim();
         if let Some(rest) = stmt.strip_prefix("@import") {
@@ -551,11 +548,7 @@ fn matugen_palette(watched: &mut Vec<PathBuf>) -> Option<(Palette, SystemTime)> 
         learn(&t, &out, &mut found);
     }
     let mode = if prefers_dark() { "dark" } else { "light" };
-    let get = |names: &[&str]| {
-        names.iter().find_map(|n| {
-            found.get(&(n.to_string(), "default".into())).or_else(|| found.get(&(n.to_string(), mode.into()))).copied()
-        })
-    };
+    let get = |names: &[&str]| names.iter().find_map(|n| found.get(&(n.to_string(), "default".into())).or_else(|| found.get(&(n.to_string(), mode.into()))).copied());
     let p = Palette {
         accent: get(&["primary"]),
         accent_fg: get(&["on_primary"]),
@@ -616,17 +609,17 @@ pub fn load() -> (Option<Palette>, Vec<PathBuf>) {
     // Rivet's own files: the chosen palette and the one written for it.
     let rivet_file = user_layers.iter().take(2).any(|(_, d)| !d.is_empty());
     // When were the generated GTK colors last written (theme defaults don't count)?
-    let gtk_time = watched
-        .iter()
-        .filter(|p| !is_theme_default(p) && p.extension().is_some_and(|e| e == "css"))
-        .filter_map(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
-        .max();
+    let gtk_time = watched.iter().filter(|p| !is_theme_default(p) && p.extension().is_some_and(|e| e == "css")).filter_map(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok()).max();
     let gtk_is_generated = user_layers.iter().any(|(_, d)| !d.is_empty());
     let mat = matugen_palette(&mut watched);
     let found = match (gtk, mat) {
         (Some(g), _) if rivet_file => Some(g),
         (Some(g), Some((m, mt))) => {
-            if gtk_is_generated && gtk_time.is_some_and(|gt| gt > mt) { Some(g) } else { Some(m) }
+            if gtk_is_generated && gtk_time.is_some_and(|gt| gt > mt) {
+                Some(g)
+            } else {
+                Some(m)
+            }
         }
         (None, Some((m, _))) => Some(m),
         (g, None) => g,
@@ -810,4 +803,3 @@ mod live_probe {
         println!("PALETTE {:?}\nWATCHED {:?}", p, w);
     }
 }
-

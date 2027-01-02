@@ -2,8 +2,8 @@
 //! a switch turns something on or off, a segmented row picks one of a few, a pill with a symbol
 //! does something, and Reset is a quiet link. Sliders, lists and fields are egui's own.
 
-use rivet_i18n::t;
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Response, Sense, Shape, Stroke, Vec2};
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use rivet_look::fonts::ui_font;
 use rivet_look::palette::mix;
@@ -49,7 +49,12 @@ fn draw_icon(p: &egui::Painter, icon: Icon, c: Pos2, col: Color32) {
         }
         Icon::Reset => {
             // An arrow circling back.
-            let pts: Vec<Pos2> = (0..=14).map(|i| { let a = -0.5 + i as f32 * 0.33; at(-a.cos() * 4.8, -a.sin() * 4.8) }).collect();
+            let pts: Vec<Pos2> = (0..=14)
+                .map(|i| {
+                    let a = -0.5 + i as f32 * 0.33;
+                    at(-a.cos() * 4.8, -a.sin() * 4.8)
+                })
+                .collect();
             let tip = pts[0];
             p.add(Shape::line(pts, Stroke::new(1.4, col)));
             p.add(Shape::convex_polygon(vec![tip + Vec2::new(-2.6, -2.2), tip + Vec2::new(2.4, -1.0), tip + Vec2::new(-1.2, 2.8)], col, Stroke::NONE));
@@ -123,7 +128,13 @@ fn pill(ui: &mut egui::Ui, icon: Icon, text: &str, kind: Kind) -> Response {
     let (r, resp) = ui.allocate_exact_size(Vec2::new(g.size().x + 44.0, h), Sense::click());
     let resp = resp.role(Role::Button, text);
     let on = ui.is_enabled();
-    let w = if resp.is_pointer_button_down_on() { &v.widgets.active } else if resp.hovered() && on { &v.widgets.hovered } else { &v.widgets.inactive };
+    let w = if resp.is_pointer_button_down_on() {
+        &v.widgets.active
+    } else if resp.hovered() && on {
+        &v.widgets.hovered
+    } else {
+        &v.widgets.inactive
+    };
     let accent = v.selection.bg_fill;
     let retro = rivet_look::style::retro(ui.ctx());
     let (fill, line, ink, mark) = match kind {
@@ -338,7 +349,12 @@ pub(super) fn preview_edge(ui: &egui::Ui, r: Rect) {
     let r = r.expand(4.0);
     let stroke = Stroke::new(1.0, rivet_look::palette::mix(ui.visuals().panel_fill, ui.visuals().text_color(), 0.34));
     let k = 6.0;
-    for (a, b) in [(r.left_top() + Vec2::new(k, 0.0), r.right_top() - Vec2::new(k, 0.0)), (r.right_top() + Vec2::new(0.0, k), r.right_bottom() - Vec2::new(0.0, k)), (r.right_bottom() - Vec2::new(k, 0.0), r.left_bottom() + Vec2::new(k, 0.0)), (r.left_bottom() - Vec2::new(0.0, k), r.left_top() + Vec2::new(0.0, k))] {
+    for (a, b) in [
+        (r.left_top() + Vec2::new(k, 0.0), r.right_top() - Vec2::new(k, 0.0)),
+        (r.right_top() + Vec2::new(0.0, k), r.right_bottom() - Vec2::new(0.0, k)),
+        (r.right_bottom() - Vec2::new(k, 0.0), r.left_bottom() + Vec2::new(k, 0.0)),
+        (r.left_bottom() - Vec2::new(0.0, k), r.left_top() + Vec2::new(0.0, k)),
+    ] {
         ui.painter().extend(egui::Shape::dashed_line(&[a, b], stroke, 5.0, 4.0));
     }
 }

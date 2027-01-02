@@ -92,21 +92,12 @@ impl Row {
 
     /// The update goes back from an edge build to a release.
     pub fn leaves_edge(&self) -> bool {
-        self.update().is_some_and(|l| l.1.edge().is_none())
-            && self
-                .installed
-                .as_ref()
-                .and_then(|i| i.version.as_ref())
-                .is_some_and(|v| v.edge().is_some())
+        self.update().is_some_and(|l| l.1.edge().is_none()) && self.installed.as_ref().and_then(|i| i.version.as_ref()).is_some_and(|v| v.edge().is_some())
     }
 
     /// Can be installed (released, and not here yet).
     pub fn installable(&self) -> Option<&(Release, Version)> {
-        if self.installed.is_some() {
-            None
-        } else {
-            self.latest.as_ref()
-        }
+        if self.installed.is_some() { None } else { self.latest.as_ref() }
     }
 
     /// Rivet Manager running without being installed: the release that would install it. Or,
@@ -124,9 +115,7 @@ impl Row {
             };
             return (!i.ours && !self.package_covers() && newer).then_some(l);
         }
-        (i.running != Running::No)
-            .then_some(self.latest.as_ref())
-            .flatten()
+        (i.running != Running::No).then_some(self.latest.as_ref()).flatten()
     }
 
     /// The system's packages have the app, and it follows Stable, which they carry: its updates
@@ -210,17 +199,7 @@ fn rows_of(releases: &[Release], channel: Channel, held: bool) -> Vec<Row> {
             // Checks pretend what's installed, so nothing of theirs was cut off. A backup from
             // before backups said what they were for names what would go in now.
             let interrupted = if local::pretending() { None } else { crate::install::interrupted(&entry).and_then(|to| to.or_else(|| latest.as_ref().map(|l| l.1.clone()))) };
-            Row {
-                session: (entry.kind == Kind::Compositor && crate::session::supported()).then(crate::session::status),
-                entry,
-                installed,
-                latest,
-                channel,
-                own_channel: mine.is_some(),
-                pinned,
-                interrupted,
-                packaged,
-            }
+            Row { session: (entry.kind == Kind::Compositor && crate::session::supported()).then(crate::session::status), entry, installed, latest, channel, own_channel: mine.is_some(), pinned, interrupted, packaged }
         })
         .collect()
 }
@@ -243,10 +222,7 @@ pub fn updates(rows: &[Row]) -> Vec<&Row> {
 
 /// "Rivet Files 0.7.0", for each update.
 pub fn update_names(rows: &[Row]) -> Vec<String> {
-    updates(rows)
-        .iter()
-        .filter_map(|r| Some(format!("{} {}", r.entry.title, r.update()?.1.short())))
-        .collect()
+    updates(rows).iter().filter_map(|r| Some(format!("{} {}", r.entry.title, r.update()?.1.short()))).collect()
 }
 
 #[cfg(test)]
@@ -255,29 +231,11 @@ mod tests {
     use crate::releases::parse;
 
     fn row(id: &str, installed: Option<(&str, bool)>) -> Row {
-        let list = parse(include_str!(
-            "../../../apps/rivet-manager/data/demo-releases.json"
-        ))
-        .unwrap();
+        let list = parse(include_str!("../../../apps/rivet-manager/data/demo-releases.json")).unwrap();
         let entry = catalog::known().into_iter().find(|e| e.id == id).unwrap();
         let latest = catalog::latest(&entry, &list, Channel::Stable).map(|(r, v)| (r.clone(), v));
-        let installed = installed.map(|(v, ours)| Installed {
-            path: "/x".into(),
-            version: Version::parse(v),
-            ours,
-            running: Running::No,
-        });
-        Row {
-            entry,
-            installed,
-            latest,
-            channel: Channel::Stable,
-            own_channel: false,
-            session: None,
-            pinned: None,
-            interrupted: None,
-            packaged: None,
-        }
+        let installed = installed.map(|(v, ours)| Installed { path: "/x".into(), version: Version::parse(v), ours, running: Running::No });
+        Row { entry, installed, latest, channel: Channel::Stable, own_channel: false, session: None, pinned: None, interrupted: None, packaged: None }
     }
 
     fn packaged(version: &str) -> Option<Packaged> {
@@ -330,20 +288,9 @@ mod tests {
         w.installed.as_mut().unwrap().running = Running::AppImage;
         assert!(w.installable().is_none() && w.update().is_none());
         assert!(w.install_copy().is_some());
-        assert!(
-            row("files", Some(("0.14.0", false)))
-                .install_copy()
-                .is_none()
-        );
-        let rows = [
-            row("files", Some(("0.14.0", true))),
-            row("notes", Some(("0.7.0", true))),
-            row("edit", Some(("0.5.0", true))),
-        ];
-        assert_eq!(
-            update_names(&rows),
-            ["Rivet Files 0.14.1", "Rivet Notes 0.7.1"]
-        );
+        assert!(row("files", Some(("0.14.0", false))).install_copy().is_none());
+        let rows = [row("files", Some(("0.14.0", true))), row("notes", Some(("0.7.0", true))), row("edit", Some(("0.5.0", true)))];
+        assert_eq!(update_names(&rows), ["Rivet Files 0.14.1", "Rivet Notes 0.7.1"]);
     }
 
     /// A withdrawn version is left for the newest good one the channel has: the fix when it's
@@ -382,10 +329,7 @@ mod tests {
             r.latest.as_mut().unwrap().1 = Version::parse(offered).unwrap();
             r
         };
-        let (e1, e2) = (
-            "0.2.1-edge.20261126.g1111111",
-            "0.2.1-edge.20261127.g2222222",
-        );
+        let (e1, e2) = ("0.2.1-edge.20261126.g1111111", "0.2.1-edge.20261127.g2222222");
         // Edge: from a release to the edge build, and from one commit to another.
         assert!(with("0.2.0", e1).update().is_some());
         assert!(with(e1, e2).update().is_some());
@@ -408,24 +352,12 @@ mod tests {
         };
         let files = keep("files", "0.14.0");
         assert!(files.update().is_none());
-        assert_eq!(
-            files.available().map(|l| l.1.to_string()).as_deref(),
-            Some("0.14.1")
-        );
+        assert_eq!(files.available().map(|l| l.1.to_string()).as_deref(), Some("0.14.1"));
         // Update All, the tray's count and its notification all go by these.
-        let rows = [
-            files,
-            keep("notes", "0.7.0"),
-            row("edit", Some(("0.5.0", true))),
-            row("terminal", Some(("0.0.1", true))),
-        ];
+        let rows = [files, keep("notes", "0.7.0"), row("edit", Some(("0.5.0", true))), row("terminal", Some(("0.0.1", true)))];
         assert!(updates(&rows).iter().all(|r| r.pinned.is_none()));
         assert_eq!(update_names(&rows).len(), updates(&rows).len());
-        assert!(
-            !update_names(&rows)
-                .iter()
-                .any(|n| n.starts_with("Rivet Files") || n.starts_with("Rivet Notes"))
-        );
+        assert!(!update_names(&rows).iter().any(|n| n.starts_with("Rivet Files") || n.starts_with("Rivet Notes")));
         // Let go again, it updates as before.
         let mut free = keep("files", "0.14.0");
         free.pinned = None;
@@ -467,13 +399,7 @@ mod tests {
 
     #[test]
     fn held_apps_with_edge_builds_show_on_the_edge_channel_only() {
-        let ids = |c: Channel| {
-            catalog::known()
-                .into_iter()
-                .filter(|e| listed(e, c, false))
-                .map(|e| e.id)
-                .collect::<Vec<_>>()
-        };
+        let ids = |c: Channel| catalog::known().into_iter().filter(|e| listed(e, c, false)).map(|e| e.id).collect::<Vec<_>>();
         let edge = ids(Channel::Edge);
         for id in catalog::known().into_iter().filter(|e| e.edge_while_held).map(|e| e.id) {
             assert!(edge.contains(&id), "{id} on edge");
@@ -486,11 +412,7 @@ mod tests {
         (cinema.held, cinema.edge_while_held) = (true, true);
         assert!(listed(&cinema, Channel::Edge, false));
         assert!(!listed(&cinema, Channel::Stable, false) && !listed(&cinema, Channel::Pre, false));
-        assert!(
-            !edge
-                .iter()
-                .any(|i| ["mail"].contains(&i.as_str()))
-        );        // Released now: on every channel.
+        assert!(!edge.iter().any(|i| ["mail"].contains(&i.as_str()))); // Released now: on every channel.
         for c in [Channel::Stable, Channel::Pre, Channel::Edge] {
             for id in ["rivetctl", "reader", "longshot", "cinema"] {
                 assert!(ids(c).contains(&id.to_string()), "{id} on {c:?}");
@@ -499,11 +421,7 @@ mod tests {
             assert!(!ids(c).contains(&"greeter".to_string()), "greeter on {c:?}");
             assert!(!ids(c).contains(&"lockbox".to_string()), "lockbox on {c:?}");
         }
-        assert!(
-            !catalog::discovered(&[], true)
-                .iter()
-                .any(|e| e.id == "greeter")
-        );
+        assert!(!catalog::discovered(&[], true).iter().any(|e| e.id == "greeter"));
     }
 
     /// Rivet Mail went in before it was held: still listed, to remove, and never offered a

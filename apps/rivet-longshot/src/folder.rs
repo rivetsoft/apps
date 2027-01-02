@@ -61,14 +61,7 @@ impl Item {
 /// when it is hidden itself.
 pub fn list(dir: &Path, current: Option<&Path>, order: Order, db: &MimeDb) -> Vec<Item> {
     let Ok(rd) = std::fs::read_dir(dir) else { return current.map(|c| vec![Item::of(c, Some(db))]).unwrap_or_default() };
-    let mut items: Vec<Item> = rd
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| rivet_media::picture::is_picture(p))
-        .filter(|p| Some(p.as_path()) == current || !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')))
-        .filter(|p| p.is_file())
-        .map(|p| Item::of(&p, Some(db)))
-        .collect();
+    let mut items: Vec<Item> = rd.flatten().map(|e| e.path()).filter(|p| rivet_media::picture::is_picture(p)).filter(|p| Some(p.as_path()) == current || !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'))).filter(|p| p.is_file()).map(|p| Item::of(&p, Some(db))).collect();
     sort(&mut items, order, db);
     items
 }

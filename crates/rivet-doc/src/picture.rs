@@ -3,8 +3,8 @@
 
 use std::path::Path;
 
-use image::imageops::FilterType;
 use image::RgbaImage;
+use image::imageops::FilterType;
 
 use crate::{Bitmap, Document, Kind, OpenError};
 

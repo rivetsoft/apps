@@ -2,10 +2,10 @@
 //! way: a header (the item's symbol and name), then sections of picture tiles (each choice drawn
 //! as it shows in the panel), segmented switches and on/off rows.
 
-use rivet_i18n::t;
-use rivet_look::a11y::{Access, Role};
 use chrono::format::{Item, StrftimeItems};
 use eframe::egui::{self, Align2, Color32, CornerRadius, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_i18n::t;
+use rivet_look::a11y::{Access, Role};
 use rivet_look::palette::mix;
 use rivet_look::theme::{r_lg, r_md, r_sm, r_xs, selected_tile};
 
@@ -69,12 +69,7 @@ pub fn gear(ui: &mut egui::Ui, c: Pos2, salt: (usize, usize), id: &str, s: &mut 
     let v = ui.visuals().clone();
     let r = Rect::from_center_size(c, Vec2::splat(24.0));
     let resp = ui.interact(r, ui.scope_id().with(("item-gear", salt)), Sense::click()).role(Role::Button, t!("set-item-opts-item-options"));
-    let popup = egui::Popup::from_toggle_button_response(&resp)
-        .layout(egui::Layout::top_down(egui::Align::Min))
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .gap(6.0)
-        .width(WIDTH)
-        .frame(egui::Frame::popup(ui.style()).corner_radius(r_lg()).inner_margin(egui::Margin::same(16)));
+    let popup = egui::Popup::from_toggle_button_response(&resp).layout(egui::Layout::top_down(egui::Align::Min)).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).gap(6.0).width(WIDTH).frame(egui::Frame::popup(ui.style()).corner_radius(r_lg()).inner_margin(egui::Margin::same(16)));
     let popup = if open {
         ui.scroll_to_rect(r.expand(120.0), Some(egui::Align::Center));
         popup.open_memory(Some(egui::SetOpenCommand::Bool(true)))
@@ -423,11 +418,16 @@ fn media(ui: &mut egui::Ui, s: &mut Settings) {
     use crate::config::MediaText;
     section(ui, t!("set-item-opts-shows"));
     ui.add_space(4.0);
-    egui::ComboBox::from_id_salt("media-text").width(WIDTH - 8.0).selected_text(s.media_text.label()).show_ui(ui, |ui| {
-        for t in MediaText::ALL {
-            ui.selectable_value(&mut s.media_text, t, t.label());
-        }
-    }).response.accessible_name(t!("set-item-opts-shows"));
+    egui::ComboBox::from_id_salt("media-text")
+        .width(WIDTH - 8.0)
+        .selected_text(s.media_text.label())
+        .show_ui(ui, |ui| {
+            for t in MediaText::ALL {
+                ui.selectable_value(&mut s.media_text, t, t.label());
+            }
+        })
+        .response
+        .accessible_name(t!("set-item-opts-shows"));
     if s.media_text != MediaText::None {
         ui.add_space(6.0);
         ui.horizontal(|ui| {

@@ -8,6 +8,8 @@
 rivet_i18n::catalog!("rivet-xdg");
 
 pub mod ai;
+#[cfg(feature = "portal")]
+pub mod appearance;
 pub mod autostart;
 pub mod crash;
 pub mod defaults;
@@ -17,20 +19,18 @@ pub mod instance;
 pub mod keyring;
 pub mod launch;
 pub mod mime;
+#[cfg(feature = "portal")]
+pub mod notify;
 pub mod order;
 pub mod places;
+#[cfg(feature = "portal")]
+pub mod portal;
 pub mod private;
 pub mod session;
 pub mod settings;
 pub mod system;
 pub mod text;
 pub mod trash;
-#[cfg(feature = "portal")]
-pub mod appearance;
-#[cfg(feature = "portal")]
-pub mod notify;
-#[cfg(feature = "portal")]
-pub mod portal;
 #[cfg(feature = "portal")]
 pub mod tray;
 

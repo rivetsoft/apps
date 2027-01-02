@@ -259,7 +259,11 @@ pub fn send_file_on(conn: &Connection, mac: &str, file: &Path, progress: &dyn Fn
         let _ = conn.call_method(Some(OBEX), "/org/bluez/obex", Some("org.bluez.obex.Client1"), "RemoveSession", &(&session,));
         r
     };
-    let transfer: OwnedObjectPath = match conn.call_method(Some(OBEX), session.as_str(), Some("org.bluez.obex.ObjectPush1"), "SendFile", &(file.to_string_lossy().as_ref(),)).map_err(|e| t!("bt-the-device-didnt-take-the-file", why = why(&e))).and_then(|m| m.body().deserialize::<(OwnedObjectPath, Props)>().map_err(|e| e.to_string())) {
+    let transfer: OwnedObjectPath = match conn
+        .call_method(Some(OBEX), session.as_str(), Some("org.bluez.obex.ObjectPush1"), "SendFile", &(file.to_string_lossy().as_ref(),))
+        .map_err(|e| t!("bt-the-device-didnt-take-the-file", why = why(&e)))
+        .and_then(|m| m.body().deserialize::<(OwnedObjectPath, Props)>().map_err(|e| e.to_string()))
+    {
         Ok((path, _)) => path,
         Err(e) => return done(Err(e)),
     };

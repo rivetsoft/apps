@@ -2,8 +2,8 @@
 //! notifications are layer-shell surfaces drawn without winit, so each gets an adapter of its own
 //! (`rivet_look::access_surface`), named here in the shell's words.
 
-use rivet_i18n::t;
 use calloop::channel::Sender;
+use rivet_i18n::t;
 use rivet_look::access_surface::SurfAccess;
 
 use crate::ui::PopupKind;

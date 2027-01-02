@@ -15,9 +15,9 @@ use eframe::egui;
 use rivet_mem::ByteCache;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant, SystemTime};
 
 const THUMB_PX: u32 = 256;
@@ -77,14 +77,16 @@ impl Thumbnailer {
             let wrx = wrx.clone();
             let wtx = wtx.clone();
             let ctx = ctx.clone();
-            std::thread::spawn(move || loop {
-                let job = { wrx.lock().unwrap_or_else(|e| e.into_inner()).recv() };
-                let Ok(job) = job else { break };
-                let img = thumbnail(&job);
-                if wtx.send((job.path, job.mtime, job.px, img)).is_err() {
-                    break;
+            std::thread::spawn(move || {
+                loop {
+                    let job = { wrx.lock().unwrap_or_else(|e| e.into_inner()).recv() };
+                    let Ok(job) = job else { break };
+                    let img = thumbnail(&job);
+                    if wtx.send((job.path, job.mtime, job.px, img)).is_err() {
+                        break;
+                    }
+                    ctx.request_repaint();
                 }
-                ctx.request_repaint();
             });
         }
         Self { tx, rx, pending: HashSet::new(), done: ByteCache::new(BUDGET) }
@@ -127,7 +129,6 @@ impl Thumbnailer {
         // A changed file, or a bigger zoom, keeps the old thumbnail until the new one is ready.
         self.done.peek(&key).and_then(|(t, _, _)| t.clone())
     }
-
 }
 
 /// Whether the first page of this kind of document is drawn here.
@@ -145,7 +146,7 @@ fn doc_cover(mime: &str) -> bool {
 /// isn't remembered as a failure.
 #[cfg(feature = "doc")]
 fn make_cover(job: &Job, uri: &str) -> Result<Option<image::RgbaImage>, ()> {
-    use rivet_doc::cover::{fetch, CoverError};
+    use rivet_doc::cover::{CoverError, fetch};
     match fetch(&job.path, THUMB_PX) {
         Ok(c) => Ok(image::RgbaImage::from_raw(c.bitmap.width, c.bitmap.height, c.bitmap.rgba)),
         Err(e) => match run_thumbnailer(&job.path, &job.mime, uri) {
@@ -314,13 +315,7 @@ fn registry() -> &'static HashMap<String, String> {
         dirs.extend(sys.split(':').map(PathBuf::from));
         let mut map = HashMap::new();
         for d in dirs {
-            let mut files: Vec<PathBuf> = std::fs::read_dir(d.join("thumbnailers"))
-                .into_iter()
-                .flatten()
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| p.extension().is_some_and(|x| x == "thumbnailer"))
-                .collect();
+            let mut files: Vec<PathBuf> = std::fs::read_dir(d.join("thumbnailers")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "thumbnailer")).collect();
             files.sort();
             for f in files {
                 let Ok(text) = std::fs::read_to_string(&f) else { continue };
@@ -401,24 +396,9 @@ fn run_thumbnailer(path: &Path, mime: &str, uri: &str) -> Option<image::RgbaImag
     let exec = thumbnailer_for(mime)?;
     let dir = rivet_xdg::private::Dir::new("rivet-thumb").ok()?;
     let out = dir.path().join("thumb.png");
-    let args: Vec<String> = split_exec(exec)
-        .into_iter()
-        .map(|w| {
-            w.replace("%s", &THUMB_PX.to_string())
-                .replace("%u", uri)
-                .replace("%i", &path.to_string_lossy())
-                .replace("%o", &out.to_string_lossy())
-                .replace("%%", "%")
-        })
-        .collect();
+    let args: Vec<String> = split_exec(exec).into_iter().map(|w| w.replace("%s", &THUMB_PX.to_string()).replace("%u", uri).replace("%i", &path.to_string_lossy()).replace("%o", &out.to_string_lossy()).replace("%%", "%")).collect();
     let (prog, rest) = args.split_first()?;
-    let mut child = std::process::Command::new(prog)
-        .args(rest)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .ok()?;
+    let mut child = std::process::Command::new(prog).args(rest).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().ok()?;
     let start = Instant::now();
     let ok = loop {
         match child.try_wait() {
@@ -447,10 +427,7 @@ fn hex(b: &[u8]) -> String {
 
 /// MD5, as the thumbnail spec names files by it.
 fn md5(input: &[u8]) -> [u8; 16] {
-    const S: [u32; 64] = [
-        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4,
-        11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
-    ];
+    const S: [u32; 64] = [7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21];
     let k: Vec<u32> = (0..64).map(|i| ((i as f64 + 1.0).sin().abs() * 4294967296.0) as u32).collect();
     let (mut a0, mut b0, mut c0, mut d0) = (0x67452301u32, 0xefcdab89u32, 0x98badcfeu32, 0x10325476u32);
     let mut msg = input.to_vec();

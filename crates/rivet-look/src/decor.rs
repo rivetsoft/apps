@@ -249,15 +249,8 @@ pub fn parse(text: &str) -> Choice {
 
 /// A look file's text with these choices: a part matching the style has no line.
 pub fn with_choice(text: &str, c: &Choice) -> String {
-    let values = [
-        c.side.map(|v| v.name().to_string()),
-        c.buttons.map(Buttons::name),
-        c.look.map(|v| v.name().to_string()),
-        c.align.map(|v| v.name().to_string()),
-        c.height.map(|v| v.name().to_string()),
-        c.icon.map(|v| if v { "on".into() } else { "off".into() }),
-        c.unfocused.map(|v| v.name().to_string()),
-    ];
+    let values =
+        [c.side.map(|v| v.name().to_string()), c.buttons.map(Buttons::name), c.look.map(|v| v.name().to_string()), c.align.map(|v| v.name().to_string()), c.height.map(|v| v.name().to_string()), c.icon.map(|v| if v { "on".into() } else { "off".into() }), c.unfocused.map(|v| v.name().to_string())];
     let mut lines: Vec<String> = text.lines().filter(|l| !l.split_once('=').is_some_and(|(k, _)| KEYS.contains(&k.trim()))).map(String::from).collect();
     while lines.last().is_some_and(|l| l.trim().is_empty()) {
         lines.pop();
@@ -385,10 +378,13 @@ pub fn layout(r: Rect, bar: &Bar, minimize_is: Button) -> Vec<(Button, Rect)> {
 
 /// The room the buttons take from the bar's edge.
 pub fn buttons_width(r: Rect, bar: &Bar) -> f32 {
-    layout(r, bar, Button::Minimize).iter().map(|(_, b)| match bar.side {
-        Side::Left => b.right() - r.left(),
-        Side::Right => r.right() - b.left(),
-    }).fold(0.0, f32::max)
+    layout(r, bar, Button::Minimize)
+        .iter()
+        .map(|(_, b)| match bar.side {
+            Side::Left => b.right() - r.left(),
+            Side::Right => r.right() - b.left(),
+        })
+        .fold(0.0, f32::max)
 }
 
 /// What a bar is drawn for.
@@ -419,11 +415,7 @@ pub fn fill(v: &egui::Visuals, bar: &Bar, active: bool, glass: bool) -> Color32 
     if glass {
         return base.gamma_multiply(if active { 0.72 } else { 0.5 });
     }
-    if active || bar.unfocused == Unfocused::Same {
-        base
-    } else {
-        mix(base, v.extreme_bg_color, 0.6)
-    }
+    if active || bar.unfocused == Unfocused::Same { base } else { mix(base, v.extreme_bg_color, 0.6) }
 }
 
 /// Draw a bar in `r`: its fill, the app's icon and name, and the buttons.
@@ -556,12 +548,26 @@ fn buttons_on(p: &Painter, r: Rect, bar: &Bar, s: &State, bg: Color32, named: Op
         let close = b == Button::Close;
         // A symbol's color on the fill under it: the bar's ink, else the text's where the ink is
         // lost on that fill (Aged Beige's white hover on its blue band).
-        let on = |face: Color32| if lit && close { crate::theme::on(danger) } else if crate::theme::contrast(ink, face) >= 3.0 { ink } else { seen(v.strong_text_color(), face) };
+        let on = |face: Color32| {
+            if lit && close {
+                crate::theme::on(danger)
+            } else if crate::theme::contrast(ink, face) >= 3.0 {
+                ink
+            } else {
+                seen(v.strong_text_color(), face)
+            }
+        };
         let h = br.height();
         let size = (h * 0.46).round().max(10.0);
         match bar.look {
             Look::Boxes => {
-                let face = if down { tint(0.3) } else if lit { tint(0.2) } else { tint(0.04) };
+                let face = if down {
+                    tint(0.3)
+                } else if lit {
+                    tint(0.2)
+                } else {
+                    tint(0.04)
+                };
                 let face = if lit && close { danger } else { face };
                 let rr = crate::theme::r_xs();
                 p.rect_filled(br, rr, face);
@@ -581,12 +587,24 @@ fn buttons_on(p: &Painter, r: Rect, bar: &Bar, s: &State, bg: Color32, named: Op
             Look::Circles => {
                 let c = br.center();
                 let rad = h / 2.0;
-                let face = if lit && close { danger } else if lit { v.widgets.hovered.bg_fill } else { tint(if quiet { 0.06 } else { 0.1 }) };
+                let face = if lit && close {
+                    danger
+                } else if lit {
+                    v.widgets.hovered.bg_fill
+                } else {
+                    tint(if quiet { 0.06 } else { 0.1 })
+                };
                 p.circle_filled(c, if down { rad - 1.0 } else { rad }, face);
                 symbol(p, br, b, s, on(face), size, 1.5);
             }
             Look::Pill => {
-                let face = if lit && close { danger } else if lit { tint(0.2) } else { tint(if quiet { 0.05 } else { 0.09 }) };
+                let face = if lit && close {
+                    danger
+                } else if lit {
+                    tint(0.2)
+                } else {
+                    tint(if quiet { 0.05 } else { 0.09 })
+                };
                 if lit {
                     p.rect_filled(br, h / 2.0, face);
                 }
@@ -627,7 +645,13 @@ fn buttons_on(p: &Painter, r: Rect, bar: &Bar, s: &State, bg: Color32, named: Op
                 symbol(p, if down { br.translate(Vec2::splat(1.0)) } else { br }, b, s, col, size, 1.5);
             }
             Look::Glyphs => {
-                let face = if lit && close { danger } else if lit { v.widgets.hovered.bg_fill } else { bg };
+                let face = if lit && close {
+                    danger
+                } else if lit {
+                    v.widgets.hovered.bg_fill
+                } else {
+                    bg
+                };
                 if lit {
                     p.circle_filled(br.center(), (h * 0.34).max(6.0), face);
                 }
@@ -864,7 +888,10 @@ fn ini_get(path: &std::path::Path, section: &str, key: &str) -> Option<String> {
         let t = line.trim();
         if t.starts_with('[') {
             inside = t == format!("[{section}]");
-        } else if inside && let Some((k, v)) = t.split_once('=') && k.trim() == key {
+        } else if inside
+            && let Some((k, v)) = t.split_once('=')
+            && k.trim() == key
+        {
             return Some(v.trim().to_string());
         }
     }
@@ -903,7 +930,10 @@ pub fn with_ini_line(text: &str, section: &str, key: &str, value: Option<&str>) 
     for line in text.lines() {
         let t = line.trim();
         if t.starts_with('[') {
-            if inside && !done && let Some(v) = value {
+            if inside
+                && !done
+                && let Some(v) = value
+            {
                 let at = out.iter().rposition(|l| !l.trim().is_empty()).map_or(0, |i| i + 1);
                 out.insert(at, format!("{key}={v}"));
                 done = true;

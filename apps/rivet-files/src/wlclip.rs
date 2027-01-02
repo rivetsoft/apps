@@ -13,7 +13,7 @@ use std::io::{Read, Write};
 use std::os::fd::{AsFd, FromRawFd, OwnedFd};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -147,7 +147,13 @@ fn payload(mime: &str, paths: &[PathBuf], cut: bool) -> Vec<u8> {
     match mime {
         URI_LIST => uris.iter().map(|u| format!("{u}\r\n")).collect::<String>().into_bytes(),
         GNOME => format!("{}\n{}", if cut { "cut" } else { "copy" }, uris.join("\n")).into_bytes(),
-        KDE_CUT => if cut { b"1".to_vec() } else { b"0".to_vec() },
+        KDE_CUT => {
+            if cut {
+                b"1".to_vec()
+            } else {
+                b"0".to_vec()
+            }
+        }
         _ => paths.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>().join("\n").into_bytes(),
     }
 }
@@ -156,7 +162,9 @@ fn payload(mime: &str, paths: &[PathBuf], cut: bool) -> Vec<u8> {
 fn parse(mime: &str, text: &str) -> (Vec<PathBuf>, bool) {
     let mut cut = false;
     let mut lines: Vec<&str> = text.lines().map(|l| l.trim()).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
-    if mime == GNOME && let Some(first) = lines.first() {
+    if mime == GNOME
+        && let Some(first) = lines.first()
+    {
         cut = *first == "cut";
         if matches!(*first, "cut" | "copy") {
             lines.remove(0);
@@ -217,21 +225,7 @@ fn spawn(display: *mut std::ffi::c_void, surface: *mut std::ffi::c_void, repaint
     let mut queue = conn.new_event_queue::<State>();
     let qh = queue.handle();
     let shared = Arc::new(Shared::default());
-    let mut state = State {
-        shared: shared.clone(),
-        repaint,
-        seat: None,
-        manager: None,
-        device: None,
-        pointer: None,
-        keyboard: None,
-        serial: 0,
-        press_serial: 0,
-        selection: None,
-        dnd_offer: None,
-        copy_source: None,
-        drag_source: None,
-    };
+    let mut state = State { shared: shared.clone(), repaint, seat: None, manager: None, device: None, pointer: None, keyboard: None, serial: 0, press_serial: 0, selection: None, dnd_offer: None, copy_source: None, drag_source: None };
     conn.display().get_registry(&qh, ());
     queue.roundtrip(&mut state).ok()?;
     let (seat, manager) = (state.seat.clone()?, state.manager.clone()?);

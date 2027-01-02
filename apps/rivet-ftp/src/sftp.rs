@@ -146,7 +146,13 @@ impl Server for Sftp {
         let p = self.to_server(remote);
         let have = std::fs::metadata(local).ok().map(|m| m.len());
         let resume = resume && !dir && Self::can_resume(have, self.remote_size(&p));
-        let flag = if dir { " -r" } else if resume { " -a" } else { "" };
+        let flag = if dir {
+            " -r"
+        } else if resume {
+            " -a"
+        } else {
+            ""
+        };
         let there = have.filter(|_| resume).unwrap_or(0);
         self.proc.copy(&format!("-get{flag} -p {} {}", q(&p), q(&local.to_string_lossy())), &mut || started(there))
     }
@@ -155,7 +161,13 @@ impl Server for Sftp {
         let p = self.to_server(remote);
         let have = if resume && !dir { self.remote_size(&p) } else { None };
         let resume = Self::can_resume(have, std::fs::metadata(local).ok().map(|m| m.len()));
-        let flag = if dir { " -r" } else if resume { " -a" } else { "" };
+        let flag = if dir {
+            " -r"
+        } else if resume {
+            " -a"
+        } else {
+            ""
+        };
         let there = have.filter(|_| resume).unwrap_or(0);
         self.proc.copy(&format!("-put{flag} -p {} {}", q(&local.to_string_lossy()), q(&p)), &mut || started(there))
     }
@@ -223,10 +235,7 @@ impl Proc {
         // sftp-server program directly (no ssh, no network), starting in FOLDER.
         let demo = std::env::var("RIVET_FTP_DEMO_SERVER").ok().filter(|d| std::path::Path::new(d).is_dir());
         if demo.is_some() {
-            let server = ["/usr/libexec/openssh/sftp-server", "/usr/lib/openssh/sftp-server", "/usr/lib/ssh/sftp-server", "/usr/libexec/sftp-server"]
-                .into_iter()
-                .find(|p| std::path::Path::new(p).exists())
-                .ok_or("no sftp-server program for the demo server")?;
+            let server = ["/usr/libexec/openssh/sftp-server", "/usr/lib/openssh/sftp-server", "/usr/lib/ssh/sftp-server", "/usr/libexec/sftp-server"].into_iter().find(|p| std::path::Path::new(p).exists()).ok_or("no sftp-server program for the demo server")?;
             args = vec!["-b".into(), "-".into()];
             args.extend(speed_limit_args(speed_limit_kbit));
             args.extend(["-D".into(), server.into()]);
@@ -347,11 +356,7 @@ impl Proc {
                 started();
             }
         })?;
-        let errors: Vec<&String> = out
-            .iter()
-            .filter(|l| !l.trim().is_empty())
-            .filter(|l| !["Fetching ", "Uploading ", "Entering ", "Retrieving ", "Removing ", "Renaming "].iter().any(|p| l.starts_with(p)))
-            .collect();
+        let errors: Vec<&String> = out.iter().filter(|l| !l.trim().is_empty()).filter(|l| !["Fetching ", "Uploading ", "Entering ", "Retrieving ", "Removing ", "Renaming "].iter().any(|p| l.starts_with(p))).collect();
         if errors.is_empty() { Ok(()) } else { Err(errors.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n")) }
     }
 

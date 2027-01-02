@@ -120,14 +120,12 @@ impl FtpApp {
                     let tex: Vec<(Tool, Option<egui::TextureHandle>)> = Tool::ALL.iter().map(|t| (*t, if t.icons().0.is_empty() { None } else { self.named_icon(ui.ctx(), t.icons().0) })).collect();
                     card(ui, t!("prefs-toolbar"), |ui| {
                         let fg = v.text_color();
-                        rivet_look::toolbar::editor(ui, &mut self.s.toolbar, &Tool::ALL, &Tool::default_layout(), |ui, r, t| {
-                            match (tex.iter().find(|(x, _)| *x == t).and_then(|(_, tx)| tx.as_ref()), t.shared_icon()) {
-                                (Some(tx), _) => paint_tex(ui.painter(), tx, r.shrink(1.0), fg),
-                                (None, Some(g)) => rivet_look::glyphs::paint(ui.painter(), r.shrink(1.0), g, fg),
-                                (None, None) => {
-                                    let c = r.center();
-                                    ui.painter().line_segment([c - Vec2::new(0.0, 7.0), c + Vec2::new(0.0, 7.0)], Stroke::new(1.5, weak));
-                                }
+                        rivet_look::toolbar::editor(ui, &mut self.s.toolbar, &Tool::ALL, &Tool::default_layout(), |ui, r, t| match (tex.iter().find(|(x, _)| *x == t).and_then(|(_, tx)| tx.as_ref()), t.shared_icon()) {
+                            (Some(tx), _) => paint_tex(ui.painter(), tx, r.shrink(1.0), fg),
+                            (None, Some(g)) => rivet_look::glyphs::paint(ui.painter(), r.shrink(1.0), g, fg),
+                            (None, None) => {
+                                let c = r.center();
+                                ui.painter().line_segment([c - Vec2::new(0.0, 7.0), c + Vec2::new(0.0, 7.0)], Stroke::new(1.5, weak));
                             }
                         });
                         ui.add_space(6.0);

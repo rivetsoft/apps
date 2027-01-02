@@ -85,11 +85,17 @@ pub enum Target {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Job {
     /// Make this the default output (or input); the apps playing move to it too.
-    Default { input: bool, name: String },
+    Default {
+        input: bool,
+        name: String,
+    },
     Volume(Target, u32),
     Mute(Target),
     /// An app to another output.
-    Move { app: u32, device: u32 },
+    Move {
+        app: u32,
+        device: u32,
+    },
 }
 
 #[derive(Clone)]
@@ -326,7 +332,12 @@ pub fn demo() -> Audio {
     let dev = |index, label: &str, sub: &str, volume, default, kind| Device { index, name: format!("dev{index}"), label: label.into(), sub: sub.into(), volume, muted: false, default, kind };
     let app = |index, app: &str, icon: &str, title: &str, volume, device| Stream { index, app: app.into(), icon: icon.into(), title: title.into(), volume, muted: false, device };
     Audio {
-        outputs: vec![dev(1, t!("audio-speaker"), t!("audio-built-in-audio"), 45, true, DevKind::Speaker), dev(2, "WH-1000XM4", "Bluetooth", 60, false, DevKind::Bluetooth), dev(3, "HDMI 1", t!("audio-built-in-audio"), 100, false, DevKind::Screen), dev(4, t!("audio-living-room-tv"), t!("audio-over-the-network"), 70, false, DevKind::Network)],
+        outputs: vec![
+            dev(1, t!("audio-speaker"), t!("audio-built-in-audio"), 45, true, DevKind::Speaker),
+            dev(2, "WH-1000XM4", "Bluetooth", 60, false, DevKind::Bluetooth),
+            dev(3, "HDMI 1", t!("audio-built-in-audio"), 100, false, DevKind::Screen),
+            dev(4, t!("audio-living-room-tv"), t!("audio-over-the-network"), 70, false, DevKind::Network),
+        ],
         inputs: vec![dev(5, t!("audio-digital-microphone"), t!("audio-built-in-audio"), 80, true, DevKind::Mic), dev(6, t!("audio-headset-microphone"), t!("audio-built-in-audio"), 60, false, DevKind::Headset)],
         apps: vec![app(7, "Firefox", "firefox", "Low Tide — The Harbor Lights", 100, 1), app(8, "Spotify", "spotify", "", 72, 2)],
         read: true,
@@ -340,15 +351,21 @@ mod tests {
 
     #[test]
     fn reads_a_device() {
-        let v: Value = serde_json::from_str(r#"{"index":63,"name":"alsa_output.x.HiFi__Speaker__sink","description":"Meteor Lake-P HD Audio Controller Speaker","mute":false,
+        let v: Value = serde_json::from_str(
+            r#"{"index":63,"name":"alsa_output.x.HiFi__Speaker__sink","description":"Meteor Lake-P HD Audio Controller Speaker","mute":false,
             "volume":{"front-left":{"value_percent":"40%"},"front-right":{"value_percent":"44%"}},"active_port":"[Out] Speaker",
             "ports":[{"name":"[Out] Speaker","availability":"availability unknown"}],
-            "properties":{"node.nick":"Speaker","device.description":"Meteor Lake-P HD Audio Controller","device.bus":"pci"}}"#).unwrap();
+            "properties":{"node.nick":"Speaker","device.description":"Meteor Lake-P HD Audio Controller","device.bus":"pci"}}"#,
+        )
+        .unwrap();
         let d = device(&v, false, "alsa_output.x.HiFi__Speaker__sink").unwrap();
         assert_eq!((d.label.as_str(), d.sub.as_str(), d.volume, d.default, d.kind), ("Speaker", "Meteor Lake-P HD Audio Controller", 42, true, DevKind::Speaker));
         // A screen's output with nothing plugged in is left out (unless it's the default).
-        let v: Value = serde_json::from_str(r#"{"index":62,"name":"hdmi1","description":"HDMI","mute":false,"volume":{},"active_port":"p",
-            "ports":[{"name":"p","availability":"not available"}],"properties":{"node.nick":"HDMI 1"}}"#).unwrap();
+        let v: Value = serde_json::from_str(
+            r#"{"index":62,"name":"hdmi1","description":"HDMI","mute":false,"volume":{},"active_port":"p",
+            "ports":[{"name":"p","availability":"not available"}],"properties":{"node.nick":"HDMI 1"}}"#,
+        )
+        .unwrap();
         assert!(device(&v, false, "other").is_none());
         assert_eq!(device(&v, false, "hdmi1").map(|d| d.kind), Some(DevKind::Screen));
     }

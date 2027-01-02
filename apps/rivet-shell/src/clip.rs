@@ -119,7 +119,11 @@ pub fn shown(list: &[Clip]) -> Vec<&Clip> {
 pub enum Job {
     /// Recording on or off (off forgets it all), how many copies to keep, and whether they
     /// are saved for the next session.
-    Set { on: bool, length: u32, keep: bool },
+    Set {
+        on: bool,
+        length: u32,
+        keep: bool,
+    },
     /// Put a copy back on the clipboard.
     Restore(u64),
     Pin(u64, bool),
@@ -476,19 +480,23 @@ impl Worker {
         w.job(first);
         notify();
         WaylandSource::new(conn, queue).insert(handle.clone()).map_err(|e| e.to_string())?;
-        handle.insert_source(jobs, |ev, _, w: &mut Worker| {
-            if let ChanEvent::Msg(j) = ev {
-                w.job(j);
-            }
-        }).map_err(|e| e.to_string())?;
-        handle.insert_source(read_rx, |ev, _, w: &mut Worker| {
-            if let ChanEvent::Msg(r) = ev
-                && w.on
-                && r.seq == w.seq
-            {
-                w.add(r.body);
-            }
-        }).map_err(|e| e.to_string())?;
+        handle
+            .insert_source(jobs, |ev, _, w: &mut Worker| {
+                if let ChanEvent::Msg(j) = ev {
+                    w.job(j);
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        handle
+            .insert_source(read_rx, |ev, _, w: &mut Worker| {
+                if let ChanEvent::Msg(r) = ev
+                    && w.on
+                    && r.seq == w.seq
+                {
+                    w.add(r.body);
+                }
+            })
+            .map_err(|e| e.to_string())?;
         loop {
             event_loop.dispatch(None, &mut w).map_err(|e| format!("the Wayland connection ended ({e})"))?;
             if std::mem::take(&mut w.changed) {
