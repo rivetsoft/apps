@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, ci/shared-portable]
+    branches: [main]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -215,7 +215,7 @@ jobs:
           # The jobs: {"apps": what it checks, "deps": the apps whose crates it compiles first,
           # "glibc": what they're linked for}. Apps linked for different glibc versions can't share
           # compiled crates, so they're never in one job. Outside pull requests each job compiles
-          # every app's crates when the cache lacks them, so whichever saves the cache saves a whole one.
+          # every app's crates when there's no cache yet, so whichever saves it saves a whole one.
           jobs=
           for glibc in 2.31 2.33; do
             all= list= n=0
@@ -390,9 +390,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
+        id: cache
         with:
-          key: portable-${{ matrix.job.glibc }}
-          save-if: true
+          key: portable-glibc-${{ matrix.job.glibc }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Cache Zig and bundled library packages
         uses: actions/cache@v4
@@ -411,7 +412,7 @@ jobs:
           echo "$RUNNER_TEMP/rivet-build/bin" >> "$GITHUB_PATH"
 
       - name: Compile the crates the apps share
-        run: utilities/lib/portable-check.sh deps ${{ matrix.job.deps }} | tee /tmp/deps
+        run: utilities/lib/portable-check.sh deps ${{ steps.cache.outputs.cache-hit == 'true' && matrix.job.apps || matrix.job.deps }}
 
       # Rivet's Google client for Calendar and Mail, only on this repository's own pushes and runs by
       # hand: pull requests build without it.
@@ -419,8 +420,4 @@ jobs:
         env:
           RIVET_GOOGLE_CLIENT_ID: ${{ github.repository == 'rivetsoft/apps' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && secrets.RIVET_GOOGLE_CLIENT_ID || '' }}
           RIVET_GOOGLE_CLIENT_SECRET: ${{ github.repository == 'rivetsoft/apps' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && secrets.RIVET_GOOGLE_CLIENT_SECRET || '' }}
-        run: |
-          (low=99999999; while sleep 2; do a=$(awk '/MemAvailable/{print $2}' /proc/meminfo); [ $a -lt $low ] && low=$a; echo "$low $(df -m --output=avail . | tail -1)" > /tmp/low; done) &
-          r=0; utilities/lib/portable-check.sh ${{ matrix.job.apps }} || r=$?
-          echo "::notice title=Measured::lowest free memory kB, free disk MB: $(cat /tmp/low); $(nproc) processors; $(grep -c . /tmp/deps) crates compiled, $(grep -vc '(/home' /tmp/deps) from outside: $(grep -v '(/home' /tmp/deps | head -8 | tr '\n' ' '); $(tail -n +3 "$GITHUB_STEP_SUMMARY" | tr '\n' ' ')"
-          exit $r
+        run: utilities/lib/portable-check.sh ${{ matrix.job.apps }}
