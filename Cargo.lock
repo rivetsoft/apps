@@ -5112,6 +5112,7 @@ dependencies = [
  "arboard",
  "burrow-bubble-client",
  "eframe",
+ "rivet-app",
  "rivet-i18n",
  "rivet-kit",
  "rivet-look",
