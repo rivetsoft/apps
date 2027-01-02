@@ -1,0 +1,1 @@
+- **Next steps.** `rivet-build new` ends with `rivet-build shot` and `rivet-build check`, which it used to give as `utilities/rivet-dev` commands.
