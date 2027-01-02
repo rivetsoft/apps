@@ -254,6 +254,13 @@ pub fn path_of(arg: &str) -> PathBuf {
     std::path::absolute(&p).unwrap_or(p)
 }
 
+/// Takes `flag VALUE` out of the arguments, wherever it is, and gives VALUE.
+pub fn take_option(args: &mut Vec<String>, flag: &str) -> Option<String> {
+    let i = args.iter().position(|a| a == flag)?;
+    args.remove(i);
+    (i < args.len()).then(|| args.remove(i))
+}
+
 /// What the arguments ask for, once `--screenshot FILE` is taken out.
 #[derive(Debug, PartialEq)]
 enum Ask {
@@ -484,6 +491,15 @@ mod tests {
     fn help_lines_up() {
         let rows = [("app", "Open it"), ("app --sort name", "Open it\nin order")];
         assert_eq!(help_rows(&rows, 10, 10), "  app     Open it\n  app --sort name\n          Open it\n          in order\n");
+    }
+
+    #[test]
+    fn an_options_value_is_taken_with_it() {
+        let mut args = words(&["list", "--date", "2027-01-02", "7"]);
+        assert_eq!(take_option(&mut args, "--date").as_deref(), Some("2027-01-02"));
+        assert_eq!(take_option(&mut args, "--event"), None);
+        assert_eq!(args, words(&["list", "7"]));
+        assert_eq!(take_option(&mut words(&["--date"]), "--date"), None);
     }
 
     #[test]

@@ -42,8 +42,19 @@ fn parse(args: Vec<String>) -> Result<rivet_app::Opened, ExitCode> {
 }
 ```
 
-`--help`, `--version` and `--install-desktop-entry` are answered wherever they are in the line.
+`--help`, `--version` and `--install-desktop-entry` are answered wherever they are in the line, but
+not after `--`, one of the app's own commands, or a word in `.rest_after(&["-e"])`, where the rest
+is another program's.
 `.shot_size([W, H])` is the size screenshots are drawn at when it isn't the window's first size.
+
+Less common: `.glow()` draws with OpenGL (Cinema), `.installed(f)` does more once the launcher entry
+is added (Calendar's reminders, Recap's tray icons), and `.before(f)` is done first at every start
+but `--help`, `--version` and a screenshot (Manager moving Welcome's files).
+
+For reading arguments and writing help, `help_rows(&rows, 36, 36)` lines up the commands of a
+`--help`, `path_of(arg)` is the file an argument names (a path or a `file://` address),
+`take_option(&mut args, "--date")` takes an option and its value, and `screenshot()` is the picture
+asked for, for a command that opens a window of its own.
 
 What `run` says itself is said in the app's words where its catalog has them: `cli-added` (`path`),
 `error-no-program` (`error`), `error-write` (`path`, `error`), `error-unknown-option` (`option`)
