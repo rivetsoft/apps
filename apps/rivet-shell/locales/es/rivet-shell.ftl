@@ -3572,7 +3572,7 @@ settings-ai-tools = Herramientas de IA
 find-ai-tools = Herramientas de IA
 find-ai-tools-words = asistente mcp claude codex chatgpt agente automatización permitir preguntar permiso copiar configuración
 tool-status = Ver el estado del escritorio
-tool-status-about = El volumen, el brillo, lo que suena, la red, la batería y si están activados No molestar, la luz nocturna y mantener despierto.
+tool-status-about = Ver el volumen, el brillo, lo que suena, la red, la batería y si están activados No molestar, la luz nocturna y mantener despierto.
 tool-set_volume = Ajustar el volumen
 tool-set_volume-about = Ajustar lo alto que suena el equipo, o silenciarlo.
 tool-set_brightness = Ajustar el brillo
@@ -3585,3 +3585,8 @@ tool-set_wallpaper = Cambiar el fondo de pantalla
 tool-set_wallpaper-about = Poner una imagen en el escritorio. Los colores creados a partir del fondo cambian con ella.
 tool-lock_screen = Bloquear la pantalla
 tool-lock_screen-about = Bloquear la pantalla, como lo hace la tecla de bloqueo de la persona.
+
+## AI tools: notifications
+
+tool-list_notifications = Leer las notificaciones
+tool-list_notifications-about = Leer las notificaciones de la lista del panel, las más recientes primero.

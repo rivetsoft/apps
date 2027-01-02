@@ -3571,7 +3571,7 @@ settings-ai-tools = Ferramentas de IA
 find-ai-tools = Ferramentas de IA
 find-ai-tools-words = assistente mcp claude codex chatgpt agente automação permitir perguntar permissão copiar configuração
 tool-status = Ver o estado da área de trabalho
-tool-status-about = O volume, o brilho, o que está tocando, a rede, a bateria e se Não perturbe, luz noturna e manter acordado estão ativados.
+tool-status-about = Ver o volume, o brilho, o que está tocando, a rede, a bateria e se Não perturbe, luz noturna e manter acordado estão ativados.
 tool-set_volume = Ajustar o volume
 tool-set_volume-about = Ajustar a altura do som do computador ou silenciá-lo.
 tool-set_brightness = Ajustar o brilho
@@ -3584,3 +3584,8 @@ tool-set_wallpaper = Mudar o papel de parede
 tool-set_wallpaper-about = Colocar uma imagem na área de trabalho. As cores criadas a partir do papel de parede mudam junto.
 tool-lock_screen = Bloquear a tela
 tool-lock_screen-about = Bloquear a tela, como faz a tecla de bloqueio da pessoa.
+
+## AI tools: notifications
+
+tool-list_notifications = Ler as notificações
+tool-list_notifications-about = Ler as notificações da lista do painel, as mais novas primeiro.

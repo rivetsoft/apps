@@ -29,7 +29,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::reads(
             "list_captures",
             "List screenshots and recordings",
-            "The screenshots and screen recordings saved on this computer, the newest first.",
+            "See the screenshots and screen recordings saved on this computer, latest first.",
             json!({ "type": "object", "properties": { "kind": { "type": "string", "enum": ["screenshots", "recordings"], "description": "Only these. Both unless said." }, "limit": { "type": "integer", "minimum": 1, "maximum": 100, "description": "How many. 20 unless said." } }, "additionalProperties": false }),
         ),
         Tool::changes(
@@ -39,7 +39,7 @@ pub fn tools() -> Vec<Tool> {
             json!({ "type": "object", "properties": { "delay": { "type": "number", "minimum": 0, "maximum": 30, "description": "Seconds to wait first. None unless said." }, "open": { "type": "boolean", "description": "Open it in Rivet Snip too, for the person to crop and mark up." } }, "additionalProperties": false }),
         )
         .open_world(),
-        Tool::changes("open_picture", "Open a picture in Rivet Snip", "Open a picture in Rivet Snip's window, for the person to crop and mark up.", json!({ "type": "object", "properties": { "file": { "type": "string", "description": "The picture (PNG, JPEG or WebP), as an absolute path." } }, "required": ["file"], "additionalProperties": false })).open_world(),
+        Tool::changes("open_picture", "Open a picture", "Open a picture in Rivet Snip's window, for the person to crop and mark up.", json!({ "type": "object", "properties": { "file": { "type": "string", "description": "The picture (PNG, JPEG or WebP), as an absolute path." } }, "required": ["file"], "additionalProperties": false })).open_world(),
         Tool::changes(
             "start_recording",
             "Record the screen",

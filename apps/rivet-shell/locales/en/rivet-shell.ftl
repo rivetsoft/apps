@@ -3785,7 +3785,7 @@ settings-ai-tools = AI Tools
 find-ai-tools = AI Tools
 find-ai-tools-words = assistant mcp claude codex chatgpt agent automation allow ask permission copy setup
 tool-status = See the desktop's status
-tool-status-about = The volume, brightness, what is playing, the network, the battery, and whether Do Not Disturb, night light and keep awake are on.
+tool-status-about = See the volume, brightness, what is playing, the network, the battery, and whether Do Not Disturb, night light and keep awake are on.
 tool-set_volume = Set the volume
 tool-set_volume-about = Set how loud the computer is, or mute it.
 tool-set_brightness = Set the brightness
@@ -3798,3 +3798,8 @@ tool-set_wallpaper = Change the wallpaper
 tool-set_wallpaper-about = Put a picture on the desktop. Colors made from the wallpaper change with it.
 tool-lock_screen = Lock the screen
 tool-lock_screen-about = Lock the screen, as the person's own lock key does.
+
+## AI tools: notifications
+
+tool-list_notifications = Read notifications
+tool-list_notifications-about = Read the notifications in the panel's list, latest first.

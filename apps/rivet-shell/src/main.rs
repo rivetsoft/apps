@@ -512,7 +512,10 @@ fn main() -> ExitCode {
             let (tx, rx) = calloop::channel::channel::<wl::Msg>();
             let itx = tx.clone();
             if let Err(e) = ipc::listen(move |line, from| {
-                let _ = itx.send(if line == "ask status" { wl::Msg::Status(from) } else { wl::Msg::Ipc(line) });
+                let _ = itx.send(match line.strip_prefix("ask ") {
+                    Some(what) => wl::Msg::Ask(what.to_string(), from),
+                    None => wl::Msg::Ipc(line),
+                });
             }) {
                 eprintln!("rivet-shell: {e}");
             }

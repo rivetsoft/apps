@@ -305,6 +305,6 @@ Not built yet: trashing (`mail_trash_message`, destroys, always asks), and attac
 
 ### Shell (built, January 2027)
 
-`shell_status` [reads]: volume, brightness, what is playing, network, battery, and whether Do Not Disturb, night light and keep awake are on. `shell_set_volume`, `shell_set_brightness`, `shell_control_media`, `shell_turn`, `shell_set_wallpaper`, `shell_lock_screen` [changes, window]. They reach the running shell over the socket `rivet-shell msg` uses: `ask status` is answered with its state as JSON, a change is the message a key sends, and the tool answers once the change shows in that state. The switches are on the AI Tools page in Settings, in the shell's own settings file, and a profile never carries them.
+`shell_status` [reads]: volume, brightness, what is playing, network, battery, and whether Do Not Disturb, night light and keep awake are on. `shell_list_notifications` [reads something private, asks first]: the panel's list, from `ask notifications`. `shell_set_volume`, `shell_set_brightness`, `shell_control_media`, `shell_turn`, `shell_set_wallpaper`, `shell_lock_screen` [changes, window]. They reach the running shell over the socket `rivet-shell msg` uses: `ask status` is answered with its state as JSON, a change is the message a key sends, and the tool answers once the change shows in that state. The switches are on the AI Tools page in Settings, in the shell's own settings file, and a profile never carries them.
 
-Left out on purpose: notifications and the clipboard history, which can hold sign-in codes and passwords while a tool that reads never asks; unlocking; and log out, restart and shut down.
+Left out on purpose: the clipboard history, unlocking, and log out, restart and shut down.

@@ -3573,7 +3573,7 @@ settings-ai-tools = KI-Werkzeuge
 find-ai-tools = KI-Werkzeuge
 find-ai-tools-words = assistent mcp claude codex chatgpt agent automatisierung erlauben fragen berechtigung kopieren einrichten
 tool-status = Status des Desktops ansehen
-tool-status-about = Lautstärke, Helligkeit, was gerade läuft, Netzwerk, Akku und ob „Nicht stören“, Nachtlicht und Wachhalten an sind.
+tool-status-about = Lautstärke, Helligkeit, was gerade läuft, Netzwerk und Akku ansehen und ob „Nicht stören“, Nachtlicht und Wachhalten an sind.
 tool-set_volume = Lautstärke einstellen
 tool-set_volume-about = Einstellen, wie laut der Computer ist, oder ihn stummschalten.
 tool-set_brightness = Helligkeit einstellen
@@ -3586,3 +3586,8 @@ tool-set_wallpaper = Hintergrundbild ändern
 tool-set_wallpaper-about = Ein Bild auf den Desktop legen. Aus dem Hintergrundbild erzeugte Farben ändern sich mit.
 tool-lock_screen = Bildschirm sperren
 tool-lock_screen-about = Den Bildschirm sperren, wie es die Sperrtaste der Person tut.
+
+## AI tools: notifications
+
+tool-list_notifications = Benachrichtigungen lesen
+tool-list_notifications-about = Die Benachrichtigungen aus der Liste der Leiste lesen, die neuesten zuerst.

@@ -5,8 +5,8 @@
 //!
 //! Every one works on the running shell, over the socket `rivet-shell msg` uses: `ask status` is
 //! answered with the shell's state, and a change is the same message a key sends. Notifications
-//! and the clipboard history aren't here: both can hold sign-in codes and passwords, and a tool
-//! that reads never asks. Nor are log out, restart and shut down.
+//! can hold sign-in codes, so reading them asks first. The clipboard history, log out, restart
+//! and shut down aren't here.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::ipc;
 
-const INSTRUCTIONS: &str = "Tools for Rivet Shell, the person's desktop: its panel, quick settings and wallpaper. status has the volume, screen brightness, what is playing, the network, the battery, and whether Do Not Disturb, night light and keep awake are on. set_volume, set_brightness, control_media, turn and set_wallpaper change one of them, and lock_screen locks the screen, which only the person can unlock.";
+const INSTRUCTIONS: &str = "Tools for Rivet Shell, the person's desktop: its panel, quick settings and wallpaper. status has the volume, screen brightness, what is playing, the network, the battery, and whether Do Not Disturb, night light and keep awake are on. list_notifications has the notifications still in the panel's list; it asks the person first, since they can hold sign-in codes. set_volume, set_brightness, control_media, turn and set_wallpaper change one of them, and lock_screen locks the screen, which only the person can unlock.";
 
 /// How long a change has to show in the shell's status.
 const SHOWS: Duration = Duration::from_secs(3);
@@ -25,7 +25,8 @@ const SHOWS: Duration = Duration::from_secs(3);
 pub fn tools() -> Vec<Tool> {
     let none = json!({ "type": "object", "properties": {}, "additionalProperties": false });
     vec![
-        Tool::reads("status", "See the desktop's status", "The volume, brightness, what is playing, the network, the battery, and whether Do Not Disturb, night light and keep awake are on.", none.clone()),
+        Tool::reads("status", "See the desktop's status", "See the volume, brightness, what is playing, the network, the battery, and whether Do Not Disturb, night light and keep awake are on.", none.clone()),
+        Tool::reads_private("list_notifications", "Read notifications", "Read the notifications in the panel's list, latest first.", json!({ "type": "object", "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 60, "description": "How many. 20 unless said." } }, "additionalProperties": false })),
         Tool::changes(
             "set_volume",
             "Set the volume",
@@ -59,13 +60,30 @@ pub fn tools() -> Vec<Tool> {
     ]
 }
 
-/// The running shell's state.
-fn status() -> Result<Value, Value> {
+/// What the running shell answers to `ask WHAT`.
+fn ask(what: &str) -> Result<Value, Value> {
     if !ipc::running() {
         return Err(refused("Rivet Shell isn't running in this session."));
     }
-    let text = ipc::ask("ask status").map_err(|_| refused("The running Rivet Shell didn't answer. If it was updated lately, it answers once the person signs in again."))?;
+    let text = ipc::ask(&format!("ask {what}")).map_err(|_| refused("The running Rivet Shell didn't answer. If it was updated lately, it answers once the person signs in again."))?;
     serde_json::from_str(&text).map_err(|e| refused(format!("Rivet Shell's answer couldn't be read: {e}")))
+}
+
+fn status() -> Result<Value, Value> {
+    ask("status")
+}
+
+fn list_notifications(args: &Value) -> Result<Value, Value> {
+    let limit = args["limit"].as_u64().unwrap_or(20).clamp(1, 60) as usize;
+    let all = ask("notifications")?.as_array().cloned().unwrap_or_default();
+    let total = all.len();
+    if total == 0 {
+        return Ok(answer("There are no notifications.", json!({ "notifications": [], "total": 0 })));
+    }
+    let shown: Vec<Value> = all.into_iter().take(limit).collect();
+    let word = |n: &Value, k: &str| n[k].as_str().unwrap_or("").to_string();
+    let lines: Vec<String> = shown.iter().map(|n| [format!("{}, {}: {}", word(n, "at"), word(n, "app"), word(n, "title")), word(n, "text")].into_iter().filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")).collect();
+    Ok(answer(lines.join("\n\n"), json!({ "notifications": shown, "total": total })))
 }
 
 fn send(line: &str) -> Result<(), Value> {
@@ -230,6 +248,7 @@ fn lock_screen() -> Result<Value, Value> {
 fn call(name: &str, args: &Value) -> Value {
     let done = match name {
         "status" => status().map(|s| answer(words(&s), s)),
+        "list_notifications" => list_notifications(args),
         "set_volume" => set_volume(args),
         "set_brightness" => set_brightness(args),
         "control_media" => control_media(args),
@@ -257,8 +276,8 @@ mod tests {
     fn lists_its_tools_with_their_effects() {
         let listed = app().with_switches(rivet_tools::Switches::default()).list();
         let names: Vec<&str> = listed.iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["shell_status", "shell_set_volume", "shell_set_brightness", "shell_control_media", "shell_turn", "shell_set_wallpaper", "shell_lock_screen"]);
-        assert!(listed.iter().skip(1).all(|t| Effect::of(t) == Effect::Changes) && Effect::of(&listed[0]) == Effect::Reads);
+        assert_eq!(names, ["shell_status", "shell_list_notifications", "shell_set_volume", "shell_set_brightness", "shell_control_media", "shell_turn", "shell_set_wallpaper", "shell_lock_screen"]);
+        assert!(listed.iter().skip(2).all(|t| Effect::of(t) == Effect::Changes) && Effect::of(&listed[0]) == Effect::Reads && Effect::of(&listed[1]) == Effect::ReadsPrivate);
     }
 
     #[test]

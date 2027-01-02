@@ -85,8 +85,9 @@ pub enum Msg {
     /// A screen reader started listening, or asked for something (see access.rs).
     Access,
     Ipc(String),
-    /// The shell's state, asked for on its socket (`rivet-shell mcp`), and where to answer.
-    Status(std::os::unix::net::UnixStream),
+    /// Something asked on the shell's socket (`status` or `notifications`, by `rivet-shell mcp`),
+    /// and where to answer.
+    Ask(String, std::os::unix::net::UnixStream),
     Wall {
         path: PathBuf,
         size: (u32, u32),
@@ -1503,11 +1504,16 @@ impl Shell {
                     self.redraw_kinds(&[Kind::Panel, Kind::Popup]);
                 }
             }
-            Msg::Status(mut to) => {
+            Msg::Ask(what, mut to) => {
                 use std::io::Write;
                 // Small enough for the socket to take at once; a program that stopped reading isn't waited for.
                 let _ = to.set_write_timeout(Some(Duration::from_millis(200)));
-                let _ = to.write_all(self.status_json().to_string().as_bytes());
+                let answer = match what.as_str() {
+                    "status" => self.status_json(),
+                    "notifications" => self.notifications_json(),
+                    _ => return,
+                };
+                let _ = to.write_all(answer.to_string().as_bytes());
             }
             Msg::Ipc(line) => {
                 let (cmd, arg) = line.trim().split_once(' ').map(|(a, b)| (a, b.trim())).unwrap_or((line.trim(), ""));
@@ -1676,6 +1682,12 @@ impl Shell {
                 }
             },
         }
+    }
+
+    /// The notifications in the panel's list, newest first.
+    fn notifications_json(&self) -> serde_json::Value {
+        let list = self.notes.list.iter().map(|n| serde_json::json!({ "app": n.app, "title": crate::notes::plain(&n.summary), "text": crate::notes::plain(&n.body), "at": n.at.format("%Y-%m-%d %H:%M").to_string() }));
+        serde_json::Value::Array(list.collect())
     }
 
     /// What `rivet-shell mcp`'s tools read and check their changes against.

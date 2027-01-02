@@ -3491,7 +3491,7 @@ settings-ai-tools = AI 工具
 find-ai-tools = AI 工具
 find-ai-tools-words = 助手 mcp claude codex chatgpt 代理 自动化 允许 询问 权限 复制 设置
 tool-status = 查看桌面状态
-tool-status-about = 音量、亮度、正在播放的内容、网络、电池，以及勿扰、夜灯和保持唤醒是否开启。
+tool-status-about = 查看音量、亮度、正在播放的内容、网络、电池，以及勿扰、夜灯和保持唤醒是否开启。
 tool-set_volume = 设置音量
 tool-set_volume-about = 设置电脑的音量，或将其静音。
 tool-set_brightness = 设置亮度
@@ -3504,3 +3504,8 @@ tool-set_wallpaper = 更换壁纸
 tool-set_wallpaper-about = 将图片设为桌面壁纸。由壁纸生成的颜色会随之改变。
 tool-lock_screen = 锁定屏幕
 tool-lock_screen-about = 锁定屏幕，与用户自己的锁定键效果相同。
+
+## AI tools: notifications
+
+tool-list_notifications = 读取通知
+tool-list_notifications-about = 读取面板列表中的通知，最新的在前。

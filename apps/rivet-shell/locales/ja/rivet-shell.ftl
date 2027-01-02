@@ -3495,7 +3495,7 @@ settings-ai-tools = AIツール
 find-ai-tools = AIツール
 find-ai-tools-words = アシスタント mcp claude codex chatgpt エージェント 自動化 許可 確認 コピー 設定
 tool-status = デスクトップの状態を見る
-tool-status-about = 音量、明るさ、再生中のもの、ネットワーク、バッテリー、おやすみモード・夜間モード・スリープ防止のオン／オフ。
+tool-status-about = 音量、明るさ、再生中のもの、ネットワーク、バッテリーと、おやすみモード・夜間モード・スリープ防止がオンかどうかを表示します。
 tool-set_volume = 音量を変更
 tool-set_volume-about = コンピューターの音の大きさを変えるか、ミュートします。
 tool-set_brightness = 明るさを変更
@@ -3508,3 +3508,8 @@ tool-set_wallpaper = 壁紙を変更
 tool-set_wallpaper-about = デスクトップに画像を表示します。壁紙から作られた色も一緒に変わります。
 tool-lock_screen = 画面をロック
 tool-lock_screen-about = ロックキーを押したときと同じように画面をロックします。
+
+## AI tools: notifications
+
+tool-list_notifications = 通知を読む
+tool-list_notifications-about = パネルの一覧にある通知を、新しい順に読みます。

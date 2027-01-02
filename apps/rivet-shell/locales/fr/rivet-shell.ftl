@@ -3571,7 +3571,7 @@ settings-ai-tools = Outils d’IA
 find-ai-tools = Outils d’IA
 find-ai-tools-words = assistant mcp claude codex chatgpt agent automatisation autoriser demander permission copier configuration
 tool-status = Voir l’état du bureau
-tool-status-about = Le volume, la luminosité, ce qui est en lecture, le réseau, la batterie, et si Ne pas déranger, l’éclairage nocturne et le maintien en éveil sont activés.
+tool-status-about = Voir le volume, la luminosité, ce qui est en lecture, le réseau, la batterie, et si Ne pas déranger, l’éclairage nocturne et le maintien en éveil sont activés.
 tool-set_volume = Régler le volume
 tool-set_volume-about = Régler le niveau sonore de l’ordinateur, ou couper le son.
 tool-set_brightness = Régler la luminosité
@@ -3584,3 +3584,8 @@ tool-set_wallpaper = Changer le fond d’écran
 tool-set_wallpaper-about = Mettre une image sur le bureau. Les couleurs tirées du fond d’écran changent avec elle.
 tool-lock_screen = Verrouiller l’écran
 tool-lock_screen-about = Verrouiller l’écran, comme le fait la touche de verrouillage de la personne.
+
+## AI tools: notifications
+
+tool-list_notifications = Lire les notifications
+tool-list_notifications-about = Lire les notifications de la liste du panneau, les dernières d’abord.
