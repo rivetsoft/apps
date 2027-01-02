@@ -336,6 +336,10 @@ cargo build --release
 
 `rivet-files mcp` is a tool server for AI assistants (MCP, over standard input and output): list a folder, move, copy, trash, and open a file with an app. It opens no window, so it works with no display; opening with an app needs one. To open a folder called `mcp`, use `rivet-files ./mcp`.
 
+`rivet-files mcp --all` adds the tools of each other Rivetsoft app on this computer that has them.
+Preferences, AI Tools has a switch for each tool and for Ask first, and copies the lines your AI
+app's settings need.
+
 A global `rivet-files` command that always runs your latest build: `utilities/rivet-dev link` (system-wide, asks for
 your password) or `utilities/rivet-dev link --user` (`~/.local/bin`). Preferences → System has the same buttons.
 

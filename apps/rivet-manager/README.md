@@ -128,6 +128,17 @@ rivet-manager remove ftp
 It needs `curl`, `tar` and `sha256sum`, which nearly every Linux system has. Building from source
 also needs git, Rust, a C compiler and the app's system libraries.
 
+## AI tools
+
+`rivet-manager mcp` is a tool server for AI assistants (MCP, over standard input and output): see
+which of Rivetsoft's apps and plugins you have, install, update and remove them, turn plugins on or
+off, keep an app at a version, and run the Doctor's checks. With Ask first on, as it is to begin
+with, your AI app asks you before a change. Removing something always asks.
+
+`rivet-manager mcp --all` adds the tools of each other Rivetsoft app on this computer that has them.
+Settings, AI Tools has a switch for each tool and for Ask first, and copies the lines your AI app's
+settings need.
+
 ## When something goes wrong
 
 Rivet Manager changes nothing until a download is complete and checked, so a failure leaves the

@@ -205,6 +205,18 @@ for members of the `operator` group, who may run `zzz` and `shutdown`. The Wi-Fi
 controls work through NetworkManager and BlueZ, which FreeBSD doesn't have, so they don't show,
 and neither does Lock before the computer sleeps, which needs logind.
 
+## AI tools
+
+`rivet-shell mcp` is a tool server for AI assistants (MCP, over standard input and output): see the
+volume, brightness, network, battery and what's playing, and read your notifications; change the
+volume, brightness and wallpaper, control what's playing, turn Do Not Disturb, Night Light and Keep
+Awake on or off, and lock the screen. With Ask first on, as it is to begin with, your AI app asks
+you before a change, and before it reads notifications, which can show sign-in codes.
+
+`rivet-shell mcp --all` adds the tools of each other Rivetsoft app on this computer that has them.
+Settings, AI Tools has a switch for each tool and for Ask first, and copies the lines your AI app's
+settings need.
+
 ## How it's made
 
 It sits still when you do: while nothing on screen changes, it uses no CPU and no GPU. Each part

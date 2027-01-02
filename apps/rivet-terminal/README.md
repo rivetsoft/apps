@@ -64,6 +64,17 @@ utilities/rivet-dev install terminal                 # into ~/.local/bin and the
 The terminal itself is `crates/rivet-term` (a session in a pseudo-terminal, and an egui widget
 that draws it), so Rivet Edit can have a terminal panel with the same code.
 
+## AI tools
+
+`rivet-terminal mcp` is a tool server for AI assistants (MCP, over standard input and output): list
+the terminals you have open, read what one shows, and run a command in a new tab where you can watch
+it. With Ask first on, as it is to begin with, your AI app asks you before it reads a terminal,
+which can show passwords and keys. Running a command always asks.
+
+`rivet-terminal mcp --all` adds the tools of each other Rivetsoft app on this computer that has
+them. Preferences, AI Tools has a switch for each tool and for Ask first, and copies the lines your
+AI app's settings need.
+
 ## Credits
 
 Terminal emulation by [alacritty_terminal](https://github.com/alacritty/alacritty) (Apache

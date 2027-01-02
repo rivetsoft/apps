@@ -105,6 +105,17 @@ compositor:
 Softcore draws floating windows over the columns of their workspace; it doesn't keep one on
 every workspace yet.
 
+## AI tools
+
+`rivet-cinema mcp` is a tool server for AI assistants (MCP, over standard input and output): see
+what is playing and what is in the queue, play files or add them to the queue, and pause, skip or
+seek. With Ask first on, as it is to begin with, your AI app asks you before it plays, queues or
+controls anything.
+
+`rivet-cinema mcp --all` adds the tools of each other Rivetsoft app on this computer that has them.
+Preferences, AI Tools has a switch for each tool and for Ask first, and copies the lines your AI
+app's settings need.
+
 ## Files
 
 - `~/.config/rivet-cinema/settings`: volume, resume, hardware decoding, languages, subtitle size,

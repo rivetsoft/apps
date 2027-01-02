@@ -63,6 +63,17 @@ rivet-vice --extract-to FOLDER ARCHIVE…
 rivet-vice --compress --format tar.gz FILE…   # prints where the archive is
 ```
 
+## AI tools
+
+`rivet-vice mcp` is a tool server for AI assistants (MCP, over standard input and output): list what
+is in an archive, extract all or some of it, and make a new one. Extracting never writes over a
+file. With Ask first on, as it is to begin with, your AI app asks you before it extracts or makes an
+archive.
+
+`rivet-vice mcp --all` adds the tools of each other Rivetsoft app on this computer that has them.
+Preferences, AI Tools has a switch for each tool and for Ask first, and copies the lines your AI
+app's settings need.
+
 ## Not yet
 
 Adding to a compressed tar (tar.gz, tar.xz, tar.zst), deleting from an archive, opening a file

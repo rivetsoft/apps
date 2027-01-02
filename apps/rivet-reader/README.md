@@ -82,6 +82,16 @@ utilities/rivet-dev install reader                  # into ~/.local/bin and the 
 
 Any key above but Ctrl+C can be changed on the Keyboard page in Preferences.
 
+## AI tools
+
+`rivet-reader mcp` is a tool server for AI assistants (MCP, over standard input and output): read a
+PDF's pages as text, search it, read its outline, list the documents opened lately, and open one for
+you. With Ask first on, as it is to begin with, your AI app asks you before a document opens.
+
+`rivet-reader mcp --all` adds the tools of each other Rivetsoft app on this computer that has them.
+Preferences, AI Tools has a switch for each tool and for Ask first, and copies the lines your AI
+app's settings need.
+
 ## Settings
 
 `~/.config/rivet-reader/settings` keeps the view (`continuous` or `single`), dark pages
