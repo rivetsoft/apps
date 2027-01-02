@@ -4970,7 +4970,9 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-menu",
+ "rivet-tools",
  "rivet-xdg",
+ "serde_json",
 ]
 
 [[package]]
@@ -5162,7 +5164,9 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-menu",
+ "rivet-tools",
  "rivet-xdg",
+ "serde_json",
 ]
 
 [[package]]

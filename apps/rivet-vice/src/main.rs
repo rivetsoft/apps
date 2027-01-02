@@ -6,6 +6,7 @@
 
 mod gui;
 mod keys;
+mod mcp;
 mod prefs;
 mod settings;
 
@@ -28,6 +29,7 @@ fn help() -> String {
         ("rivet-vice --extract-to FOLDER ARCHIVE…", t!("help-extract-to")),
         ("    --no-limit", t!("help-no-limit")),
         ("rivet-vice --compress [--format zip|tar.gz|tar.xz|tar.zst|7z] FILE…", t!("help-compress")),
+        ("rivet-vice mcp", t!("help-mcp")),
         ("rivet-vice --install-desktop-entry", t!("help-desktop-entry")),
         ("rivet-vice -h, --help", t!("help-help")),
         ("rivet-vice -V, --version", t!("help-version")),
@@ -108,7 +110,7 @@ fn headless(extract_to: Option<Option<PathBuf>>, limit: Limit, compress: Option<
 }
 
 fn main() -> ExitCode {
-    rivet_app::App::with_args("rivet-vice", "Rivet Vice", &gui::ICON, rivet_app::meta!(), parse).help_with(help).words(&I18N).desktop(include_str!("../data/rivet-vice.desktop")).size([900.0, 620.0], [520.0, 360.0]).shot_size([900.0, 600.0]).run()
+    rivet_app::App::with_args("rivet-vice", "Rivet Vice", &gui::ICON, rivet_app::meta!(), parse).help_with(help).words(&I18N).desktop(include_str!("../data/rivet-vice.desktop")).size([900.0, 620.0], [520.0, 360.0]).shot_size([900.0, 600.0]).tools(mcp::app).run()
 }
 
 /// The arguments rivet_app doesn't answer: the work with no window, or what the window opens.

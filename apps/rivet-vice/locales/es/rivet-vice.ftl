@@ -206,3 +206,14 @@ prefs-general-about = Cómo se comporta Rivet Vice
 prefs-window = Ventana
 prefs-menubar = Mostrar la barra de menús
 about-line = Abre archivos comprimidos, extrae de ellos y crea otros nuevos.
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = Ofrecer sus herramientas a asistentes de IA por la entrada y salida estándar
+prefs-tools-about = Qué pueden usar los asistentes de IA y cuándo preguntan
+tool-list_archive = Listar lo que hay en un archivo comprimido
+tool-list_archive-about = Ver los archivos y carpetas de un archivo comprimido, con su tamaño descomprimido, sin extraer nada.
+tool-extract = Extraer un archivo comprimido
+tool-extract-about = Saca todo el contenido de un archivo comprimido, o solo una parte, a una carpeta.
+tool-compress = Crear un archivo comprimido
+tool-compress-about = Crear un archivo comprimido a partir de archivos y carpetas, y guardarlo junto al primero de ellos.

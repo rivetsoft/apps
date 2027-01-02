@@ -206,3 +206,14 @@ prefs-general-about = Wie sich Rivet Vice verhält
 prefs-window = Fenster
 prefs-menubar = Menüleiste anzeigen
 about-line = Archive öffnen, entpacken und neue erstellen.
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = Seine Werkzeuge für KI-Assistenten über Standardein- und -ausgabe anbieten
+prefs-tools-about = Was KI-Assistenten nutzen dürfen und wann sie fragen
+tool-list_archive = Inhalt eines Archivs auflisten
+tool-list_archive-about = Die Dateien und Ordner in einem Archiv mit ihrer entpackten Größe ansehen, ohne etwas zu entpacken.
+tool-extract = Archiv entpacken
+tool-extract-about = Alles oder nur einen Teil aus einem Archiv in einen Ordner entpacken.
+tool-compress = Archiv erstellen
+tool-compress-about = Aus Dateien und Ordnern ein neues Archiv erstellen und neben dem ersten davon speichern.
