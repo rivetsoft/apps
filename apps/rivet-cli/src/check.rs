@@ -246,16 +246,7 @@ fn format(ws: &Workspace, picked: &[&Project], changed: &[String]) -> Vec<Findin
         let text = String::from_utf8_lossy(&o.stdout);
         let mut seen = BTreeSet::new();
         for l in text.lines() {
-            // "Diff in /path/src/x.rs:12:" (older rustfmt: "Diff in /path/src/x.rs at line 12:")
-            let Some(rest) = l.strip_prefix("Diff in ") else { continue };
-            let rest = rest.trim_end_matches(':');
-            let (path, line) = match rest.rsplit_once(':') {
-                Some((a, b)) if b.parse::<u32>().is_ok() => (a.to_string(), b.parse().unwrap_or(0)),
-                _ => match rest.split_once(" at line ") {
-                    Some((a, b)) => (a.to_string(), b.parse().unwrap_or(0)),
-                    None => (rest.to_string(), 0),
-                },
-            };
+            let Some((path, line)) = rustfmt_diff(l) else { continue };
             let rel = Path::new(&path).strip_prefix(&ws.root).map(|r| r.to_string_lossy().into_owned()).unwrap_or(path);
             // rustfmt follows mod lines into files this branch didn't change: those aren't ours.
             if !files.iter().any(|f| **f == rel) || !seen.insert(rel.clone()) {
@@ -269,6 +260,21 @@ fn format(ws: &Workspace, picked: &[&Project], changed: &[String]) -> Vec<Findin
         }
     }
     out
+}
+
+/// The file and line of one of rustfmt --check's "Diff in /path/src/x.rs:12:" lines (older
+/// rustfmt: "Diff in /path/src/x.rs at line 12:").
+pub fn rustfmt_diff(line: &str) -> Option<(String, u32)> {
+    let rest = line.strip_prefix("Diff in ")?.trim_end_matches(':');
+    if let Some((path, n)) = rest.rsplit_once(':')
+        && let Ok(n) = n.parse()
+    {
+        return Some((path.to_string(), n));
+    }
+    Some(match rest.split_once(" at line ") {
+        Some((path, n)) => (path.to_string(), n.parse().unwrap_or(0)),
+        None => (rest.to_string(), 0),
+    })
 }
 
 /// A change to an app's src/ comes with a fragment in its changes/ (AGENTS.md), unless it's

@@ -353,3 +353,12 @@ fn check_reads_clippy() {
     let list = crate::check::list(&[f]);
     assert!(list.starts_with("apps/rivet-vice/src/gui.rs:42: clippy/if_same_then_else: this `if`"), "{list}");
 }
+
+/// rustfmt's lines, as they are now and as older rustfmt wrote them.
+#[test]
+fn check_reads_rustfmt() {
+    use crate::check::rustfmt_diff;
+    assert_eq!(rustfmt_diff("Diff in /w/apps/rivet-vice/src/gui.rs:12:"), Some(("/w/apps/rivet-vice/src/gui.rs".into(), 12)));
+    assert_eq!(rustfmt_diff("Diff in /w/src/a.rs at line 3:"), Some(("/w/src/a.rs".into(), 3)));
+    assert_eq!(rustfmt_diff(" fn main() {"), None);
+}
