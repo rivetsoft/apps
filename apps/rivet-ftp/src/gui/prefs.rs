@@ -16,12 +16,13 @@ pub(super) enum Page {
     Transfers,
     Connections,
     Keys,
+    Tools,
     Keyboard,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 7] = [Page::Appearance, Page::Toolbar, Page::Transfers, Page::Connections, Page::Keys, Page::Keyboard, Page::About];
+    const ALL: [Page; 8] = [Page::Appearance, Page::Toolbar, Page::Transfers, Page::Connections, Page::Keys, Page::Tools, Page::Keyboard, Page::About];
     fn label(self) -> &'static str {
         match self {
             Page::Appearance => "Appearance",
@@ -29,6 +30,7 @@ impl Page {
             Page::Transfers => "Transfers",
             Page::Connections => "Connections",
             Page::Keys => "SSH Keys",
+            Page::Tools => "AI Tools",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -51,6 +53,7 @@ impl Page {
             Page::Transfers => t!("prefs-transfers-about"),
             Page::Connections => t!("prefs-connections-about"),
             Page::Keys => t!("prefs-keys-about"),
+            Page::Tools => t!("prefs-tools-about"),
             Page::Keyboard => t!("prefs-keyboard-about"),
             Page::About => "",
         }
@@ -62,6 +65,7 @@ impl Page {
             Page::Transfers => &["network-transmit-receive-symbolic", "emblem-synchronizing-symbolic", "view-refresh-symbolic"],
             Page::Connections => &["network-server-symbolic", "network-workgroup-symbolic", "folder-remote-symbolic"],
             Page::Keys => &["dialog-password-symbolic", "channel-secure-symbolic", "security-high-symbolic", "changes-prevent-symbolic"],
+            Page::Tools => &["system-run-symbolic", "applications-system-symbolic"],
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
@@ -380,6 +384,9 @@ impl FtpApp {
                     {
                         self.say(t!("said-cant-open-terminal", error = e.to_string()), true);
                     }
+                }
+                Page::Tools => {
+                    prefs::tools(ui, "Rivet FTP", "ftp", &crate::mcp::tools(), &mut self.s.ai);
                 }
                 Page::Keyboard => {
                     rivet_look::keys::page(ui, "ftp-keys", &mut self.s.keys, crate::keys::FIXED);

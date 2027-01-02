@@ -5,6 +5,7 @@
 mod glyphs;
 mod gui;
 mod keys;
+mod mcp;
 mod mpris;
 mod prefs;
 mod previews;
@@ -28,6 +29,7 @@ fn help() -> String {
         ("rivet-cinema", t!("help-open-empty")),
         ("rivet-cinema FILE|FOLDER|PLAYLIST…", t!("help-play")),
         ("rivet-cinema --new-window FILE…", t!("help-new-window")),
+        ("rivet-cinema mcp", t!("help-mcp")),
         ("rivet-cinema --install-desktop-entry", t!("help-desktop-entry")),
         ("rivet-cinema -h, --help", t!("help-help")),
         ("rivet-cinema -V, --version", t!("help-version")),
@@ -88,6 +90,12 @@ fn main() -> ExitCode {
             screenshot = Some(PathBuf::from(args.remove(i)));
         }
     }
+    // Its tools for AI assistants, with no window.
+    if args.first().map(String::as_str) == Some("mcp") {
+        rivet_xdg::settings::hold();
+        mcp::app().serve();
+        return ExitCode::SUCCESS;
+    }
     let mut files = Vec::new();
     let mut new_window = false;
     for a in &args {
@@ -128,6 +136,10 @@ fn main() -> ExitCode {
         rivet_xdg::crash::install(CRASH);
     } else {
         files.clear();
+    }
+    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+    if screenshot.is_none() {
+        rivet_tools::announce("cinema", "rivet-cinema", "Rivet Cinema", env!("CARGO_PKG_VERSION"), &mcp::tools());
     }
     let window = rivet_kit::app::Window { program: "rivet-cinema", title: "Rivet Cinema", icon: &gui::ICON, size: [1100.0, 680.0], min_size: [360.0, 300.0], shot_size: None, glow: true };
     match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::PlayApp::new(cc, files, shot.map(|s| s.path)))) {

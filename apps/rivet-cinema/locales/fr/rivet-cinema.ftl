@@ -239,3 +239,16 @@ prefs-sub-size = Taille des sous-titres
 prefs-window = Fenêtre
 prefs-menubar = Afficher la barre de menus
 about-line = Lisez des vidéos et de la musique.
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = Servir ses outils aux assistants IA, sur l’entrée et la sortie standard
+prefs-tools-about = Ce que les assistants IA peuvent utiliser, et quand ils demandent
+tool-now_playing = Voir ce qui est en lecture
+tool-now_playing-about = Obtenir le titre, l’artiste et le fichier que lit Rivet Cinema, où en est la lecture et sa durée.
+tool-list_queue = Lister la file d’attente
+tool-list_queue-about = Voir les fichiers de la file de Rivet Cinema, dans l’ordre, et celui en cours de lecture.
+tool-play_files = Lire des fichiers
+tool-play_files-about = Lit des fichiers vidéo ou musicaux, des dossiers ou des listes dans Rivet Cinema, ou les ajoute à la fin de la file.
+tool-control_playback = Contrôler la lecture
+tool-control_playback-about = Lire, mettre en pause, arrêter, passer ou se déplacer dans Rivet Cinema tant qu’il est ouvert.

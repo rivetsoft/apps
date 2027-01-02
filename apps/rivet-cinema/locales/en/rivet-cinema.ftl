@@ -326,3 +326,16 @@ prefs-window = Window
 prefs-menubar = Show the menu bar
 # Under the app's name on the About page.
 about-line = Play videos and music.
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = Serve its tools to AI assistants, on standard input and output
+prefs-tools-about = What AI assistants can use, and when they ask
+tool-now_playing = See what is playing
+tool-now_playing-about = Get the title, artist and file Rivet Cinema is playing, how far in it is and how long it is.
+tool-list_queue = List the queue
+tool-list_queue-about = See the files in Rivet Cinema's queue, in order, and which one is playing.
+tool-play_files = Play files
+tool-play_files-about = Play video or music files, folders or playlists in Rivet Cinema, or add them to the end of its queue.
+tool-control_playback = Control playback
+tool-control_playback-about = Play, pause, stop, skip or seek in Rivet Cinema while it's open.
