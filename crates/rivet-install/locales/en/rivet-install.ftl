@@ -1,10 +1,10 @@
 ### Installing, updating and removing the Rivet apps (crates/rivet-install). Rivet Manager (a
-### window and a tray icon) and rivetctl (a terminal program) show these words: progress lines,
+### window and a tray icon) and rivet-tui (a terminal program) show these words: progress lines,
 ### errors, where an app came from, and the Doctor report.
 ###
 ### Many errors are clauses that follow "Couldn't install Rivet Files: " or a similar opening the
 ### app writes, so they start lowercase and have no period at the end. Their notes say so.
-### $program is always "Rivet Manager" or "rivetctl"; $app is an app's name, like "Rivet Files".
+### $program is always "Rivet Manager" or "rivet-tui"; $app is an app's name, like "Rivet Files".
 
 ## Progress while installing, under the app's row. One line each.
 
@@ -27,7 +27,7 @@ stage-installed = Installed { $version }
 
 # A clause after "Couldn't install Rivet Files: ". $program is another copy of this same program.
 lock-busy-same = another { $program } is installing or removing it right now; try again when that's done
-# A clause after "Couldn't install Rivet Files: ". $program is the other program, like "rivetctl".
+# A clause after "Couldn't install Rivet Files: ". $program is the other program, like "rivet-tui".
 lock-busy = { $program } is installing or removing it right now; try again when that's done
 
 ## Errors while installing. Each is a clause after "Couldn't install Rivet Files: " (lowercase, no period).
@@ -38,7 +38,7 @@ error-lock-file = couldn't make its lock file: { $error }
 # The person kept (pinned) the app at $version, so an update didn't install.
 error-kept-at = it's kept at { $version }, so nothing was installed
 error-newer-installed = { $version } was installed in the meantime, which is newer, so nothing was installed
-# $version is the oldest Rivet Manager or rivetctl that can install $app.
+# $version is the oldest Rivet Manager or rivet-tui that can install $app.
 error-needs-client = { $app } needs { $program } { $version } or newer to install it: update { $program } first, then try again
 error-not-this-apps-release = that release isn't one of this app's
 error-yanked = { $app } { $version } was withdrawn because of a problem. Pick a newer version.
@@ -245,12 +245,12 @@ needs-client = Needs { $program } { $version } or newer
 # Shown in an app's row: the installed version, $version, was pulled after it came out.
 withdrawn = { $version } was withdrawn because of a problem
 
-## Settings files written by Rivet Manager and rivetctl. Clauses after "Couldn't save: ".
+## Settings files written by Rivet Manager and rivet-tui. Clauses after "Couldn't save: ".
 
 error-write = couldn't write { $path }: { $error }
 error-pin-lock = couldn't make the lock for { $path }: { $error }
 
-## The catalog: the list of apps Rivet Manager and rivetctl fetch. Shown by `rivetctl catalog` and in errors.
+## The catalog: the list of apps Rivet Manager and rivet-tui fetch. Shown by `rivet-tui catalog` and in errors.
 
 # $url is where it came from; $made is when it was made (a time stamp like 2026-12-22T07:00:00Z); $signed is yes or no; $count is how many apps it lists.
 catalog-fetched-made = fetched from { $url } (made { $made }, { $signed ->
@@ -285,12 +285,12 @@ catalog-cant-keep = couldn't keep the catalog in { $path }
 catalog-newer = the catalog is in a newer format ({ $format }) than { $program } reads ({ $reads })
 # $detail is what was wrong, untranslated.
 catalog-garbled = the catalog didn't make sense ({ $detail })
-# A line under the app list, when a newer catalog needs a newer Rivet Manager or rivetctl.
+# A line under the app list, when a newer catalog needs a newer Rivet Manager or rivet-tui.
 catalog-update-note = Update { $program } to see the latest apps
 # The description of an app the catalog doesn't describe yet, found in the releases.
 catalog-new-blurb = New in Rivetsoft's apps.
 
-## The Doctor: what the installed apps do without on this computer. Rivet Manager's Doctor page and `rivetctl doctor`.
+## The Doctor: what the installed apps do without on this computer. Rivet Manager's Doctor page and `rivet-tui doctor`.
 ## Each finding has a name (a program, a library or a short label), one line on what it adds or what's wrong, and a fix.
 
 # A system named in doctor-unknown-package, for Debian and Ubuntu, which share package names.
@@ -423,8 +423,8 @@ doctor-gives-riveting-podman = A computer of its own for each Rivet
 doctor-gives-riveting-secret-tool = Remembering API keys
 # Riveting, with a keyring.
 doctor-gives-riveting-a-keyring = Remembering API keys
-# rivetctl, with git. "rivetctl build" is a command.
-doctor-gives-rivetctl-git = Building apps from source with rivetctl build
+# rivet-tui, with git. "rivet-tui build" is a command.
+doctor-gives-tui-git = Building apps from source with rivet-tui build
 # Rivet Shell, with matugen.
 doctor-gives-shell-matugen = Desktop colors from your wallpaper
 # Rivet Shell, with playerctl.
@@ -444,7 +444,7 @@ doctor-gives-shell-bluez = Bluetooth
 # Rivet Shell, with power-profiles-daemon.
 doctor-gives-shell-power-profiles-daemon = Power modes
 
-## A build from source (rivetctl build) stopped because something isn't installed. $command is the install command.
+## A build from source (rivet-tui build) stopped because something isn't installed. $command is the install command.
 
 build-needs-compiler-command = Building needs a C compiler: { $command }
 build-needs-compiler = Building needs a C compiler. Install it from your system's packages.
@@ -475,7 +475,7 @@ build-no-ref = { $reference } isn't a branch, tag or commit of { $repo }
 # $commit is a short commit id.
 build-failed = { $app } didn't build from { $reference } ({ $commit })
 build-session-files = it built, but { $app } couldn't put the session's files in place
-# Another build (Rivet Manager's or rivetctl's) has the shared source folder.
+# Another build (Rivet Manager's or rivet-tui's) has the shared source folder.
 build-busy = another build is using the source right now; try again when it's done
 # In a terminal, where cargo's output is printed above this line.
 build-failed-above = { $app } didn't build from { $reference } ({ $commit }); the lines above say why
@@ -485,7 +485,7 @@ build-wrong-version = it built, but the program says it's { $got } rather than {
 build-needs-newer-rust = building from source needs Rust { $version } or newer: update it, then try again
 
 ## System updates: the computer's own packages (pacman, PackageKit, pkg) and Flatpak apps, which
-## Rivet Manager and rivetctl update on Rivet Mixtape, and elsewhere when the person turns it on.
+## Rivet Manager and rivet-tui update on Rivet Mixtape, and elsewhere when the person turns it on.
 
 # One line under the System view's title. $size is a size like "240 MB".
 system-summary-size = { $count ->
@@ -523,7 +523,7 @@ system-lock-stale = A package manager left its lock behind. If nothing is instal
 system-declined = The password wasn't given, so nothing was updated.
 # A keyring was among the updates, so the password is asked for twice, and the second time it wasn't given. $command is a command to type, like "sudo pacman -Syu".
 system-declined-partway = Only the keyring was updated, because the second password wasn't given. Run { $command } in a terminal to finish the rest.
-# $program is "Rivet Manager" or "rivetctl"; $command is a command to type, like "sudo pacman -Syu".
+# $program is "Rivet Manager" or "rivet-tui"; $command is a command to type, like "sudo pacman -Syu".
 system-cant-ask = { $program } can't ask for your password here. Run { $command } in a terminal.
 # $detail is the package manager's own last line; $command finishes the update by hand.
 system-failed = The update stopped: { $detail }. Run { $command } in a terminal to finish it.

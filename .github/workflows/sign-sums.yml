@@ -1,6 +1,6 @@
 name: Sign the downloads' sums
 
-# Signs each download's checksum file, so Rivet Manager and rivetctl can tell a download the
+# Signs each download's checksum file, so Rivet Manager and rivet-tui can tell a download the
 # release workflows built from one put in a release some other way (docs/signed-downloads.md).
 # Called by Release and Edge builds after their builds, which hand over the checksum files as
 # artifacts named sums-*, each holding TAG/NAME.sha256 for the release TAG they belong to. This
@@ -87,7 +87,7 @@ jobs:
             if [ -n "$keys" ]; then
               case " $keys " in
                 *" $public "*) ;;
-                *) echo "::error::RIVET_RELEASE_SIGNING_KEY's public key ($public) isn't one of signed::KEYS, so Rivet Manager and rivetctl would refuse $tag."; exit 1 ;;
+                *) echo "::error::RIVET_RELEASE_SIGNING_KEY's public key ($public) isn't one of signed::KEYS, so Rivet Manager and rivet-tui would refuse $tag."; exit 1 ;;
               esac
             else
               echo "::notice::Signed, but rivet-install carries no key yet: add $public to signed::KEYS to check it."

@@ -1,6 +1,6 @@
 //! Building an app from source in the window: what's needed, asked before it starts; the build
 //! itself, with cargo's progress, its output and a way to stop it; and how it went. The work is
-//! rivet-install's `build`, on a thread of its own, under the same lock as rivetctl and the tray.
+//! rivet-install's `build`, on a thread of its own, under the same lock as rivet-tui and the tray.
 
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, channel};

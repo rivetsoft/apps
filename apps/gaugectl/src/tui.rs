@@ -3,7 +3,7 @@
 //! disks, the network and graphics) and File Systems. rivet-meter reads on a thread of its own;
 //! the screen is drawn again when a reading arrives or a key or the mouse changes something.
 //!
-//! Colors are rivetctl's, and none at all when NO_COLOR is set: the chosen row is then shown
+//! Colors are rivet-tui's, and none at all when NO_COLOR is set: the chosen row is then shown
 //! reversed and the keys in bold, so nothing is told by color alone.
 //!
 //! Checks set the scene with `GAUGECTL_SAMPLE=1` (made-up readings), `GAUGECTL_PAGE=resources` or
@@ -30,7 +30,7 @@ use rivet_meter::{History, Reading, SensorKind, Signal, State, Task, Want, Watch
 /// How many readings a graph keeps: enough to fill a wide terminal.
 const KEEP: usize = 300;
 
-/// The styles, in rivetctl's colors or in none.
+/// The styles, in rivet-tui's colors or in none.
 #[derive(Clone, Copy, Debug)]
 pub struct Look {
     pub color: bool,
@@ -656,7 +656,7 @@ fn centered(area: Rect, w: u16, h: u16) -> Rect {
     Rect { x: area.x + (area.width - w) / 2, y: area.y + (area.height - h) / 2, width: w, height: h }
 }
 
-/// A line of keys and what each does, as rivetctl's footer has them; a click on one presses it.
+/// A line of keys and what each does, as rivet-tui's footer has them; a click on one presses it.
 fn hints(f: &mut Frame, app: &App, line: Rect, items: &[(&str, &str, Option<KeyCode>)]) {
     let mut spans = Vec::new();
     let mut x = line.x;
@@ -1460,7 +1460,7 @@ mod tests {
         let buf = buffer(&a, 110, 34);
         let (_, y) = find(&a, "rustc");
         assert!(buf[(5, y)].modifier.contains(Modifier::REVERSED) && !buf[(5, y + 1)].modifier.contains(Modifier::REVERSED));
-        // And with colors, by rivetctl's.
+        // And with colors, by rivet-tui's.
         let buf = buffer(&app(true), 110, 34);
         assert_eq!(buf[(5, y)].bg, Color::Indexed(238));
         assert_eq!(buf[(1, 0)].fg, Color::Cyan);

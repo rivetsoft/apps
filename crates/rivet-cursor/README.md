@@ -21,7 +21,7 @@ beside Softcore and the Arch package.
 
 ## Installing it
 
-Rivet Manager lists it under Utilities, and so does `rivetctl` (`rivetctl install rivet-cursors`). Or
+Rivet Manager lists it under Utilities, and so does `rivet-tui` (`rivet-tui install rivet-cursors`). Or
 download it from its [releases](https://github.com/rivetsoft/apps/releases). From source:
 `cargo build --release -p rivet-cursor`.
 

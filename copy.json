@@ -1,5 +1,5 @@
 {
-  "about": "Rivetsoft's public words, written by rivet copy sync in rivetsoft/apps from each app's [package.metadata.rivet.copy] and rivet.toml's [copy]. Change them there, not here.",
+  "about": "Rivetsoft's public words, written by rivet-build copy sync in rivetsoft/apps from each app's [package.metadata.rivet.copy] and rivet.toml's [copy]. Change them there, not here.",
   "home": {
     "headline": "Use one app, or use them all.",
     "line": "Rivetsoft is a slew of Linux apps and a desktop that look alike, work well together and are each great on their own, all dressed in your wallpaper's colors.",
@@ -190,18 +190,18 @@
       "short": "A terminal with tabs and split panes, in your desktop's colors",
       "promo": "A super terminal"
     },
+    "tui": {
+      "name": "Rivet Manager TUI",
+      "headline": "Easy app management… without the app.",
+      "line": "Install, update, remove and build Rivetsoft's apps in a full-screen list, or one command at a time for scripts. An AI assistant can do the same through rivet-tui mcp, and nothing changes until it confirms.",
+      "short": "Rivet Manager in the terminal: install, update and build Rivetsoft's apps"
+    },
     "vice": {
       "name": "Rivet Vice",
       "headline": "Grab the one file you wanted. Leave the rest zipped.",
       "line": "Open an archive and walk through it folder by folder. Take out all of it or only what you picked, and make new ones: zip, tar and 7z.",
       "short": "Open archives, extract from them and make new ones",
       "promo": "Manage your archives"
-    },
-    "rivetctl": {
-      "name": "rivetctl",
-      "headline": "Easy app management… without the app.",
-      "line": "Install, update, remove and build Rivetsoft's apps in a full-screen list, or one command at a time for scripts. An AI assistant can do the same through rivetctl mcp, and nothing changes until it confirms.",
-      "short": "Install, update and build Rivetsoft's apps from the terminal"
     },
     "riveting": {
       "name": "Riveting",

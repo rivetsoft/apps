@@ -107,13 +107,13 @@ def create(args):
     sh = read(APPS_SH)
     sh = re.sub(r'^ALL_APPS="([^"]*)"', lambda m: f'ALL_APPS="{m.group(1)} {name}"', sh, count=1, flags=re.M)
     case = f'        {name} | {n["program"]})\n            APP_ID={name} TITLE="{title}" HOLD=1 ;;\n'
-    anchor = "        rivetctl | ctl)\n"
+    anchor = "        # rivetctl before it was renamed: each release makes one under rivetctl's tag too, for a\n"
     if anchor not in sh:
         fail("couldn't find where app_select's apps end in utilities/lib/apps.sh")
     write(APPS_SH, sh.replace(anchor, case + anchor, 1))
 
     # Rivet Manager's catalog: listed before Rivet Fetch, and held like the app. The built-in copy
-    # is what `rivet catalog` would write (docs/catalog.md).
+    # is what `rivet-build catalog` would write (docs/catalog.md).
     toml = read(RIVET_TOML)
     at = toml.find("\n[catalog]\n")
     if at < 0 or '"fetch", ' not in toml[at:]:
@@ -144,23 +144,23 @@ def create(args):
     kn = kn[: m.start()] + f"pub const APPS: [Target<'static>; {int(m.group(1)) + 1}] = [\n{m.group(2)}\n{line}\n];" + kn[m.end() :]
     write(KNOWN, kn)
 
-    # AGENTS.md's map, before rivetctl's row.
+    # AGENTS.md's map, before rivet-tui's row.
     ag = read(AGENTS)
     row = f'| `apps/{n["program"]}` | `{n["program"]}` | {n["line"]} Held back from release (`HOLD=1`); built from source. |\n'
-    anchor = "| `apps/rivetctl` |"
+    anchor = "| `apps/rivet-tui` |"
     if anchor not in ag:
-        fail("couldn't find rivetctl's row in AGENTS.md to put the app before")
+        fail("couldn't find rivet-tui's row in AGENTS.md to put the app before")
     write(AGENTS, ag.replace(anchor, row + anchor, 1))
 
     # The list at the top of Cargo.toml.
     cg = read(CARGO)
-    anchor = "#   apps/rivetctl "
+    anchor = "#   apps/rivet-tui "
     if anchor in cg:
         line = f'#   apps/{n["program"]}'.ljust(23) + f' {title} ({n["line_lower_nodot"]})\n'
         cg = cg.replace(anchor, line + anchor, 1)
         write(CARGO, cg)
 
-    # Its summaries, catalog line and --help banner, from the copy block (rivet copy).
+    # Its summaries, catalog line and --help banner, from the copy block (rivet-build copy).
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import rivet_copy
 
