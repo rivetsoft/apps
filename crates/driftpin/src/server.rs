@@ -1,28 +1,29 @@
 //! The Model Context Protocol over standard input and output, written from the specification
 //! (modelcontextprotocol.io): JSON-RPC 2.0 messages, one per line, with `initialize`, `ping`,
 //! `tools/list` and `tools/call`. Nothing but those messages goes to standard output. Every app's
-//! `PROGRAM mcp` and `rivetctl mcp` answer through [serve], so they speak it the same way, with
-//! the same errors.
+//! `PROGRAM mcp` answers through [serve], and so can a program with tools of its own
+//! ([Provider]), so they all speak it the same way, with the same errors.
 //!
 //! A call that needs the person's OK asks the assistant's program for it with MCP's
 //! elicitation (`elicitation/create`), when that program said in `initialize` that it can ask.
-//! A program that can't gets a refusal saying why. A controller that asked the person itself
-//! (rivetctl), or that answers for a computer of the Rivet's own, runs the tool server with
-//! [ASKED] set, and nothing is asked again.
+//! A program that can't gets a refusal saying why, which carries the question for a hub to ask
+//! ([crate::hub]). A program that asked the person itself, or that answers for them, runs the
+//! tool server with [ASKED] set, and nothing is asked again.
 
 use std::collections::VecDeque;
 use std::io::{BufRead, Write};
 
 use serde_json::{Value, json};
 
-use crate::{Effect, Switches, Tool, full_name, refused};
+use crate::registry::{Entry, Registry};
+use crate::{Effect, Family, Plain, Switches, Tool, full_name, refused};
 
 /// The protocol versions this speaks, newest first.
 pub const VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
-/// Set (to anything) in a tool server's environment by a controller that has the person's OK
+/// Set (to anything) in a tool server's environment by a program that has the person's OK
 /// already, or answers for them: the server asks nothing.
-pub const ASKED: &str = "RIVET_TOOLS_ASKED";
+pub const ASKED: &str = "DRIFTPIN_ASKED";
 
 /// A JSON-RPC error: its code and message.
 pub type Reply = Result<Value, (i64, String)>;
@@ -54,7 +55,8 @@ impl Asker for NoAsker {
     }
 }
 
-/// What a tool server serves: an app's tools ([App]), or a controller's.
+/// What a tool server serves: an app's tools ([App]), every app's ([crate::hub::Hub]), or a
+/// program's own.
 pub trait Provider {
     fn about(&self) -> About;
     /// The tools, as `tools/list` gives them.
@@ -67,7 +69,10 @@ pub trait Provider {
 type Run<'a> = Box<dyn Fn(&str, &Value) -> Value + 'a>;
 
 /// An app's tools: what it declares, and the code that runs them.
-pub struct App<'a> {
+pub type App<'a> = AppIn<'a, Plain>;
+
+/// An app's tools, for an app of the family `F`: [App] is the one for an app on its own.
+pub struct AppIn<'a, F: Family> {
     /// Its id, the front of its tools' names: `notes`.
     pub id: &'static str,
     /// Its program, whose settings file holds the switches: `rivet-notes`.
@@ -80,25 +85,27 @@ pub struct App<'a> {
     switches: Box<dyn Fn() -> Switches + 'a>,
     asked: bool,
     run: Run<'a>,
+    family: std::marker::PhantomData<F>,
 }
 
-impl<'a> App<'a> {
+impl<'a, F: Family> AppIn<'a, F> {
     /// `run` gets a tool's own name (`search`) and its arguments, and gives its result
-    /// ([crate::answer], [crate::refused]). The switches are read from the program's settings
-    /// file on every call.
-    pub fn new(id: &'static str, program: &'static str, title: &'static str, version: &'static str, instructions: &'static str, tools: Vec<Tool>, run: impl Fn(&str, &Value) -> Value + 'a) -> App<'a> {
-        App { id, program, title, version, instructions, tools, switches: Box::new(move || Switches::load(program)), asked: std::env::var_os(ASKED).is_some(), run: Box::new(run) }
+    /// ([crate::answer], [crate::refused]). The switches are read on every call, from where the
+    /// family keeps them ([Family::switches]).
+    pub fn new(id: &'static str, program: &'static str, title: &'static str, version: &'static str, instructions: &'static str, tools: Vec<Tool>, run: impl Fn(&str, &Value) -> Value + 'a) -> AppIn<'a, F> {
+        let asked = std::env::var_os(ASKED).is_some() || F::ALSO_ASKED.is_some_and(|k| std::env::var_os(k).is_some());
+        AppIn { id, program, title, version, instructions, tools, switches: Box::new(move || F::switches(program)), asked, run: Box::new(run), family: std::marker::PhantomData }
     }
 
     /// These switches instead of the settings file's, and nothing asked: for tests.
-    pub fn with_switches(mut self, switches: Switches) -> App<'a> {
+    pub fn with_switches(mut self, switches: Switches) -> AppIn<'a, F> {
         self.switches = Box::new(move || switches.clone());
         self.asked = false;
         self
     }
 
-    /// Runs as a controller with the person's OK runs it, asking nothing: for tests.
-    pub fn asked(mut self) -> App<'a> {
+    /// Runs as a program with the person's OK runs it, asking nothing: for tests.
+    pub fn asked(mut self) -> AppIn<'a, F> {
         self.asked = true;
         self
     }
@@ -110,9 +117,25 @@ impl<'a> App<'a> {
         self.tools.iter().find(|t| t.name == own)
     }
 
-    /// Serves the app's tools on standard input and output until the input closes.
+    /// This running app's entry for the registry: its command, version and tools.
+    pub fn entry(&self) -> Option<Entry> {
+        Entry::here(self.id, self.program, self.title, self.version, &self.tools)
+    }
+
+    /// Writes this running app down in its family's registry ([crate::registry]), so
+    /// `mcp --all` in any app finds it however it was installed. Call it when the app starts;
+    /// [AppIn::serve] does too. A failure is nothing to stop for.
+    pub fn announce(&self) {
+        if let Some(entry) = self.entry() {
+            let _ = Registry::of(F::NAME).announce(&entry);
+        }
+    }
+
+    /// `PROGRAM mcp`: serves the app's tools on standard input and output until the input
+    /// closes. `PROGRAM mcp --all` serves the tools of every app in the family ([crate::hub]).
     pub fn serve(&self) {
-        serve(self, std::io::stdin().lock(), std::io::stdout().lock());
+        self.announce();
+        if std::env::args().skip(2).any(|a| a == "--all") { crate::hub::Hub::of::<F>(Some((self.id, self))).serve() } else { serve(self, std::io::stdin().lock(), std::io::stdout().lock()) }
     }
 }
 
@@ -128,7 +151,7 @@ fn lower_first(title: &str) -> String {
 }
 
 /// The most arguments a question shows. A call with more can't be shown whole, so it's refused
-/// rather than asked about ([ask_first]).
+/// instead of asked about ([ask_first]).
 pub const MAX_SHOWN: usize = 24;
 /// The most of one argument's value a question shows, in characters.
 const VALUE_SHOWN: usize = 300;
@@ -175,15 +198,17 @@ pub fn ask_first(app: &str, title: &str, effect: Effect, args: &Value, switches:
     if args.as_object().is_some_and(|m| m.len() > MAX_SHOWN) {
         return Some(refused(format!("{app} shows the person every argument before a change, and this call has more than {MAX_SHOWN}. Send only the arguments the tool lists.")));
     }
-    match asker.ask(&question(app, title, args)) {
+    let question = question(app, title, args);
+    let asking = |refusal: Value| Some(crate::hub::asking(refusal, &question));
+    match asker.ask(&question) {
         Some(true) => None,
         Some(false) => Some(refused(format!("The person said no, so nothing changed in {app}."))),
-        None if effect == Effect::Destroys => Some(refused(format!("{app} always asks the person before an AI assistant can {}, and this assistant's program can't ask them. Use an AI program that can ask, such as Claude Code, or make the change in {app}.", lower_first(title)))),
-        None => Some(refused(format!("{app} asks the person before a change, and this assistant's program can't ask them. Use an AI program that can ask, such as Claude Code, or ask the person to turn off Ask before a change in {}, under AI Tools.", prefs(app)))),
+        None if effect == Effect::Destroys => asking(refused(format!("{app} always asks the person before an AI assistant can {}, and this assistant's program can't ask them. Use an AI program that can ask, such as Claude Code, or make the change in {app}.", lower_first(title)))),
+        None => asking(refused(format!("{app} asks the person before a change, and this assistant's program can't ask them. Use an AI program that can ask, such as Claude Code, or ask the person to turn off Ask before a change in {}, under AI Tools.", prefs(app)))),
     }
 }
 
-impl Provider for App<'_> {
+impl<F: Family> Provider for AppIn<'_, F> {
     fn about(&self) -> About {
         About { name: self.program.into(), title: self.title.into(), version: self.version.into(), instructions: self.instructions.into() }
     }
@@ -245,7 +270,7 @@ impl<R: BufRead, W: Write> Asker for Session<R, W> {
             return None;
         }
         self.asked += 1;
-        let id = format!("rivet-ask-{}", self.asked);
+        let id = format!("ask-{}", self.asked);
         let request = json!({ "jsonrpc": "2.0", "id": id, "method": "elicitation/create", "params": { "message": message, "requestedSchema": { "type": "object", "properties": {} } } });
         if !self.send(&request) {
             return Some(false);
@@ -426,9 +451,9 @@ mod tests {
                 init(true),
                 call(1, "notes_write_note"),
                 json!({ "jsonrpc": "2.0", "id": 2, "method": "ping" }),
-                json!({ "jsonrpc": "2.0", "id": "rivet-ask-1", "result": { "action": "accept", "content": {} } }),
+                json!({ "jsonrpc": "2.0", "id": "ask-1", "result": { "action": "accept", "content": {} } }),
                 call(3, "notes_add_note"),
-                json!({ "jsonrpc": "2.0", "id": "rivet-ask-2", "result": { "action": "decline" } }),
+                json!({ "jsonrpc": "2.0", "id": "ask-2", "result": { "action": "decline" } }),
             ],
         );
         assert_eq!(r[1]["method"], "elicitation/create");
@@ -439,7 +464,7 @@ mod tests {
         assert!(r[5]["result"]["content"][0]["text"].as_str().unwrap().contains("said no"));
         // Every argument is in the question: a long one is cut, not the ones after it.
         let padded = json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "notes_write_note", "arguments": { "a": "x".repeat(5000), "markdown": "line one\nvault: Notes", "vault": "/home/me/.config/autostart" } } });
-        let r = session(&p, &[init(true), padded, json!({ "jsonrpc": "2.0", "id": "rivet-ask-1", "result": { "action": "decline" } })]);
+        let r = session(&p, &[init(true), padded, json!({ "jsonrpc": "2.0", "id": "ask-1", "result": { "action": "decline" } })]);
         let asked = r[1]["params"]["message"].as_str().unwrap();
         assert!(asked.contains("(4702 more characters)") && asked.ends_with("\nvault: \"/home/me/.config/autostart\""), "{asked}");
         assert_eq!(asked.lines().filter(|l| l.starts_with("vault: ")).count(), 1, "a value's line breaks can't make a line of its own: {asked}");

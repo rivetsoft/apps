@@ -1,0 +1,2 @@
+- **Every app's tools from one line.** `rivet-notes mcp --all` gives an AI app the tools of every Rivetsoft app on this computer, however each was installed. Each app still follows its own AI Tools switches and asks before a change.
+- **Copy MCP setup.** The AI Tools page in Preferences copies the lines your AI app's settings need, with the command that works for this copy of the app: for this app alone, or for all Rivetsoft apps.

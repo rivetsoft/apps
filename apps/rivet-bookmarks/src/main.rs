@@ -247,6 +247,8 @@ fn main() -> ExitCode {
     }
     let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
     rivet_kit::gui_libs::require();
+    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+    rivet_tools::announce("bookmarks", "rivet-bookmarks", "Rivet Bookmarks", env!("CARGO_PKG_VERSION"), &mcp::tools());
     match eframe::run_native(
         "Rivet Bookmarks",
         options,

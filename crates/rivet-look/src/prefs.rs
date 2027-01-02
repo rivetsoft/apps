@@ -673,7 +673,42 @@ pub fn tools(ui: &mut egui::Ui, app: &str, id: &str, tools: &[rivet_tools::Tool]
             ui.label(egui::RichText::new(t!("tools-off-hint", app = app)).small().color(weak));
         }
     });
+    // An app's own tool server; rivetctl's own tools (no id) are set up from rivetctl.
+    if !id.is_empty() {
+        card(ui, t!("tools-connect"), |ui| tools_setup(ui, s.on));
+    }
     *s != before
+}
+
+/// Copy MCP setup: the lines an AI app's settings need, with the command that runs this copy of
+/// the app however it was installed (`rivet_tools::own_setup`), for this app alone or for every
+/// Rivetsoft app.
+fn tools_setup(ui: &mut egui::Ui, enabled: bool) {
+    let weak = ui.visuals().weak_text_color();
+    let copied_at = ui.scope_id().with("tools-setup-copied");
+    let now = ui.input(|i| i.time);
+    let copied = ui.data(|d| d.get_temp::<f64>(copied_at)).is_some_and(|at| now - at < 2.0);
+    ui.horizontal(|ui| {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            for (all, label) in [(true, t!("tools-copy-all")), (false, t!("tools-copy-this"))] {
+                if ui.add_enabled(enabled, egui::Button::new(label)).clicked()
+                    && let Some(text) = rivet_tools::own_setup(all)
+                {
+                    ui.ctx().copy_text(text);
+                    ui.data_mut(|d| d.insert_temp(copied_at, now));
+                    ui.ctx().request_repaint_after(std::time::Duration::from_secs(2));
+                }
+                ui.add_space(6.0);
+            }
+            ui.add_space(6.0);
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                let text = if enabled { ui.visuals().strong_text_color() } else { weak };
+                ui.add(egui::Label::new(egui::RichText::new(t!("tools-copy")).color(text)).selectable(false).wrap());
+                let hint = if copied { t!("tools-copied") } else { t!("tools-copy-about") };
+                ui.add(egui::Label::new(egui::RichText::new(hint).small().color(weak)).selectable(false).wrap());
+            });
+        });
+    });
 }
 
 /// A tool's title and what it does, in the person's language when the app has them as

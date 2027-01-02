@@ -151,6 +151,18 @@ tools-changes = Changes
 tools-always-asks = Always asks
 # Under the tools while they're off. Repeats the switch's words (tools-let-use).
 tools-off-hint = Turn on Let AI tools use { $app } to choose tools.
+# Card title on the AI Tools page: connecting an AI app to this app's tools.
+tools-connect = Connect an AI app
+# Row label. MCP is the name AI apps use for tool connections; keep "MCP" as it is.
+tools-copy = Copy MCP setup
+# Under that label: what to do with what was copied.
+tools-copy-about = Paste it into your AI app's MCP settings.
+# Button: copy the setup for this app alone.
+tools-copy-this = This App
+# Button: copy the setup that reaches every Rivetsoft app's tools.
+tools-copy-all = All Rivetsoft Apps
+# Shown under the label for a moment after a button copied the setup.
+tools-copied = Copied.
 
 ## Dialogs and windows
 

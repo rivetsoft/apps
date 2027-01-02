@@ -52,7 +52,7 @@ What was written more than once: the JSON-RPC loop, `initialize`, the versions l
 
 ### The crate: `rivet-tools`
 
-`rivet-tools` has no interface and depends only on `rivet-xdg` and `serde_json`. It holds:
+`rivet-tools` has no interface and depends only on `rivet-xdg`, `serde_json` and Driftpin, the general library it is Rivetsoft's layer over (see The library: Driftpin, below). It holds:
 
 - **`Tool`**: one declaration per tool, with the tool's own name, a title, a description (its first sentence is what Preferences shows), the JSON schema of its arguments, and its `Effect`. It also carries `idempotent()` and `open_world()` where they apply. The MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) are worked out from these, so no app writes them by hand.
 - **`Effect`**:
@@ -173,6 +173,48 @@ args = ["mcp"]
 ```
 
 One app on its own works too (`claude mcp add notes -- rivet-notes mcp`), with the same names and the same switches.
+
+### The library: Driftpin
+
+The general part of `rivet-tools` is a library of its own, **Driftpin** (rivetsoft/driftpin, private and pre-release; copied at `crates/driftpin` at the commit in `crates/driftpin/PINNED` until it is public, refreshed with `crates/driftpin/sync.sh`). It holds `Tool`, `Effect`, the server, `Switches`, the client, and the registry, hub and setup lines below, with one dependency (`serde_json`). Any desktop app can use it.
+
+`rivet-tools` is Rivetsoft's layer over it and re-exports it, so an app's code reads as it did. The layer is one `Family` (`rivet_tools::Rivet`): the switches in each app's own settings file (`rivet_xdg::settings`), the registry's folder name, `known::APPS`, and `RIVET_TOOLS_ASKED`, which is still honored and still set beside Driftpin's own `DRIFTPIN_ASKED`, so an app from before the split and a controller from after it understand each other.
+
+### Where each app is: the registry
+
+An AI app's settings need a command that runs, and that depends on how the app got here. So each app writes down its own command when its window starts (`rivet_tools::announce`; `rivet-app` does it for the apps it starts) and on every `PROGRAM mcp`: one file per app, `~/.local/share/rivet-tools/apps/ID.json`, with the command, the version and the tools it declares.
+
+| Installed as | The command written down |
+| --- | --- |
+| A distribution's package, Rivet Mixtape | `/usr/bin/rivet-notes` |
+| Rivet Manager or rivetctl, built from source or not | `~/.local/bin/rivet-notes`, the place on the PATH, which stays when an update swaps what it points at |
+| An AppImage | The AppImage file (`$APPIMAGE`), when the program really is inside it (`$APPDIR`): an app that an AppImage started inherits the variable without being in it |
+| A build in a cargo `target` folder | Not written |
+
+An entry whose command is gone (a deleted AppImage, a removed app) isn't offered, and the next app to start removes it. Nothing is written in a screenshot run.
+
+### One line for every app: `PROGRAM mcp --all`
+
+Any app with tools is also the hub: `rivet-notes mcp --all` serves its own tools and those of every other Rivetsoft app, from the registry and from `known::APPS` on the PATH (a package nobody has opened yet). There is no hub program to install and nothing that has to be running, and it needs neither Rivet Manager nor rivetctl, which a desktop installed from packages may not have.
+
+Each app stays in charge of its own tools. The hub runs `COMMAND mcp` for each list and each call, so the app's own server applies its switches. When a call needs the person's OK, the app's refusal carries the question (`_meta`, `driftpin/ask`); the hub asks it through the AI app (elicitation) and on a yes runs the call again with the OK in hand. An AI app that can't ask gets the app's refusal as it is.
+
+rivetctl's controller does the same job with its own tools on top, and can read the same registry as a client. Nothing depends on it.
+
+### Copy MCP setup
+
+The AI Tools page ends with Connect an AI app: Copy MCP setup, with This App and All Rivetsoft Apps. Each copies an `mcpServers` entry with the command for this copy of the app (`rivet_tools::own_setup`), such as:
+
+```json
+{
+  "mcpServers": {
+    "rivetsoft": {
+      "command": "/home/me/Apps/Rivet-Notes-x86_64.AppImage",
+      "args": ["mcp", "--all"]
+    }
+  }
+}
+```
 
 ### Burrow Bubble's `/mcp`
 
