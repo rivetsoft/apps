@@ -383,27 +383,27 @@ error-make = 无法创建 { $path }：{ $error }
 ## The AI Tools page: what AI assistants can do, one row per tool.
 
 tool-list_apps = 列出 Rivetsoft 应用
-tool-list_apps-about = 查看每个 Rivetsoft 应用的安装情况、各渠道（stable、alpha、edge）提供的版本，以及哪些有更新。
+tool-list_apps-about = 查看 Rivetsoft 应用的安装情况、各渠道（stable、alpha、edge）提供的版本，以及哪些有更新。
 tool-app_status = 查看单个应用的详情
 tool-app_status-about = 查看某个 Rivetsoft 应用的安装内容和位置、所用渠道、各渠道提供的版本，以及是否有更新。
 tool-install_app = 安装应用
-tool-install_app-about = 从发布版本安装 Rivetsoft 应用；如已安装，则更新它。
+tool-install_app-about = 从发布版本安装 Rivetsoft 应用；如果已经安装，则更新它。
 tool-update_apps = 安装更新
-tool-update_apps-about = 安装一个 Rivetsoft 应用的更新；省略 app 时安装所有应用的更新。
+tool-update_apps-about = 安装某个 Rivetsoft 应用的更新，或一次安装所有应用的更新。
 tool-pin_app = 将应用保持在某个版本
 tool-pin_app-about = 将 Rivetsoft 应用保持在某个版本，使其不被更新，或让它恢复更新。
 tool-remove_app = 卸载应用
-tool-remove_app-about = 卸载你安装的 Rivetsoft 应用，包括其启动器条目和图标。设置和文档会保留。
-tool-doctor = 检查这台电脑
-tool-doctor-about = 查看已安装的应用在这台电脑上缺少哪些程序和库、各自的作用以及安装方法。
+tool-remove_app-about = 卸载用户安装的 Rivetsoft 应用，包括其启动器条目和图标。设置和文档会保留。
+tool-doctor = 检查已安装的应用缺少什么
+tool-doctor-about = 查看已安装的应用缺少哪些程序和库、各自的作用以及安装方法。
 tool-list_plugins = 列出插件
 tool-list_plugins-about = 查看 Rivet Notes、Rivet Edit 和 Rivet Files 的插件，包括已安装的和插件列表中的。
 tool-install_plugin = 安装插件
-tool-install_plugin-about = 从插件列表安装插件；如已安装则更新。开启前保持关闭。
+tool-install_plugin-about = 从插件列表安装插件；如果已经安装，则更新它。新插件在开启前保持关闭。
 tool-turn_plugin = 开启或关闭插件
 tool-turn_plugin-about = 在已安装插件支持的所有应用中开启或关闭它。
 tool-remove_plugin = 移除插件
-tool-remove_plugin-about = 移除你安装的插件。其设置会保留。
+tool-remove_plugin-about = 移除用户安装的插件。其设置会保留。
 
 ## Keyboard page groups of Rivet Manager's own.
 

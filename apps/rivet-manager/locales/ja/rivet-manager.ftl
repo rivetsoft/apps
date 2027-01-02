@@ -383,27 +383,27 @@ error-make = { $path }を作成できませんでした: { $error }
 ## The AI Tools page: what AI assistants can do, one row per tool.
 
 tool-list_apps = Rivetsoftアプリの一覧
-tool-list_apps-about = Rivetsoftの各アプリについて、インストール済みのバージョン、各チャンネル（stable、alpha、edge）のバージョン、アップデートの有無を確認します。
+tool-list_apps-about = Rivetsoftアプリについて、インストール状況、各チャンネル（stable、alpha、edge）のバージョン、アップデートの有無を確認します。
 tool-app_status = 1つのアプリの詳細を見る
 tool-app_status-about = 1つのRivetsoftアプリについて、インストール状況と場所、チャンネル、各チャンネルのバージョン、アップデートの有無を確認します。
 tool-install_app = アプリをインストール
-tool-install_app-about = Rivetsoftアプリをリリースからインストールします。インストール済みなら更新します。
+tool-install_app-about = Rivetsoftアプリをリリースからインストールします。すでにインストール済みならアップデートします。
 tool-update_apps = アップデートをインストール
-tool-update_apps-about = 1つのRivetsoftアプリのアップデートをインストールします。appを省略するとすべてのアプリが対象です。
+tool-update_apps-about = 1つのRivetsoftアプリ、またはすべてのアプリのアップデートをまとめてインストールします。
 tool-pin_app = アプリのバージョンを維持
 tool-pin_app-about = Rivetsoftアプリを1つのバージョンに維持してアップデートの対象から外すか、再びアップデートできるようにします。
 tool-remove_app = アプリを削除
-tool-remove_app-about = 自分でインストールしたRivetsoftアプリを、ランチャーの項目やアイコンとともに削除します。設定と書類は残ります。
-tool-doctor = このコンピューターを確認
+tool-remove_app-about = ユーザーがインストールしたRivetsoftアプリを、ランチャーの項目やアイコンとともに削除します。設定と書類は残ります。
+tool-doctor = インストール済みアプリに足りないものを確認
 tool-doctor-about = インストール済みのアプリに足りないプログラムやライブラリ、それぞれで追加される機能、インストール方法を確認します。
 tool-list_plugins = プラグインの一覧
 tool-list_plugins-about = Rivet Notes、Rivet Edit、Rivet Filesのプラグインについて、インストール済みのものとプラグイン一覧にあるものを確認します。
 tool-install_plugin = プラグインをインストール
-tool-install_plugin-about = プラグイン一覧からプラグインをインストールします。インストール済みならアップデートします。オンにするまではオフのままです。
+tool-install_plugin-about = プラグイン一覧からプラグインをインストールします。すでにインストール済みならアップデートします。新しいプラグインは、オンにするまでオフのままです。
 tool-turn_plugin = プラグインをオン・オフ
 tool-turn_plugin-about = インストール済みのプラグインを、それが追加するすべてのアプリでオンまたはオフにします。
 tool-remove_plugin = プラグインを削除
-tool-remove_plugin-about = 自分でインストールしたプラグインを削除します。設定は残ります。
+tool-remove_plugin-about = ユーザーがインストールしたプラグインを削除します。設定は残ります。
 
 ## Keyboard page groups of Rivet Manager's own.
 

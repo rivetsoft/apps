@@ -40,12 +40,11 @@ fn declare(confirms: bool) -> Vec<Tool> {
     let plugin = json!({ "type": "string", "description": "The plugin's id, such as case (list_plugins has every id)" });
     let confirm = json!({ "type": "boolean", "description": "true to go ahead. Without it, nothing changes and the answer says what would happen" });
     vec![
-        Tool::reads("list_apps", "List Rivetsoft's apps", "See each of Rivetsoft's apps, with what is installed and the version each channel (stable, alpha, edge) offers, and which have updates.", json!({ "type": "object", "properties": { "held": held }, "additionalProperties": false }))
-            .open_world(),
+        Tool::reads("list_apps", "List Rivetsoft's apps", "See Rivetsoft's apps, with what is installed, the version each channel (stable, alpha, edge) offers and which have updates.", json!({ "type": "object", "properties": { "held": held }, "additionalProperties": false })).open_world(),
         Tool::reads(
             "app_status",
             "See one app's details",
-            "See what is installed of one Rivetsoft app and where, its channel, what each channel offers and whether there is an update.",
+            "For one Rivetsoft app, see what is installed and where, its channel, what each channel offers and whether there is an update.",
             json!({ "type": "object", "properties": { "app": app, "held": held }, "required": ["app"], "additionalProperties": false }),
         )
         .open_world(),
@@ -53,8 +52,8 @@ fn declare(confirms: bool) -> Vec<Tool> {
             "install_app",
             "Install an app",
             says(
-                "Install a Rivetsoft app from its release, or update it if it is installed. With channel, the app follows that channel from now on. Installing Softcore also adds it to the login screen, which asks the person for their password. Needs confirm: true to change anything.",
-                "Install a Rivetsoft app from its release, or update it if it is installed. With channel, the app follows that channel from now on.",
+                "Install a Rivetsoft app from its release, or update it if it is already installed. With channel, the app follows that channel from now on. Installing Softcore also adds it to the login screen, which asks the person for their password. Needs confirm: true to change anything.",
+                "Install a Rivetsoft app from its release, or update it if it is already installed. With channel, the app follows that channel from now on.",
             ),
             json!({
                 "type": "object",
@@ -73,7 +72,7 @@ fn declare(confirms: bool) -> Vec<Tool> {
         Tool::changes(
             "update_apps",
             "Install updates",
-            says("Install the updates of one Rivetsoft app, or of every app when app is left out. Needs confirm: true to change anything.", "Install the updates of one Rivetsoft app, or of every app when app is left out."),
+            says("Install the updates for one Rivetsoft app, or for all of them at once when app is left out. Needs confirm: true to change anything.", "Install the updates for one Rivetsoft app, or for all of them at once when app is left out."),
             json!({ "type": "object", "properties": { "app": app, "held": held, "confirm": confirm }, "additionalProperties": false }),
         )
         .idempotent()
@@ -104,8 +103,8 @@ fn declare(confirms: bool) -> Vec<Tool> {
             "remove_app",
             "Remove an app",
             says(
-                "Remove a Rivetsoft app this computer's user installed: its program, launcher entry and icons. Its settings and documents stay. Removing Softcore also takes it off the login screen, which asks the person for their password. Needs confirm: true to change anything.",
-                "Remove a Rivetsoft app this computer's user installed: its program, launcher entry and icons. Its settings and documents stay.",
+                "Remove a Rivetsoft app the person installed, with its launcher entry and icons. Its settings and documents stay. Removing Softcore also takes it off the login screen, which asks the person for their password. Needs confirm: true to change anything.",
+                "Remove a Rivetsoft app the person installed, with its launcher entry and icons. Its settings and documents stay.",
             ),
             json!({ "type": "object", "properties": { "app": app, "held": held, "confirm": confirm }, "required": ["app"], "additionalProperties": false }),
         )
@@ -121,8 +120,8 @@ fn declare(confirms: bool) -> Vec<Tool> {
             "install_plugin",
             "Install a plugin",
             says(
-                "Install a plugin from the plugin list, or update it if it is installed. It stays off until turned on with turn_plugin. Needs confirm: true to change anything.",
-                "Install a plugin from the plugin list, or update it if it is installed. It stays off until turned on with turn_plugin.",
+                "Install a plugin from the plugin list, or update it if it is already installed. A new plugin stays off until it is turned on with turn_plugin. Needs confirm: true to change anything.",
+                "Install a plugin from the plugin list, or update it if it is already installed. A new plugin stays off until it is turned on with turn_plugin.",
             ),
             json!({ "type": "object", "properties": { "plugin": plugin, "confirm": confirm }, "required": ["plugin"], "additionalProperties": false }),
         )
@@ -147,8 +146,8 @@ fn declare(confirms: bool) -> Vec<Tool> {
         .idempotent(),
         Tool::reads(
             "doctor",
-            "Check this computer",
-            "See the programs and libraries the installed apps do without here (such as libmpv for Rivet Cinema), what each one adds and how to install it. Also checks PATH, the login screen, the file picker and the tray, and says what to do.",
+            "Check what installed apps are missing",
+            "See which programs and libraries the installed apps are missing (such as libmpv for Rivet Cinema), what each one adds and how to install it. Also checks PATH, the login screen, the file picker and the tray, and says what to do.",
             json!({ "type": "object", "properties": {}, "additionalProperties": false }),
         ),
     ]

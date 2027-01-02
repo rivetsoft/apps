@@ -392,27 +392,27 @@ error-make = no se pudo crear { $path }: { $error }
 ## The AI Tools page: what AI assistants can do, one row per tool.
 
 tool-list_apps = Listar las apps de Rivetsoft
-tool-list_apps-about = Ver cada app de Rivetsoft, con lo que está instalado, la versión que ofrece cada canal (stable, alpha, edge) y cuáles tienen actualizaciones.
+tool-list_apps-about = Ver las apps de Rivetsoft, con lo que está instalado, la versión que ofrece cada canal (stable, alpha, edge) y cuáles tienen actualizaciones.
 tool-app_status = Ver los detalles de una app
-tool-app_status-about = Ver qué hay instalado de una app de Rivetsoft y dónde, su canal, lo que ofrece cada canal y si hay una actualización.
+tool-app_status-about = Ver, de una app de Rivetsoft, qué está instalado y dónde, su canal, lo que ofrece cada canal y si hay una actualización.
 tool-install_app = Instalar una app
 tool-install_app-about = Instalar una app de Rivetsoft desde su versión publicada, o actualizarla si ya está instalada.
 tool-update_apps = Instalar actualizaciones
-tool-update_apps-about = Instalar las actualizaciones de una app de Rivetsoft, o de todas las apps si no se indica ninguna.
+tool-update_apps-about = Instalar las actualizaciones de una app de Rivetsoft, o de todas a la vez.
 tool-pin_app = Mantener una app en una versión
 tool-pin_app-about = Mantener una app de Rivetsoft en una versión para que no se actualice, o dejar que se actualice de nuevo.
 tool-remove_app = Quitar una app
-tool-remove_app-about = Quitar una app de Rivetsoft que instalaste, con su entrada en el lanzador y sus iconos. Sus ajustes y documentos se quedan.
-tool-doctor = Revisar este equipo
-tool-doctor-about = Ver qué programas y bibliotecas les faltan aquí a las apps instaladas, qué añade cada uno y cómo instalarlo.
+tool-remove_app-about = Quitar una app de Rivetsoft que la persona instaló, con su entrada en el lanzador y sus iconos. Sus ajustes y documentos se quedan.
+tool-doctor = Comprobar qué les falta a las apps instaladas
+tool-doctor-about = Ver qué programas y bibliotecas les faltan a las apps instaladas, qué añade cada uno y cómo instalarlo.
 tool-list_plugins = Listar complementos
-tool-list_plugins-about = Ver los plugins de Rivet Notes, Rivet Edit y Rivet Files, instalados o en la lista de plugins.
+tool-list_plugins-about = Ver los complementos de Rivet Notes, Rivet Edit y Rivet Files, instalados o en la lista de complementos.
 tool-install_plugin = Instalar un complemento
-tool-install_plugin-about = Instala un complemento de la lista de complementos, o lo actualiza si ya está instalado. Queda desactivado hasta que se active.
+tool-install_plugin-about = Instala un complemento de la lista de complementos, o lo actualiza si ya está instalado. Un complemento nuevo queda desactivado hasta que se active.
 tool-turn_plugin = Activar o desactivar un complemento
 tool-turn_plugin-about = Activa o desactiva un complemento instalado, en todas las apps que amplía.
 tool-remove_plugin = Quitar un complemento
-tool-remove_plugin-about = Quitar un plugin que instalaste. Sus ajustes se quedan.
+tool-remove_plugin-about = Quitar un complemento que la persona instaló. Sus ajustes se quedan.
 
 ## Keyboard page groups of Rivet Manager's own.
 
