@@ -4865,6 +4865,7 @@ dependencies = [
  "burrow-bubble-client",
  "eframe",
  "rivet-accounts",
+ "rivet-app",
  "rivet-i18n",
  "rivet-install",
  "rivet-kit",
@@ -4987,6 +4988,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "eframe",
+ "rivet-app",
  "rivet-cal",
  "rivet-capture",
  "rivet-kit",

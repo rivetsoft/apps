@@ -374,6 +374,7 @@ cli-no-tray = rivet-manager：还没有可显示图标的托盘（面板启动�
 ## Errors from setting up the launcher entry and the tray's sign-in entry. Clauses in lower case, after "rivet-manager: ".
 
 error-no-program = 找不到此程序
+error-settings = 无法保存设置：{ $error }
 error-write = 无法写入 { $path }：{ $error }
 error-remove = 无法删除 { $path }：{ $error }
 error-make = 无法创建 { $path }：{ $error }

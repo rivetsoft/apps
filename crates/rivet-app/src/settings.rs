@@ -94,12 +94,12 @@ impl<T: Keyed> Text for T {
     }
 }
 
-/// `true` and `false`, with `1` and `0` read as them too.
+/// `true` and `false`, with `1` and `0`, and `yes` and `no`, read as them too.
 impl Text for bool {
     fn from_text(text: &str) -> Option<Self> {
         match text {
-            "true" | "1" => Some(true),
-            "false" | "0" => Some(false),
+            "true" | "1" | "yes" => Some(true),
+            "false" | "0" | "no" => Some(false),
             _ => None,
         }
     }
