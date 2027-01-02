@@ -20,8 +20,8 @@ const ACTIONS: [&str; 7] = ["play", "pause", "stop", "next", "previous", "seek_t
 /// The tools, as Preferences lists them and the tool server serves them.
 pub fn tools() -> Vec<Tool> {
     vec![
-        Tool::reads("now_playing", "See what is playing", "What Rivet Cinema is playing: its title, artist and file, how far in it is and how long it is.", json!({ "type": "object", "properties": {}, "additionalProperties": false })),
-        Tool::reads("list_queue", "List the queue", "The files in Rivet Cinema's queue, in order, and which one is playing.", json!({ "type": "object", "properties": {}, "additionalProperties": false })),
+        Tool::reads("now_playing", "See what is playing", "Get the title, artist and file Rivet Cinema is playing, how far in it is and how long it is.", json!({ "type": "object", "properties": {}, "additionalProperties": false })),
+        Tool::reads("list_queue", "List the queue", "See the files in Rivet Cinema's queue, in order, and which one is playing.", json!({ "type": "object", "properties": {}, "additionalProperties": false })),
         Tool::changes(
             "play_files",
             "Play files",
@@ -32,7 +32,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::changes(
             "control_playback",
             "Control playback",
-            "Play, pause, stop, skip or seek in the Rivet Cinema that is open.",
+            "Play, pause, stop, skip or seek in Rivet Cinema while it's open.",
             json!({ "type": "object", "properties": { "action": { "type": "string", "enum": ACTIONS }, "seconds": { "type": "number", "description": "For seek_to, seconds from the start. For seek_by, seconds forward, or back below zero." } }, "required": ["action"], "additionalProperties": false }),
         )
         .open_world(),

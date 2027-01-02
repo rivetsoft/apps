@@ -34,11 +34,11 @@ fn connection_arg() -> Value {
 /// The tools, as Preferences lists them and the tool server serves them.
 pub fn tools() -> Vec<Tool> {
     vec![
-        Tool::reads("list_connections", "List saved connections", "The servers saved in Rivet FTP: each one's name, address, type and folders. Passwords are never included.", json!({ "type": "object", "properties": {}, "additionalProperties": false })),
+        Tool::reads("list_connections", "List saved connections", "See the servers saved in Rivet FTP, with each one's name, address, type and folders. Passwords are never included.", json!({ "type": "object", "properties": {}, "additionalProperties": false })),
         Tool::reads(
             "list_folder",
             "List a folder on a server",
-            "The files and folders in a folder on a saved server, with sizes and dates.",
+            "See what is in a folder on a saved server, with sizes and dates.",
             json!({ "type": "object", "properties": { "connection": connection_arg(), "folder": { "type": "string", "description": "The folder on the server. The connection's own folder unless said." } }, "required": ["connection"], "additionalProperties": false }),
         )
         .open_world(),
@@ -56,7 +56,7 @@ pub fn tools() -> Vec<Tool> {
             json!({ "type": "object", "properties": { "connection": connection_arg(), "files": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "The files and folders to send, as absolute paths." }, "folder": { "type": "string", "description": "The folder on the server to put them in. The connection's own folder unless said." } }, "required": ["connection", "files"], "additionalProperties": false }),
         )
         .open_world(),
-        Tool::changes("open_connection", "Open a connection in Rivet FTP", "Open Rivet FTP's window on a saved connection, for the person to use.", json!({ "type": "object", "properties": { "connection": connection_arg() }, "required": ["connection"], "additionalProperties": false })).open_world(),
+        Tool::changes("open_connection", "Open a connection", "Open a saved connection in Rivet FTP's window, for the person to use.", json!({ "type": "object", "properties": { "connection": connection_arg() }, "required": ["connection"], "additionalProperties": false })).open_world(),
     ]
 }
 
