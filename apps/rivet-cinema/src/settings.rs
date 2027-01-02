@@ -6,106 +6,78 @@ use rivet_look::live::Appearance;
 
 use crate::queue::Repeat;
 
-pub const PROGRAM: &str = "rivet-cinema";
-
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, rivet_app::Settings)]
+#[settings(program = "rivet-cinema", words)]
 pub struct Settings {
     /// 0–100.
+    #[key("volume", default = 100.0f64, with = volume)]
     pub volume: f64,
+    #[key("muted")]
     pub muted: bool,
     /// Start a file where it was left.
+    #[key("resume", default = true)]
     pub resume: bool,
     /// Decode with the graphics card where it can.
+    #[key("hardware_decoding", default = true)]
     pub hardware: bool,
     /// Languages to choose tracks by, as mpv takes them ("en,eng").
+    #[key("audio_language")]
     pub audio_lang: String,
+    #[key("subtitle_language")]
     pub sub_lang: String,
     /// How big subtitles are, 1.0 as made.
+    #[key("subtitle_scale", default = 1.0f64, range = 0.5..=3.0)]
     pub sub_scale: f64,
+    #[key("repeat")]
     pub repeat: Repeat,
+    #[key("shuffle")]
     pub shuffle: bool,
+    #[look]
     pub look: Appearance,
     /// The in-window menu bar; off by default, so the controls' menu button holds the menus.
+    #[menubar]
     pub show_menubar: bool,
     /// The keys, with the person's own (`keys.ID=` lines).
+    #[keys(crate::keys::ALL)]
     pub keys: rivet_look::keys::Keymap,
     /// The file as it was read, so keys this version doesn't know are written back unchanged.
-    pub(crate) file: rivet_xdg::settings::Settings,
+    #[file]
+    pub(crate) file: rivet_app::settings::File,
 }
 
-impl Default for Settings {
-    fn default() -> Self {
-        Settings::from_file(rivet_xdg::settings::Settings::default())
+/// The volume, 0 to 100, kept as a whole number.
+mod volume {
+    use rivet_app::settings::{File, Value};
+
+    pub fn read(file: &File, key: &str) -> Option<f64> {
+        f64::read(file, key).map(|v| v.clamp(0.0, 100.0))
+    }
+
+    pub fn write(volume: &f64, file: &mut File, key: &str) {
+        file.set(key, volume.round());
     }
 }
 
 impl Settings {
-    pub fn load() -> Settings {
-        Settings::from_file(rivet_xdg::settings::Settings::load(PROGRAM))
+    /// [Settings::save] on a thread, so a frame never waits for the disk. As the program ends,
+    /// save itself.
+    pub fn save_soon(&mut self) {
+        self.store();
+        let mut settings = self.clone();
+        std::thread::spawn(move || settings.save());
     }
+}
 
-    #[cfg(test)]
+#[cfg(test)]
+impl Settings {
     pub fn parse(text: &str) -> Settings {
-        Settings::from_file(rivet_xdg::settings::Settings::parse(text))
-    }
-
-    fn from_file(file: rivet_xdg::settings::Settings) -> Settings {
-        Settings {
-            volume: file.value("volume", 100.0f64).clamp(0.0, 100.0),
-            muted: file.flag("muted", false),
-            resume: file.flag("resume", true),
-            hardware: file.flag("hardware_decoding", true),
-            audio_lang: file.text_or("audio_language", ""),
-            sub_lang: file.text_or("subtitle_language", ""),
-            sub_scale: file.value("subtitle_scale", 1.0f64).clamp(0.5, 3.0),
-            repeat: Repeat::from_key(file.get("repeat").unwrap_or_default()),
-            shuffle: file.flag("shuffle", false),
-            look: Appearance::load(&file),
-            show_menubar: rivet_menu::bar::shown(file.get(rivet_menu::bar::KEY), PROGRAM),
-            keys: rivet_look::keys::Keymap::load(crate::keys::ALL, &file),
-            file,
-        }
-    }
-
-    fn store(&mut self) {
-        self.file.set("volume", self.volume.round());
-        self.file.set("muted", self.muted);
-        self.file.set("resume", self.resume);
-        self.file.set("hardware_decoding", self.hardware);
-        self.file.set("audio_language", &self.audio_lang);
-        self.file.set("subtitle_language", &self.sub_lang);
-        self.file.set("subtitle_scale", self.sub_scale);
-        self.file.set("repeat", self.repeat.key());
-        self.file.set("shuffle", self.shuffle);
-        self.look.store(&mut self.file);
-        self.file.set(rivet_menu::bar::KEY, self.show_menubar);
-        self.keys.store(&mut self.file);
+        Settings::from_file(rivet_app::settings::File::parse(text))
     }
 
     /// The file as it is written, keys this version doesn't know included.
-    #[cfg(test)]
     pub fn text(&mut self) -> String {
         self.store();
         self.file.text()
-    }
-
-    /// Write the file now (the program is about to end).
-    pub fn save_now(&mut self) {
-        self.store();
-        if let Err(e) = self.file.save(PROGRAM) {
-            eprintln!("{PROGRAM}: {}", crate::t!("error-settings", error = e.to_string()));
-        }
-    }
-
-    /// Write the file on a thread.
-    pub fn save(&mut self) {
-        self.store();
-        let file = self.file.clone();
-        std::thread::spawn(move || {
-            if let Err(e) = file.save(PROGRAM) {
-                eprintln!("{PROGRAM}: {}", crate::t!("error-settings", error = e.to_string()));
-            }
-        });
     }
 }
 

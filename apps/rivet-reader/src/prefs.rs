@@ -14,17 +14,19 @@ pub enum Page {
     #[default]
     General,
     Appearance,
+    Tools,
     Keyboard,
     About,
 }
 
 impl Page {
-    pub const ALL: &[Page] = &[Page::General, Page::Appearance, Page::Keyboard, Page::About];
+    pub const ALL: &[Page] = &[Page::General, Page::Appearance, Page::Tools, Page::Keyboard, Page::About];
 
     fn label(self) -> &'static str {
         match self {
             Page::General => "General",
             Page::Appearance => "Appearance",
+            Page::Tools => "AI Tools",
             Page::Keyboard => "Keyboard",
             Page::About => "About",
         }
@@ -39,6 +41,7 @@ impl Page {
         match self {
             Page::General => crate::t!("prefs-general-about"),
             Page::Appearance => crate::t!("prefs-appearance-about"),
+            Page::Tools => crate::t!("prefs-tools-about"),
             Page::Keyboard => crate::t!("prefs-keyboard-about"),
             Page::About => "",
         }
@@ -48,6 +51,7 @@ impl Page {
         match self {
             Page::General => &["preferences-system-symbolic", "emblem-system-symbolic"],
             Page::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
+            Page::Tools => &["system-run-symbolic", "applications-system-symbolic"],
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
         }
@@ -108,6 +112,9 @@ impl DocsApp {
             }
             Page::Appearance => {
                 prefs::appearance(ui, palette.as_ref(), &mut s.look);
+            }
+            Page::Tools => {
+                prefs::tools(ui, "Rivet Reader", "reader", &crate::mcp::tools(), &mut s.ai);
             }
             Page::Keyboard => {
                 rivet_look::keys::page(ui, "reader-keys", &mut s.keys, crate::keys::FIXED);

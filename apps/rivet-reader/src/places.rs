@@ -50,6 +50,13 @@ pub fn text(places: &[Place]) -> String {
     places.iter().filter(|p| !p.path.to_string_lossy().contains(['\t', '\n'])).map(|p| format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n", p.path.display(), p.size, p.modified, p.page, p.zoom, if p.continuous { "continuous" } else { "single" }, p.rotation, p.sidebar, p.opened)).collect()
 }
 
+/// Every file that was opened, the one opened last first.
+pub fn all() -> Vec<Place> {
+    let mut all = std::fs::read_to_string(file()).map(|t| parse(&t)).unwrap_or_default();
+    all.sort_by_key(|p| std::cmp::Reverse(p.opened));
+    all
+}
+
 /// Where this file was left, if it was opened before. If it changed since, only the page.
 pub fn find(path: &Path) -> Option<Place> {
     let all = parse(&std::fs::read_to_string(file()).ok()?);

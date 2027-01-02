@@ -147,13 +147,13 @@ fn main() -> ExitCode {
     let inbox = if screenshot.is_some() {
         None
     } else {
-        match rivet_xdg::instance::claim(settings::PROGRAM, &rivet_xdg::instance::Message::from_args(args.iter().cloned())) {
+        match rivet_xdg::instance::claim(settings::Settings::PROGRAM, &rivet_xdg::instance::Message::from_args(args.iter().cloned())) {
             rivet_xdg::instance::Claim::Handed => return ExitCode::SUCCESS,
             rivet_xdg::instance::Claim::First(inbox) => Some(inbox),
             rivet_xdg::instance::Claim::Alone => None,
         }
     };
     let (import, open) = app::wanted(&args, None);
-    let window = rivet_kit::app::Window { program: settings::PROGRAM, title: "Rivet Contacts", icon: &app::ICON, size: [1100.0, 720.0], min_size: [420.0, 480.0], shot_size: None, glow: false };
+    let window = rivet_kit::app::Window { program: settings::Settings::PROGRAM, title: "Rivet Contacts", icon: &app::ICON, size: [1100.0, 720.0], min_size: [420.0, 480.0], shot_size: None, glow: false };
     rivet_kit::app::run(&window, screenshot, move |cc, shot| Box::new(app::ContactsApp::new(cc, import, open, shot, inbox)))
 }
