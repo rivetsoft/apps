@@ -1353,6 +1353,7 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 [[package]]
 name = "driftpin"
 version = "0.1.0"
+source = "git+https://github.com/rivetsoft/driftpin?rev=9f8c8e47399d6915a49e683f7a20f17373f61327#9f8c8e47399d6915a49e683f7a20f17373f61327"
 dependencies = [
  "serde_json",
 ]

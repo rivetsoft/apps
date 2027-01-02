@@ -34,6 +34,8 @@ default-members = ["apps/rivet-files"]
 # The software renderer and picture checks, a repository of its own: one commit for every crate
 # that uses it.
 snapset = { git = "https://github.com/rivetsoft/snapset", rev = "6570962aab6b8eda522d48c59b4c830a82822bb5", default-features = false }
+# What rivet-tools is Rivetsoft's layer over, a repository of its own.
+driftpin = { git = "https://github.com/rivetsoft/driftpin", rev = "9f8c8e47399d6915a49e683f7a20f17373f61327" }
 
 # Debug builds run close to release speed and still rebuild as fast: our own crates at
 # opt-level 1 (keeping debug assertions and debuginfo), dependencies at 2, compiled once and
