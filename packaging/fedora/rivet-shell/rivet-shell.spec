@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec shell from utilities/lib/fedora.sh: change it there.
-%global tag rivet-shell-v0.15.1
-%global top apps-rivet-shell-v0.15.1
+%global tag rivet-shell-v0.16.0
+%global top apps-rivet-shell-v0.16.0
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,7 +8,7 @@
 %global _target_dir target
 
 Name:           rivet-shell
-Version:        0.15.1
+Version:        0.16.0
 Release:        1%{?dist}
 Summary:        A panel, dock, launcher, widgets and wallpaper for Wayland desktops
 License:        MIT OR Apache-2.0
@@ -59,6 +59,9 @@ Requires:       mesa-libEGL
 Suggests:       matugen
 Suggests:       wl-clipboard
 Suggests:       playerctl
+Suggests:       wireplumber
+Suggests:       pulseaudio-utils
+Suggests:       upower
 Suggests:       NetworkManager
 Suggests:       bluez
 Suggests:       power-profiles-daemon
@@ -121,5 +124,5 @@ the program alone.
 %{_bindir}/rivet-icons
 
 %changelog
-* Fri Jan 01 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.15.1-1
-- rivet-shell-v0.15.1 (apps/rivet-shell/CHANGELOG.md)
+* Sat Jan 02 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.16.0-1
+- rivet-shell-v0.16.0 (apps/rivet-shell/CHANGELOG.md)

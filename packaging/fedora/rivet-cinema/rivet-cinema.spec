@@ -1,6 +1,6 @@
 # Written by utilities/rivet-dev fedora-spec cinema from utilities/lib/fedora.sh: change it there.
-%global tag rivet-cinema-v0.3.2
-%global top apps-rivet-cinema-v0.3.2
+%global tag rivet-cinema-v0.4.0
+%global top apps-rivet-cinema-v0.4.0
 # Built with the workspace's release profile, which has no debug info to split out.
 %global debug_package %{nil}
 # C code in crates is linked by rustc, which can't read GCC's LTO objects.
@@ -8,7 +8,7 @@
 %global _target_dir target
 
 Name:           rivet-cinema
-Version:        0.3.2
+Version:        0.4.0
 Release:        1%{?dist}
 Summary:        Play videos and music from files and folders, from Rivetsoft
 License:        MIT OR Apache-2.0
@@ -87,5 +87,5 @@ install -Dpm644 apps/rivet-cinema/data/rivet-cinema-modern.svg %{buildroot}%{_da
 
 
 %changelog
-* Thu Dec 31 2026 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.3.2-1
-- rivet-cinema-v0.3.2 (apps/rivet-cinema/CHANGELOG.md)
+* Sat Jan 02 2027 ulinaaron <2819298+ulinaaron@users.noreply.github.com> - 0.4.0-1
+- rivet-cinema-v0.4.0 (apps/rivet-cinema/CHANGELOG.md)

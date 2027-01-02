@@ -10,7 +10,7 @@ Homepage: https://github.com/rivetsoft/apps
 Package: rivet-shell
 Architecture: amd64 arm64
 Depends: ${shlibs:Depends}, ${misc:Depends}, hicolor-icon-theme, fontconfig, libwayland-client0, libwayland-cursor0, libwayland-egl1, libxkbcommon0, libxkbcommon-x11-0, libxcb1, libx11-6, libxcursor1, libxi6, libxrandr2, libegl1, libglx0, libegl-mesa0
-Suggests: wl-clipboard, playerctl, network-manager, bluez, power-profiles-daemon, polkitd
+Suggests: wl-clipboard, playerctl, wireplumber, pulseaudio-utils, upower, network-manager, bluez, power-profiles-daemon, polkitd
 Description: A panel, dock, launcher, widgets and wallpaper for Wayland desktops
  A panel, dock, launcher, quick settings, notifications, widgets and a lock
  screen, all in colors made from your wallpaper. Runs on Softcore, niri,
