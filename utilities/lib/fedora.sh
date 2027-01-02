@@ -144,7 +144,7 @@ app_meta() {
             OBSOLETES="rivetctl" ;;
         build)
             # A tool for developers, with no public words of its own (docs/copy.md).
-            DESC="The rivet-build command: make, run, check, picture, bundle and release Rivetsoft apps"
+            DESC="Make, run, check, picture, bundle and release Rivetsoft apps"
             LINE=$DESC
             REQS="hicolor-icon-theme git-core"
             SUGS="rust cargo curl squashfs-tools gh"

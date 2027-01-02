@@ -144,7 +144,7 @@ app_meta() {
             CONFLICTS="'rivetctl'" REPLACES="'rivetctl'" PROVIDES="'rivetctl'" ;;
         build)
             # A tool for developers, with no public words of its own (docs/copy.md).
-            DESC="The rivet-build command: make, run, check, picture, bundle and release Rivetsoft apps"
+            DESC="Make, run, check, picture, bundle and release Rivetsoft apps"
             DEPS="'libgcc' 'glibc' 'hicolor-icon-theme' 'git'"
             OPTDEPS="'rust: build and run the apps' 'curl: fetch PDFium for apps that bundle it' 'squashfs-tools: bundle AppImages' 'github-cli: ship and publish releases'"
             # It was the rivet-cli package, which an upgrade swaps for this one. Rivet Files'

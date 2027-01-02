@@ -2,7 +2,7 @@
 
 ## 0.14.0
 
-- rivetctl is Rivet Manager TUI now (`rivet-tui`), listed right after Rivet Manager, and Rivet CLI is Rivet Build (`rivet-build`), listed under Utilities. An installed rivetctl or Rivet CLI is found under its old name and updates into the new one; `rivetctl` and `rivet` go on running them.
+- **rivetctl is now Rivet Manager TUI, and Rivet CLI is now Rivet Build.** Their programs are `rivet-tui` and `rivet-build`. If you have either one installed, Rivet Manager finds it under its old name and offers the new one as its update. The old commands, `rivetctl` and `rivet`, keep working for now. Rivet Manager TUI is listed right after Rivet Manager, and Rivet Build is under Utilities.
 - **Your comments stay put.** Rivet Manager keeps the comments and blank lines you write in its settings file when it saves. Saving used to throw them out.
 
 ## 0.13.0

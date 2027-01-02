@@ -2,8 +2,8 @@
 
 ## 0.12.0
 
-- rivetctl is Rivet Manager TUI now: Rivet Manager in the terminal. Its program is `rivet-tui`, and `rivet-tui mcp` is its tool server. An installed rivetctl updates itself into it, and `rivetctl` goes on running it for now, with a line that says the new name. Apps kept at a version and per-app channels carry over.
-- Rivet CLI is Rivet Build (`rivet-build`), listed under Utilities: `rivet-tui install build`.
+- **rivetctl is now Rivet Manager TUI.** It's still Rivet Manager in the terminal, and its program is `rivet-tui`. Update an installed rivetctl, with `rivetctl update` or Rivet Manager, and it becomes this one, keeping your per-app channels and any apps you've held at a version. The `rivetctl` command keeps working for now and reminds you of the new name. If an AI app uses its tools, the command is now `rivet-tui mcp`.
+- **Rivet CLI is now Rivet Build.** It's listed under Utilities, and `rivet-tui install build` installs it.
 
 ## 0.11.0
 
