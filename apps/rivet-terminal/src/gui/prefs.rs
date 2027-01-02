@@ -15,18 +15,20 @@ pub(crate) enum Page {
     Appearance,
     Terminal,
     Behavior,
+    Tools,
     Cloud,
     Keyboard,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 6] = [Page::Appearance, Page::Terminal, Page::Behavior, Page::Cloud, Page::Keyboard, Page::About];
+    const ALL: [Page; 7] = [Page::Appearance, Page::Terminal, Page::Behavior, Page::Tools, Page::Cloud, Page::Keyboard, Page::About];
     fn label(self) -> &'static str {
         match self {
             Page::Appearance => rivet_look::I18N.text("prefs-page-appearance"),
             Page::Terminal => t!("prefs-terminal"),
             Page::Behavior => t!("prefs-behavior"),
+            Page::Tools => "AI Tools",
             Page::Cloud => "Burrow Bubble",
             Page::Keyboard => rivet_look::I18N.text("prefs-page-keyboard"),
             Page::About => rivet_look::I18N.text("prefs-page-about"),
@@ -38,6 +40,7 @@ impl Page {
             Page::Appearance => t!("prefs-appearance-about"),
             Page::Terminal => t!("prefs-terminal-about"),
             Page::Behavior => t!("prefs-behavior-about"),
+            Page::Tools => t!("prefs-tools-about"),
             Page::Cloud => t!("prefs-cloud-about"),
             Page::Keyboard => t!("prefs-keyboard-about"),
             Page::About => "",
@@ -48,6 +51,7 @@ impl Page {
             Page::Appearance => &["preferences-desktop-appearance-symbolic", "applications-graphics-symbolic"],
             Page::Terminal => &["utilities-terminal-symbolic", "terminal-symbolic"],
             Page::Behavior => &["preferences-system-symbolic", "emblem-system-symbolic"],
+            Page::Tools => &["system-run-symbolic", "applications-system-symbolic"],
             Page::Cloud => burrow_bubble_client::ui::page::ICONS,
             Page::Keyboard => &["preferences-desktop-keyboard-shortcuts-symbolic", "input-keyboard-symbolic"],
             Page::About => &["help-about-symbolic", "dialog-information-symbolic"],
@@ -172,6 +176,9 @@ impl TermApp {
                         ui.checkbox(&mut self.s.confirm_close, t!("confirm-close"));
                         hint(ui, t!("confirm-close-hint"));
                     });
+                }
+                Page::Tools => {
+                    prefs::tools(ui, "Rivet Terminal", "terminal", &crate::mcp::tools(), &mut self.s.ai);
                 }
                 Page::Cloud => {
                     let status = self.sync.as_ref().and_then(|s| s.status());

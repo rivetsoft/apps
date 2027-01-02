@@ -14,6 +14,7 @@ help =
                                         Run PROGRAM instead of the shell (everything after -e)
       rivet-terminal --separate         Open a window that doesn't join the Rivet Terminal already
                                         running (its tabs and panes can't move to the others)
+      rivet-terminal mcp                Serve its tools to AI assistants, on standard input and output
       rivet-terminal --install-desktop-entry
                                         Add Rivet Terminal to the app launcher (for this user)
       rivet-terminal -h, --help         This help
@@ -254,3 +255,13 @@ keys-plain-ctrl = Plain Ctrl+letters go to the programs in the terminal, so Term
 about-line = A terminal with tabs and split panes, in the look of Rivetsoft's apps.
 # "alacritty_terminal" and "Apache-2.0" are names: keep them.
 about-emulation = Terminal emulation by alacritty_terminal (Apache-2.0).
+
+## AI tools: the Preferences page, and each tool's title and first sentence
+
+prefs-tools-about = What AI assistants can use, and when they ask
+tool-list_sessions = List open terminals
+tool-list_sessions-about = See the terminals open in Rivet Terminal, with each one's number, window, tab, folder and what is running in it.
+tool-read_output = Read a terminal's output
+tool-read_output-about = Read the last lines of a terminal, including what has scrolled out of view.
+tool-run_command = Run a command in a new tab
+tool-run_command-about = Open a new tab in Rivet Terminal and run a command there in the person's shell, where they can see it.

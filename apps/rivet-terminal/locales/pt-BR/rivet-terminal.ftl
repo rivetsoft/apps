@@ -14,6 +14,7 @@ help =
                                         Executar PROGRAM no lugar do shell (tudo depois de -e)
       rivet-terminal --separate         Abrir uma janela que não se junta ao Rivet Terminal que já
                                         está em execução (as abas e painéis dela não podem ir para as outras)
+      rivet-terminal mcp                Oferecer suas ferramentas a assistentes de IA pela entrada e saída padrão
       rivet-terminal --install-desktop-entry
                                         Adicionar o Rivet Terminal ao lançador de aplicativos (para este usuário)
       rivet-terminal -h, --help         Esta ajuda
@@ -174,3 +175,13 @@ cloud-settings = Mantém a aparência, as fontes e as teclas do Terminal iguais 
 keys-plain-ctrl = Ctrl com uma letra vai para os programas no terminal, por isso os atalhos do Terminal usam Ctrl+Shift.
 about-line = Um terminal com abas e painéis divididos, com o visual dos apps da Rivetsoft.
 about-emulation = Emulação de terminal por alacritty_terminal (Apache-2.0).
+
+## AI tools: the Preferences page, and each tool's title and first sentence
+
+prefs-tools-about = O que assistentes de IA podem usar e quando perguntam
+tool-list_sessions = Listar terminais abertos
+tool-list_sessions-about = Ver os terminais abertos no Rivet Terminal, com o número, a janela, a aba e a pasta de cada um, e o que está rodando nele.
+tool-read_output = Ler a saída de um terminal
+tool-read_output-about = Ler as últimas linhas de um terminal, incluindo o que já rolou para fora da tela.
+tool-run_command = Executar um comando em uma nova aba
+tool-run_command-about = Abrir uma nova aba no Rivet Terminal e executar ali um comando no shell da pessoa, onde ela possa ver.

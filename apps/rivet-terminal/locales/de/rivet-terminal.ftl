@@ -14,6 +14,7 @@ help =
                                         PROGRAM statt der Shell ausführen (alles nach -e)
       rivet-terminal --separate         Ein Fenster öffnen, das sich nicht dem laufenden Rivet Terminal
                                         anschließt (seine Tabs und Bereiche lassen sich nicht zu den anderen verschieben)
+      rivet-terminal mcp                Seine Werkzeuge für KI-Assistenten über Standardein- und -ausgabe anbieten
       rivet-terminal --install-desktop-entry
                                         Rivet Terminal zum App-Starter hinzufügen (für diesen Benutzer)
       rivet-terminal -h, --help         Diese Hilfe
@@ -174,3 +175,13 @@ cloud-settings = Hält Aussehen, Schriften und Tasten von Terminal auf allen ver
 keys-plain-ctrl = Ctrl und ein Buchstabe gehen an die Programme im Terminal, darum nutzen die eigenen Tasten von Terminal Ctrl+Shift.
 about-line = Ein Terminal mit Tabs und geteilten Bereichen, im Look der Rivetsoft-Apps.
 about-emulation = Terminal-Emulation von alacritty_terminal (Apache-2.0).
+
+## AI tools: the Preferences page, and each tool's title and first sentence
+
+prefs-tools-about = Was KI-Assistenten nutzen dürfen und wann sie fragen
+tool-list_sessions = Offene Terminals auflisten
+tool-list_sessions-about = Die in Rivet Terminal geöffneten Terminals ansehen, jeweils mit Nummer, Fenster, Tab, Ordner und was darin läuft.
+tool-read_output = Ausgabe eines Terminals lesen
+tool-read_output-about = Die letzten Zeilen eines Terminals lesen, auch was aus dem Bild gescrollt ist.
+tool-run_command = Befehl in einem neuen Tab ausführen
+tool-run_command-about = Einen neuen Tab in Rivet Terminal öffnen und dort einen Befehl in der Shell der Person ausführen, wo sie ihn sehen kann.

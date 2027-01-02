@@ -81,15 +81,18 @@ rivet-tui's own tools are the controller's, so they have no prefix (`list_apps`,
 
 ### Reads, changes and the person's OK
 
-| Effect | Ask before a change on (default) | Ask before a change off |
+| Effect | Ask first on (default) | Ask first off |
 | --- | --- | --- |
 | Reads | Runs | Runs |
+| Reads something private | Asks first | Runs |
 | Changes | Asks first | Runs |
 | Destroys | Always asks | Always asks |
 
+**Reads something private** (`Tool::reads_private`) is for a tool that changes nothing but can show a password or a key: a terminal's output, the clipboard, notifications, what is in a window. AI programs are still told it is read-only (`readOnlyHint`), and `driftpin/private` in its `_meta` tells a controller built on Driftpin to ask. One built before the kind existed doesn't ask, and gets the app's refusal with none of the text.
+
 Asking goes through the AI program, with MCP's **elicitation** (`elicitation/create`), when the program declared it can ask in `initialize` (`capabilities.elicitation`). The question names the app, the change and its arguments, such as "Let an AI assistant write a note in Rivet Notes?". Accept runs the tool. Decline or cancel leaves things unchanged, and the assistant is told the person said no.
 
-A program that can't ask gets a refusal saying so. For a change, the person can turn off Ask before a change. For a tool that destroys something, they make the change in the app itself.
+A program that can't ask gets a refusal saying so. For a change or a private read, the person can turn off Ask first. For a tool that destroys something, they make the change in the app itself.
 
 **Controllers ask once.** rivet-tui does the asking itself, with its own client, before it runs the app's server. It then runs the server with `RIVET_TOOLS_ASKED=1`, so the app doesn't ask a second time.
 
@@ -97,13 +100,13 @@ A Rivet's computer is the Rivet's own container, and the person decides which to
 
 Elicitation is the standard way for a tool server to ask the person through the program the person is using. rivet-integrations' ask before a change, where Riveting's window asks over a socket, is the right shape for Riveting's own Rivets. Phase 2 connects the two (see Riveting below).
 
-rivet-tui's own tools that change the computer (install, update, pin, remove, and the plugin tools) keep their `confirm: true` dry-run first. `confirm` is the assistant's own word, though, and an assistant can be talked into giving it by a page or a file it read. So a call with `confirm: true` also asks the person through elicitation when the assistant's program supports it, under the same switches as an app's tools: a change asks while Ask before a change is on in Rivet Manager's AI Tools, and a tool that destroys (remove_app, remove_plugin) always asks. With a program that can't ask, `confirm: true` alone goes ahead, as it always has.
+rivet-tui's own tools that change the computer (install, update, pin, remove, and the plugin tools) keep their `confirm: true` dry-run first. `confirm` is the assistant's own word, though, and an assistant can be talked into giving it by a page or a file it read. So a call with `confirm: true` also asks the person through elicitation when the assistant's program supports it, under the same switches as an app's tools: a change asks while Ask first is on in Rivet Manager's AI Tools, and a tool that destroys (remove_app, remove_plugin) always asks. With a program that can't ask, `confirm: true` alone goes ahead, as it always has.
 
 ### The AI Tools page
 
 `rivet_look::prefs::tools(ui, app, id, &tools, &mut switches)` draws the whole page from the declarations, so an app writes no interface of its own:
 
-- **Access**: Let AI tools use *App* (the main switch), and Ask before a change.
+- **Access**: Let AI tools use *App* (the main switch), and Ask first.
 - **Tools**: one row per tool, showing its title, the first sentence of its description, a tag (Reads, Asks first or Changes, Always asks), and its own switch. A tool that destroys something can still be turned off, but it can never skip the ask.
 
 The page sits before Keyboard in Notes, Files, Calendar, Edit, Bookmarks and Mail. Rivet Manager's Settings shows it for rivet-tui's own tools, which are declared in `rivet_install::tools` so that Manager and rivet-tui list them from one place.
@@ -264,9 +267,9 @@ Not built yet: trashing (`mail_trash_message`, destroys, always asks), and attac
 
 **Two ways for a Rivet to reach mail, calendars and contacts, both kept.** On a desktop, Riveting can give its Rivets the Rivet apps' tools through rivet-tui: mail, calendar and contacts from Rivet Mail, Calendar and Contacts, with the person's switches and asks from those apps, and no Gmail or Google keys of Riveting's own. That route is an option beside Riveting's direct integrations (Gmail, Google Calendar and Composio), not in place of them: the person picks either, or both, for each Rivet. The direct integrations keep working everywhere they work today, on a desktop and on Burrow Bubble, where a Rivet can't reach the desktop's apps. Both avenues stay open. Wiring rivet-tui into Riveting comes in phase 2, along with routing a Rivet computer's changes to the shared folder through Riveting's ask before a change.
 
-### Terminal
+### Terminal (built, January 2027)
 
-`terminal_list_sessions` [reads], `terminal_read_output` [reads]: what a tab shows, from its scrollback. `terminal_run_command` [destroys, always asks]: runs a command in a new tab the person can see. These are window actions through the instance socket.
+`terminal_list_sessions` [reads], `terminal_read_output` [reads something private, asks first]: what a terminal shows, with its scrollback, up to 2,000 lines. `terminal_run_command` [destroys, always asks, window]: types a command into a new tab of the person's shell, where they see it, and answers with the new terminal's number as soon as it's started. These are window actions: `rivet-terminal mcp` asks the running Rivet Terminal over its instance socket (`ask=sessions`, `ask=output`, `ask=run`), and the window answers in its next frame. With no Rivet Terminal open the reads say so; `run_command` opens one.
 
 ### Reader (built, January 2027)
 

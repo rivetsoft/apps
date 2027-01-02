@@ -189,7 +189,7 @@ pub fn switched_off(app: &str, full: &str, switches: &Switches) -> Option<Value>
     (!switches.allows(full)).then(|| refused(format!("The person turned off {full} in {}, under AI Tools, so it can't be used.", prefs(app))))
 }
 
-/// Asks the person before a change, as the switches have it. None when it may go ahead,
+/// Asks the person before a change or a private read, as the switches have it. None when it may go ahead,
 /// else the refusal to give.
 pub fn ask_first(app: &str, title: &str, effect: Effect, args: &Value, switches: &Switches, asked: bool, asker: &mut dyn Asker) -> Option<Value> {
     if asked || !switches.needs_ok(effect) {
@@ -202,9 +202,14 @@ pub fn ask_first(app: &str, title: &str, effect: Effect, args: &Value, switches:
     let asking = |refusal: Value| Some(crate::hub::asking(refusal, &question));
     match asker.ask(&question) {
         Some(true) => None,
+        Some(false) if effect == Effect::ReadsPrivate => Some(refused(format!("The person said no, so nothing was read from {app}."))),
         Some(false) => Some(refused(format!("The person said no, so nothing changed in {app}."))),
         None if effect == Effect::Destroys => asking(refused(format!("{app} always asks the person before an AI assistant can {}, and this assistant's program can't ask them. Use an AI program that can ask, such as Claude Code, or make the change in {app}.", lower_first(title)))),
-        None => asking(refused(format!("{app} asks the person before a change, and this assistant's program can't ask them. Use an AI program that can ask, such as Claude Code, or ask the person to turn off Ask before a change in {}, under AI Tools.", prefs(app)))),
+        None if effect == Effect::ReadsPrivate => asking(refused(format!(
+            "{app} asks the person before it shows an AI assistant something that can be private, and this assistant's program can't ask them. Use an AI program that can ask, such as Claude Code, or ask the person to turn off \"Ask first\" in {}, under AI Tools.",
+            prefs(app)
+        ))),
+        None => asking(refused(format!("{app} asks the person before a change, and this assistant's program can't ask them. Use an AI program that can ask, such as Claude Code, or ask the person to turn off \"Ask first\" in {}, under AI Tools.", prefs(app)))),
     }
 }
 
@@ -386,6 +391,30 @@ mod tests {
     }
 
     #[test]
+    fn a_private_read_asks_first_and_is_listed_as_read_only() {
+        let app = |ask: bool| {
+            let tools = vec![Tool::reads_private("read_output", "Read a terminal's output", "Read it.", json!({ "type": "object" }))];
+            App::new("term", "term", "Term", "1", "Term.", tools, |_, _| answer("secret", json!({}))).with_switches(Switches { ask, ..Switches::default() })
+        };
+        let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+        let yes = json!({ "jsonrpc": "2.0", "id": "ask-1", "result": { "action": "accept", "content": {} } });
+        let no = json!({ "jsonrpc": "2.0", "id": "ask-2", "result": { "action": "decline" } });
+        let r = session(&app(true), &[init(true), list, call(2, "term_read_output"), yes, call(3, "term_read_output"), no]);
+        assert_eq!(r[1]["result"]["tools"][0]["annotations"]["readOnlyHint"], true);
+        assert!(r[2]["params"]["message"].as_str().unwrap().starts_with("Let an AI assistant read a terminal's output in Term?"), "{}", r[2]);
+        assert_eq!(r[3]["result"]["content"][0]["text"], "secret");
+        assert_eq!(r[5]["result"]["content"][0]["text"], "The person said no, so nothing was read from Term.");
+        // A program that can't ask, or a controller that takes the tool for a plain read: nothing
+        // is read, and the answer carries the question for a hub to ask.
+        let r = session(&app(true), &[init(false), call(1, "term_read_output")]);
+        assert_eq!(r[1]["result"]["isError"], true);
+        assert!(!r[1].to_string().contains("secret") && r[1]["result"]["_meta"][crate::hub::ASK].is_string(), "{}", r[1]);
+        // With Ask first off, it runs.
+        let r = session(&app(false), &[init(false), call(1, "term_read_output")]);
+        assert_eq!(r[1]["result"]["content"][0]["text"], "secret");
+    }
+
+    #[test]
     fn speaks_the_protocol() {
         let p = app(Switches::default());
         let r = session(
@@ -433,10 +462,10 @@ mod tests {
 
     #[test]
     fn a_change_waits_for_the_person() {
-        // A program that can't ask: changes are refused while Ask before a change is on.
+        // A program that can't ask: changes are refused while Ask first is on.
         let p = app(Switches::default());
         let r = session(&p, &[init(false), call(1, "notes_add_note"), call(2, "notes_write_note")]);
-        assert!(r[1]["result"]["content"][0]["text"].as_str().unwrap().contains("turn off Ask before a change"));
+        assert!(r[1]["result"]["content"][0]["text"].as_str().unwrap().contains("turn off \"Ask first\""));
         assert!(r[2]["result"]["content"][0]["text"].as_str().unwrap().contains("always asks the person before an AI assistant can write a note"));
         // With it off, a change goes ahead and a tool that destroys still asks.
         let p = app(Switches { ask: false, ..Switches::default() });

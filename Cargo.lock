@@ -5111,7 +5111,9 @@ dependencies = [
  "rivet-look",
  "rivet-menu",
  "rivet-term",
+ "rivet-tools",
  "rivet-xdg",
+ "serde_json",
 ]
 
 [[package]]

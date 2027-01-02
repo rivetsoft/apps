@@ -1,18 +1,18 @@
 # Driftpin
 
-A drift pin is the tapered steel pin an ironworker drives through two plates to line their holes
-up before the rivet goes in. Driftpin lines a desktop app up with an AI assistant: the app says
-what it can do, once, and any assistant that speaks the
-[Model Context Protocol](https://modelcontextprotocol.io) can do it, with the person deciding how
-far that goes.
+> [!WARNING]
+> **Work in progress.** We're building this in the open. It isn't finished, the API will change without notice, and it isn't on crates.io yet. Try it, but please don't depend on it yet.
+>
+> Linux. CI type checks it for FreeBSD but runs nothing there, and the other BSDs are untested. It speaks MCP over standard input and output only, and offers tools only (no resources or prompts).
+
+A drift pin is the tapered steel pin an ironworker drives through two plates to line up their
+holes before the rivet goes in. Driftpin lines up your app with an AI assistant: your app says
+what it can do, and any assistant that speaks the
+[Model Context Protocol](https://modelcontextprotocol.io) (MCP) can use it.
 
 The app carries its own tool server. `yourapp mcp` is the same program the person already has,
 so there's no second thing to install, nothing left running, and the tools are always the ones
 that match the app's version.
-
-> **Pre-release and private for now.** This is 0.1: the API will move and it isn't on crates.io
-> yet. Linux and the BSDs. It speaks MCP over standard input and output only, and offers tools
-> only (no resources or prompts).
 
 ```rust
 use driftpin::{App, Tool, answer, refused};
@@ -45,39 +45,48 @@ claude mcp add pantry -- pantry mcp
 ## What you get
 
 - **One declaration per tool.** A name, a title, a description, the JSON schema of its arguments,
-  and whether it reads, changes or destroys. The MCP annotations (`readOnlyHint`,
-  `destructiveHint`, `idempotentHint`, `openWorldHint`) are worked out from that, and so is the
-  list your settings window shows.
+  and whether it reads, reads something private, changes something or destroys something. The MCP
+  annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) are worked out
+  from that, and so is the list your settings window shows.
 - **The person's OK before a change.** A tool that changes something asks first, through the
   assistant's own program (MCP elicitation), with every argument shown: "Let an AI assistant add
   to the shopping list in Pantry?". A tool that destroys something always asks. A tool that only
-  reads never does.
-- **Three switches the person owns.** AI tools on or off for the app, ask before a change, and
-  each tool on or off. They are three keys in a plain `key=value` settings file, read on every
-  call, so a switch counts at once.
-- **The right command for every install.** A package puts your app in `/usr/bin`, an installer in
-  `~/.local/bin`, and an AppImage has no command on the PATH at all. Each app writes down the
-  command that runs it when it starts, and `setup` gives the lines for an assistant's settings
-  with that command in them.
-- **One line for every app.** `yourapp mcp --all` serves the tools of every app in your family
-  that has written itself down. Any of the apps can do it, so there is no hub to install and
-  nothing that has to be running. Each app still reads its own switches and asks its own
-  questions.
-- **The other side too.** `client` lists and calls an app's tools from another program, on this
-  computer or through a runner of your own (a container, another machine).
-- **Small.** One dependency, `serde_json`. No async runtime, no unsafe code, no network.
+  reads never does, unless you say that what it reads can be private.
+- **What people can switch off.** People using your app can turn off all of its AI tools, turn off
+  single tools, or turn off the question before a change or a private read. These settings are
+  three lines in a plain text file. The app reads them on every call, so a change takes effect
+  right away.
+- **Setup lines that match the install.** `setup` writes the lines an assistant's settings need,
+  with the right command for this copy of the app, whether it came from a package, a link in
+  `~/.local/bin` or an AppImage.
+- **One setup for all your apps.** If you make several apps, `yourapp mcp --all` gives an
+  assistant the tools of each one that has been run at least once. Any of the apps can do it, so
+  there is no hub to install and nothing that has to be running. Each app still follows its own
+  switches and asks its own questions.
+- **A client for your own programs.** With `client`, another program can list an app's tools and
+  call them, on this computer or through a runner of your own (a container, another machine).
+- **One dependency.** Driftpin needs only `serde_json`. It has no async runtime, no unsafe code
+  and no network access.
 
-## How a call goes
+## When the assistant has to ask
 
-| The tool | Ask before a change on (the default) | Off |
+Whether the person is asked depends on what the tool does and on their own setting.
+
+| The tool | Ask first on (the default) | Ask first off |
 | --- | --- | --- |
 | Reads | Runs | Runs |
+| Reads something private | Asks first | Runs |
 | Changes | Asks first | Runs |
 | Destroys | Always asks | Always asks |
 
-An assistant whose program can't ask the person gets a refusal that says so and what to do
-instead. A tool that runs but can't do what was asked answers with one sentence saying what
-happened, for the assistant to pass on (`refused`).
+Some tools change nothing but can still show a password or a key, such as one that reads a
+terminal or the clipboard. Declare those with `Tool::reads_private`, so the person is asked first.
+MCP has no annotation for that, so assistants are still told the tool is read-only, and
+`driftpin/private` in its `_meta` tells a program built on Driftpin to ask.
+
+When a tool has to ask and the assistant's program has no way to do that, the call is refused. The
+answer tells the assistant why and what to do instead. A tool that runs but can't do what was
+asked answers with one sentence saying what happened, for the assistant to pass on (`refused`).
 
 ## The switches
 
@@ -122,13 +131,15 @@ would show, run two apps through `mcp --all`, and check the command for an AppIm
 
 ## Limits
 
-- **It isn't a sandbox.** The switches and questions stop an assistant doing more than the person
-  allowed through the tools. They don't contain a tool's own code, and a program that sets
-  `DRIFTPIN_ASKED` is trusted to have asked. Anything already running as the person can do what
-  the person can.
-- **One run per call from a hub.** `mcp --all` starts an app's program for each list and each
-  call. That keeps every app stateless and current; it is not built for hundreds of calls a second.
-- **Standard input and output only.** No HTTP transport, no resources, no prompts, no sampling.
+- **It isn't a sandbox.** The switches and questions cover what an assistant does through your
+  app's tools. They don't contain a tool's own code, and anything already running as the person
+  can do what the person can. A program that sets `DRIFTPIN_ASKED` is trusted to have asked.
+- **Driftpin goes by what you declare.** If you mark a tool that deletes things as one that only
+  reads, it won't ask.
+- **`mcp --all` isn't built for heavy traffic.** It starts an app's program for each list and each
+  call, so it won't suit hundreds of calls a second.
+- **It works over standard input and output only.** It doesn't support HTTP, resources, prompts or
+  sampling.
 
 ## License
 
