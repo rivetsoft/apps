@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0
+
+- **Your comments stay put.** Rivet Terminal keeps the comments and blank lines you write in its settings file when it saves. Saving used to throw them out.
+- **Tools for AI assistants.** An AI app can list the terminals you have open, read what one shows, and run a command in a new tab where you can watch it. Reading a terminal asks you first unless you turn that off, since it can show passwords and keys. Running a command always asks you first. The new AI Tools page in Preferences has a switch for each tool. The command is `rivet-terminal mcp`.
+- **One line for the AI tools in Rivetsoft's apps.** `rivet-terminal mcp --all` gives an AI app the tools of each Rivetsoft app on this computer that has them. An AppImage has to have been started once to be found. Each app still follows its own AI Tools switches and asks before a change unless you turn that off. Anything that deletes or ends something always asks.
+- **Copy MCP setup.** The AI Tools page in Preferences copies the lines your AI app's settings need, with the command that works for this copy of the app. Choose this app alone, or Rivetsoft's apps that have AI tools.
+- **No false crash window.** Rivet Terminal no longer says it closed unexpectedly when its `--help` or `--version` output isn't read, as in `rivet-terminal --help | true`.
+
 ## 0.7.0
 
 - Typing Chinese, Japanese and Korean through an input method (fcitx5, IBus): what is being composed shows at the cursor, underlined, and the list of candidates opens beside it.
