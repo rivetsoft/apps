@@ -9,27 +9,27 @@ use rivet_i18n::t;
 
 mod app;
 // Shared with the other Rivet apps (crates/).
-use rivet_xdg::{launch, mime, places};
-use rivet_look::{builtin_icons, fonts, highlight, icons, nerd, palette};
 use rivet_kit::headless;
+use rivet_look::{builtin_icons, fonts, highlight, icons, nerd, palette};
 use rivet_media::{preview, thumbs};
+use rivet_xdg::{launch, mime, places};
 mod actions;
 mod archive;
+mod bench;
 mod cli;
 mod crash;
-mod bench;
-mod filters;
-mod keys;
-mod fsops;
 mod desktop;
+mod filters;
+mod fsops;
+mod keys;
 mod mcp;
 mod media;
+mod model;
 mod moved;
+mod network;
 mod picker;
 mod portal;
 mod portal_setup;
-mod network;
-mod model;
 mod rename;
 mod settings;
 mod undo;
@@ -335,12 +335,7 @@ fn main() -> eframe::Result {
 
     // Flatpak sets this to the app id so the desktop matches the window.
     let app_id = std::env::var("FLATPAK_ID").unwrap_or_else(|_| "rivet-files".into());
-    let mut viewport = egui::ViewportBuilder::default()
-        .with_title(pick_title.unwrap_or_else(|| "Rivet".into()))
-        .with_app_id(app_id)
-        .with_inner_size([settings.window_w, settings.window_h])
-        .with_min_inner_size([520.0, 340.0])
-        .with_decorations(settings.decorations);
+    let mut viewport = egui::ViewportBuilder::default().with_title(pick_title.unwrap_or_else(|| "Rivet".into())).with_app_id(app_id).with_inner_size([settings.window_w, settings.window_h]).with_min_inner_size([520.0, 340.0]).with_decorations(settings.decorations);
     let glass = rivet_look::style::current(settings.style) == rivet_look::style::Style::Glass;
     viewport = viewport.with_transparent(glass);
     if let Some(icon) = rivet_look::app_icon::start(&desktop::ICON) {

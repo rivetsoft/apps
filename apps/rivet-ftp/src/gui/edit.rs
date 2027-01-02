@@ -150,23 +150,7 @@ impl FtpApp {
         let local = folder.join(&e.name);
         let Some(t) = self.transfer.as_mut() else { return };
         let get_id = t.send(Request::Get(remote.clone(), local.clone(), false, false));
-        self.edits.push(EditSession {
-            conn: conn.name.clone(),
-            remote,
-            local,
-            folder,
-            app,
-            state: EditState::Opening,
-            seen: None,
-            changed_at: None,
-            dirty: false,
-            server: Some((e.modified.clone(), e.size)),
-            get_id: Some(get_id),
-            put_id: None,
-            stat_id: None,
-            refresh_id: None,
-            saved_at: None,
-        });
+        self.edits.push(EditSession { conn: conn.name.clone(), remote, local, folder, app, state: EditState::Opening, seen: None, changed_at: None, dirty: false, server: Some((e.modified.clone(), e.size)), get_id: Some(get_id), put_id: None, stat_id: None, refresh_id: None, saved_at: None });
         self.say(t!("said-opening", name = e.name.as_str()), false);
     }
 

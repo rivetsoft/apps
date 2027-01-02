@@ -164,11 +164,7 @@ impl FtpApp {
         let accent = self.look.accent(&self.s.look.choice());
         let v = ctx.global_style().visuals.clone();
         let code_bg = palette::mix(v.panel_fill, v.extreme_bg_color, 0.55);
-        let look = Look {
-            accent,
-            code_colors: highlight::colors(v.text_color(), code_bg, accent, builtin_icons::derive_secondary(accent), builtin_icons::derive_tertiary(accent)),
-            code_bg,
-        };
+        let look = Look { accent, code_colors: highlight::colors(v.text_color(), code_bg, accent, builtin_icons::derive_secondary(accent), builtin_icons::derive_tertiary(accent)), code_bg };
         // The open button: the file's app here; the editor for server files (saves go back).
         let app = match side {
             Side::Local => {

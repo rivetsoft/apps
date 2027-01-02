@@ -185,15 +185,7 @@ fn jpeg(path: &Path, img: &RgbImage, camera: (&str, &str, &str), shot: (u32, u32
     let (exposure, f10, iso, focal) = shot;
     let block = tiff(
         vec![(0x010F, V::Ascii(camera.0.into())), (0x0110, V::Ascii(camera.1.into())), (0x0112, V::Short(1)), (0x0131, V::Ascii("Rivet Long Shot sample".into()))],
-        vec![
-            (0x829A, V::Rational(vec![(1, exposure)])),
-            (0x829D, V::Rational(vec![(f10, 10)])),
-            (0x8827, V::Short(iso as u16)),
-            (0x9003, V::Ascii(taken.into())),
-            (0x9209, V::Short(16)),
-            (0x920A, V::Rational(vec![(focal, 1)])),
-            (0xA434, V::Ascii(camera.2.into())),
-        ],
+        vec![(0x829A, V::Rational(vec![(1, exposure)])), (0x829D, V::Rational(vec![(f10, 10)])), (0x8827, V::Short(iso as u16)), (0x9003, V::Ascii(taken.into())), (0x9209, V::Short(16)), (0x920A, V::Rational(vec![(focal, 1)])), (0xA434, V::Ascii(camera.2.into()))],
         Vec::new(),
     );
     let mut file = bytes[..2].to_vec();
@@ -210,43 +202,28 @@ pub fn make(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     let coast = Scene {
         sky: [hex(0x3b2a6b), hex(0xd35a7a), hex(0xffb36b)],
         sun: Some((0.62, 0.6, 0.06, hex(0xffd27a))),
-        layers: vec![
-            Layer { base: 0.36, swing: 0.16, width: 2.0, color: hex(0x5a3a6e), seed: 3, snow: 0.0 },
-            Layer { base: 0.34, swing: 0.1, width: 4.0, color: hex(0x3a2348), seed: 8, snow: 0.0 },
-        ],
+        layers: vec![Layer { base: 0.36, swing: 0.16, width: 2.0, color: hex(0x5a3a6e), seed: 3, snow: 0.0 }, Layer { base: 0.34, swing: 0.1, width: 4.0, color: hex(0x3a2348), seed: 8, snow: 0.0 }],
         water: Some(0.66),
         sand: false,
     };
     let lake = Scene {
         sky: [hex(0x2f6fb5), hex(0x8ec3ea), hex(0xe4f1fa)],
         sun: None,
-        layers: vec![
-            Layer { base: 0.42, swing: 0.4, width: 2.5, color: hex(0x7d8fae), seed: 21, snow: 0.62 },
-            Layer { base: 0.38, swing: 0.2, width: 4.5, color: hex(0x3f6150), seed: 22, snow: 0.0 },
-            Layer { base: 0.36, swing: 0.06, width: 9.0, color: hex(0x24432f), seed: 23, snow: 0.0 },
-        ],
+        layers: vec![Layer { base: 0.42, swing: 0.4, width: 2.5, color: hex(0x7d8fae), seed: 21, snow: 0.62 }, Layer { base: 0.38, swing: 0.2, width: 4.5, color: hex(0x3f6150), seed: 22, snow: 0.0 }, Layer { base: 0.36, swing: 0.06, width: 9.0, color: hex(0x24432f), seed: 23, snow: 0.0 }],
         water: Some(0.64),
         sand: false,
     };
     let dunes = Scene {
         sky: [hex(0x4a8fcf), hex(0xa7d3ef), hex(0xf4e3c4)],
         sun: Some((0.2, 0.18, 0.045, hex(0xfff4d6))),
-        layers: vec![
-            Layer { base: 0.42, swing: 0.2, width: 1.6, color: hex(0xd99a5b), seed: 31, snow: 0.0 },
-            Layer { base: 0.28, swing: 0.22, width: 2.2, color: hex(0xe9b071), seed: 32, snow: 0.0 },
-            Layer { base: 0.1, swing: 0.18, width: 2.8, color: hex(0xf0c185), seed: 33, snow: 0.0 },
-        ],
+        layers: vec![Layer { base: 0.42, swing: 0.2, width: 1.6, color: hex(0xd99a5b), seed: 31, snow: 0.0 }, Layer { base: 0.28, swing: 0.22, width: 2.2, color: hex(0xe9b071), seed: 32, snow: 0.0 }, Layer { base: 0.1, swing: 0.18, width: 2.8, color: hex(0xf0c185), seed: 33, snow: 0.0 }],
         water: None,
         sand: true,
     };
     let meadow = Scene {
         sky: [hex(0x4f8fd8), hex(0x9fcbf0), hex(0xe9f4f0)],
         sun: Some((0.8, 0.16, 0.04, hex(0xfffbe8))),
-        layers: vec![
-            Layer { base: 0.4, swing: 0.12, width: 2.0, color: hex(0x6f9f62), seed: 51, snow: 0.0 },
-            Layer { base: 0.3, swing: 0.1, width: 3.0, color: hex(0x4f8a3f), seed: 52, snow: 0.0 },
-            Layer { base: 0.12, swing: 0.08, width: 5.0, color: hex(0x3c7a2e), seed: 53, snow: 0.0 },
-        ],
+        layers: vec![Layer { base: 0.4, swing: 0.12, width: 2.0, color: hex(0x6f9f62), seed: 51, snow: 0.0 }, Layer { base: 0.3, swing: 0.1, width: 3.0, color: hex(0x4f8a3f), seed: 52, snow: 0.0 }, Layer { base: 0.12, swing: 0.08, width: 5.0, color: hex(0x3c7a2e), seed: 53, snow: 0.0 }],
         water: None,
         sand: false,
     };

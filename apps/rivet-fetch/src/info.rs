@@ -193,9 +193,7 @@ fn title() -> String {
 
 fn os() -> Option<String> {
     let text = read("/etc/os-release").or_else(|| read("/usr/lib/os-release"))?;
-    let get = |k: &str| {
-        text.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=').map(|v| v.trim_matches(['"', '\'']).to_string())).filter(|v| !v.is_empty())
-    };
+    let get = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=').map(|v| v.trim_matches(['"', '\'']).to_string())).filter(|v| !v.is_empty());
     let name = get("PRETTY_NAME").or_else(|| get("NAME"))?;
     let arch = uname().map(|u| field(&u.machine)).unwrap_or_default();
     Some(format!("{name} {arch}").trim().to_string())
@@ -290,12 +288,7 @@ fn packages() -> Option<String> {
     let brew = Path::new("/home/linuxbrew/.linuxbrew");
     add(count_dirs(brew.join("Cellar"), &[]) + count_dirs(brew.join("Caskroom"), &[]), "brew");
     add(nix_profile(&home), "nix");
-    let appimages = ["Applications", "AppImages", ".local/bin"]
-        .iter()
-        .filter_map(|d| std::fs::read_dir(home.join(d)).ok())
-        .flat_map(|rd| rd.flatten())
-        .filter(|e| e.file_name().to_string_lossy().to_lowercase().ends_with(".appimage"))
-        .count();
+    let appimages = ["Applications", "AppImages", ".local/bin"].iter().filter_map(|d| std::fs::read_dir(home.join(d)).ok()).flat_map(|rd| rd.flatten()).filter(|e| e.file_name().to_string_lossy().to_lowercase().ends_with(".appimage")).count();
     add(appimages, "appimage");
     if found.is_empty() {
         return None;
@@ -328,12 +321,7 @@ fn rpm() -> usize {
     {
         return n;
     }
-    let stamp = std::fs::metadata(if db.exists() { db } else { Path::new("/var/lib/rpm/Packages") })
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+    let stamp = std::fs::metadata(if db.exists() { db } else { Path::new("/var/lib/rpm/Packages") }).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
     let cache = rivet_xdg::places::cache_home().join("rivet-fetch/rpm");
     if let Some((s, n)) = read(&cache).and_then(|c| c.split_once(' ').map(|(a, b)| (a.to_string(), b.to_string())))
         && s == stamp.to_string()
@@ -378,14 +366,10 @@ fn is_shell(name: &str) -> bool {
 
 fn shell() -> Option<String> {
     // The shell this was run from, as fastfetch does; the login shell when run some other way.
-    let (name, exe) = ancestors()
-        .into_iter()
-        .find(|(_, n, _)| is_shell(n))
-        .map(|(_, n, e)| (n.trim_start_matches('-').to_string(), e))
-        .or_else(|| {
-            let s = PathBuf::from(std::env::var("SHELL").ok()?);
-            Some((s.file_name()?.to_string_lossy().to_string(), s))
-        })?;
+    let (name, exe) = ancestors().into_iter().find(|(_, n, _)| is_shell(n)).map(|(_, n, e)| (n.trim_start_matches('-').to_string(), e)).or_else(|| {
+        let s = PathBuf::from(std::env::var("SHELL").ok()?);
+        Some((s.file_name()?.to_string_lossy().to_string(), s))
+    })?;
     let version = match name.as_str() {
         "bash" | "zsh" | "fish" | "ksh" | "nu" | "elvish" | "xonsh" | "tcsh" => {
             let program = if exe.as_os_str().is_empty() { PathBuf::from(&name) } else { exe };
@@ -402,10 +386,7 @@ fn shell() -> Option<String> {
 /// The first version number in a program's `--version` text.
 pub fn version_in(text: &str) -> Option<String> {
     let line = text.lines().next()?;
-    line.split(|c: char| c.is_whitespace() || c == ',')
-        .map(|w| w.trim_start_matches('v'))
-        .find(|w| w.starts_with(|c: char| c.is_ascii_digit()) && w.contains('.'))
-        .map(|w| w.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect::<String>().trim_end_matches('.').to_string())
+    line.split(|c: char| c.is_whitespace() || c == ',').map(|w| w.trim_start_matches('v')).find(|w| w.starts_with(|c: char| c.is_ascii_digit()) && w.contains('.')).map(|w| w.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect::<String>().trim_end_matches('.').to_string())
 }
 
 fn display() -> Vec<Fact> {
@@ -428,11 +409,7 @@ fn display() -> Vec<Fact> {
 }
 
 fn wm() -> Option<String> {
-    let name = ["XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION"]
-        .iter()
-        .find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
-        .map(|v| v.split(':').next().unwrap_or(&v).to_string())
-        .or_else(compositor_process)?;
+    let name = ["XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty())).map(|v| v.split(':').next().unwrap_or(&v).to_string()).or_else(compositor_process)?;
     let session = if std::env::var_os("WAYLAND_DISPLAY").is_some() {
         "Wayland"
     } else if std::env::var_os("DISPLAY").is_some() {
@@ -547,13 +524,7 @@ fn cpu() -> Option<String> {
         0 => std::thread::available_parallelism().map_or(0, |n| n.get()),
         n => n,
     };
-    let max_khz = std::fs::read_dir("/sys/devices/system/cpu")
-        .ok()
-        .into_iter()
-        .flat_map(|rd| rd.flatten())
-        .filter_map(|e| read(e.path().join("cpufreq/cpuinfo_max_freq"))?.parse::<u64>().ok())
-        .chain(cpuid_max_mhz().map(|m| m * 1000))
-        .max();
+    let max_khz = std::fs::read_dir("/sys/devices/system/cpu").ok().into_iter().flat_map(|rd| rd.flatten()).filter_map(|e| read(e.path().join("cpufreq/cpuinfo_max_freq"))?.parse::<u64>().ok()).chain(cpuid_max_mhz().map(|m| m * 1000)).max();
     let mut s = model;
     if threads > 0 {
         s.push_str(&format!(" ({threads})"));
@@ -584,12 +555,7 @@ const PCI_IDS: [&str; 4] = ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.id
 
 fn gpu() -> Vec<String> {
     let Ok(rd) = std::fs::read_dir("/sys/class/drm") else { return run("pciconf", &["-lv"]).map(|t| pciconf_gpus(&t)).unwrap_or_default() };
-    let mut cards: Vec<PathBuf> = rd
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("card") && !n.contains('-')))
-        .filter_map(|p| p.join("device").canonicalize().ok())
-        .collect();
+    let mut cards: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("card") && !n.contains('-'))).filter_map(|p| p.join("device").canonicalize().ok()).collect();
     cards.sort();
     cards.dedup();
     let ids = PCI_IDS.iter().find_map(read);
@@ -682,10 +648,14 @@ pub fn gpu_name(ids: &str, vendor: &str, device: &str) -> String {
 
 fn disk() -> Vec<Fact> {
     let Some((total, free)) = rivet_xdg::places::disk_space(Path::new("/")) else { return Vec::new() };
-    let fs = read("/proc/self/mounts").and_then(|m| m.lines().find_map(|l| {
-        let p: Vec<&str> = l.split_whitespace().collect();
-        (p.get(1) == Some(&"/")).then(|| p.get(2).map(|s| s.to_string())).flatten()
-    })).or_else(root_fs_type);
+    let fs = read("/proc/self/mounts")
+        .and_then(|m| {
+            m.lines().find_map(|l| {
+                let p: Vec<&str> = l.split_whitespace().collect();
+                (p.get(1) == Some(&"/")).then(|| p.get(2).map(|s| s.to_string())).flatten()
+            })
+        })
+        .or_else(root_fs_type);
     let mut f = used(&t!("key-disk", path = "/"), total.saturating_sub(free), total);
     f.after = fs.map(|fs| format!(" - {fs}"));
     vec![f]
@@ -746,16 +716,7 @@ fn acpi_battery() -> Vec<Fact> {
 }
 
 /// The Rivet apps on this computer, by the names people know them by.
-const RIVET_APPS: [(&str, &str); 8] = [
-    ("rivet-files", "Files"),
-    ("rivet-shell", "Shell"),
-    ("rivet-edit", "Edit"),
-    ("rivet-terminal", "Terminal"),
-    ("rivet-notes", "Notes"),
-    ("rivet-ftp", "FTP"),
-    ("rivet-snip", "Snip"),
-    ("rivet-welcome", "Welcome"),
-];
+const RIVET_APPS: [(&str, &str); 8] = [("rivet-files", "Files"), ("rivet-shell", "Shell"), ("rivet-edit", "Edit"), ("rivet-terminal", "Terminal"), ("rivet-notes", "Notes"), ("rivet-ftp", "FTP"), ("rivet-snip", "Snip"), ("rivet-welcome", "Welcome")];
 
 fn rivet() -> Option<String> {
     let path: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();

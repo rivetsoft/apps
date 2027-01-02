@@ -1,28 +1,25 @@
 //! Pop-up dialogs: rename, new item, delete confirmations, open with, properties, preferences.
 
+use eframe::egui::{self, Color32, Id, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use rivet_look::prefs;
-use eframe::egui::{self, Color32, Id, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use std::path::Path;
 
-use super::{Action, Dialog, PrefsTab, PropsState, RivetApp, ACCENTS};
-use crate::fsops::{self, OpKind};
+use super::{ACCENTS, Action, Dialog, PrefsTab, PropsState, RivetApp};
 use crate::desktop;
-use crate::keys;
+use crate::fsops::{self, OpKind};
 use crate::icons;
-use crate::palette;
+use crate::keys;
 use crate::launch;
+use crate::palette;
 use crate::places;
 use crate::settings::{ThemeChoice, ToolItem, ViewMode};
 
 fn select_stem(ctx: &egui::Context, id: Id, text: &str, is_dir: bool) {
     let (stem, _) = fsops::split_name(text, is_dir);
     if let Some(mut st) = egui::TextEdit::load_state(ctx, id) {
-        st.cursor.set_char_range(Some(egui::text::CCursorRange::two(
-            egui::text::CCursor::new(0),
-            egui::text::CCursor::new(stem.chars().count()),
-        )));
+        st.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(stem.chars().count()))));
         st.store(ctx, id);
     }
 }
@@ -41,7 +38,6 @@ fn check_label(ui: &mut egui::Ui, text: &str) {
     ui.painter().line_segment([c + Vec2::new(-1.5, 3.5), c + Vec2::new(5.5, -4.0)], Stroke::new(2.0, col));
     ui.add(egui::Label::new(text).truncate());
 }
-
 
 impl RivetApp {
     /// Compress…: a name, a format (with a one-line hint each), and where it goes.
@@ -166,12 +162,7 @@ impl RivetApp {
                     ui.add_space(12.0);
                     let v = ui.visuals().clone();
                     let field_bg = crate::palette::mix(v.window_fill, v.text_color(), 0.06);
-                    let resp = egui::Frame::NONE
-                        .fill(field_bg)
-                        .corner_radius(super::r_md())
-                        .inner_margin(egui::Margin::symmetric(10, 7))
-                        .show(ui, |ui| ui.add(egui::TextEdit::singleline(text).frame(egui::Frame::NONE).desired_width(f32::INFINITY)))
-                        .inner;
+                    let resp = egui::Frame::NONE.fill(field_bg).corner_radius(super::r_md()).inner_margin(egui::Margin::symmetric(10, 7)).show(ui, |ui| ui.add(egui::TextEdit::singleline(text).frame(egui::Frame::NONE).desired_width(f32::INFINITY))).inner;
                     if *focus {
                         resp.request_focus();
                         select_stem(ctx, resp.id, text, path.is_dir());
@@ -260,11 +251,7 @@ impl RivetApp {
                     let (fill, shadow, mut stroke) = if terminal {
                         (v.extreme_bg_color, egui::Shadow::NONE, super::tui_line(&v))
                     } else {
-                        (
-                            crate::palette::mix(v.window_fill, v.text_color(), 0.06),
-                            egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 70 } else { 30 }) },
-                            Stroke::new(1.5, Color32::TRANSPARENT),
-                        )
+                        (crate::palette::mix(v.window_fill, v.text_color(), 0.06), egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: Color32::from_black_alpha(if v.dark_mode { 70 } else { 30 }) }, Stroke::new(1.5, Color32::TRANSPARENT))
                     };
                     if bad {
                         stroke = Stroke::new(1.5, danger);
@@ -277,17 +264,7 @@ impl RivetApp {
                         .stroke(stroke)
                         .corner_radius(super::r_md())
                         .inner_margin(egui::Margin::symmetric(12, 6))
-                        .show(ui, |ui| {
-                            ui.add(
-                                egui::TextEdit::singleline(text)
-                                    .id(field_id)
-                                    .frame(egui::Frame::NONE)
-                                    .font(crate::fonts::ui_font(15.0))
-                                    .min_size(Vec2::new(0.0, 24.0))
-                                    .desired_width(f32::INFINITY)
-                                    .hint_text(if *folder { t!("new-folder-hint") } else { t!("new-file-hint") }),
-                            )
-                        })
+                        .show(ui, |ui| ui.add(egui::TextEdit::singleline(text).id(field_id).frame(egui::Frame::NONE).font(crate::fonts::ui_font(15.0)).min_size(Vec2::new(0.0, 24.0)).desired_width(f32::INFINITY).hint_text(if *folder { t!("new-folder-hint") } else { t!("new-file-hint") })))
                         .inner;
                     if *focus {
                         resp.request_focus();
@@ -587,43 +564,29 @@ impl RivetApp {
         };
         let desc = self.mime.describe(&mime);
         let default_id = launch::default_app(&self.apps, &mime).map(|a| a.id.clone());
-        let mut recommended: Vec<usize> = launch::apps_for(&self.apps, &mime)
-            .into_iter()
-            .filter_map(|a| self.apps.iter().position(|x| x.id == a.id))
-            .collect();
+        let mut recommended: Vec<usize> = launch::apps_for(&self.apps, &mime).into_iter().filter_map(|a| self.apps.iter().position(|x| x.id == a.id)).collect();
         // The current default app is always offered, even when it doesn't list this type.
         if let Some(d) = default_id.as_ref().and_then(|id| self.apps.iter().position(|x| &x.id == id))
-            && !recommended.contains(&d) {
-                recommended.insert(0, d);
-            }
+            && !recommended.contains(&d)
+        {
+            recommended.insert(0, d);
+        }
         let matches = |i: &usize| filter.is_empty() || self.apps[*i].name.to_lowercase().contains(&filter);
         let mut rec: Vec<usize> = recommended.iter().copied().filter(matches).collect();
         // The current default goes first.
         rec.sort_by_key(|i| Some(&self.apps[*i].id) != default_id.as_ref());
-        let others: Vec<usize> = if show_all || rec.is_empty() && !filter.is_empty() {
-            (0..self.apps.len()).filter(|i| !recommended.contains(i)).filter(matches).take(300).collect()
-        } else {
-            Vec::new()
-        };
+        let others: Vec<usize> = if show_all || rec.is_empty() && !filter.is_empty() { (0..self.apps.len()).filter(|i| !recommended.contains(i)).filter(matches).take(300).collect() } else { Vec::new() };
         let ppp = ctx.pixels_per_point();
         let px = (28.0 * ppp) as u32;
         let mut icons: std::collections::HashMap<usize, Option<egui::TextureHandle>> = Default::default();
         for i in rec.iter().chain(others.iter()) {
             let icon = self.apps[*i].icon.clone();
-            let t = if icon.starts_with('/') {
-                self.icons.texture_from_path(ctx, Path::new(&icon), px)
-            } else {
-                self.icons.app_texture(ctx, &[icon.as_str(), "application-x-executable"], px)
-            };
+            let t = if icon.starts_with('/') { self.icons.texture_from_path(ctx, Path::new(&icon), px) } else { self.icons.app_texture(ctx, &[icon.as_str(), "application-x-executable"], px) };
             icons.insert(*i, t);
         }
         let file_icon = paths.first().and_then(|p| crate::model::Entry::from_path(p.clone(), &self.mime)).and_then(|e| self.entry_texture(ctx, &e, 48.0));
         let search_icon = self.icon(ctx, &["edit-find-symbolic", "system-search-symbolic"], 16.0);
-        let names: Vec<(usize, String, bool)> = rec
-            .iter()
-            .chain(others.iter())
-            .map(|i| (*i, self.apps[*i].name.clone(), Some(&self.apps[*i].id) == default_id.as_ref()))
-            .collect();
+        let names: Vec<(usize, String, bool)> = rec.iter().chain(others.iter()).map(|i| (*i, self.apps[*i].name.clone(), Some(&self.apps[*i].id) == default_id.as_ref())).collect();
         let n_rec = rec.len();
 
         let Dialog::OpenWith { show_all, filter, chosen, remember, focus, .. } = &mut self.dialog else { return true };
@@ -730,18 +693,17 @@ impl RivetApp {
         if ctx.input(|i| i.key_pressed(Key::Enter)) && chosen.is_some() && !cancel {
             launch_now = true;
         }
-        if launch_now
-            && let Some(i) = *chosen {
-                if *remember {
-                    let id = self.apps[i].id.clone();
-                    match launch::set_default_app(&id, &mime) {
-                        Ok(()) => self.flash(&t!("flash-default-app", app = self.apps[i].name.as_str(), kind = desc.as_str())),
-                        Err(e) => self.flash(&e),
-                    }
+        if launch_now && let Some(i) = *chosen {
+            if *remember {
+                let id = self.apps[i].id.clone();
+                match launch::set_default_app(&id, &mime) {
+                    Ok(()) => self.flash(&t!("flash-default-app", app = self.apps[i].name.as_str(), kind = desc.as_str())),
+                    Err(e) => self.flash(&e),
                 }
-                self.pending.push(Action::Launch(i, paths));
-                return true;
             }
+            self.pending.push(Action::Launch(i, paths));
+            return true;
+        }
         cancel || r.should_close()
     }
 
@@ -802,9 +764,7 @@ impl RivetApp {
                         .fill(field_bg)
                         .corner_radius(super::r_md())
                         .inner_margin(egui::Margin::symmetric(10, 6))
-                        .show(ui, |ui| {
-                            ui.add(egui::TextEdit::singleline(&mut st.name).id(name_id).frame(egui::Frame::NONE).font(crate::fonts::ui_font(15.0)).desired_width(f32::INFINITY))
-                        })
+                        .show(ui, |ui| ui.add(egui::TextEdit::singleline(&mut st.name).id(name_id).frame(egui::Frame::NONE).font(crate::fonts::ui_font(15.0)).desired_width(f32::INFINITY)))
                         .inner;
                     if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                         rename = Some(st.name.clone());
@@ -881,7 +841,11 @@ impl RivetApp {
                             if e.is_dir {
                                 let val = match st.size {
                                     Some((bytes, count, complete)) => {
-                                        if complete { t!("props-contents", count = count, size = rivet_i18n::fmt::size(bytes)) } else { t!("props-contents-more", count = count, size = rivet_i18n::fmt::size(bytes)) }
+                                        if complete {
+                                            t!("props-contents", count = count, size = rivet_i18n::fmt::size(bytes))
+                                        } else {
+                                            t!("props-contents-more", count = count, size = rivet_i18n::fmt::size(bytes))
+                                        }
                                     }
                                     None => t!("props-counting").into(),
                                 };
@@ -928,11 +892,7 @@ impl RivetApp {
                                     let mask = bit << shift;
                                     let mut on = mode & mask != 0;
                                     if ui.checkbox(&mut on, "").changed() {
-                                        if on {
-                                            mode |= mask
-                                        } else {
-                                            mode &= !mask
-                                        }
+                                        if on { mode |= mask } else { mode &= !mask }
                                     }
                                 }
                                 ui.end_row();
@@ -943,10 +903,7 @@ impl RivetApp {
                             apply_mode = Some(mode);
                         }
                         ui.add_space(4.0);
-                        let rwx: String = [6, 3, 0]
-                            .iter()
-                            .flat_map(|s| [(4, 'r'), (2, 'w'), (1, 'x')].map(|(b, c)| if st.mode >> s & b != 0 { c } else { '-' }))
-                            .collect();
+                        let rwx: String = [6, 3, 0].iter().flat_map(|s| [(4, 'r'), (2, 'w'), (1, 'x')].map(|(b, c)| if st.mode >> s & b != 0 { c } else { '-' })).collect();
                         ui.label(egui::RichText::new(format!("{rwx}  ·  {:04o}", st.mode & 0o7777)).small().monospace().color(weak));
                     });
                 }
@@ -1005,15 +962,7 @@ impl RivetApp {
         let busy = self.prefs_busy_last || ctx.egui_wants_keyboard_input() || egui::Popup::is_any_open(ctx);
         if self.prefs_focus && matches!(self.dialog, Dialog::None) && !busy {
             let none = egui::Modifiers::NONE;
-            let (up, down, home, end, esc) = ctx.input_mut(|i| {
-                (
-                    i.consume_key(none, Key::ArrowUp),
-                    i.consume_key(none, Key::ArrowDown),
-                    i.consume_key(none, Key::Home),
-                    i.consume_key(none, Key::End),
-                    i.consume_key(none, Key::Escape),
-                )
-            });
+            let (up, down, home, end, esc) = ctx.input_mut(|i| (i.consume_key(none, Key::ArrowUp), i.consume_key(none, Key::ArrowDown), i.consume_key(none, Key::Home), i.consume_key(none, Key::End), i.consume_key(none, Key::Escape)));
             let all = PrefsTab::ALL;
             let at = all.iter().position(|t| *t == self.prefs_tab).unwrap_or(0);
             if up && at > 0 {
@@ -1073,223 +1022,235 @@ impl RivetApp {
                         changed |= rivet_look::style::choice(ui, &mut self.s.style);
                     });
                     prefs::card(ui, t!("prefs-desktop-colors"), |ui| {
-                changed |= ui.checkbox(&mut self.s.follow_desktop_colors, egui::RichText::new(t!("prefs-follow-desktop-colors")).strong()).changed();
-                ui.add_space(6.0);
-                match (&self.palette, palette::follows(self.palette.as_ref(), self.s.follow_desktop_colors)) {
-                    (Some(p), true) => {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
-                            for c in [p.accent, p.window_bg, p.view_bg, p.window_fg].into_iter().flatten() {
-                                let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
-                                ui.painter().rect_filled(r, super::r_xs(), c);
-                                ui.painter().rect_stroke(r, super::r_xs(), Stroke::new(1.0, weak), egui::StrokeKind::Inside);
+                        changed |= ui.checkbox(&mut self.s.follow_desktop_colors, egui::RichText::new(t!("prefs-follow-desktop-colors")).strong()).changed();
+                        ui.add_space(6.0);
+                        match (&self.palette, palette::follows(self.palette.as_ref(), self.s.follow_desktop_colors)) {
+                            (Some(p), true) => {
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 6.0;
+                                    for c in [p.accent, p.window_bg, p.view_bg, p.window_fg].into_iter().flatten() {
+                                        let (r, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
+                                        ui.painter().rect_filled(r, super::r_xs(), c);
+                                        ui.painter().rect_stroke(r, super::r_xs(), Stroke::new(1.0, weak), egui::StrokeKind::Inside);
+                                    }
+                                    ui.add_space(4.0);
+                                    ui.label(egui::RichText::new(p.source_label()).small().color(weak)).on_hover_text(p.source.display().to_string());
+                                });
                             }
-                            ui.add_space(4.0);
-                            ui.label(egui::RichText::new(p.source_label()).small().color(weak)).on_hover_text(p.source.display().to_string());
-                        });
-                    }
-                    (None, true) => hint(ui, t!("prefs-no-color-file")),
-                    _ => {}
-                }
-                ui.horizontal(|ui| {
-                    if ui.button(t!("prefs-add-matugen")).on_hover_text(t!("prefs-add-matugen-tip")).clicked() {
-                        match palette::install_matugen_template() {
-                            Ok(msg) => matugen_msg = Some(msg),
-                            Err(e) => matugen_msg = Some(t!("prefs-matugen-failed", error = e.to_string())),
+                            (None, true) => hint(ui, t!("prefs-no-color-file")),
+                            _ => {}
                         }
-                    }
-                    if ui.button(t!("prefs-copy-template")).on_hover_text(t!("prefs-copy-template-tip")).clicked() {
-                        ui.ctx().copy_text(palette::MATUGEN_TEMPLATE.to_string());
-                        matugen_msg = Some(t!("prefs-template-copied").into());
-                    }
-                });
+                        ui.horizontal(|ui| {
+                            if ui.button(t!("prefs-add-matugen")).on_hover_text(t!("prefs-add-matugen-tip")).clicked() {
+                                match palette::install_matugen_template() {
+                                    Ok(msg) => matugen_msg = Some(msg),
+                                    Err(e) => matugen_msg = Some(t!("prefs-matugen-failed", error = e.to_string())),
+                                }
+                            }
+                            if ui.button(t!("prefs-copy-template")).on_hover_text(t!("prefs-copy-template-tip")).clicked() {
+                                ui.ctx().copy_text(palette::MATUGEN_TEMPLATE.to_string());
+                                matugen_msg = Some(t!("prefs-template-copied").into());
+                            }
+                        });
                     });
                     let manual = palette::shown(self.palette.as_ref(), self.s.follow_desktop_colors).is_none();
                     prefs::card(ui, t!("prefs-colors"), |ui| {
                         egui::Grid::new("prefs-look").num_columns(2).spacing([24.0, 18.0]).min_col_width(120.0).show(ui, |ui| {
-                    ui.label(t!("prefs-light-or-dark"));
-                    ui.add_enabled_ui(manual, |ui| {
-                        changed |= rivet_look::widgets::segmented(ui, &mut self.s.theme, &[(ThemeChoice::System, t!("prefs-follow-system")), (ThemeChoice::Light, t!("prefs-light")), (ThemeChoice::Dark, t!("prefs-dark"))]).changed();
-                    });
-                    ui.end_row();
-                    // Terminal mode: the same layout, dressed like a terminal program.
-                    ui.label(t!("prefs-mode"));
-                    ui.vertical(|ui| {
-                        changed |= rivet_look::widgets::segmented(ui, &mut self.s.terminal, &[(false, t!("prefs-mode-standard")), (true, t!("prefs-mode-terminal"))]).changed();
-                        // Only when something's missing: without a Nerd Font the icons stay as they are.
-                        if self.s.terminal && self.nerd_font.is_none() {
-                            hint(ui, t!("prefs-nerd-font-hint"));
-                        }
-                    });
-                    ui.end_row();
-                    ui.label(t!("prefs-accent"));
-                    ui.add_enabled_ui(manual, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 8.0;
-                            for (c, name) in ACCENTS {
-                                let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
-                                let resp = resp.role(Role::RadioButton, rivet_look::theme::accent_words(name)).toggled(self.s.accent == c);
-                                let col = Color32::from_rgb(c[0], c[1], c[2]);
-                                let col = if manual { col } else { col.gamma_multiply(0.4) };
-                                ui.painter().circle_filled(r.center(), 9.0, col);
-                                if self.s.accent == c {
-                                    ui.painter().circle_stroke(r.center(), 11.0, Stroke::new(2.0, ui.visuals().strong_text_color()));
+                            ui.label(t!("prefs-light-or-dark"));
+                            ui.add_enabled_ui(manual, |ui| {
+                                changed |= rivet_look::widgets::segmented(ui, &mut self.s.theme, &[(ThemeChoice::System, t!("prefs-follow-system")), (ThemeChoice::Light, t!("prefs-light")), (ThemeChoice::Dark, t!("prefs-dark"))]).changed();
+                            });
+                            ui.end_row();
+                            // Terminal mode: the same layout, dressed like a terminal program.
+                            ui.label(t!("prefs-mode"));
+                            ui.vertical(|ui| {
+                                changed |= rivet_look::widgets::segmented(ui, &mut self.s.terminal, &[(false, t!("prefs-mode-standard")), (true, t!("prefs-mode-terminal"))]).changed();
+                                // Only when something's missing: without a Nerd Font the icons stay as they are.
+                                if self.s.terminal && self.nerd_font.is_none() {
+                                    hint(ui, t!("prefs-nerd-font-hint"));
                                 }
-                                if resp.on_hover_text(name).clicked() && manual {
-                                    self.s.accent = c;
-                                    changed = true;
-                                }
-                            }
-                        });
-                    });
-                    ui.end_row();
+                            });
+                            ui.end_row();
+                            ui.label(t!("prefs-accent"));
+                            ui.add_enabled_ui(manual, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 8.0;
+                                    for (c, name) in ACCENTS {
+                                        let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
+                                        let resp = resp.role(Role::RadioButton, rivet_look::theme::accent_words(name)).toggled(self.s.accent == c);
+                                        let col = Color32::from_rgb(c[0], c[1], c[2]);
+                                        let col = if manual { col } else { col.gamma_multiply(0.4) };
+                                        ui.painter().circle_filled(r.center(), 9.0, col);
+                                        if self.s.accent == c {
+                                            ui.painter().circle_stroke(r.center(), 11.0, Stroke::new(2.0, ui.visuals().strong_text_color()));
+                                        }
+                                        if resp.on_hover_text(name).clicked() && manual {
+                                            self.s.accent = c;
+                                            changed = true;
+                                        }
+                                    }
+                                });
+                            });
+                            ui.end_row();
                         });
                     });
                     prefs::card(ui, t!("prefs-icons"), |ui| {
-                egui::Grid::new("prefs-look-icons").num_columns(2).spacing([24.0, 16.0]).min_col_width(120.0).show(ui, |ui| {
-                    ui.label(t!("prefs-icon-theme"));
-                    let sys = t!("prefs-system-named", name = self.system_icon_theme.as_str());
-                    let builtin_label = t!("prefs-rivet-icons").to_string();
-                    let current = match &self.s.icon_theme {
-                        icons::IconSet::Rivet => builtin_label.clone(),
-                        icons::IconSet::System => sys.clone(),
-                        icons::IconSet::Theme(t) => t.clone(),
-                    };
-                    egui::ComboBox::from_id_salt("icontheme").selected_text(current).width(260.0).show_ui(ui, |ui| {
-                        if ui.selectable_label(self.s.icon_theme.is_rivet(), builtin_label).on_hover_text(t!("prefs-rivet-icons-tip")).clicked() {
-                            new_theme = Some(icons::IconSet::Rivet);
-                        }
-                        ui.separator();
-                        if ui.selectable_label(self.s.icon_theme == icons::IconSet::System, sys).clicked() {
-                            new_theme = Some(icons::IconSet::System);
-                        }
-                        for t in &self.installed_themes {
-                            if ui.selectable_label(matches!(&self.s.icon_theme, icons::IconSet::Theme(n) if n == t), t).clicked() {
-                                new_theme = Some(icons::IconSet::Theme(t.clone()));
-                            }
-                        }
-                    });
-                    ui.end_row();
-                    if self.s.icon_theme.is_rivet() {
-                        ui.label(t!("prefs-icon-color"));
-                        ui.horizontal(|ui| {
-                            use crate::settings::IconColor;
-                            let primary = super::accent_color(&self.s);
-                            let pal = palette::shown(self.palette.as_ref(), self.s.follow_desktop_colors).cloned();
-                            for choice in IconColor::ALL {
-                                let sw = match choice {
-                                    IconColor::Primary => primary,
-                                    IconColor::Secondary => pal.as_ref().and_then(|p| p.secondary).unwrap_or_else(|| crate::builtin_icons::derive_secondary(primary)),
-                                    IconColor::Tertiary => pal.as_ref().and_then(|p| p.tertiary).unwrap_or_else(|| crate::builtin_icons::derive_tertiary(primary)),
-                                };
-                                let sel = self.s.icon_color == choice;
-                                let resp = ui.add(egui::Button::new(format!("      {}", choice.label())).selected(sel));
-                                // A swatch dot inside the button, before the label.
-                                let r = resp.rect;
-                                ui.painter().circle_filled(r.left_center() + Vec2::new(13.0, 0.0), 5.5, sw);
-                                if resp.clicked() {
-                                    self.s.icon_color = choice;
-                                    changed = true;
+                        egui::Grid::new("prefs-look-icons").num_columns(2).spacing([24.0, 16.0]).min_col_width(120.0).show(ui, |ui| {
+                            ui.label(t!("prefs-icon-theme"));
+                            let sys = t!("prefs-system-named", name = self.system_icon_theme.as_str());
+                            let builtin_label = t!("prefs-rivet-icons").to_string();
+                            let current = match &self.s.icon_theme {
+                                icons::IconSet::Rivet => builtin_label.clone(),
+                                icons::IconSet::System => sys.clone(),
+                                icons::IconSet::Theme(t) => t.clone(),
+                            };
+                            egui::ComboBox::from_id_salt("icontheme").selected_text(current).width(260.0).show_ui(ui, |ui| {
+                                if ui.selectable_label(self.s.icon_theme.is_rivet(), builtin_label).on_hover_text(t!("prefs-rivet-icons-tip")).clicked() {
+                                    new_theme = Some(icons::IconSet::Rivet);
                                 }
+                                ui.separator();
+                                if ui.selectable_label(self.s.icon_theme == icons::IconSet::System, sys).clicked() {
+                                    new_theme = Some(icons::IconSet::System);
+                                }
+                                for t in &self.installed_themes {
+                                    if ui.selectable_label(matches!(&self.s.icon_theme, icons::IconSet::Theme(n) if n == t), t).clicked() {
+                                        new_theme = Some(icons::IconSet::Theme(t.clone()));
+                                    }
+                                }
+                            });
+                            ui.end_row();
+                            if self.s.icon_theme.is_rivet() {
+                                ui.label(t!("prefs-icon-color"));
+                                ui.horizontal(|ui| {
+                                    use crate::settings::IconColor;
+                                    let primary = super::accent_color(&self.s);
+                                    let pal = palette::shown(self.palette.as_ref(), self.s.follow_desktop_colors).cloned();
+                                    for choice in IconColor::ALL {
+                                        let sw = match choice {
+                                            IconColor::Primary => primary,
+                                            IconColor::Secondary => pal.as_ref().and_then(|p| p.secondary).unwrap_or_else(|| crate::builtin_icons::derive_secondary(primary)),
+                                            IconColor::Tertiary => pal.as_ref().and_then(|p| p.tertiary).unwrap_or_else(|| crate::builtin_icons::derive_tertiary(primary)),
+                                        };
+                                        let sel = self.s.icon_color == choice;
+                                        let resp = ui.add(egui::Button::new(format!("      {}", choice.label())).selected(sel));
+                                        // A swatch dot inside the button, before the label.
+                                        let r = resp.rect;
+                                        ui.painter().circle_filled(r.left_center() + Vec2::new(13.0, 0.0), 5.5, sw);
+                                        if resp.clicked() {
+                                            self.s.icon_color = choice;
+                                            changed = true;
+                                        }
+                                    }
+                                });
+                                ui.end_row();
                             }
                         });
-                        ui.end_row();
-                    }
-                });
                     });
                     prefs::card(ui, t!("prefs-typography"), |ui| {
-                egui::Grid::new("prefs-look-text").num_columns(2).spacing([24.0, 16.0]).min_col_width(120.0).show(ui, |ui| {
-                    // UI font family and size.
-                    ui.label(t!("prefs-font"));
-                    let system_name = crate::fonts::desktop_font_cached().map(|(f, _)| f).unwrap_or_else(|| "Sans".into());
-                    changed |= rivet_look::widgets::font_picker(ui, "uifont", &mut self.s.ui_font, &self.font_families, &mut self.font_filter, &t!("prefs-system-named", name = system_name));
-                    ui.end_row();
-                    // The monospace font: text previews, and everything in terminal mode.
-                    ui.label(t!("prefs-mono-font"));
-                    let mono_system = t!("prefs-system-named", name = crate::fonts::system_mono_name());
-                    changed |= rivet_look::widgets::font_picker(ui, "monofont", &mut self.s.mono_font, &self.mono_families, &mut self.mono_filter, &mono_system);
-                    ui.end_row();
-                    ui.label(t!("prefs-text-size"));
-                    ui.horizontal(|ui| {
-                        let system_size = crate::fonts::desktop_font_cached().map(|(_, pt)| crate::fonts::points_to_ui(pt)).unwrap_or(crate::fonts::BASE_SIZE);
-                        let mut size = if self.s.ui_font_size > 0.0 { self.s.ui_font_size } else { system_size };
-                        if ui.add(egui::Slider::new(&mut size, 10.0..=22.0).step_by(0.5).show_value(true)).changed() {
-                            self.s.ui_font_size = size;
-                            changed = true;
-                        }
-                        let following = self.s.ui_font_size == 0.0;
-                        if ui.add_enabled(!following, egui::Button::new(t!("prefs-use-system-size"))).clicked() {
-                            self.s.ui_font_size = 0.0;
-                            changed = true;
-                        }
-                    });
-                    ui.end_row();
-                });
+                        egui::Grid::new("prefs-look-text").num_columns(2).spacing([24.0, 16.0]).min_col_width(120.0).show(ui, |ui| {
+                            // UI font family and size.
+                            ui.label(t!("prefs-font"));
+                            let system_name = crate::fonts::desktop_font_cached().map(|(f, _)| f).unwrap_or_else(|| "Sans".into());
+                            changed |= rivet_look::widgets::font_picker(ui, "uifont", &mut self.s.ui_font, &self.font_families, &mut self.font_filter, &t!("prefs-system-named", name = system_name));
+                            ui.end_row();
+                            // The monospace font: text previews, and everything in terminal mode.
+                            ui.label(t!("prefs-mono-font"));
+                            let mono_system = t!("prefs-system-named", name = crate::fonts::system_mono_name());
+                            changed |= rivet_look::widgets::font_picker(ui, "monofont", &mut self.s.mono_font, &self.mono_families, &mut self.mono_filter, &mono_system);
+                            ui.end_row();
+                            ui.label(t!("prefs-text-size"));
+                            ui.horizontal(|ui| {
+                                let system_size = crate::fonts::desktop_font_cached().map(|(_, pt)| crate::fonts::points_to_ui(pt)).unwrap_or(crate::fonts::BASE_SIZE);
+                                let mut size = if self.s.ui_font_size > 0.0 { self.s.ui_font_size } else { system_size };
+                                if ui.add(egui::Slider::new(&mut size, 10.0..=22.0).step_by(0.5).show_value(true)).changed() {
+                                    self.s.ui_font_size = size;
+                                    changed = true;
+                                }
+                                let following = self.s.ui_font_size == 0.0;
+                                if ui.add_enabled(!following, egui::Button::new(t!("prefs-use-system-size"))).clicked() {
+                                    self.s.ui_font_size = 0.0;
+                                    changed = true;
+                                }
+                            });
+                            ui.end_row();
+                        });
                     });
                     prefs::card(ui, t!("prefs-window"), |ui| {
-                egui::Grid::new("prefs-window").num_columns(2).spacing([24.0, 16.0]).min_col_width(120.0).show(ui, |ui| {
-                    ui.label(t!("prefs-title-bar"));
-                    changed |= rivet_look::widgets::segmented(ui, &mut self.s.decorations, &[(true, t!("prefs-title-bar-system")), (false, t!("prefs-title-bar-app"))]).changed();
-                    ui.end_row();
-                    ui.label(t!("prefs-toolbar"));
-                    changed |= rivet_look::widgets::segmented(ui, &mut self.s.toolbar_bottom, &[(false, t!("prefs-top")), (true, t!("prefs-bottom"))]).changed();
-                    ui.end_row();
-                    ui.label(t!("prefs-status-bar"));
-                    ui.horizontal(|ui| {
-                        let mut pick = if !self.s.show_statusbar { 0 } else if self.s.statusbar_top { 1 } else { 2 };
-                        let before = pick;
-                        rivet_look::widgets::segmented(ui, &mut pick, &[(0, t!("prefs-off")), (1, t!("prefs-top")), (2, t!("prefs-bottom"))]);
-                        if pick != before {
-                            self.s.show_statusbar = pick != 0;
-                            if pick != 0 {
-                                self.s.statusbar_top = pick == 1;
-                            }
-                            changed = true;
-                        }
-                    });
-                    ui.end_row();
-                    ui.label(t!("prefs-sidebar"));
-                    changed |= rivet_look::widgets::segmented(ui, &mut self.s.sidebar_right, &[(false, t!("prefs-left")), (true, t!("prefs-right"))]).changed();
-                    ui.end_row();
-                    ui.label(t!("prefs-peek-panel"));
-                    ui.horizontal(|ui| {
-                        let mut pick = if !self.s.show_peek { 0 } else if self.s.peek_left { 1 } else { 2 };
-                        let before = pick;
-                        rivet_look::widgets::segmented(ui, &mut pick, &[(0, t!("prefs-off")), (1, t!("prefs-left")), (2, t!("prefs-right"))]);
-                        if pick != before {
-                            self.s.show_peek = pick != 0;
-                            if pick != 0 {
-                                self.s.peek_left = pick == 1;
-                            }
-                            changed = true;
-                        }
-                    });
-                    ui.end_row();
-                });
+                        egui::Grid::new("prefs-window").num_columns(2).spacing([24.0, 16.0]).min_col_width(120.0).show(ui, |ui| {
+                            ui.label(t!("prefs-title-bar"));
+                            changed |= rivet_look::widgets::segmented(ui, &mut self.s.decorations, &[(true, t!("prefs-title-bar-system")), (false, t!("prefs-title-bar-app"))]).changed();
+                            ui.end_row();
+                            ui.label(t!("prefs-toolbar"));
+                            changed |= rivet_look::widgets::segmented(ui, &mut self.s.toolbar_bottom, &[(false, t!("prefs-top")), (true, t!("prefs-bottom"))]).changed();
+                            ui.end_row();
+                            ui.label(t!("prefs-status-bar"));
+                            ui.horizontal(|ui| {
+                                let mut pick = if !self.s.show_statusbar {
+                                    0
+                                } else if self.s.statusbar_top {
+                                    1
+                                } else {
+                                    2
+                                };
+                                let before = pick;
+                                rivet_look::widgets::segmented(ui, &mut pick, &[(0, t!("prefs-off")), (1, t!("prefs-top")), (2, t!("prefs-bottom"))]);
+                                if pick != before {
+                                    self.s.show_statusbar = pick != 0;
+                                    if pick != 0 {
+                                        self.s.statusbar_top = pick == 1;
+                                    }
+                                    changed = true;
+                                }
+                            });
+                            ui.end_row();
+                            ui.label(t!("prefs-sidebar"));
+                            changed |= rivet_look::widgets::segmented(ui, &mut self.s.sidebar_right, &[(false, t!("prefs-left")), (true, t!("prefs-right"))]).changed();
+                            ui.end_row();
+                            ui.label(t!("prefs-peek-panel"));
+                            ui.horizontal(|ui| {
+                                let mut pick = if !self.s.show_peek {
+                                    0
+                                } else if self.s.peek_left {
+                                    1
+                                } else {
+                                    2
+                                };
+                                let before = pick;
+                                rivet_look::widgets::segmented(ui, &mut pick, &[(0, t!("prefs-off")), (1, t!("prefs-left")), (2, t!("prefs-right"))]);
+                                if pick != before {
+                                    self.s.show_peek = pick != 0;
+                                    if pick != 0 {
+                                        self.s.peek_left = pick == 1;
+                                    }
+                                    changed = true;
+                                }
+                            });
+                            ui.end_row();
+                        });
                     });
                 }
                 PrefsTab::Views => {
                     prefs::card(ui, t!("prefs-folders"), |ui| {
-                egui::Grid::new("prefs-views").num_columns(2).spacing([18.0, 10.0]).min_col_width(110.0).show(ui, |ui| {
-                    ui.label(t!("prefs-default-view"));
-                    changed |= rivet_look::widgets::segmented(ui, &mut self.s.view, &[(ViewMode::Icons, keys::ICONS.words()), (ViewMode::List, keys::LIST.words()), (ViewMode::Compact, keys::COMPACT.words()), (ViewMode::Columns, keys::COLUMNS.words())]).changed();
-                    ui.end_row();
-                });
-                ui.add_space(4.0);
-                resort |= ui.checkbox(&mut self.s.show_hidden, t!("prefs-show-hidden")).changed();
-                resort |= ui.checkbox(&mut self.s.folders_first, t!("prefs-folders-first")).changed();
-                changed |= ui.checkbox(&mut self.s.show_thumbnails, t!("prefs-show-thumbnails")).changed();
-                ui.horizontal(|ui| {
-                    ui.label(t!("prefs-sidebar-icons"));
-                    ui.add_space(10.0);
-                    changed |= rivet_look::widgets::segmented(ui, &mut self.s.sidebar_icon, &[(0.0, t!("prefs-off")), (16.0, t!("prefs-small")), (20.0, t!("prefs-medium")), (24.0, t!("prefs-large"))]).changed();
-                });
+                        egui::Grid::new("prefs-views").num_columns(2).spacing([18.0, 10.0]).min_col_width(110.0).show(ui, |ui| {
+                            ui.label(t!("prefs-default-view"));
+                            changed |= rivet_look::widgets::segmented(ui, &mut self.s.view, &[(ViewMode::Icons, keys::ICONS.words()), (ViewMode::List, keys::LIST.words()), (ViewMode::Compact, keys::COMPACT.words()), (ViewMode::Columns, keys::COLUMNS.words())]).changed();
+                            ui.end_row();
+                        });
+                        ui.add_space(4.0);
+                        resort |= ui.checkbox(&mut self.s.show_hidden, t!("prefs-show-hidden")).changed();
+                        resort |= ui.checkbox(&mut self.s.folders_first, t!("prefs-folders-first")).changed();
+                        changed |= ui.checkbox(&mut self.s.show_thumbnails, t!("prefs-show-thumbnails")).changed();
+                        ui.horizontal(|ui| {
+                            ui.label(t!("prefs-sidebar-icons"));
+                            ui.add_space(10.0);
+                            changed |= rivet_look::widgets::segmented(ui, &mut self.s.sidebar_icon, &[(0.0, t!("prefs-off")), (16.0, t!("prefs-small")), (20.0, t!("prefs-medium")), (24.0, t!("prefs-large"))]).changed();
+                        });
                     });
                 }
                 PrefsTab::Behavior => {
                     prefs::card(ui, t!("prefs-opening-deleting"), |ui| {
-                changed |= ui.checkbox(&mut self.s.single_click, t!("prefs-single-click")).changed();
-                changed |= ui.checkbox(&mut self.s.confirm_trash, t!("prefs-confirm-trash")).changed();
+                        changed |= ui.checkbox(&mut self.s.single_click, t!("prefs-single-click")).changed();
+                        changed |= ui.checkbox(&mut self.s.confirm_trash, t!("prefs-confirm-trash")).changed();
                     });
                     prefs::card(ui, t!("prefs-keyboard-card"), |ui| {
                         changed |= ui.checkbox(&mut self.s.vim_keys, t!("prefs-vim-keys")).changed();
@@ -1303,34 +1264,34 @@ impl RivetApp {
                         changed |= ui.checkbox(&mut self.s.show_menubar, t!("prefs-show-menu-bar")).changed();
                     });
                     prefs::card(ui, t!("prefs-toolbar"), |ui| {
-                let fg = ui.visuals().text_color();
-                let icons = &mut self.icons;
-                let all: Vec<ToolItem> = ToolItem::ALL.into_iter().filter(|t| *t != ToolItem::Terminal || !places::in_flatpak()).collect();
-                changed |= rivet_look::toolbar::editor(ui, &mut self.s.toolbar, &all, &ToolItem::default_layout(), |ui, r, item| {
-                    let (names, fb) = item.icons();
-                    let px = (16.0 * ui.ctx().pixels_per_point()) as u32;
-                    let tex = if names.is_empty() { None } else { icons.texture(ui.ctx(), names, px) };
-                    match tex {
-                        Some(t) => super::paint_tex(ui.painter(), &t, r.shrink(1.0), fg),
-                        None if item == ToolItem::Menu => {
-                            let c = r.center();
-                            for dy in [-4.0f32, 0.0, 4.0] {
-                                ui.painter().line_segment([c + Vec2::new(-6.0, dy), c + Vec2::new(6.0, dy)], Stroke::new(1.6, fg));
+                        let fg = ui.visuals().text_color();
+                        let icons = &mut self.icons;
+                        let all: Vec<ToolItem> = ToolItem::ALL.into_iter().filter(|t| *t != ToolItem::Terminal || !places::in_flatpak()).collect();
+                        changed |= rivet_look::toolbar::editor(ui, &mut self.s.toolbar, &all, &ToolItem::default_layout(), |ui, r, item| {
+                            let (names, fb) = item.icons();
+                            let px = (16.0 * ui.ctx().pixels_per_point()) as u32;
+                            let tex = if names.is_empty() { None } else { icons.texture(ui.ctx(), names, px) };
+                            match tex {
+                                Some(t) => super::paint_tex(ui.painter(), &t, r.shrink(1.0), fg),
+                                None if item == ToolItem::Menu => {
+                                    let c = r.center();
+                                    for dy in [-4.0f32, 0.0, 4.0] {
+                                        ui.painter().line_segment([c + Vec2::new(-6.0, dy), c + Vec2::new(6.0, dy)], Stroke::new(1.6, fg));
+                                    }
+                                }
+                                None if item == ToolItem::Filters => {
+                                    super::filterview::paint_funnel(ui.painter(), r.center(), 14.0, fg);
+                                }
+                                None if item == ToolItem::FlexSpace => rivet_look::toolbar::paint_flexible_space(ui.painter(), r, weak),
+                                None if item == ToolItem::Separator => {
+                                    let c = r.center();
+                                    ui.painter().line_segment([c - Vec2::new(0.0, 7.0), c + Vec2::new(0.0, 7.0)], Stroke::new(1.5, weak));
+                                }
+                                None => {
+                                    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, fb, crate::fonts::ui_font(12.0), fg);
+                                }
                             }
-                        }
-                        None if item == ToolItem::Filters => {
-                            super::filterview::paint_funnel(ui.painter(), r.center(), 14.0, fg);
-                        }
-                        None if item == ToolItem::FlexSpace => rivet_look::toolbar::paint_flexible_space(ui.painter(), r, weak),
-                        None if item == ToolItem::Separator => {
-                            let c = r.center();
-                            ui.painter().line_segment([c - Vec2::new(0.0, 7.0), c + Vec2::new(0.0, 7.0)], Stroke::new(1.5, weak));
-                        }
-                        None => {
-                            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, fb, crate::fonts::ui_font(12.0), fg);
-                        }
-                    }
-                });
+                        });
                     });
                 }
                 PrefsTab::Modules => {
@@ -1364,13 +1325,7 @@ impl RivetApp {
                             });
                             flipped
                         };
-                        changed |= row(
-                            ui,
-                            t!("module-bulk-rename"),
-                            egui::RichText::new(t!("module-bulk-rename-about")).color(weak),
-                            &mut self.s.bulk_rename,
-                            true,
-                        );
+                        changed |= row(ui, t!("module-bulk-rename"), egui::RichText::new(t!("module-bulk-rename-about")).color(weak), &mut self.s.bulk_rename, true);
                         ui.separator();
                         let about = match ffmpeg {
                             Some(_) => egui::RichText::new(t!("module-media-about")).color(weak),
@@ -1381,8 +1336,7 @@ impl RivetApp {
                         }
                         ui.separator();
                         let n = crate::actions::all().len();
-                        let about = egui::RichText::new(if n == 0 { t!("module-actions-about").to_string() } else { t!("module-actions-count", count = n) })
-                        .color(weak);
+                        let about = egui::RichText::new(if n == 0 { t!("module-actions-about").to_string() } else { t!("module-actions-count", count = n) }).color(weak);
                         changed |= row(ui, t!("module-actions"), about, &mut self.s.custom_actions, true);
                         if self.s.custom_actions {
                             ui.horizontal(|ui| {
@@ -1488,11 +1442,7 @@ impl RivetApp {
                             let default = desktop::is_default_file_manager();
                             row(ui, t!("system-default-manager"), None, Some(default), if default { "Rivet" } else { t!("system-another-app") }, &mut |ui| {
                                 if !default && ui.button(t!("system-make-default")).clicked() {
-                                    system_msg = Some(
-                                        desktop::set_default_file_manager()
-                                            .map(|_| t!("system-default-done").to_string())
-                                            .unwrap_or_else(|e| e),
-                                    );
+                                    system_msg = Some(desktop::set_default_file_manager().map(|_| t!("system-default-done").to_string()).unwrap_or_else(|e| e));
                                 }
                             });
                         });

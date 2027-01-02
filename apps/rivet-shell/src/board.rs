@@ -3,9 +3,9 @@
 //! widgets, drawn the same way; each board can be edited, where a widget is dragged to move it,
 //! dragged by its corner to resize it, put on every display or only this one, or taken away.
 
-use rivet_i18n::t;
 use chrono::Local;
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use rivet_look::palette::mix;
 use rivet_look::search::SearchKey;

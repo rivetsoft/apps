@@ -14,16 +14,16 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use serde_json::json;
 use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
 use smithay::backend::renderer::element::solid::SolidColorRenderElement;
 use smithay::backend::renderer::element::{Id, Kind};
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::renderer::utils::CommitCounter;
 use smithay::input::keyboard::{Keysym, ModifiersState};
-use smithay::reexports::calloop::channel;
 use smithay::output::Output;
+use smithay::reexports::calloop::channel;
 use smithay::utils::{Logical, Physical, Point, Rectangle, Scale};
-use serde_json::json;
 use smithay::wayland::selection::data_device::set_data_device_selection;
 
 use crate::capture::{Shot, Source, capture};

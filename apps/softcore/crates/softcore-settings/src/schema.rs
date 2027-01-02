@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use crate::{Bind, BorderStyle, SessionRestore, DEFAULT_BINDS, InputRule, LayerRule, ModKey, Options, OutputRule, ScratchpadRule, Scroll, SpringStrength, Sweep, Theme, WindowEffect, Wobbly, TitleBars, WindowLayout, WindowRule, WorkspaceRule, parse_bind, parse_color};
+use crate::{Bind, BorderStyle, DEFAULT_BINDS, InputRule, LayerRule, ModKey, Options, OutputRule, ScratchpadRule, Scroll, SessionRestore, SpringStrength, Sweep, Theme, TitleBars, WindowEffect, WindowLayout, WindowRule, Wobbly, WorkspaceRule, parse_bind, parse_color};
 
 /// The page of a settings window a key belongs on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

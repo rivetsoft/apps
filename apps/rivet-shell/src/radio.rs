@@ -87,7 +87,10 @@ pub struct Radios {
 /// What the person asked for.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Job {
-    WifiConnect { ssid: String, password: Option<String> },
+    WifiConnect {
+        ssid: String,
+        password: Option<String>,
+    },
     WifiDisconnect,
     WifiForget(String),
     WifiRescan,
@@ -278,13 +281,7 @@ pub(crate) fn split_terse(line: &str) -> Vec<String> {
 }
 
 fn wifi_list() -> Vec<WifiNet> {
-    let saved: Vec<String> = run("nmcli", &["-t", "-f", "NAME,TYPE", "connection", "show"])
-        .unwrap_or_default()
-        .lines()
-        .map(split_terse)
-        .filter(|f| f.get(1).is_some_and(|t| t == "802-11-wireless"))
-        .map(|f| f[0].clone())
-        .collect();
+    let saved: Vec<String> = run("nmcli", &["-t", "-f", "NAME,TYPE", "connection", "show"]).unwrap_or_default().lines().map(split_terse).filter(|f| f.get(1).is_some_and(|t| t == "802-11-wireless")).map(|f| f[0].clone()).collect();
     let mut out: Vec<WifiNet> = Vec::new();
     for line in run("nmcli", &["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "--rescan", "no"]).unwrap_or_default().lines() {
         let f = split_terse(line);
@@ -396,11 +393,7 @@ fn work(l: &RadioLive, job: Job, wake: &dyn Fn()) {
                 if password.is_some() {
                     let _ = run("nmcli", &["connection", "delete", "id", &ssid]);
                 }
-                if e.contains("Secrets were required") || e.contains("802-11-wireless-security.psk") {
-                    t!("radio-wrong-password", name = ssid.as_str())
-                } else {
-                    t!("radio-couldnt-join", name = ssid.as_str(), why = short(&e))
-                }
+                if e.contains("Secrets were required") || e.contains("802-11-wireless-security.psk") { t!("radio-wrong-password", name = ssid.as_str()) } else { t!("radio-couldnt-join", name = ssid.as_str(), why = short(&e)) }
             })
         }
         Job::WifiDisconnect => match wifi_device() {
@@ -437,10 +430,14 @@ fn work(l: &RadioLive, job: Job, wake: &dyn Fn()) {
             if let Ok(mut a) = l.answers.lock() {
                 *a = Some(answer);
             }
-            let r = crate::bluez::pair(&mac, &|ask| {
-                l.edit(|s| s.bt_ask = ask.map(|a| (mac.clone(), a)));
-                wake();
-            }, &answers);
+            let r = crate::bluez::pair(
+                &mac,
+                &|ask| {
+                    l.edit(|s| s.bt_ask = ask.map(|a| (mac.clone(), a)));
+                    wake();
+                },
+                &answers,
+            );
             if let Ok(mut a) = l.answers.lock() {
                 *a = None;
             }

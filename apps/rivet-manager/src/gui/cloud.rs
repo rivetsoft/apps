@@ -142,9 +142,7 @@ impl CloudPage {
                         let server = first.replace(false);
                         super::section(ui, title, 0, |ui| {
                             body(ui);
-                            if server
-                                && let Some(me) = &me
-                            {
+                            if server && let Some(me) = &me {
                                 ui.add_space(6.0);
                                 again.set(connection(ui, me.as_ref(), asking));
                             }

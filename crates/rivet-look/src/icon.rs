@@ -864,7 +864,38 @@ mod tests {
     fn status_symbols_keep_their_parts_at_panel_sizes() {
         // The shell's status symbols, at 18 points (the battery at 22) on screens of one and two
         // pixels a point.
-        let status = [Icon::BatteryEmpty, Icon::BatteryLow, Icon::BatteryMedium, Icon::BatteryHigh, Icon::BatteryFull, Icon::BatteryCharging, Icon::Wifi, Icon::Wifi1, Icon::Wifi2, Icon::Wifi3, Icon::WifiOff, Icon::Wired, Icon::Bell, Icon::DoNotDisturb, Icon::Bluetooth, Icon::BluetoothOff, Icon::VolumeHigh, Icon::VolumeMedium, Icon::VolumeLow, Icon::VolumeMuted, Icon::Brightness, Icon::Microphone, Icon::MicrophoneMuted, Icon::Vpn, Icon::VpnOff, Icon::QuickSettings, Icon::Power, Icon::PowerSaver, Icon::Balanced, Icon::Performance];
+        let status = [
+            Icon::BatteryEmpty,
+            Icon::BatteryLow,
+            Icon::BatteryMedium,
+            Icon::BatteryHigh,
+            Icon::BatteryFull,
+            Icon::BatteryCharging,
+            Icon::Wifi,
+            Icon::Wifi1,
+            Icon::Wifi2,
+            Icon::Wifi3,
+            Icon::WifiOff,
+            Icon::Wired,
+            Icon::Bell,
+            Icon::DoNotDisturb,
+            Icon::Bluetooth,
+            Icon::BluetoothOff,
+            Icon::VolumeHigh,
+            Icon::VolumeMedium,
+            Icon::VolumeLow,
+            Icon::VolumeMuted,
+            Icon::Brightness,
+            Icon::Microphone,
+            Icon::MicrophoneMuted,
+            Icon::Vpn,
+            Icon::VpnOff,
+            Icon::QuickSettings,
+            Icon::Power,
+            Icon::PowerSaver,
+            Icon::Balanced,
+            Icon::Performance,
+        ];
         for icon in status {
             let want = shape(&ink(&masks(icon, 48, 1.0, &MODERN)), 48);
             for (px, scale, t) in [(18, 1.0, &STATUS_LOW), (22, 1.0, &STATUS_LOW), (36, 2.0, &STATUS), (44, 2.0, &STATUS)] {
@@ -969,4 +1000,3 @@ mod tests {
         }
     }
 }
-

@@ -33,9 +33,14 @@ pub fn tools() -> Vec<Tool> {
         )
         .idempotent()
         .open_world(),
-        Tool::changes("update_apps", "Install updates", "Install the updates of one Rivetsoft app, or of every app when app is left out. Needs confirm: true to change anything.", json!({ "type": "object", "properties": { "app": app, "held": held, "confirm": confirm }, "additionalProperties": false }))
-            .idempotent()
-            .open_world(),
+        Tool::changes(
+            "update_apps",
+            "Install updates",
+            "Install the updates of one Rivetsoft app, or of every app when app is left out. Needs confirm: true to change anything.",
+            json!({ "type": "object", "properties": { "app": app, "held": held, "confirm": confirm }, "additionalProperties": false }),
+        )
+        .idempotent()
+        .open_world(),
         Tool::changes(
             "pin_app",
             "Keep an app at a version",

@@ -4,8 +4,8 @@
 //! `rivet-archive` crate's, which Rivet Vice uses too.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 pub use rivet_archive::{Format, Limit, is_archive, is_archive_name, suggest_name};
 
@@ -26,9 +26,7 @@ pub fn extract(archive: &Path, into: &Path, limit: Limit, progress: &Progress) -
 /// build or package), else on the path. Looked for once.
 pub fn vice() -> Option<&'static Path> {
     static FOUND: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
-    FOUND
-        .get_or_init(|| rivet_xdg::launch::rivet_program("rivet-vice"))
-        .as_deref()
+    FOUND.get_or_init(|| rivet_xdg::launch::rivet_program("rivet-vice")).as_deref()
 }
 
 /// Open an archive in Rivet Vice, to see what is in it before taking anything out.

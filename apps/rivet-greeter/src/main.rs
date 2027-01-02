@@ -15,7 +15,6 @@ mod sync;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-
 const HELP: &str = "\
 rivet-greeter: a login screen in the wallpaper and colors you chose last
 

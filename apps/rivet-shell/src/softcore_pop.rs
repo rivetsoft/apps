@@ -2,8 +2,8 @@
 //! view, the title bars, the gaps between windows and the focused display. Read and changed
 //! through softcore_live.rs, which says where each is kept.
 
-use rivet_i18n::t;
 use eframe::egui::{self, Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
 use rivet_look::palette::mix;
 use rivet_look::theme::r_sm;

@@ -116,9 +116,10 @@ pub fn spawn_op_role(kind: OpKind, sources: Vec<PathBuf>, dest: Option<PathBuf>,
     let pp = p.clone();
     std::thread::spawn(move || {
         if kind == OpKind::EmptyTrash
-            && let Err(e) = empty_trash() {
-                pp.errors.lock().unwrap_or_else(|e| e.into_inner()).push(e.to_string());
-            }
+            && let Err(e) = empty_trash()
+        {
+            pp.errors.lock().unwrap_or_else(|e| e.into_inner()).push(e.to_string());
+        }
         for src in sources {
             if pp.cancel.load(Ordering::Relaxed) {
                 break;
@@ -165,11 +166,7 @@ pub fn spawn_op_role(kind: OpKind, sources: Vec<PathBuf>, dest: Option<PathBuf>,
                 Ok(None) => {}
                 // Stopped by Cancel: that isn't something that went wrong.
                 Err(_) if pp.cancel.load(Ordering::Relaxed) => {}
-                Err(e) => pp.errors.lock().unwrap_or_else(|e| e.into_inner()).push(format!(
-                    "{}: {}",
-                    src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
-                    e
-                )),
+                Err(e) => pp.errors.lock().unwrap_or_else(|e| e.into_inner()).push(format!("{}: {}", src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), e)),
             }
             pp.done_items.fetch_add(1, Ordering::Relaxed);
         }
@@ -292,11 +289,7 @@ pub(crate) fn move_path(src: &Path, dst: &Path, p: &Progress) -> std::io::Result
 
 pub fn remove_recursive(p: &Path) -> std::io::Result<()> {
     let meta = std::fs::symlink_metadata(p)?;
-    if meta.is_dir() {
-        std::fs::remove_dir_all(p)
-    } else {
-        std::fs::remove_file(p)
-    }
+    if meta.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) }
 }
 
 /// Move to ~/.local/share/Trash following the freedesktop trash spec so the

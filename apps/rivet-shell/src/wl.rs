@@ -7,10 +7,11 @@
 //! GPU, and only when something changed.
 
 use rivet_i18n::t;
-use std::sync::Arc;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::idle::{self, Stage};
 use calloop::channel::{Channel, Event as ChanEvent, Sender};
 use calloop::timer::{TimeoutAction, Timer};
 use calloop::{EventLoop, LoopHandle};
@@ -18,8 +19,11 @@ use calloop_wayland_source::WaylandSource;
 use eframe::egui::{self, Pos2, Rect, Vec2, ViewportId};
 use rivet_kit::soft;
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState};
+use smithay_client_toolkit::data_device_manager::DataDeviceManagerState;
+use smithay_client_toolkit::data_device_manager::data_device::DataDevice;
+use smithay_client_toolkit::data_device_manager::data_offer::DragOffer;
+use smithay_client_toolkit::data_device_manager::data_source::DragSource;
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
-use wayland_protocols_wlr::gamma_control::v1::client::zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1;
 use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
 use smithay_client_toolkit::seat::keyboard::{KeyEvent, KeyboardHandler, Keysym, Modifiers as KbMods, RawModifiers};
 use smithay_client_toolkit::seat::pointer::{CursorIcon, PointerEvent, PointerEventKind, PointerHandler, ThemeSpec, ThemedPointer};
@@ -28,25 +32,21 @@ use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure};
 use smithay_client_toolkit::shm::slot::SlotPool;
 use smithay_client_toolkit::shm::{Shm, ShmHandler};
-use smithay_client_toolkit::data_device_manager::DataDeviceManagerState;
-use smithay_client_toolkit::data_device_manager::data_device::DataDevice;
-use smithay_client_toolkit::data_device_manager::data_offer::DragOffer;
-use smithay_client_toolkit::data_device_manager::data_source::DragSource;
-use smithay_client_toolkit::{delegate_data_device, delegate_compositor, delegate_keyboard, delegate_layer, delegate_output, delegate_pointer, delegate_registry, delegate_seat, delegate_shm, delegate_touch, registry_handlers};
+use smithay_client_toolkit::{delegate_compositor, delegate_data_device, delegate_keyboard, delegate_layer, delegate_output, delegate_pointer, delegate_registry, delegate_seat, delegate_shm, delegate_touch, registry_handlers};
 use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface, wl_touch};
 use wayland_client::{Connection, Dispatch, QueueHandle};
-use wayland_protocols::wp::idle_inhibit::zv1::client::zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1;
-use wayland_protocols::wp::idle_inhibit::zv1::client::zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1;
-use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notification_v1::{self, ExtIdleNotificationV1};
-use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notifier_v1::ExtIdleNotifierV1;
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_manager_v1::{self, ExtBackgroundEffectManagerV1};
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1;
+use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notification_v1::{self, ExtIdleNotificationV1};
+use wayland_protocols::ext::idle_notify::v1::client::ext_idle_notifier_v1::ExtIdleNotifierV1;
+use wayland_protocols::wp::idle_inhibit::zv1::client::zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1;
+use wayland_protocols::wp::idle_inhibit::zv1::client::zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1;
 use wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_method_v2::{self, ZwpInputMethodV2};
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1;
-use crate::idle::{self, Stage};
+use wayland_protocols_wlr::gamma_control::v1::client::zwlr_gamma_control_manager_v1::ZwlrGammaControlManagerV1;
 
 #[path = "dnd.rs"]
 mod dnd;
@@ -66,14 +66,17 @@ const HUD_CORNER: u32 = 2;
 /// How long the pointer rests along a rolled-up sub panel's edge before it opens: passing over
 /// on the way to the panel doesn't open it.
 const SUB_DWELL: Duration = Duration::from_millis(220);
-use crate::sys::{self, Compositor};
 use crate::notes::{self, NoteMsg, Notes, Reason};
+use crate::sys::{self, Compositor};
 use crate::ui::{self, Act, Extra, Kit, Model, OsdKind, Popup, PopupKind};
 
 /// Messages from other threads (status, IPC, wallpaper loading, matugen).
 pub enum Msg {
     /// The picture picked from the wallpaper folder for a screen.
-    Picked { output: String, path: String },
+    Picked {
+        output: String,
+        path: String,
+    },
     /// A drag's files, read: for the drop (true), or to know their types.
     DragFiles(Vec<PathBuf>, bool),
     /// Downloads or the Trash changed (from the dock's own doing).
@@ -82,7 +85,11 @@ pub enum Msg {
     /// A screen reader started listening, or asked for something (see access.rs).
     Access,
     Ipc(String),
-    Wall { path: PathBuf, size: (u32, u32), pixels: Option<Vec<u8>> },
+    Wall {
+        path: PathBuf,
+        size: (u32, u32),
+        pixels: Option<Vec<u8>>,
+    },
     Matugen(Result<(), String>),
     Note(NoteMsg),
     /// The visualizer has new bars.
@@ -95,7 +102,10 @@ pub enum Msg {
     CopySecret(crate::clip::Secret),
     Apps(Vec<rivet_xdg::launch::DesktopApp>),
     /// Caps Lock (else Num Lock) turned on or off.
-    LockKey { caps: bool, on: bool },
+    LockKey {
+        caps: bool,
+        on: bool,
+    },
     /// The clipboard's text, read for a paste into the pop-up.
     Paste(String),
     /// The list of revoked plugins was read again: turn off any of them that's on.
@@ -389,10 +399,14 @@ fn mtime(p: &Path) -> Option<SystemTime> {
 }
 
 fn palette_files() -> Vec<(PathBuf, Option<SystemTime>)> {
-    rivet_look::palette::load().1.into_iter().map(|p| {
-        let t = mtime(&p);
-        (p, t)
-    }).collect()
+    rivet_look::palette::load()
+        .1
+        .into_iter()
+        .map(|p| {
+            let t = mtime(&p);
+            (p, t)
+        })
+        .collect()
 }
 
 /// Run the shell until it's asked to quit. `ipc` brings commands from `rivet-shell msg`.
@@ -623,15 +637,19 @@ pub fn run(settings: Settings, ipc: Channel<Msg>, tx: Sender<Msg>) -> Result<(),
     shell.watch_moved();
     shell.event("start", &[]);
     WaylandSource::new(conn, queue).insert(handle.clone()).map_err(|e| e.to_string())?;
-    handle.insert_source(ipc, |ev, _, shell: &mut Shell| {
-        if let ChanEvent::Msg(m) = ev {
-            shell.on_msg(m);
-        }
-    }).map_err(|e| e.to_string())?;
-    handle.insert_source(Timer::from_duration(Duration::from_millis(500)), |_, _, shell: &mut Shell| {
-        shell.tick();
-        TimeoutAction::ToDuration(Duration::from_millis(500))
-    }).map_err(|e| e.to_string())?;
+    handle
+        .insert_source(ipc, |ev, _, shell: &mut Shell| {
+            if let ChanEvent::Msg(m) = ev {
+                shell.on_msg(m);
+            }
+        })
+        .map_err(|e| e.to_string())?;
+    handle
+        .insert_source(Timer::from_duration(Duration::from_millis(500)), |_, _, shell: &mut Shell| {
+            shell.tick();
+            TimeoutAction::ToDuration(Duration::from_millis(500))
+        })
+        .map_err(|e| e.to_string())?;
     // The wallpaper once at the start (and its colours, when they were never made).
     shell.wallpaper_changed(false);
     loop {
@@ -1573,7 +1591,9 @@ impl Shell {
                         for o in self.osk.type_text(&text[5..]) {
                             self.osk_do(o);
                         }
-                        if !self.osk.shown && let Some(vk) = self.vk.take() {
+                        if !self.osk.shown
+                            && let Some(vk) = self.vk.take()
+                        {
                             vk.destroy();
                         }
                     }
@@ -1630,15 +1650,13 @@ impl Shell {
                     s.dirty = true;
                 }
             }
-            Msg::Matugen(r) => {
-                match r {
-                    Err(e) => eprintln!("rivet-shell: matugen: {e}"),
-                    Ok(()) => {
-                        self.event("colors", &[]);
-                        self.publish_greeter();
-                    }
+            Msg::Matugen(r) => match r {
+                Err(e) => eprintln!("rivet-shell: matugen: {e}"),
+                Ok(()) => {
+                    self.event("colors", &[]);
+                    self.publish_greeter();
                 }
-            }
+            },
         }
     }
 
@@ -1712,7 +1730,9 @@ impl Shell {
         self.last_minute = minute;
         for s in &mut self.surfs {
             // The clock, and the cards' "5 min ago".
-            let clocked = matches!(s.kind, Kind::Panel | Kind::Cards) || (s.kind == Kind::Background && self.s.widgets.iter().any(|w| w.board == Board::Desktop && matches!(w.kind, WidgetKind::Clock | WidgetKind::Events | WidgetKind::Calendar))) || (s.kind == Kind::Popup && self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Control { .. } | PopupKind::Notifications | PopupKind::Hud { .. } | PopupKind::WidgetEdit | PopupKind::Overview { .. })));
+            let clocked = matches!(s.kind, Kind::Panel | Kind::Cards)
+                || (s.kind == Kind::Background && self.s.widgets.iter().any(|w| w.board == Board::Desktop && matches!(w.kind, WidgetKind::Clock | WidgetKind::Events | WidgetKind::Calendar)))
+                || (s.kind == Kind::Popup && self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Control { .. } | PopupKind::Notifications | PopupKind::Hud { .. } | PopupKind::WidgetEdit | PopupKind::Overview { .. })));
             if recolor || (new_minute && clocked) || s.repaint_at.is_some_and(|t| now >= t) {
                 s.dirty = true;
             }
@@ -1924,7 +1944,17 @@ impl Shell {
         // The dock item in a panel shows open apps too.
         let panel_changed = panel_changed || (dock_changed && self.s.panels.iter().any(|p| p.has("dock")));
         let control_open = self.popup.as_ref().is_some_and(|p| matches!(p.kind, PopupKind::Control { .. } | PopupKind::Network { .. } | PopupKind::Bluetooth | PopupKind::Battery | PopupKind::Overview { .. }));
-        let control_changed = st.power != prev.power || st.volume != prev.volume || st.mic != prev.mic || st.brightness != prev.brightness || st.media != prev.media || st.net != prev.net || st.wifi_on != prev.wifi_on || st.bluetooth != prev.bluetooth || st.vpns != prev.vpns || st.profile != prev.profile || st.profiles != prev.profiles;
+        let control_changed = st.power != prev.power
+            || st.volume != prev.volume
+            || st.mic != prev.mic
+            || st.brightness != prev.brightness
+            || st.media != prev.media
+            || st.net != prev.net
+            || st.wifi_on != prev.wifi_on
+            || st.bluetooth != prev.bluetooth
+            || st.vpns != prev.vpns
+            || st.profile != prev.profile
+            || st.profiles != prev.profiles;
         // What the widgets show: the system's readings, and what's playing.
         let media_changed = st.media != prev.media || st.media_pos != prev.media_pos;
         let board_changed = |board: Board| self.s.widgets.iter().any(|w| w.board == board && ((w.kind == WidgetKind::System && bg_changed) || (w.kind == WidgetKind::Media && media_changed)));
@@ -1939,7 +1969,12 @@ impl Shell {
                 Kind::Panel => panel_changed || (!s.collapsed && self.s.panels.get(s.idx).is_some_and(|p| p.has("system") && system_changed[p.vertical() as usize])),
                 Kind::Dock => dock_changed,
                 Kind::Background => desktop_changed,
-                Kind::Popup => board_open || (control_open && control_changed) || matches!(self.popup.as_ref().map(|p| &p.kind), Some(PopupKind::DockMenu { .. })) && dock_changed || (self.popup.as_ref().is_some_and(|p| shows_player(&p.kind)) && (st.media != prev.media || st.media_pos != prev.media_pos || st.players != prev.players)),
+                Kind::Popup => {
+                    board_open
+                        || (control_open && control_changed)
+                        || matches!(self.popup.as_ref().map(|p| &p.kind), Some(PopupKind::DockMenu { .. })) && dock_changed
+                        || (self.popup.as_ref().is_some_and(|p| shows_player(&p.kind)) && (st.media != prev.media || st.media_pos != prev.media_pos || st.players != prev.players))
+                }
                 Kind::Cards | Kind::Osd | Kind::Dim | Kind::Corner | Kind::Osk => false,
             };
             s.dirty |= shows;
@@ -2006,7 +2041,18 @@ impl Shell {
         // Only what changed changes: surfaces are reshaped in place (never torn down and made
         // again, which makes them flash and moves the windows twice), and only the surfaces that
         // show a setting are drawn again.
-        let look = old.color_use != s.color_use || old.theme != s.theme || old.accent != s.accent || old.follow_desktop_colors != s.follow_desktop_colors || old.text_size != s.text_size || old.icon_theme != s.icon_theme || old.palette != s.palette || old.surface_dark != s.surface_dark || old.surface_light != s.surface_light || old.surface_tint != s.surface_tint || old.secondary != s.secondary || old.tertiary != s.tertiary;
+        let look = old.color_use != s.color_use
+            || old.theme != s.theme
+            || old.accent != s.accent
+            || old.follow_desktop_colors != s.follow_desktop_colors
+            || old.text_size != s.text_size
+            || old.icon_theme != s.icon_theme
+            || old.palette != s.palette
+            || old.surface_dark != s.surface_dark
+            || old.surface_light != s.surface_light
+            || old.surface_tint != s.surface_tint
+            || old.secondary != s.secondary
+            || old.tertiary != s.tertiary;
         let pictures = old.wallpaper != s.wallpaper || old.wallpaper_screens != s.wallpaper_screens;
         let colours = old.matugen_picture() != s.matugen_picture() || old.color_mode != s.color_mode || old.scheme_type != s.scheme_type || old.matugen_contrast != s.matugen_contrast || (s.makes_colors() && !old.makes_colors());
         let panels_changed = old.panels != s.panels;
@@ -2022,7 +2068,26 @@ impl Shell {
         if old.color_mode != s.color_mode {
             self.event("style", &[("mode", if s.color_mode == rivet_look::theme::Mode::Dark { "dark" } else { "light" })]);
         }
-        let panel_content = old.quick_icon != s.quick_icon || old.launcher_icon != s.launcher_icon || old.launcher_custom != s.launcher_custom || old.tray_color != s.tray_color || old.tray_passive != s.tray_passive || old.vol_show != s.vol_show || old.vol_scroll != s.vol_scroll || old.bright_show != s.bright_show || old.bright_scroll != s.bright_scroll || old.batt_show != s.batt_show || old.batt_hide_full != s.batt_hide_full || old.clock_format != s.clock_format || old.ai_bar != s.ai_bar || old.ai_pins != s.ai_pins || old.ai_left != s.ai_left || old.ws_style != s.ws_style || old.ws_names != s.ws_names || old.ws_hide_empty != s.ws_hide_empty || old.ws_scroll != s.ws_scroll || old.notifications != s.notifications;
+        let panel_content = old.quick_icon != s.quick_icon
+            || old.launcher_icon != s.launcher_icon
+            || old.launcher_custom != s.launcher_custom
+            || old.tray_color != s.tray_color
+            || old.tray_passive != s.tray_passive
+            || old.vol_show != s.vol_show
+            || old.vol_scroll != s.vol_scroll
+            || old.bright_show != s.bright_show
+            || old.bright_scroll != s.bright_scroll
+            || old.batt_show != s.batt_show
+            || old.batt_hide_full != s.batt_hide_full
+            || old.clock_format != s.clock_format
+            || old.ai_bar != s.ai_bar
+            || old.ai_pins != s.ai_pins
+            || old.ai_left != s.ai_left
+            || old.ws_style != s.ws_style
+            || old.ws_names != s.ws_names
+            || old.ws_hide_empty != s.ws_hide_empty
+            || old.ws_scroll != s.ws_scroll
+            || old.notifications != s.notifications;
         let dock_shape = old.dock_apps != s.dock_apps || old.dock_icon != s.dock_icon || old.dock_reserve != s.dock_reserve || old.dock_open_apps != s.dock_open_apps || old.dock_hide != s.dock_hide;
         if old.notifications != s.notifications {
             self.set_notifications();
@@ -2449,7 +2514,13 @@ impl Shell {
             let target = if show { 0.0 } else { 1.0 };
             if sf.slide != target && !sf.collapsed {
                 let step = now.duration_since(sf.slide_at).as_secs_f32().min(0.05) / DOCK_SLIDE;
-                sf.slide = if !animate { target } else if target > sf.slide { (sf.slide + step).min(1.0) } else { (sf.slide - step).max(0.0) };
+                sf.slide = if !animate {
+                    target
+                } else if target > sf.slide {
+                    (sf.slide + step).min(1.0)
+                } else {
+                    (sf.slide - step).max(0.0)
+                };
                 sf.dirty = true;
                 sf.repaint_at = Some(now + Duration::from_millis(16));
             }
@@ -2637,14 +2708,7 @@ impl Shell {
         }
         let wall: Option<Arc<Vec<u8>>> = if kind == Kind::Popup { edit_wall } else { surf.wall_now.as_ref().map(|(_, px)| px.clone()) };
         let mut wall_moving = false;
-        let mut raw = egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(w as f32, h as f32))),
-            time: Some(surf.start.elapsed().as_secs_f64()),
-            predicted_dt: 1.0 / 60.0,
-            focused: true,
-            events: std::mem::take(&mut surf.events),
-            ..Default::default()
-        };
+        let mut raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(w as f32, h as f32))), time: Some(surf.start.elapsed().as_secs_f64()), predicted_dt: 1.0 / 60.0, focused: true, events: std::mem::take(&mut surf.events), ..Default::default() };
         if let Some(v) = raw.viewports.get_mut(&ViewportId::ROOT) {
             v.native_pixels_per_point = Some(scale as f32);
             v.focused = Some(true);
@@ -3377,8 +3441,7 @@ pub fn open_settings(page: Option<&str>) {
     if let Some(p) = page {
         cmd.env("RIVET_SHELL_PAGE", p);
     }
-    if let Ok(child) = cmd.arg("settings").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn()
-    {
+    if let Ok(child) = cmd.arg("settings").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
         sys::reap(child);
     }
 }
@@ -3597,7 +3660,11 @@ impl PointerHandler for Shell {
                     let pressed = matches!(e.kind, PointerEventKind::Press { .. });
                     // A click on a rolled-up sub panel's handle opens it straight away.
                     let sub = self.s.panels.get(s.idx).and_then(|p| p.sub.as_ref()).filter(|x| x.reveal && !x.stay);
-                    if pressed && s.kind == Kind::Panel && s.collapsed && let Some(sub) = sub {
+                    if pressed
+                        && s.kind == Kind::Panel
+                        && s.collapsed
+                        && let Some(sub) = sub
+                    {
                         s.summon = Some(Instant::now() + Duration::from_secs_f32(sub.secs));
                         s.shut = false;
                         s.left_at = None;
@@ -3888,7 +3955,17 @@ fn shape_panel(layer: &LayerSurface, panels: &[crate::panels::PanelCfg], idx: us
     layer.set_exclusive_zone(zone);
     // Placed by hand (a sub panel, or one beside another in its row): down a side, it runs
     // between the top and bottom panels, as the others there do.
-    let m = |e: Edge| if e == edge { margin } else if edge.vertical() && e == Edge::Top { ends.0 } else if edge.vertical() && e == Edge::Bottom { ends.1 } else { 0 };
+    let m = |e: Edge| {
+        if e == edge {
+            margin
+        } else if edge.vertical() && e == Edge::Top {
+            ends.0
+        } else if edge.vertical() && e == Edge::Bottom {
+            ends.1
+        } else {
+            0
+        }
+    };
     layer.set_margin(m(Edge::Top), m(Edge::Right), m(Edge::Bottom), m(Edge::Left));
 }
 

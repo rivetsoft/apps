@@ -2,9 +2,9 @@
 //! tested on too: a person moving between the two gets the same Markdown from the same command.
 //! In the file, ▮ marks the cursor, or the two ends of a selection.
 
-use rivet_md::format::{self, Fmt};
 use crate::slash::{self, Kind};
 use crate::{blocks, tasks};
+use rivet_md::format::{self, Fmt};
 use serde_json::Value;
 
 const MARK: char = '▮';

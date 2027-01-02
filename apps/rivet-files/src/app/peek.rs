@@ -2,17 +2,17 @@
 //! of the selected item (or the current folder). Pictures show big, videos play
 //! inline (muted), music shows its cover, text files show their first lines.
 
-use rivet_look::a11y::{Access, Role};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use rivet_look::a11y::{Access, Role};
 use std::path::PathBuf;
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::{Receiver, channel};
 use std::time::SystemTime;
 
-use super::{group_name, user_name, Action, RivetApp, r_md, r_sm};
+use super::{Action, RivetApp, group_name, r_md, r_sm, user_name};
 use crate::fsops;
-use rivet_i18n::{fmt, t};
 use crate::model::Entry;
 use crate::preview::{self, Kind, Player, Preview};
+use rivet_i18n::{fmt, t};
 
 enum Loaded {
     File(Preview),
@@ -151,15 +151,9 @@ impl RivetApp {
         if term {
             frame = frame.stroke(super::tui_line(&ctx.global_style().visuals)).inner_margin(egui::Margin { left: 8, right: 8, top: 10, bottom: 6 });
         }
-        let resp = panel
-            .show_separator_line(false)
-            .resizable(true)
-            .default_size(self.s.peek_width)
-            .size_range(220.0..=640.0)
-            .frame(frame)
-            .show(ui, |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.peek_contents(ui, ctx));
-            });
+        let resp = panel.show_separator_line(false).resizable(true).default_size(self.s.peek_width).size_range(220.0..=640.0).frame(frame).show(ui, |ui| {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.peek_contents(ui, ctx));
+        });
         if term {
             super::tui_panel(ui, resp.response.rect, outer, t!("peek-title"));
         }
@@ -362,16 +356,19 @@ impl RivetApp {
                 let n = self.tab().visible.len();
                 general.push((t!("props-contents-label").into(), t!("status-items", count = n)));
             } else {
-                general.push((t!("props-contents-label").into(), match (self.peek.folder, &self.peek.counts) {
-                    (Some((bytes, items, done)), Some((dirs, files))) => {
-                        let inside = if done { t!("peek-inside", count = items, size = fmt::size(bytes)) } else { t!("peek-inside-more", count = items, size = fmt::size(bytes)) };
-                        t!("peek-contents", folders = *dirs, files = *files, inside = inside)
-                    }
-                    _ => match e.child_count {
-                        Some(c) => t!("peek-counting-items", count = c),
-                        None => t!("props-counting").into(),
+                general.push((
+                    t!("props-contents-label").into(),
+                    match (self.peek.folder, &self.peek.counts) {
+                        (Some((bytes, items, done)), Some((dirs, files))) => {
+                            let inside = if done { t!("peek-inside", count = items, size = fmt::size(bytes)) } else { t!("peek-inside-more", count = items, size = fmt::size(bytes)) };
+                            t!("peek-contents", folders = *dirs, files = *files, inside = inside)
+                        }
+                        _ => match e.child_count {
+                            Some(c) => t!("peek-counting-items", count = c),
+                            None => t!("props-counting").into(),
+                        },
                     },
-                }));
+                ));
             }
         } else {
             general.push((t!("props-size").into(), if e.size >= 1000 { format!("{}\n{}", fmt::size(e.size), t!("props-bytes", count = e.size)) } else { fmt::size(e.size) }));
@@ -397,18 +394,19 @@ impl RivetApp {
         self.peek_section(ui, t!("props-general"), general, card_fill, width);
 
         if let Some(p) = &self.peek.preview
-            && !p.facts.is_empty() {
-                let title = match kind {
-                    Kind::Image => t!("peek-picture"),
-                    Kind::Video => t!("peek-video"),
-                    Kind::Audio => t!("peek-audio"),
-                    Kind::Text => t!("peek-text"),
-                    Kind::Document => t!("peek-document"),
-                    Kind::Other => t!("peek-details"),
-                };
-                let facts = p.facts.clone();
-                self.peek_section(ui, title, facts, card_fill, width);
-            }
+            && !p.facts.is_empty()
+        {
+            let title = match kind {
+                Kind::Image => t!("peek-picture"),
+                Kind::Video => t!("peek-video"),
+                Kind::Audio => t!("peek-audio"),
+                Kind::Text => t!("peek-text"),
+                Kind::Document => t!("peek-document"),
+                Kind::Other => t!("peek-details"),
+            };
+            let facts = p.facts.clone();
+            self.peek_section(ui, title, facts, card_fill, width);
+        }
 
         let mut dates = vec![(t!("props-modified").to_string(), fmt_full(e.modified))];
         if loading {
@@ -444,18 +442,18 @@ impl RivetApp {
         self.peek_section(ui, t!("props-access"), access, card_fill, width);
 
         if disk.is_some() || (loading && here) {
-                ui.add_space(8.0);
-                ui.label(egui::RichText::new(t!("peek-disk").to_uppercase()).size(10.5 * rivet_look::fonts::scale()).strong().color(weak));
-                egui::Frame::NONE.fill(card_fill).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(10, 9)).show(ui, |ui| {
-                    ui.set_width(width - 20.0);
-                    let (total, free) = disk.unwrap_or((0, 0));
-                    let used = total.saturating_sub(free);
-                    let frac = if total > 0 { used as f32 / total as f32 } else { 0.0 };
-                    rivet_look::widgets::progress_bar(ui, frac, 6.0, t!("peek-space-used"));
-                    ui.add_space(2.0);
-                    ui.label(if disk.is_some() { t!("peek-free-of", free = fmt::size(free), total = fmt::size(total)) } else { "…".to_string() });
-                });
-            }
+            ui.add_space(8.0);
+            ui.label(egui::RichText::new(t!("peek-disk").to_uppercase()).size(10.5 * rivet_look::fonts::scale()).strong().color(weak));
+            egui::Frame::NONE.fill(card_fill).corner_radius(r_md()).inner_margin(egui::Margin::symmetric(10, 9)).show(ui, |ui| {
+                ui.set_width(width - 20.0);
+                let (total, free) = disk.unwrap_or((0, 0));
+                let used = total.saturating_sub(free);
+                let frac = if total > 0 { used as f32 / total as f32 } else { 0.0 };
+                rivet_look::widgets::progress_bar(ui, frac, 6.0, t!("peek-space-used"));
+                ui.add_space(2.0);
+                ui.label(if disk.is_some() { t!("peek-free-of", free = fmt::size(free), total = fmt::size(total)) } else { "…".to_string() });
+            });
+        }
         ui.add_space(8.0);
     }
 
@@ -471,9 +469,10 @@ impl RivetApp {
         colors.hash(&mut h);
         let key = h.finish();
         if let Some((k, job)) = &self.peek.highlighted
-            && *k == key {
-                return job.clone();
-            }
+            && *k == key
+        {
+            return job.clone();
+        }
         let job = crate::highlight::layout(text, &e.name, &colors, egui::FontId::monospace(11.0));
         self.peek.highlighted = Some((key, job.clone()));
         job
@@ -576,10 +575,7 @@ impl RivetApp {
                         ui.painter().rect_filled(chev_r, egui::CornerRadius { nw: 0, sw: 0, ne: rad, se: rad }, hover);
                     }
                     // divider: the full height, meeting the outline top and bottom
-                    ui.painter().line_segment(
-                        [Pos2::new(chev_r.left(), r.top() + border.width), Pos2::new(chev_r.left(), r.bottom() - border.width)],
-                        border,
-                    );
+                    ui.painter().line_segment([Pos2::new(chev_r.left(), r.top() + border.width), Pos2::new(chev_r.left(), r.bottom() - border.width)], border);
                     // An "apps" grid: this opens the app chooser rather than a drop-down list.
                     let c = chev_r.center();
                     for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
@@ -657,9 +653,10 @@ impl RivetApp {
         // Pick up decoded frames.
         if let Some(player) = &mut self.peek.player {
             if let Some(frame) = player.frame()
-                && let Some(t) = &mut self.peek.tex {
-                    t.set(frame, egui::TextureOptions::LINEAR);
-                }
+                && let Some(t) = &mut self.peek.tex
+            {
+                t.set(frame, egui::TextureOptions::LINEAR);
+            }
             self.peek.video_pos = player.position().min(duration.max(0.0));
             if player.ended {
                 self.peek.player = None;
@@ -725,9 +722,10 @@ impl RivetApp {
                 ui.painter().circle_filled(Pos2::new(done.right(), track.center().y), 6.0, v.selection.bg_fill);
             }
             if (bar_resp.clicked() || bar_resp.drag_stopped())
-                && let Some(p) = bar_resp.interact_pointer_pos() {
-                    seek = Some((((p.x - track.left()) / track.width()).clamp(0.0, 1.0) as f64) * duration);
-                }
+                && let Some(p) = bar_resp.interact_pointer_pos()
+            {
+                seek = Some((((p.x - track.left()) / track.width()).clamp(0.0, 1.0) as f64) * duration);
+            }
             ui.label(egui::RichText::new(time).size(11.5 * rivet_look::fonts::scale()).color(v.weak_text_color()));
         });
         if let Some(pos) = seek {

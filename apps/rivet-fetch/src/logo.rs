@@ -82,9 +82,7 @@ pub fn load(name: &str) -> Result<Logo, String> {
                 Some(rest) => rivet_xdg::places::home().join(rest),
                 None => std::path::PathBuf::from(path),
             };
-            std::fs::read_to_string(&path)
-                .map(Logo::Text)
-                .map_err(|e| crate::t!("error-logo", path = path.display().to_string(), error = e.to_string(), names = NAMES.join(", ")))
+            std::fs::read_to_string(&path).map(Logo::Text).map_err(|e| crate::t!("error-logo", path = path.display().to_string(), error = e.to_string(), names = NAMES.join(", ")))
         }
     }
 }

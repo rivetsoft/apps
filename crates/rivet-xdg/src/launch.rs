@@ -61,8 +61,7 @@ impl DesktopApp {
 
 fn app_dirs() -> Vec<PathBuf> {
     let mut v = vec![places::data_home().join("applications")];
-    let dd = std::env::var("XDG_DATA_DIRS").ok().filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    let dd = std::env::var("XDG_DATA_DIRS").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     for d in dd.split(':') {
         let p = PathBuf::from(d).join("applications");
         if !v.contains(&p) {
@@ -301,18 +300,16 @@ pub fn set_default_app(app_id: &str, mime: &str) -> Result<(), String> {
 
 pub fn default_app<'a>(apps: &'a [DesktopApp], mime: &str) -> Option<&'a DesktopApp> {
     if let Some(id) = mimeapps_default(mime)
-        && let Some(a) = apps.iter().find(|a| a.id == id) {
-            return Some(a);
-        }
+        && let Some(a) = apps.iter().find(|a| a.id == id)
+    {
+        return Some(a);
+    }
     apps.iter().find(|a| a.mimes.iter().any(|m| m == mime))
 }
 
 pub fn apps_for<'a>(apps: &'a [DesktopApp], mime: &str) -> Vec<&'a DesktopApp> {
     let media = format!("{}/*", mime.split('/').next().unwrap_or(""));
-    let mut v: Vec<&DesktopApp> = apps
-        .iter()
-        .filter(|a| a.mimes.iter().any(|m| m == mime || *m == media))
-        .collect();
+    let mut v: Vec<&DesktopApp> = apps.iter().filter(|a| a.mimes.iter().any(|m| m == mime || *m == media)).collect();
     if mime.starts_with("text/") || mime == "application/x-shellscript" {
         for a in apps.iter().filter(|a| a.mimes.iter().any(|m| m == "text/plain")) {
             if !v.iter().any(|x| x.id == a.id) {
@@ -417,9 +414,10 @@ fn spawn_detached(args: &[String], cwd: Option<&Path>) -> Result<(), String> {
     cmd.args(&args[1..]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     cmd.envs(ENV.read().unwrap_or_else(|e| e.into_inner()).iter().map(|(k, v)| (k, v)));
     if let Some(d) = cwd
-        && d.is_dir() {
-            cmd.current_dir(d);
-        }
+        && d.is_dir()
+    {
+        cmd.current_dir(d);
+    }
     let mut child = cmd.spawn().map_err(|e| rivet_i18n::t!("cant-start", program = args[0].as_str(), error = e.to_string()))?;
     // Waited for, off to the side: an app that's closed is then gone from the process list,
     // not kept as a leftover until the program that started it quits.
@@ -473,8 +471,49 @@ pub fn spawn(program: &Path, args: &[String]) -> Result<(), String> {
 /// is not handed to [`open_url`].
 pub fn runs_when_opened(name: &str) -> bool {
     const RUN: &[&str] = &[
-        "desktop", "sh", "bash", "zsh", "fish", "csh", "ksh", "py", "pyc", "pl", "rb", "php", "js", "mjs", "lua", "jar", "appimage", "run", "bin", "elf", "out", "exe", "msi", "bat", "cmd", "com", "scr", "ps1", "vbs", "lnk",
-        "url", "deb", "rpm", "flatpakref", "flatpakrepo", "snap", "html", "htm", "xhtml", "mht", "mhtml", "svg", "svgz",
+        "desktop",
+        "sh",
+        "bash",
+        "zsh",
+        "fish",
+        "csh",
+        "ksh",
+        "py",
+        "pyc",
+        "pl",
+        "rb",
+        "php",
+        "js",
+        "mjs",
+        "lua",
+        "jar",
+        "appimage",
+        "run",
+        "bin",
+        "elf",
+        "out",
+        "exe",
+        "msi",
+        "bat",
+        "cmd",
+        "com",
+        "scr",
+        "ps1",
+        "vbs",
+        "lnk",
+        "url",
+        "deb",
+        "rpm",
+        "flatpakref",
+        "flatpakrepo",
+        "snap",
+        "html",
+        "htm",
+        "xhtml",
+        "mht",
+        "mhtml",
+        "svg",
+        "svgz",
     ];
     let name = name.trim().to_lowercase();
     // Without an ending the desktop looks inside the file to decide, so it could be anything.
@@ -525,9 +564,7 @@ pub fn open_default(apps: &[DesktopApp], mime: &str, path: &Path) -> Result<(), 
 }
 
 fn which(bin: &str) -> bool {
-    std::env::var_os("PATH")
-        .map(|p| std::env::split_paths(&p).any(|d| d.join(bin).is_file()))
-        .unwrap_or(false)
+    std::env::var_os("PATH").map(|p| std::env::split_paths(&p).any(|d| d.join(bin).is_file())).unwrap_or(false)
 }
 
 /// The terminal to open: the one chosen in xdg-terminals.list (Settings → Default Apps writes it)
@@ -544,13 +581,12 @@ fn terminal_command() -> Vec<String> {
         }
     }
     if let Ok(t) = std::env::var("TERMINAL")
-        && !t.is_empty() && which(&t) {
-            return vec![t];
-        }
-    for t in [
-        "x-terminal-emulator", "kitty", "alacritty", "foot", "wezterm", "ghostty", "gnome-terminal",
-        "kgx", "ptyxis", "konsole", "xfce4-terminal", "tilix", "terminator", "xterm",
-    ] {
+        && !t.is_empty()
+        && which(&t)
+    {
+        return vec![t];
+    }
+    for t in ["x-terminal-emulator", "kitty", "alacritty", "foot", "wezterm", "ghostty", "gnome-terminal", "kgx", "ptyxis", "konsole", "xfce4-terminal", "tilix", "terminator", "xterm"] {
         if which(t) {
             return vec![t.to_string()];
         }

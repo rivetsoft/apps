@@ -62,20 +62,13 @@ pub enum Stage {
 
 impl Stage {
     pub fn finished(&self) -> bool {
-        matches!(
-            self,
-            Stage::Done(_) | Stage::Unlisted(..) | Stage::Failed(_) | Stage::Cancelled
-        )
+        matches!(self, Stage::Done(_) | Stage::Unlisted(..) | Stage::Failed(_) | Stage::Cancelled)
     }
 
     /// For a progress bar: 0..1 (the download is most of the time).
     pub fn fraction(&self) -> f32 {
         match self {
-            Stage::Downloading { got, total } | Stage::Retrying { got, total, .. }
-                if *total > 0 =>
-            {
-                0.85 * (*got as f32 / *total as f32).min(1.0)
-            }
+            Stage::Downloading { got, total } | Stage::Retrying { got, total, .. } if *total > 0 => 0.85 * (*got as f32 / *total as f32).min(1.0),
             Stage::Downloading { .. } | Stage::Retrying { .. } => 0.0,
             Stage::Building { done, total } if *total > 0 => 0.92 * (*done as f32 / *total as f32).min(1.0),
             Stage::Building { .. } | Stage::Waiting | Stage::Queued => 0.0,
@@ -187,15 +180,8 @@ pub struct Lock(#[allow(dead_code)] std::fs::File);
 /// that app). The lock file names the program holding it, so the other can say who.
 pub fn lock(id: &str) -> Result<Lock, String> {
     let dir = crate::paths::cache().join("locks");
-    std::fs::create_dir_all(&dir)
-        .map_err(|err| t!("error-make-folder", path = dir.display().to_string(), error = err.to_string()))?;
-    let mut f = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .read(true)
-        .write(true)
-        .open(dir.join(format!("{id}.lock")))
-        .map_err(|err| t!("error-lock-file", error = err.to_string()))?;
+    std::fs::create_dir_all(&dir).map_err(|err| t!("error-make-folder", path = dir.display().to_string(), error = err.to_string()))?;
+    let mut f = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(dir.join(format!("{id}.lock"))).map_err(|err| t!("error-lock-file", error = err.to_string()))?;
     // SAFETY: flock on a file descriptor this File owns.
     if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
         let mut holder = String::new();
@@ -205,16 +191,9 @@ pub fn lock(id: &str) -> Result<Lock, String> {
             "" => "Rivet Welcome",
             h => h,
         };
-        return Err(if holder == crate::host().title {
-            t!("lock-busy-same", program = holder)
-        } else {
-            t!("lock-busy", program = holder)
-        });
+        return Err(if holder == crate::host().title { t!("lock-busy-same", program = holder) } else { t!("lock-busy", program = holder) });
     }
-    let _ = f
-        .set_len(0)
-        .and_then(|()| f.rewind())
-        .and_then(|()| f.write_all(crate::host().title.as_bytes()));
+    let _ = f.set_len(0).and_then(|()| f.rewind()).and_then(|()| f.write_all(crate::host().title.as_bytes()));
     Ok(Lock(f))
 }
 
@@ -333,8 +312,7 @@ fn job(e: &Entry, r: &Release, saw: Option<Option<&Version>>, set: &dyn Fn(Stage
         let _ = std::fs::remove_file(left);
     }
     let dir = work_dir(e);
-    std::fs::create_dir_all(&dir)
-        .map_err(|err| t!("error-make-folder", path = dir.display().to_string(), error = err.to_string()))?;
+    std::fs::create_dir_all(&dir).map_err(|err| t!("error-make-folder", path = dir.display().to_string(), error = err.to_string()))?;
     // Whatever is there from another release goes; a half download of this one stays, to carry on.
     if let Ok(list) = std::fs::read_dir(&dir) {
         for f in list.flatten() {
@@ -355,15 +333,7 @@ fn job(e: &Entry, r: &Release, saw: Option<Option<&Version>>, set: &dyn Fn(Stage
 }
 
 /// Checked, unpacked and installed, with the previous version put back if the installer fails.
-fn install_from(
-    e: &Entry,
-    dir: &Path,
-    file: &Path,
-    sum: &Asset,
-    sig: Option<&Asset>,
-    want: &Version,
-    set: &dyn Fn(Stage),
-) -> Result<Version, String> {
+fn install_from(e: &Entry, dir: &Path, file: &Path, sum: &Asset, sig: Option<&Asset>, want: &Version, set: &dyn Fn(Stage)) -> Result<Version, String> {
     set(Stage::Checking);
     let sum_file = dir.join(&sum.name);
     fetch(sum, &sum_file, &|_| {})?;
@@ -374,19 +344,13 @@ fn install_from(
     std::fs::create_dir_all(&unpacked).map_err(|err| err.to_string())?;
     quiet(
         // In plain English, so a full disk is known by tar's words for it.
-        Command::new("tar")
-            .env("LC_ALL", "C")
-            .arg("-xzf")
-            .arg(file)
-            .arg("-C")
-            .arg(&unpacked),
+        Command::new("tar").env("LC_ALL", "C").arg("-xzf").arg(file).arg("-C").arg(&unpacked),
         Doing::Unpack,
     )?;
     if e.kind == Kind::Compositor {
         return install_compositor(e, &unpacked, want, set);
     }
-    let installer =
-        find_installer(&unpacked).ok_or(t!("error-no-installer"))?;
+    let installer = find_installer(&unpacked).ok_or(t!("error-no-installer"))?;
     let folder = installer.parent().unwrap_or(&unpacked).to_path_buf();
     let backup = Backup::take(e, Some(want))?;
     let bin = local::bin_home().join(&e.bin);
@@ -430,22 +394,8 @@ pub fn list_on_login(e: &Entry, set: &dyn Fn(Stage)) -> Result<(), String> {
 /// files under the home folder itself (`softcore install`). The libraries it needs are looked
 /// for first, so a computer without them gets their names rather than a program that won't
 /// start.
-fn install_compositor(
-    e: &Entry,
-    unpacked: &Path,
-    want: &Version,
-    set: &dyn Fn(Stage),
-) -> Result<Version, String> {
-    let program = std::iter::once(unpacked.join(&e.bin))
-        .chain(
-            std::fs::read_dir(unpacked)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .map(|d| d.path().join(&e.bin)),
-        )
-        .find(|p| p.is_file())
-        .ok_or_else(|| t!("error-no-program-in-download", program = e.bin.as_str()))?;
+fn install_compositor(e: &Entry, unpacked: &Path, want: &Version, set: &dyn Fn(Stage)) -> Result<Version, String> {
+    let program = std::iter::once(unpacked.join(&e.bin)).chain(std::fs::read_dir(unpacked).into_iter().flatten().flatten().map(|d| d.path().join(&e.bin))).find(|p| p.is_file()).ok_or_else(|| t!("error-no-program-in-download", program = e.bin.as_str()))?;
     let missing = missing_libraries(&program);
     if !missing.is_empty() {
         return Err(t!("error-missing-libraries", app = e.title.as_str(), libraries = and_list(&missing), count = missing.len()));
@@ -458,13 +408,7 @@ fn install_compositor(
             Some(v) => Err(t!("error-wrong-version", got = v.to_string(), want = want.to_string())),
             None => Err(t!("error-doesnt-start", path = bin.display().to_string())),
         })
-        .and_then(|v| {
-            quiet(
-                Command::new(&bin).arg("install"),
-                Doing::SessionFiles,
-            )
-            .map(|()| v)
-        });
+        .and_then(|v| quiet(Command::new(&bin).arg("install"), Doing::SessionFiles).map(|()| v));
     match outcome {
         Ok(v) => {
             backup.done();
@@ -482,41 +426,20 @@ fn install_compositor(
 /// empty one under its name.
 fn put_program(from: &Path, to: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
-    let beside = to.with_file_name(format!(
-        ".{}.rivet-welcome-new",
-        to.file_name().unwrap_or_default().to_string_lossy()
-    ));
-    std::fs::copy(from, &beside)
-        .and_then(|_| std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o755)))
-        .and_then(|()| std::fs::File::open(&beside)?.sync_all())
-        .and_then(|()| std::fs::rename(&beside, to))
-        .map_err(|err| {
-            let _ = std::fs::remove_file(&beside);
-            t!("error-put-program", path = to.display().to_string(), error = err.to_string())
-        })
+    let beside = to.with_file_name(format!(".{}.rivet-welcome-new", to.file_name().unwrap_or_default().to_string_lossy()));
+    std::fs::copy(from, &beside).and_then(|_| std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o755))).and_then(|()| std::fs::File::open(&beside)?.sync_all()).and_then(|()| std::fs::rename(&beside, to)).map_err(|err| {
+        let _ = std::fs::remove_file(&beside);
+        t!("error-put-program", path = to.display().to_string(), error = err.to_string())
+    })
 }
 
 /// The libraries a program needs that this computer doesn't have, by the names people install
 /// them by (`libseat`, `libinput`). The dynamic loader says which of its links are missing;
 /// EGL is loaded only once it runs, so it's looked for on its own.
 pub fn missing_libraries(program: &Path) -> Vec<String> {
-    let mut out: Vec<String> = Command::new("ldd")
-        .arg(program)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_default()
-        .lines()
-        .filter(|l| l.contains("=> not found"))
-        .filter_map(|l| l.split_whitespace().next())
-        .map(library_name)
-        .collect();
-    let known = ["ldconfig", "/sbin/ldconfig", "/usr/sbin/ldconfig"]
-        .iter()
-        .find_map(|p| Command::new(p).arg("-p").stdin(Stdio::null()).output().ok())
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    let mut out: Vec<String> =
+        Command::new("ldd").arg(program).stdin(Stdio::null()).stderr(Stdio::null()).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default().lines().filter(|l| l.contains("=> not found")).filter_map(|l| l.split_whitespace().next()).map(library_name).collect();
+    let known = ["ldconfig", "/sbin/ldconfig", "/usr/sbin/ldconfig"].iter().find_map(|p| Command::new(p).arg("-p").stdin(Stdio::null()).output().ok()).filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
     if let Some(k) = known
         && !k.contains("libEGL.so.1 ")
     {
@@ -539,8 +462,7 @@ fn free_bytes(p: &Path) -> Option<u64> {
     let c = std::ffi::CString::new(p.as_os_str().as_bytes()).ok()?;
     // SAFETY: statvfs fills the struct it's given; the path is a valid C string.
     let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-    (unsafe { libc::statvfs(c.as_ptr(), &mut s) } == 0)
-        .then(|| s.f_bavail as u64 * s.f_frsize as u64)
+    (unsafe { libc::statvfs(c.as_ptr(), &mut s) } == 0).then(|| s.f_bavail as u64 * s.f_frsize as u64)
 }
 
 fn device(p: &Path) -> Option<u64> {
@@ -603,8 +525,7 @@ fn fetch(asset: &Asset, to: &Path, set: &dyn Fn(Stage)) -> Result<(), String> {
     for attempt in 1..=TRIES {
         match fetch_once(&asset.url, &part, total, set) {
             Ok(()) => {
-                return std::fs::rename(&part, to)
-                    .map_err(|err| t!("error-keep-download", error = err.to_string()));
+                return std::fs::rename(&part, to).map_err(|err| t!("error-keep-download", error = err.to_string()));
             }
             Err(Fail::Stop(e)) => return Err(e),
             Err(Fail::Again(e)) if attempt == TRIES => {
@@ -612,12 +533,7 @@ fn fetch(asset: &Asset, to: &Path, set: &dyn Fn(Stage)) -> Result<(), String> {
             }
             Err(Fail::Again(_)) => {
                 let got = std::fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
-                set(Stage::Retrying {
-                    attempt: attempt + 1,
-                    of: TRIES,
-                    got,
-                    total,
-                });
+                set(Stage::Retrying { attempt: attempt + 1, of: TRIES, got, total });
                 std::thread::sleep(Duration::from_secs(2 * attempt as u64));
             }
         }
@@ -638,35 +554,11 @@ fn fetch_once(url: &str, part: &Path, total: u64, set: &dyn Fn(Stage)) -> Result
     let mut cmd = Command::new("curl");
     // Fail on HTTP errors (nothing is written then), and give up on a connection that has
     // sent less than 1 kB a second for 30 seconds: it's tried again from where it stopped.
-    cmd.args([
-        "-fsSL",
-        "--proto",
-        "=https,http",
-        "--proto-redir",
-        crate::releases::redirects(url),
-        "--connect-timeout",
-        "20",
-        "--speed-limit",
-        "1024",
-        "--speed-time",
-        "30",
-        "-w",
-        "%{http_code}",
-        "-A",
-        &crate::agent(),
-    ]);
+    cmd.args(["-fsSL", "--proto", "=https,http", "--proto-redir", crate::releases::redirects(url), "--connect-timeout", "20", "--speed-limit", "1024", "--speed-time", "30", "-w", "%{http_code}", "-A", &crate::agent()]);
     if have > 0 {
         cmd.args(["-C", "-"]);
     }
-    let mut child = cmd
-        .arg("-o")
-        .arg(part)
-        .arg(url)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| Fail::Stop(crate::releases::no_curl(e)))?;
+    let mut child = cmd.arg("-o").arg(part).arg(url).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| Fail::Stop(crate::releases::no_curl(e)))?;
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break s,
@@ -683,10 +575,7 @@ fn fetch_once(url: &str, part: &Path, total: u64, set: &dyn Fn(Stage)) -> Result
         }
         s
     };
-    let code: u16 = read(child.stdout.as_mut().map(|r| r as _))
-        .trim()
-        .parse()
-        .unwrap_or(0);
+    let code: u16 = read(child.stdout.as_mut().map(|r| r as _)).trim().parse().unwrap_or(0);
     let err = read(child.stderr.as_mut().map(|r| r as _));
     set(Stage::Downloading { got: len(), total });
     if !status.success() {
@@ -722,21 +611,9 @@ fn fetch_once(url: &str, part: &Path, total: u64, set: &dyn Fn(Stage)) -> Result
 /// The archive's SHA-256 against the one published with it. A download that doesn't match is
 /// thrown away with the rest of the work folder.
 fn verify(file: &Path, sum_file: &Path) -> Result<(), String> {
-    let want = std::fs::read_to_string(sum_file)
-        .ok()
-        .and_then(|t| t.split_whitespace().next().map(str::to_lowercase))
-        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
-        .ok_or(t!("error-bad-checksum-file"))?;
-    let out = Command::new("sha256sum")
-        .arg(file)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|err| t!("error-run-sha256sum", error = err.to_string()))?;
-    let got = String::from_utf8_lossy(&out.stdout)
-        .split_whitespace()
-        .next()
-        .unwrap_or("")
-        .to_lowercase();
+    let want = std::fs::read_to_string(sum_file).ok().and_then(|t| t.split_whitespace().next().map(str::to_lowercase)).filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())).ok_or(t!("error-bad-checksum-file"))?;
+    let out = Command::new("sha256sum").arg(file).stdin(Stdio::null()).output().map_err(|err| t!("error-run-sha256sum", error = err.to_string()))?;
+    let got = String::from_utf8_lossy(&out.stdout).split_whitespace().next().unwrap_or("").to_lowercase();
     if got.is_empty() || got != want {
         return Err(t!("error-checksum-mismatch").into());
     }
@@ -765,11 +642,7 @@ fn find_installer(dir: &Path) -> Option<PathBuf> {
     if top.is_file() {
         return Some(top);
     }
-    std::fs::read_dir(dir)
-        .ok()?
-        .flatten()
-        .map(|d| d.path().join("install.sh"))
-        .find(|p| p.is_file())
+    std::fs::read_dir(dir).ok()?.flatten().map(|d| d.path().join("install.sh")).find(|p| p.is_file())
 }
 
 /// The size of everything in a folder: what an installer is about to put in place.
@@ -799,9 +672,7 @@ fn disk_full(said: &str, into: &Path, putting: u64) -> bool {
 /// is full (what's in `folder` is what it had to put in place).
 fn run_installer(installer: &Path, folder: &Path, log: &Path) -> Result<(), String> {
     let out = std::fs::File::create(log).map_err(|err| t!("error-install", error = err.to_string()))?;
-    let err = out
-        .try_clone()
-        .map_err(|err| t!("error-install", error = err.to_string()))?;
+    let err = out.try_clone().map_err(|err| t!("error-install", error = err.to_string()))?;
     let mut child = Command::new("sh")
         .arg(installer)
         .current_dir(folder)
@@ -817,9 +688,7 @@ fn run_installer(installer: &Path, folder: &Path, log: &Path) -> Result<(), Stri
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break s,
-            Ok(None) if start.elapsed() < installer_time() => {
-                std::thread::sleep(Duration::from_millis(100))
-            }
+            Ok(None) if start.elapsed() < installer_time() => std::thread::sleep(Duration::from_millis(100)),
             _ => {
                 // The shell and everything it started (cp, the app adding its launcher entry):
                 // left running, they would go on writing under the version put back.
@@ -835,13 +704,7 @@ fn run_installer(installer: &Path, folder: &Path, log: &Path) -> Result<(), Stri
         return Ok(());
     }
     let text = std::fs::read_to_string(log).unwrap_or_default();
-    let line = text
-        .lines()
-        .rev()
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or("")
-        .trim()
-        .to_string();
+    let line = text.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string();
     Err(if disk_full(&text, &local::bin_home(), folder_size(folder)) {
         t!("error-disk-full").into()
     } else if line.is_empty() {
@@ -1093,22 +956,12 @@ impl Doing {
 
 /// Run a command; on failure, its last line of output says why.
 fn quiet(cmd: &mut Command, what: Doing) -> Result<(), String> {
-    let out = cmd
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|err| what.failed(Some(err.to_string()), false))?;
+    let out = cmd.stdin(Stdio::null()).output().map_err(|err| what.failed(Some(err.to_string()), false))?;
     if out.status.success() {
         return Ok(());
     }
-    let text =
-        String::from_utf8_lossy(&out.stderr).to_string() + &String::from_utf8_lossy(&out.stdout);
-    let line = text
-        .lines()
-        .rev()
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or("")
-        .trim()
-        .to_string();
+    let text = String::from_utf8_lossy(&out.stderr).to_string() + &String::from_utf8_lossy(&out.stdout);
+    let line = text.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string();
     Err(what.failed(Some(line.clone()).filter(|l| !l.is_empty()), text.contains("No space left")))
 }
 
@@ -1388,18 +1241,10 @@ mod tests {
         let f = dir.join("a.tar.gz");
         std::fs::write(&f, b"hello").unwrap();
         let s = dir.join("a.tar.gz.sha256");
-        std::fs::write(
-            &s,
-            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824  a.tar.gz\n",
-        )
-        .unwrap();
+        std::fs::write(&s, "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824  a.tar.gz\n").unwrap();
         assert!(verify(&f, &s).is_ok());
         // Upper case is the same sum.
-        std::fs::write(
-            &s,
-            "2CF24DBA5FB0A30E26E83B2AC5B9E29E1B161E5C1FA7425E73043362938B9824  a.tar.gz\n",
-        )
-        .unwrap();
+        std::fs::write(&s, "2CF24DBA5FB0A30E26E83B2AC5B9E29E1B161E5C1FA7425E73043362938B9824  a.tar.gz\n").unwrap();
         assert!(verify(&f, &s).is_ok());
         let wrong = "1cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824  a.tar.gz\n";
         std::fs::write(&s, wrong).unwrap();
@@ -1450,10 +1295,7 @@ mod tests {
         let id = format!("test-fork-{}", std::process::id());
         let first = lock(&id).unwrap();
         let busy = lock(&id).err().unwrap();
-        assert!(
-            busy.starts_with("another Rivet Manager is installing"),
-            "{busy}"
-        );
+        assert!(busy.starts_with("another Rivet Manager is installing"), "{busy}");
         // SAFETY: the child only calls async-signal-safe functions, and never returns here.
         let pid = unsafe { libc::fork() };
         assert!(pid >= 0);
@@ -1479,10 +1321,7 @@ mod tests {
         assert_eq!(library_name("libpipewire-0.3.so.0"), "libpipewire-0.3");
         let l = |v: &[&str]| and_list(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
         assert_eq!(l(&["libseat"]), "libseat");
-        assert_eq!(
-            l(&["libseat", "libinput", "libgbm"]),
-            "libseat, libinput and libgbm"
-        );
+        assert_eq!(l(&["libseat", "libinput", "libgbm"]), "libseat, libinput and libgbm");
         // A program with every library it links: only EGL could be missing.
         let sh = std::path::PathBuf::from("/bin/sh");
         assert!(missing_libraries(&sh).iter().all(|m| m.starts_with("EGL")));
@@ -1512,34 +1351,16 @@ mod tests {
     /// Anything that isn't a compositor has no login-screen step.
     #[test]
     fn only_compositors_go_on_the_login_screen() {
-        let notes = catalog::known()
-            .into_iter()
-            .find(|e| e.id == "notes")
-            .unwrap();
+        let notes = catalog::known().into_iter().find(|e| e.id == "notes").unwrap();
         assert!(list_on_login(&notes, &|_| panic!("no stage for an app")).is_ok());
     }
 
     #[test]
     fn stage_labels() {
-        assert_eq!(
-            Stage::Downloading {
-                got: 2_500_000,
-                total: 9_000_000
-            }
-            .label(),
-            "Downloading… 2.5 MB of 9.0 MB"
-        );
+        assert_eq!(Stage::Downloading { got: 2_500_000, total: 9_000_000 }.label(), "Downloading… 2.5 MB of 9.0 MB");
         assert!(Stage::Checking.fraction() > Stage::Downloading { got: 1, total: 2 }.fraction());
-        let r = Stage::Retrying {
-            attempt: 2,
-            of: 4,
-            got: 1,
-            total: 2,
-        };
+        let r = Stage::Retrying { attempt: 2, of: 4, got: 1, total: 2 };
         assert!(r.label().contains("2 of 4"));
-        assert_eq!(
-            r.fraction(),
-            Stage::Downloading { got: 1, total: 2 }.fraction()
-        );
+        assert_eq!(r.fraction(), Stage::Downloading { got: 1, total: 2 }.fraction());
     }
 }

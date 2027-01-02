@@ -197,13 +197,7 @@ impl NerdFont {
         let (w, h) = (pen.max.0 - pen.min.0, pen.max.1 - pen.min.1);
         let side = w.max(h) * 1.12;
         let (x, y) = (pen.min.0 - (side - w) / 2.0, pen.min.1 - (side - h) / 2.0);
-        Some(format!(
-            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x:.1} {y:.1} {side:.1} {side:.1}"><path fill="#{:02x}{:02x}{:02x}" d="{}"/></svg>"##,
-            fill.r(),
-            fill.g(),
-            fill.b(),
-            pen.d
-        ))
+        Some(format!(r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x:.1} {y:.1} {side:.1} {side:.1}"><path fill="#{:02x}{:02x}{:02x}" d="{}"/></svg>"##, fill.r(), fill.g(), fill.b(), pen.d))
     }
 }
 
@@ -213,11 +207,7 @@ pub fn find(preferred: Option<&crate::fonts::FontFile>) -> Option<NerdFont> {
     if let Some(f) = preferred.and_then(NerdFont::load) {
         return Some(f);
     }
-    let out = std::process::Command::new("fc-list")
-        .args([":charset=f07b f1c9 f060", "--format", "%{file}\n"])
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()?;
+    let out = std::process::Command::new("fc-list").args([":charset=f07b f1c9 f060", "--format", "%{file}\n"]).stderr(std::process::Stdio::null()).output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     let mut files: Vec<&str> = text.lines().filter(|l| l.ends_with(".ttf") || l.ends_with(".otf")).collect();
     // Prefer a regular mono face: its glyphs are designed to sit in one cell.
@@ -237,12 +227,62 @@ mod tests {
     fn glyphs_exist_in_nerd_font() {
         let Some(font) = find(None) else { return };
         let keys = [
-            "folder", "folder-home", "folder-desktop", "folder-documents", "folder-download", "folder-music", "folder-pictures", "folder-videos",
-            "folder-templates", "folder-public", "network", "recent", "trash", "usb", "emblem-link", "file-unknown", "file-archive", "file-exec",
-            "file-pdf", "file-sheet", "file-text", "file-code", "drive", "file-image", "file-audio", "file-video", "file-font", "file-slides",
-            "file-doc", "s:back", "s:forward", "s:up", "s:reload", "s:home", "s:computer", "s:edit", "s:search", "s:grid", "s:list",
-            "s:compact", "s:add", "s:terminal", "s:eye", "s:trash", "s:info", "s:star", "s:sidebar", "s:tree", "s:eject", "s:min", "s:max",
-            "s:restore", "s:close", "s:menu", "s:network", "s:recent",
+            "folder",
+            "folder-home",
+            "folder-desktop",
+            "folder-documents",
+            "folder-download",
+            "folder-music",
+            "folder-pictures",
+            "folder-videos",
+            "folder-templates",
+            "folder-public",
+            "network",
+            "recent",
+            "trash",
+            "usb",
+            "emblem-link",
+            "file-unknown",
+            "file-archive",
+            "file-exec",
+            "file-pdf",
+            "file-sheet",
+            "file-text",
+            "file-code",
+            "drive",
+            "file-image",
+            "file-audio",
+            "file-video",
+            "file-font",
+            "file-slides",
+            "file-doc",
+            "s:back",
+            "s:forward",
+            "s:up",
+            "s:reload",
+            "s:home",
+            "s:computer",
+            "s:edit",
+            "s:search",
+            "s:grid",
+            "s:list",
+            "s:compact",
+            "s:add",
+            "s:terminal",
+            "s:eye",
+            "s:trash",
+            "s:info",
+            "s:star",
+            "s:sidebar",
+            "s:tree",
+            "s:eject",
+            "s:min",
+            "s:max",
+            "s:restore",
+            "s:close",
+            "s:menu",
+            "s:network",
+            "s:recent",
         ];
         for k in keys {
             let ch = glyph_for(k).unwrap();

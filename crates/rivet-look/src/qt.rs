@@ -238,11 +238,7 @@ pub fn scheme(p: &Palette) -> String {
     // Window text, button, light, midlight, dark, mid, text, bright text, button text, base,
     // window, shadow, highlight, highlighted text, link, visited link, alternate base, no role,
     // tooltip base, tooltip text, placeholder text, accent.
-    let active = [
-        window_text, button, light, mix(button, light, 0.5), shade, mix(button, shade, 0.5), text, white, window_text, base,
-        window, black, accent, on_accent, accent, visited, mix(base, text, 0.04), window,
-        tooltip, window_text, mix(text, base, 0.45), accent,
-    ];
+    let active = [window_text, button, light, mix(button, light, 0.5), shade, mix(button, shade, 0.5), text, white, window_text, base, window, black, accent, on_accent, accent, visited, mix(base, text, 0.04), window, tooltip, window_text, mix(text, base, 0.45), accent];
     let mut disabled = active;
     let faint = |c: Color32, bg: Color32| mix(c, bg, 0.55);
     disabled[0] = faint(window_text, window);
@@ -252,12 +248,7 @@ pub fn scheme(p: &Palette) -> String {
     disabled[13] = faint(window_text, disabled[12]);
     disabled[20] = faint(disabled[20], base);
     let line = |cs: &[Color32; 22]| cs.iter().map(|c| format!("#ff{:02x}{:02x}{:02x}", c.r(), c.g(), c.b())).collect::<Vec<_>>().join(", ");
-    format!(
-        "# Rivet writes this file from the desktop's colors (Rivet Shell's settings, Applications). Changes here are lost.\n[ColorScheme]\nactive_colors={}\ninactive_colors={}\ndisabled_colors={}\n",
-        line(&active),
-        line(&active),
-        line(&disabled)
-    )
+    format!("# Rivet writes this file from the desktop's colors (Rivet Shell's settings, Applications). Changes here are lost.\n[ColorScheme]\nactive_colors={}\ninactive_colors={}\ndisabled_colors={}\n", line(&active), line(&active), line(&disabled))
 }
 
 #[cfg(test)]

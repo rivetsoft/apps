@@ -859,7 +859,9 @@ pub fn percent_decode(s: &str) -> String {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && let Some(v) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok()) {
+        if b[i] == b'%'
+            && let Some(v) = s.get(i + 1..i + 3).and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
             out.push(v);
             i += 3;
         } else {
@@ -939,10 +941,7 @@ fn network() -> Net {
             continue;
         }
         if p.join("wireless").exists() {
-            let ssid = output("nmcli", &["-t", "-f", "active,ssid", "dev", "wifi"])
-                .and_then(|t| t.lines().find_map(|l| l.strip_prefix("yes:").map(String::from)))
-                .or_else(|| output("iwgetid", &["-r"]).map(|s| s.trim().to_string()))
-                .unwrap_or_default();
+            let ssid = output("nmcli", &["-t", "-f", "active,ssid", "dev", "wifi"]).and_then(|t| t.lines().find_map(|l| l.strip_prefix("yes:").map(String::from))).or_else(|| output("iwgetid", &["-r"]).map(|s| s.trim().to_string())).unwrap_or_default();
             return Net::Wifi(ssid);
         }
         wired = true;
@@ -1194,7 +1193,6 @@ pub fn set_bluetooth(on: bool) {
     spawn("timeout", &["5", "bluetoothctl", "power", if on { "on" } else { "off" }]);
 }
 
-
 /// Text to the clipboard (wl-copy).
 pub fn copy(text: &str) {
     use std::io::Write;
@@ -1209,7 +1207,6 @@ pub fn copy(text: &str) {
 pub fn has(cmd: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(cmd).is_file()))
 }
-
 
 /// Watch the keyboards' Caps Lock and Num Lock lights (/sys/class/leds, readable by anyone, so
 /// it works whichever window has the keyboard): `f(caps, on)` when one changes.
@@ -1267,9 +1264,9 @@ pub fn uptime() -> u64 {
 
 // FreeBSD's battery, network and backlight: crate::freebsd.
 #[cfg(target_os = "freebsd")]
-pub use crate::freebsd::{change_brightness, set_brightness};
-#[cfg(target_os = "freebsd")]
 use crate::freebsd::{brightness, network};
+#[cfg(target_os = "freebsd")]
+pub use crate::freebsd::{change_brightness, set_brightness};
 
 /// Whether the power menu offers this here. Everything on Linux; on FreeBSD what this person
 /// may do (crate::freebsd::offers).

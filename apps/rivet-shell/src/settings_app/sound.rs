@@ -79,12 +79,27 @@ impl State {
     /// A card of devices to choose between, then the chosen one's volume and mute.
     fn devices(&mut self, ui: &mut egui::Ui, list: &[Device], input: bool, read: bool) {
         if list.is_empty() {
-            quiet(ui, if !read { t!("set-sound-reading") } else if input { t!("set-sound-no-microphones-found") } else { t!("set-sound-no-sound-devices-found") });
+            quiet(
+                ui,
+                if !read {
+                    t!("set-sound-reading")
+                } else if input {
+                    t!("set-sound-no-microphones-found")
+                } else {
+                    t!("set-sound-no-sound-devices-found")
+                },
+            );
             return;
         }
         for d in list {
             let mut choose = false;
-            let sub = if d.default && !d.sub.is_empty() { t!("set-sound-in-use-on", sub = d.sub.as_str()) } else if d.default { t!("set-sound-in-use").to_string() } else { d.sub.clone() };
+            let sub = if d.default && !d.sub.is_empty() {
+                t!("set-sound-in-use-on", sub = d.sub.as_str())
+            } else if d.default {
+                t!("set-sound-in-use").to_string()
+            } else {
+                d.sub.clone()
+            };
             row(ui, &|p, c, col| if input { glyph::mic(p, c, col, false) } else { glyph::speaker(p, c, false, col) }, &d.label, &sub, d.default, &mut |ui| {
                 if !d.default && controls::button(ui, controls::Icon::Check, t!("set-sound-use")).on_hover_text(if input { t!("set-sound-records-from-this-microphone") } else { t!("set-sound-plays-sound-here-and-moves-the-apps-playing-to-i") }).clicked() {
                     choose = true;
@@ -132,13 +147,17 @@ impl SettingsApp {
                         // Which output it plays on, when there is more than one to choose from.
                         if a.outputs.len() > 1 {
                             let cur = a.outputs.iter().find(|d| d.index == app.device).map_or("", |d| d.label.as_str());
-                            egui::ComboBox::from_id_salt(("shell-sound-app", app.index)).selected_text(cur).show_ui(ui, |ui| {
-                                for d in &a.outputs {
-                                    if ui.selectable_label(d.index == app.device, &d.label).clicked() && d.index != app.device {
-                                        self.sound.run(Job::Move { app: app.index, device: d.index });
+                            egui::ComboBox::from_id_salt(("shell-sound-app", app.index))
+                                .selected_text(cur)
+                                .show_ui(ui, |ui| {
+                                    for d in &a.outputs {
+                                        if ui.selectable_label(d.index == app.device, &d.label).clicked() && d.index != app.device {
+                                            self.sound.run(Job::Move { app: app.index, device: d.index });
+                                        }
                                     }
-                                }
-                            }).response.accessible_name(t!("set-sound-plays-on"));
+                                })
+                                .response
+                                .accessible_name(t!("set-sound-plays-on"));
                         }
                     });
                     ui.end_row();

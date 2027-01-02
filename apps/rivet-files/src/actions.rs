@@ -79,13 +79,7 @@ pub fn all() -> Vec<CustomAction> {
 }
 
 fn load() -> Vec<CustomAction> {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(own_folder())
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "action"))
-        .collect();
+    let mut files: Vec<PathBuf> = std::fs::read_dir(own_folder()).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "action")).collect();
     files.sort();
     files.iter().filter_map(|f| std::fs::read_to_string(f).ok()).filter_map(|t| parse(&t)).collect()
 }
@@ -157,9 +151,7 @@ fn type_matches(t: &str, item: &Item) -> bool {
         "all" => true,
         "files" => !item.is_dir,
         "folders" => item.is_dir,
-        ending if ending.starts_with('.') => {
-            !item.is_dir && item.path.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().ends_with(ending))
-        }
+        ending if ending.starts_with('.') => !item.is_dir && item.path.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().ends_with(ending)),
         mime => match mime.strip_suffix("/*") {
             Some(top) => !item.is_dir && item.mime.split('/').next() == Some(top),
             None => item.mime == mime || (mime == "inode/directory" && item.is_dir),
@@ -219,11 +211,7 @@ impl CustomAction {
             }
             out
         };
-        if self.each && items.len() > 1 {
-            items.iter().map(|p| fill(std::slice::from_ref(p))).collect()
-        } else {
-            vec![fill(items)]
-        }
+        if self.each && items.len() > 1 { items.iter().map(|p| fill(std::slice::from_ref(p))).collect() } else { vec![fill(items)] }
     }
 }
 

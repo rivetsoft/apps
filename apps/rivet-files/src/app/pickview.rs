@@ -94,11 +94,7 @@ impl RivetApp {
                     let (field_bg, shadow, mut stroke) = if self.s.terminal {
                         (v.extreme_bg_color, egui::Shadow::NONE, super::tui_line(&v))
                     } else {
-                        (
-                            crate::palette::mix(v.window_fill, v.text_color(), 0.04),
-                            egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: egui::Color32::from_black_alpha(if v.dark_mode { 90 } else { 40 }) },
-                            egui::Stroke::new(1.5, egui::Color32::TRANSPARENT),
-                        )
+                        (crate::palette::mix(v.window_fill, v.text_color(), 0.04), egui::Shadow { offset: [0, 1], blur: 6, spread: 0, color: egui::Color32::from_black_alpha(if v.dark_mode { 90 } else { 40 }) }, egui::Stroke::new(1.5, egui::Color32::TRANSPARENT))
                     };
                     if focused {
                         stroke = egui::Stroke::new(1.5, accent);
@@ -112,17 +108,7 @@ impl RivetApp {
                         .stroke(stroke)
                         .corner_radius(super::r_md())
                         .inner_margin(egui::Margin::symmetric(12, 5))
-                        .show(ui, |ui| {
-                            egui::TextEdit::singleline(&mut self.pick_name)
-                                .id(field_id)
-                                .frame(egui::Frame::NONE)
-                                .font(crate::fonts::ui_font(15.0))
-                                .align(Align2::LEFT_CENTER)
-                                .min_size(Vec2::new(0.0, 26.0))
-                                .desired_width(width)
-                                .hint_text(t!("new-file-hint"))
-                                .show(ui)
-                        })
+                        .show(ui, |ui| egui::TextEdit::singleline(&mut self.pick_name).id(field_id).frame(egui::Frame::NONE).font(crate::fonts::ui_font(15.0)).align(Align2::LEFT_CENTER).min_size(Vec2::new(0.0, 26.0)).desired_width(width).hint_text(t!("new-file-hint")).show(ui))
                         .inner;
                     // First time: focus the name with the part before the extension selected.
                     if self.pick_focus {
@@ -148,7 +134,8 @@ impl RivetApp {
                     if ui.add_enabled(self.picker_ready(), btn).clicked() {
                         accept = true;
                     }
-                    if ui.add(egui::Button::new(rivet_look::dialog::cancel()).min_size(Vec2::new(80.0, 32.0))).on_hover_text("Esc").clicked() { // check-app: allow (a key name)
+                    if ui.add(egui::Button::new(rivet_look::dialog::cancel()).min_size(Vec2::new(80.0, 32.0))).on_hover_text("Esc").clicked() {
+                        // check-app: allow (a key name)
                         cancel = true;
                     }
                     if types && !narrow {
@@ -163,14 +150,7 @@ impl RivetApp {
             self.resort_all();
         }
         // Esc closes the picker when there's nothing else for it to do.
-        let idle = matches!(self.dialog, super::Dialog::None)
-            && !self.search_open
-            && !self.path_editing
-            && self.tab().selected.is_empty()
-            && self.pick_confirm.is_none()
-            && self.spotlight.is_none()
-            && self.actions.is_none()
-            && !ctx.egui_wants_keyboard_input();
+        let idle = matches!(self.dialog, super::Dialog::None) && !self.search_open && !self.path_editing && self.tab().selected.is_empty() && self.pick_confirm.is_none() && self.spotlight.is_none() && self.actions.is_none() && !ctx.egui_wants_keyboard_input();
         if idle && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape)) {
             cancel = true;
         }
@@ -349,11 +329,8 @@ impl RivetApp {
             _ => (paths.clone(), paths.clone()),
         };
         let name = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-        let (title, body) = if clash.len() == 1 {
-            (t!("picker-replace-one", name = name(&clash[0])), t!("picker-replace-one-body").to_string())
-        } else {
-            (t!("picker-replace-many", count = clash.len()), t!("picker-replace-many-body", names = clash.iter().take(3).map(name).collect::<Vec<_>>().join(", ")))
-        };
+        let (title, body) =
+            if clash.len() == 1 { (t!("picker-replace-one", name = name(&clash[0])), t!("picker-replace-one-body").to_string()) } else { (t!("picker-replace-many", count = clash.len()), t!("picker-replace-many-body", names = clash.iter().take(3).map(name).collect::<Vec<_>>().join(", "))) };
         let mut go = false;
         let mut back = false;
         let enter = rivet_look::widgets::return_default(ctx);

@@ -149,7 +149,9 @@ fn run(args: &[String]) -> Result<(), String> {
             }
             let store = Store::load();
             let c = find(&store, &name)?;
-            let argv = if cmd == "ssh" { c.ssh_args(&command)? } else {
+            let argv = if cmd == "ssh" {
+                c.ssh_args(&command)?
+            } else {
                 if !command.is_empty() {
                     return Err(t!("cli-sftp-no-command").into());
                 }
@@ -353,11 +355,7 @@ fn pad(s: &str, w: usize) -> String {
 }
 
 fn quote_for_display(a: &str) -> String {
-    if !a.is_empty() && a.chars().all(|c| c.is_ascii_alphanumeric() || "-_./@:=+,".contains(c)) {
-        a.to_string()
-    } else {
-        format!("'{}'", a.replace('\'', r"'\''"))
-    }
+    if !a.is_empty() && a.chars().all(|c| c.is_ascii_alphanumeric() || "-_./@:=+,".contains(c)) { a.to_string() } else { format!("'{}'", a.replace('\'', r"'\''")) }
 }
 
 #[cfg(test)]

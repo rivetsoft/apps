@@ -2,9 +2,9 @@
 //! Bluetooth tiles in quick settings): a title row with an on/off switch, the networks or
 //! devices as a list in the quick settings' look, and a way out to the full settings app.
 
+use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_i18n::t;
 use rivet_look::a11y::{Access, Role};
-use eframe::egui::{self, Align2, Color32, Key, Pos2, Rect, Sense, Stroke, Vec2};
 use rivet_look::palette::mix;
 use rivet_look::theme::{r_md, r_sm};
 

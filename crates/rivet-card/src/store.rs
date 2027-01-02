@@ -326,11 +326,7 @@ pub fn parse_list(typed: &str) -> Vec<(String, String)> {
         if part.is_empty() {
             continue;
         }
-        let (name, email) = if let Some((n, rest)) = part.rsplit_once('<') {
-            (n.trim().trim_matches('"').to_string(), rest.trim().trim_end_matches('>').trim().to_string())
-        } else {
-            (String::new(), part.to_string())
-        };
+        let (name, email) = if let Some((n, rest)) = part.rsplit_once('<') { (n.trim().trim_matches('"').to_string(), rest.trim().trim_end_matches('>').trim().to_string()) } else { (String::new(), part.to_string()) };
         if email.contains('@') && !out.iter().any(|(_, e): &(String, String)| e.eq_ignore_ascii_case(&email)) {
             out.push((name, email));
         }

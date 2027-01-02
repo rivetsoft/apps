@@ -3,10 +3,10 @@
 
 use std::io::BufRead;
 use std::process::ExitCode;
-use std::sync::mpsc::{channel, RecvTimeoutError};
+use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::Duration;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::ipc::Status;
 use crate::meeting;

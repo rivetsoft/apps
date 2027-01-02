@@ -46,12 +46,7 @@ pub fn install(app: App) {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let thread = std::thread::current().name().unwrap_or("unnamed").to_string();
-        let what = info
-            .payload()
-            .downcast_ref::<&str>()
-            .map(|s| s.to_string())
-            .or_else(|| info.payload().downcast_ref::<String>().cloned())
-            .unwrap_or_else(|| "(no message)".into());
+        let what = info.payload().downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| info.payload().downcast_ref::<String>().cloned()).unwrap_or_else(|| "(no message)".into());
         let place = info.location().map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column())).unwrap_or_else(|| "unknown".into());
         let stack = std::backtrace::Backtrace::force_capture();
         if let Some(app) = APP.get()
@@ -69,11 +64,7 @@ fn trim_stack(stack: &str) -> String {
     let lines: Vec<&str> = stack.lines().collect();
     // Frames are "  N: name" lines, each followed by "at file:line" lines.
     let is_frame = |l: &str| l.trim_start().split_once(':').is_some_and(|(n, _)| n.chars().all(|c| c.is_ascii_digit()));
-    let machinery = |l: &str| {
-        ["panicking", "begin_panic", "panic_fmt", "rust_begin_unwind", "rust_end_short_backtrace", "crash::install", "alloc::boxed::Box<dyn", "backtrace::Backtrace"]
-            .iter()
-            .any(|m| l.contains(m))
-    };
+    let machinery = |l: &str| ["panicking", "begin_panic", "panic_fmt", "rust_begin_unwind", "rust_end_short_backtrace", "crash::install", "alloc::boxed::Box<dyn", "backtrace::Backtrace"].iter().any(|m| l.contains(m));
     // The top of the stack is the panic machinery (and this hook); start at the first frame after it.
     let mut start = 0;
     if lines.iter().take_while(|l| !is_frame(l) || machinery(l)).any(|l| is_frame(l)) {
@@ -139,10 +130,7 @@ fn now() -> (String, String) {
 
 /// "Fedora Linux 44 (Workstation Edition), Linux 7.2.15, x86_64"
 fn system() -> String {
-    let os = std::fs::read_to_string("/etc/os-release")
-        .ok()
-        .and_then(|t| t.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=").map(|v| v.trim_matches('"').to_string())))
-        .unwrap_or_else(|| "Linux".into());
+    let os = std::fs::read_to_string("/etc/os-release").ok().and_then(|t| t.lines().find_map(|l| l.strip_prefix("PRETTY_NAME=").map(|v| v.trim_matches('"').to_string()))).unwrap_or_else(|| "Linux".into());
     let kernel = std::fs::read_to_string("/proc/sys/kernel/osrelease").map(|k| k.trim().to_string()).unwrap_or_default();
     format!("{os}, Linux {kernel}, {}", std::env::consts::ARCH)
 }
@@ -307,13 +295,7 @@ fn replace_word(text: &str, word: &str, with: &str) -> String {
 
 /// The saved reports, newest first.
 pub fn reports(app: &App) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir(app))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("crash-") && n.ends_with(".txt")))
-        .collect();
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir(app)).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("crash-") && n.ends_with(".txt"))).collect();
     v.sort();
     v.reverse();
     v
