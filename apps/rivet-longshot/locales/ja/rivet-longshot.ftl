@@ -188,3 +188,16 @@ details-folder = フォルダー
 prefs-appearance-about = 色、スタイル、文字サイズ
 prefs-keyboard-about = キーとその操作
 about-line = フォルダー内の画像を見る
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = 標準入出力で AI アシスタントにツールを提供する
+prefs-tools-about = AI アシスタントが使えるものと、確認するタイミング
+tool-list_pictures = フォルダーの画像を一覧
+tool-list_pictures-about = フォルダー内の画像を、ビューアーが順に表示する順番で、サイズと更新日時とともに。
+tool-read_details = 画像の詳細を読む
+tool-read_details-about = 画像のピクセルサイズ、形式、色、フレーム数と、カメラが記録した情報（日時、カメラ、レンズ、露出、場所）。
+tool-turn_picture = 画像を回転または反転
+tool-turn_picture-about = 画像を90度回転、上下逆さま、または反転して、その状態でファイルに保存します。
+tool-open_picture = Rivet Long Shotで画像を開く
+tool-open_picture-about = Rivet Long Shotのウィンドウで画像を表示します。同じフォルダーの他の画像にも移動できます。

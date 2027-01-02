@@ -240,3 +240,24 @@ shell-install-clipboard = Install wl-clipboard to copy from the panel.
 shell-not-color = That isn't a color
 # Keep the color codes as they are.
 shell-not-color-line = Type one like #d53f8c, rgb(213, 63, 140) or hsl(329, 64%, 54%).
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = Serve its tools to AI assistants, on standard input and output
+prefs-tools-about = What AI assistants can use, and when they ask
+tool-convert = Convert a color
+tool-convert-about = Write a color as hex, RGB, HSL and OKLCH.
+tool-check_contrast = Check contrast
+tool-check_contrast-about = The contrast of text in one color on another, from 1 to 21, and whether it passes WCAG AA and AAA for normal and large text.
+tool-list_shades = List a color's shades
+tool-list_shades-about = Lighter tints and darker shades of a color, in even steps, lightest first.
+tool-list_harmony = List colors that go with one
+tool-list_harmony-about = The colors that go with a color: its complementary, analogous, triadic, split or square harmony, the color itself first.
+tool-list_history = List picked colors
+tool-list_history-about = The colors picked and copied lately, the latest first.
+tool-list_palettes = List palettes
+tool-list_palettes-about = The saved palettes, each with its colors and their names.
+tool-add_to_palette = Add a color to a palette
+tool-add_to_palette-about = Save a color in a palette, with a name of its own if given.
+tool-pick_color = Pick a color from the screen
+tool-pick_color-about = Let the person pick a color from their screen.

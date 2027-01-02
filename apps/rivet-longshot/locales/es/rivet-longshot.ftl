@@ -188,3 +188,16 @@ details-folder = Carpeta
 prefs-appearance-about = Colores, estilo y tamaño del texto
 prefs-keyboard-about = Las teclas y lo que hacen
 about-line = Mira las imágenes de una carpeta
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = Ofrecer sus herramientas a asistentes de IA por la entrada y salida estándar
+prefs-tools-about = Qué pueden usar los asistentes de IA y cuándo preguntan
+tool-list_pictures = Listar las imágenes de una carpeta
+tool-list_pictures-about = Las imágenes de una carpeta, en el orden en que el visor las recorre, cada una con su tamaño y cuándo se modificó.
+tool-read_details = Leer los detalles de una imagen
+tool-read_details-about = El tamaño en píxeles, el formato, los colores, los fotogramas y lo que anotó la cámara: cuándo, la cámara, el objetivo, la exposición y el lugar.
+tool-turn_picture = Girar o voltear una imagen
+tool-turn_picture-about = Gira una imagen un cuarto de vuelta, la pone boca abajo o la voltea, y la guarda así en su archivo.
+tool-open_picture = Abrir una imagen en Rivet Long Shot
+tool-open_picture-about = Muestra una imagen a la persona en una ventana de Rivet Long Shot, con el resto de su carpeta para recorrer.

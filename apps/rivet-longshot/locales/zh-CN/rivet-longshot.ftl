@@ -188,3 +188,16 @@ details-folder = 文件夹
 prefs-appearance-about = 颜色、风格和文字大小
 prefs-keyboard-about = 按键及其作用
 about-line = 浏览文件夹中的图片
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = 通过标准输入输出向 AI 助手提供工具
+prefs-tools-about = AI 助手可以使用什么，以及何时询问
+tool-list_pictures = 列出文件夹中的图片
+tool-list_pictures-about = 文件夹中的图片，按查看器浏览的顺序，附带大小和修改时间。
+tool-read_details = 读取图片详情
+tool-read_details-about = 图片的像素尺寸、格式、颜色、帧数，以及相机记录的信息：时间、相机、镜头、曝光和地点。
+tool-turn_picture = 旋转或翻转图片
+tool-turn_picture-about = 将图片旋转四分之一圈、上下颠倒或翻转，并按此保存到文件。
+tool-open_picture = 在 Rivet Long Shot 中打开图片
+tool-open_picture-about = 在 Rivet Long Shot 窗口中向用户显示图片，并可浏览同一文件夹中的其他图片。

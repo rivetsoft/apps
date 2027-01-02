@@ -140,7 +140,7 @@ No app depends on another app; they only depend on crates. Burrow Bubble, in riv
 | `rivet-search` | Shell (files in the launcher; its `index` helper) |
 | `rivet-i18n` | `rivet-look` (and through it `rivet-menu`'s standard actions), `rivet-ext` (the Plugins page and plugin errors), Files, Manager; an app is converted when its metadata says `i18n = true` (docs/i18n.md) |
 | `rivet-ext` | Notes (panels in Peek, commands, templates; API 2's events, edits, keys and status items), Edit (formatters, Format on Save, commands; API 2's events, edits, keys, status items and diagnostics), Files (right-click actions), Shell (installing from its list, `store`), `rivet-install` (Manager's Plugins view and `rivetctl plugin`, through its `plugins`) (docs/extensions.md) |
-| `rivet-tools` | Notes, Files, Calendar, Edit, Bookmarks, Mail, Calc (their `mcp` and AI Tools page), rivetctl (the controller), `rivet-look` (`prefs::tools`), `rivet-install` (rivetctl's own tools), `rivet-computer` (computer-mcp) |
+| `rivet-tools` | Notes, Files, Calendar, Edit, Bookmarks, Mail, Calc, Color, Long Shot (their `mcp` and AI Tools page), rivetctl (the controller), `rivet-look` (`prefs::tools`), `rivet-install` (rivetctl's own tools), `rivet-computer` (computer-mcp) |
 | `rivet-capture` | Recap |
 | `rivet-transcribe` | Recap |
 

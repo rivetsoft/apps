@@ -266,3 +266,16 @@ prefs-appearance-about = Colors, style and text size
 prefs-keyboard-about = Keys and what they do
 # Under the app's name on the About page.
 about-line = Look through the pictures in a folder
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = Serve its tools to AI assistants, on standard input and output
+prefs-tools-about = What AI assistants can use, and when they ask
+tool-list_pictures = List a folder's pictures
+tool-list_pictures-about = The pictures in a folder, in the order the viewer steps through them, each with its size and when it was changed.
+tool-read_details = Read a picture's details
+tool-read_details-about = A picture's size in pixels, format, colors, frames and what the camera wrote down: when, the camera, the lens, the exposure and the place.
+tool-turn_picture = Turn or flip a picture
+tool-turn_picture-about = Turn a picture a quarter turn, upside down, or flip it, and save it that way in its file.
+tool-open_picture = Open a picture in Rivet Long Shot
+tool-open_picture-about = Show a picture to the person in a Rivet Long Shot window, with the rest of its folder to step through.

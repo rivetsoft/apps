@@ -177,3 +177,24 @@ shell-cant-copy = { $code } konnte nicht kopiert werden
 shell-install-clipboard = Installiere wl-clipboard, um aus der Leiste zu kopieren.
 shell-not-color = Das ist keine Farbe
 shell-not-color-line = Tippe eine wie #d53f8c, rgb(213, 63, 140) oder hsl(329, 64%, 54%).
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = Seine Werkzeuge für KI-Assistenten über Standardein- und -ausgabe anbieten
+prefs-tools-about = Was KI-Assistenten nutzen dürfen und wann sie fragen
+tool-convert = Farbe umwandeln
+tool-convert-about = Eine Farbe als Hex, RGB, HSL und OKLCH schreiben.
+tool-check_contrast = Kontrast prüfen
+tool-check_contrast-about = Der Kontrast von Text in einer Farbe auf einer anderen, von 1 bis 21, und ob er WCAG AA und AAA für normalen und großen Text besteht.
+tool-list_shades = Abstufungen einer Farbe auflisten
+tool-list_shades-about = Hellere und dunklere Abstufungen einer Farbe in gleichmäßigen Schritten, die hellste zuerst.
+tool-list_harmony = Passende Farben auflisten
+tool-list_harmony-about = Die Farben, die zu einer Farbe passen: ihre komplementäre, analoge, triadische, geteilte oder quadratische Harmonie, die Farbe selbst zuerst.
+tool-list_history = Aufgenommene Farben auflisten
+tool-list_history-about = Die zuletzt aufgenommenen und kopierten Farben, die neueste zuerst.
+tool-list_palettes = Paletten auflisten
+tool-list_palettes-about = Die gespeicherten Paletten, jede mit ihren Farben und deren Namen.
+tool-add_to_palette = Farbe zu einer Palette hinzufügen
+tool-add_to_palette-about = Eine Farbe in einer Palette speichern, auf Wunsch mit eigenem Namen.
+tool-pick_color = Farbe vom Bildschirm aufnehmen
+tool-pick_color-about = Die Person eine Farbe von ihrem Bildschirm aufnehmen lassen.

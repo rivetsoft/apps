@@ -9,6 +9,7 @@ mod folder;
 mod gui;
 mod keys;
 mod loader;
+mod mcp;
 mod prefs;
 mod save;
 mod settings;
@@ -30,6 +31,7 @@ fn help() -> String {
         ("rivet-longshot FOLDER", t!("help-open-folder")),
         ("rivet-longshot --sort name|size|type|modified [--desc] PICTURE", t!("help-sort")),
         ("rivet-longshot --slideshow PICTURE", t!("help-slideshow")),
+        ("rivet-longshot mcp", t!("help-mcp")),
         ("rivet-longshot --install-desktop-entry", t!("help-desktop-entry")),
         ("rivet-longshot -h, --help", t!("help-help")),
         ("rivet-longshot -V, --version", t!("help-version")),
@@ -90,6 +92,12 @@ fn main() -> ExitCode {
             screenshot = Some(PathBuf::from(args.remove(i)));
         }
     }
+    // Its tools for AI assistants, with no window.
+    if args.first().map(String::as_str) == Some("mcp") {
+        rivet_xdg::settings::hold();
+        mcp::app().serve();
+        return ExitCode::SUCCESS;
+    }
     let mut start = gui::Start::default();
     let mut i = 0;
     while i < args.len() {
@@ -138,6 +146,10 @@ fn main() -> ExitCode {
         settings::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
     } else {
         rivet_xdg::crash::install(CRASH);
+    }
+    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+    if screenshot.is_none() {
+        rivet_tools::announce("longshot", "rivet-longshot", "Rivet Long Shot", env!("CARGO_PKG_VERSION"), &mcp::tools());
     }
     let window = rivet_kit::app::Window { program: "rivet-longshot", title: "Rivet Long Shot", icon: &gui::ICON, size: [1100.0, 720.0], min_size: [480.0, 320.0], shot_size: None, glow: false };
     match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::ViewApp::new(cc, start, shot.map(|s| s.path)))) {

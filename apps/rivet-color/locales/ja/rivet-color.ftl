@@ -168,3 +168,24 @@ shell-cant-copy = { $code }をコピーできませんでした
 shell-install-clipboard = パネルからコピーするにはwl-clipboardをインストールしてください。
 shell-not-color = それは色ではありません
 shell-not-color-line = #d53f8c、rgb(213, 63, 140)、hsl(329, 64%, 54%)のように入力してください。
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = 標準入出力で AI アシスタントにツールを提供する
+prefs-tools-about = AI アシスタントが使えるものと、確認するタイミング
+tool-convert = 色を変換
+tool-convert-about = 色を16進数、RGB、HSL、OKLCHで書き出します。
+tool-check_contrast = コントラストを確認
+tool-check_contrast-about = ある色の文字を別の色の上に置いたときのコントラスト（1〜21）と、通常の文字と大きな文字でWCAGのAA・AAAを満たすかどうか。
+tool-list_shades = 色の濃淡を一覧
+tool-list_shades-about = 色を明るくした色と暗くした色を、均等な段階で明るい順に。
+tool-list_harmony = 合う色を一覧
+tool-list_harmony-about = ある色に合う色：補色、類似色、トライアド、スプリット、スクエアの配色を、元の色を先頭に。
+tool-list_history = 選んだ色を一覧
+tool-list_history-about = 最近選んでコピーした色を、新しい順に。
+tool-list_palettes = パレットを一覧
+tool-list_palettes-about = 保存したパレットと、それぞれの色と色の名前。
+tool-add_to_palette = パレットに色を追加
+tool-add_to_palette-about = 色をパレットに保存します。名前を付けることもできます。
+tool-pick_color = 画面から色を選ぶ
+tool-pick_color-about = 利用者に画面から色を選んでもらいます。

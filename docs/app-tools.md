@@ -272,6 +272,18 @@ Not built yet: trashing (`mail_trash_message`, destroys, always asks), and attac
 
 `reader_list_recent` [reads], `reader_read_text` [reads]: a page range as text, through `rivet-doc`. `reader_search` [reads]. `reader_open` [changes, window]: opens a document at a page.
 
+### Color (built, January 2027)
+
+`color_convert`, `color_check_contrast`, `color_list_shades`, `color_list_harmony`, `color_list_history`, `color_list_palettes` [reads]. `color_add_to_palette` [changes]. `color_pick_color` [changes, window]: lets the person pick a color from the screen.
+
+### Long Shot (built, January 2027)
+
+`longshot_list_pictures` [reads]: a folder's pictures in the order the window steps through them. `longshot_read_details` [reads]: size and camera details. `longshot_turn_picture` [changes]: turns or flips a picture and saves it. `longshot_open_picture` [changes, window].
+
+### An app's check of its tools
+
+`rivet_tools::check` is for each app's `tests/tools.rs`: `Home` is a throwaway home (its XDG folders and runtime folder too, so no tool reaches an app the person has running) in which the built program's tools are listed and called as a controller does, and `talk` is a conversation with `PROGRAM mcp` as an AI app has it, asks included.
+
 ### Cinema
 
 `cinema_now_playing` [reads] and `cinema_list_queue` [reads], from MPRIS or the window. `cinema_play` [changes, window], `cinema_pause` [changes, window], `cinema_add_to_queue` [changes, window].

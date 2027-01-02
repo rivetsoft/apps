@@ -177,3 +177,24 @@ shell-cant-copy = Não foi possível copiar { $code }
 shell-install-clipboard = Instale o wl-clipboard para copiar do painel.
 shell-not-color = Isso não é uma cor
 shell-not-color-line = Digite uma como #d53f8c, rgb(213, 63, 140) ou hsl(329, 64%, 54%).
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = Oferecer suas ferramentas a assistentes de IA pela entrada e saída padrão
+prefs-tools-about = O que assistentes de IA podem usar e quando perguntam
+tool-convert = Converter uma cor
+tool-convert-about = Escreve uma cor em hex, RGB, HSL e OKLCH.
+tool-check_contrast = Verificar o contraste
+tool-check_contrast-about = O contraste de um texto de uma cor sobre outra, de 1 a 21, e se passa em WCAG AA e AAA para texto normal e grande.
+tool-list_shades = Listar os tons de uma cor
+tool-list_shades-about = Tons mais claros e mais escuros de uma cor, em passos iguais, do mais claro ao mais escuro.
+tool-list_harmony = Listar cores que combinam
+tool-list_harmony-about = As cores que combinam com uma cor: sua harmonia complementar, análoga, triádica, dividida ou quadrada, com a própria cor primeiro.
+tool-list_history = Listar cores escolhidas
+tool-list_history-about = As cores escolhidas e copiadas recentemente, a mais recente primeiro.
+tool-list_palettes = Listar paletas
+tool-list_palettes-about = As paletas salvas, cada uma com suas cores e os nomes delas.
+tool-add_to_palette = Adicionar uma cor a uma paleta
+tool-add_to_palette-about = Salva uma cor em uma paleta, com nome próprio se for dado.
+tool-pick_color = Escolher uma cor da tela
+tool-pick_color-about = Deixa a pessoa escolher uma cor da tela dela.
