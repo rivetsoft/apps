@@ -1,6 +1,6 @@
 [package]
 name = "rivet-tui"
-version = "0.11.0"
+version = "0.12.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Rivet Manager in the terminal: install, update and build Rivetsoft's apps"
