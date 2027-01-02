@@ -159,6 +159,13 @@ class Structure(unittest.TestCase):
         name = self.app("rivet-unseen", "fn main() { alloc::setup(); rivet_xdg::crash::install(CRASH); }")
         self.assertIn("never shown", self.crash_findings(name)[0])
 
+    def test_the_app_layer_does_the_start(self):
+        main = 'fn main() -> ExitCode { rivet_app::App::new("rivet-layered", "Rivet Layered", &ICON, rivet_app::meta!(), make).tools(mcp::app).run() }'
+        name = self.app("rivet-layered", main, "rivet_look::crash::show_unseen(&ctx, rivet_app::crash());")
+        rules = {r for _, _, r, _ in ca.check(name).findings}
+        self.assertFalse(rules & {"screenshot", "alloc", "crash"}, rules)
+        self.assertIn("served without rivet-tools", self.tools_findings(name)[0])
+
     def tools_findings(self, name):
         return [t for _, _, r, t in ca.check(name).findings if r == "tools"]
 

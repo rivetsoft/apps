@@ -1,0 +1,14 @@
+//! {{title}} as a person starts it: its program, in a throwaway home (rivet_app::test).
+
+#[test]
+fn it_says_its_version() {
+    let out = rivet_app::fixture!().run(&["--version"]);
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).starts_with("{{program}} "));
+}
+
+#[test]
+fn the_window_draws_with_its_sample_data() {
+    let picture = rivet_app::fixture!().draw(&[]).unwrap();
+    assert_eq!(picture.size, [1280, 800]);
+}

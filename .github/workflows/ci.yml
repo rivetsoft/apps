@@ -123,6 +123,7 @@ jobs:
           python3 utilities/lib/new-app.py scaffoldcheck --line "Checks that a new app builds."
           cargo clippy -p rivet-scaffoldcheck --all-targets -- -D warnings
           cargo test -p rivet-scaffoldcheck -p rivet-install every_released_app_is_known
+          cargo test -p rivet-scaffoldcheck --test smoke
           cargo test -p rivet-cli manifests_match_the_release_scripts
           cargo run -q -p rivet-cli -- check scaffoldcheck
           RIVET_SHOT_SIZE=1280x800 cargo run -q -p rivet-scaffoldcheck -- --screenshot /tmp/scaffold.png
