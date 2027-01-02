@@ -20,7 +20,7 @@ use rivet_look::keys::{self, Action, Scope};
 use rivet_look::live::LiveLook;
 use rivet_look::palette::mix;
 use rivet_look::quick::{QuickEvent, QuickPanel, QuickRow, QuickText, fuzzy_score};
-use rivet_look::theme::{Mode, r_button, r_lg, r_md, r_sm};
+use rivet_look::theme::{r_button, r_lg, r_md, r_sm};
 use rivet_look::toolbar::{self as tb, BUTTON, GROUP_GAP, SPACING};
 use rivet_look::windows::{self, WinState};
 use serde_json::json;
@@ -137,11 +137,7 @@ impl RecapApp {
         let live = shot.is_none();
         let mut s = if live { Settings::load() } else { Settings::default() };
         if !live {
-            match std::env::var("RIVET_RECAP_THEME").as_deref() {
-                Ok("light") => (s.theme, s.follow_desktop_colors) = (Mode::Light, false),
-                Ok("dark") => (s.theme, s.follow_desktop_colors) = (Mode::Dark, false),
-                _ => {}
-            }
+            s.look.for_shot(&std::env::var("RIVET_RECAP_THEME").unwrap_or_default());
         }
         let mut app = RecapApp {
             look: LiveLook::new(),
@@ -1382,8 +1378,8 @@ impl eframe::App for RecapApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.look.set_fonts(&ctx, "", "", "");
-        self.look.set_style(self.s.style);
-        self.look.frame(&ctx, &self.s.choice(), self.live());
+        self.look.set_style(self.s.look.style);
+        self.look.frame(&ctx, &self.s.look.choice(), self.live());
         self.chooser.watch(frame);
         if let Some(((), paths)) = self.chooser.show(&ctx)
             && let Some(p) = paths.first()

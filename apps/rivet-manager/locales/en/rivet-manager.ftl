@@ -483,6 +483,7 @@ cli-no-tray = rivet-manager: no tray to show the icon in yet (it appears when th
 
 error-no-program = couldn't find this program
 # $path is a file; $error is the system's reason.
+error-settings = couldn't save the settings: { $error }
 error-write = couldn't write { $path }: { $error }
 error-remove = couldn't remove { $path }: { $error }
 error-make = couldn't make { $path }: { $error }

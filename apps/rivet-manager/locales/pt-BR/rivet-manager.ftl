@@ -383,6 +383,7 @@ cli-no-tray = rivet-manager: ainda não há bandeja para mostrar o ícone (ela a
 ## Errors from setting up the launcher entry and the tray's sign-in entry. Clauses in lower case, after "rivet-manager: ".
 
 error-no-program = não foi possível encontrar este programa
+error-settings = não foi possível salvar as configurações: { $error }
 error-write = não foi possível gravar { $path }: { $error }
 error-remove = não foi possível remover { $path }: { $error }
 error-make = não foi possível criar { $path }: { $error }
