@@ -115,15 +115,23 @@ fn socket() -> PathBuf {
     dir.join(format!("rivet-snip-record-{}.sock", display.replace('/', "-")))
 }
 
+/// Is a recording being made, or its file finished?
+pub fn running() -> bool {
+    UnixStream::connect(socket()).is_ok()
+}
+
+/// Asks the running recording to end. False when there is none.
+pub fn ask_to_stop() -> bool {
+    UnixStream::connect(socket()).and_then(|mut s| s.write_all(b"stop\n")).is_ok()
+}
+
 /// `rivet-snip record --stop`.
 pub fn send_stop() -> ExitCode {
-    match UnixStream::connect(socket()).and_then(|mut s| s.write_all(b"stop\n")) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(_) => {
-            eprintln!("rivet-snip: {}", t!("record-none-running"));
-            ExitCode::FAILURE
-        }
+    if ask_to_stop() {
+        return ExitCode::SUCCESS;
     }
+    eprintln!("rivet-snip: {}", t!("record-none-running"));
+    ExitCode::FAILURE
 }
 
 /// Take the socket, unless a recording already has it.

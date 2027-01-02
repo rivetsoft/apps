@@ -215,3 +215,18 @@ record-missing-window = Zum Aufnehmen eines Fensters wird GStreamer mit dem Pipe
 record-missing-region = Zum Aufnehmen eines Bereichs werden wf-recorder und slurp benötigt.
 record-missing-sound = Zum Aufnehmen von Ton wird ffmpeg benötigt.
 record-missing-pipewire = Zum Aufnehmen von Ton wird pw-record von PipeWire benötigt.
+
+## AI tools
+
+help-mcp = Seine Werkzeuge für KI-Assistenten über Standardein- und -ausgabe anbieten
+prefs-tools-about = Was KI-Assistenten nutzen dürfen und wann sie fragen
+tool-list_captures = Bildschirmfotos und Aufnahmen auflisten
+tool-list_captures-about = Die auf diesem Computer gespeicherten Bildschirmfotos und Bildschirmaufnahmen ansehen, die neuesten zuerst.
+tool-take_screenshot = Bildschirmfoto aufnehmen
+tool-take_screenshot-about = Ein Bild des ganzen Bildschirms bei den anderen Bildschirmfotos speichern.
+tool-open_picture = Bild öffnen
+tool-open_picture-about = Ein Bild im Fenster von Rivet Snip öffnen, damit die Person es zuschneiden und markieren kann.
+tool-start_recording = Bildschirm aufnehmen
+tool-start_recording-about = Den Bildschirm oder ein Fenster oder einen Bereich aufnehmen, den die Person wählt, auf Wunsch mit Ton.
+tool-stop_recording = Bildschirmaufnahme beenden
+tool-stop_recording-about = Die laufende Aufnahme von Rivet Snip beenden und in Videos speichern.

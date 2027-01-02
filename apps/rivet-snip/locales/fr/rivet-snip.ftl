@@ -215,3 +215,18 @@ record-missing-window = Pour enregistrer une fenêtre, il faut GStreamer avec so
 record-missing-region = Pour enregistrer une zone, il faut wf-recorder et slurp.
 record-missing-sound = Il faut ffmpeg pour enregistrer le son.
 record-missing-pipewire = Il faut pw-record, de PipeWire, pour enregistrer le son.
+
+## AI tools
+
+help-mcp = Servir ses outils aux assistants IA, sur l’entrée et la sortie standard
+prefs-tools-about = Ce que les assistants IA peuvent utiliser, et quand ils demandent
+tool-list_captures = Lister les captures et les enregistrements
+tool-list_captures-about = Voir les captures et enregistrements d’écran gardés sur cet ordinateur, les derniers d’abord.
+tool-take_screenshot = Prendre une capture d’écran
+tool-take_screenshot-about = Enregistrer une image de tout l’écran avec les autres captures.
+tool-open_picture = Ouvrir une image
+tool-open_picture-about = Ouvrir une image dans la fenêtre de Rivet Snip, pour que la personne la recadre et l’annote.
+tool-start_recording = Enregistrer l’écran
+tool-start_recording-about = Enregistrer l’écran, ou une fenêtre ou une zone choisie par la personne, avec le son si demandé.
+tool-stop_recording = Arrêter l’enregistrement de l’écran
+tool-stop_recording-about = Terminer l’enregistrement en cours de Rivet Snip et le garder dans Vidéos.

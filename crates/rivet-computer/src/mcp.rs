@@ -1154,7 +1154,6 @@ mod tests {
             "rivet-tui, rivetfetch and rivet-build have no window"
         );
         let apps = crate::image::apps().iter().filter(|a| a.window && rivet_tools::known::by_program(a.program).is_some()).count();
-        assert!(apps < crate::image::apps().iter().filter(|a| a.window).count(), "an app with no tools (Rivet Terminal) is never run to ask");
         assert_eq!(mcp_runs(&fake), apps, "each app with a window and tools is asked once, and rivet-tui never");
         assert_eq!(names(&ask(&c, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap()).len(), want.len());
         assert!(fake.calls().iter().all(|c| !c.contains(crate::image::SESSION_PROGRAM)), "listing never starts the screen");

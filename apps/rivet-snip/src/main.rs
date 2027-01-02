@@ -7,6 +7,7 @@ mod doc;
 mod export;
 mod gui;
 mod keys;
+mod mcp;
 mod paint;
 mod prefs;
 mod record;
@@ -32,6 +33,7 @@ fn help() -> String {
         ("rivet-snip record --stop", t!("help-record-stop")),
         ("rivet-snip video FILE", t!("help-video")),
         ("rivet-snip", t!("help-empty")),
+        ("rivet-snip mcp", t!("help-mcp")),
         ("rivet-snip --install-desktop-entry", t!("help-desktop-entry")),
         ("rivet-snip -h, --help", t!("help-help")),
         ("rivet-snip -V, --version", t!("help-version")),
@@ -102,6 +104,12 @@ fn main() -> ExitCode {
     match args.first().map(String::as_str) {
         Some("record") => return record_command(&args[1..], screenshot),
         Some("video") => return video_command(&args[1..], screenshot),
+        // Its tools for AI assistants, with no window.
+        Some("mcp") => {
+            rivet_xdg::settings::hold();
+            mcp::app().serve();
+            return ExitCode::SUCCESS;
+        }
         _ => {}
     }
     let mut start = gui::Start::default();
@@ -181,6 +189,10 @@ fn main() -> ExitCode {
         if start.source.is_none() {
             start.replace = false;
         }
+    }
+    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+    if screenshot.is_none() {
+        rivet_tools::announce("snip", "rivet-snip", "Rivet Snip", env!("CARGO_PKG_VERSION"), &mcp::tools());
     }
     let window = rivet_kit::app::Window { program: "rivet-snip", title: "Rivet Snip", icon: &gui::ICON, size: [1100.0, 760.0], min_size: [640.0, 420.0], shot_size: Some([1100.0, 700.0]), glow: false };
     match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::SnipApp::new(cc, start, shot.map(|s| s.path)))) {

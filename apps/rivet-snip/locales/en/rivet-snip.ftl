@@ -277,3 +277,18 @@ prefs-appearance-about = Colors, style and text size
 prefs-keyboard-about = Keys and what they do
 # The About page's line under the name.
 about-line = Clip and mark up screenshots, then copy or save them
+
+## AI tools
+
+help-mcp = Serve its tools to AI assistants, on standard input and output
+prefs-tools-about = What AI assistants can use, and when they ask
+tool-list_captures = List screenshots and recordings
+tool-list_captures-about = See the screenshots and screen recordings saved on this computer, latest first.
+tool-take_screenshot = Take a screenshot
+tool-take_screenshot-about = Save a picture of the whole screen with the other screenshots.
+tool-open_picture = Open a picture
+tool-open_picture-about = Open a picture in Rivet Snip's window, for the person to crop and mark up.
+tool-start_recording = Record the screen
+tool-start_recording-about = Record the screen, or a window or region the person chooses, with sound if asked for.
+tool-stop_recording = Stop recording the screen
+tool-stop_recording-about = End the recording Rivet Snip is making and save it in Videos.

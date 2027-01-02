@@ -5064,7 +5064,9 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-menu",
+ "rivet-tools",
  "rivet-xdg",
+ "serde_json",
  "wayland-client",
 ]
 

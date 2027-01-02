@@ -215,3 +215,18 @@ record-missing-window = ウィンドウの録画には、PipeWire プラグイ�
 record-missing-region = 範囲の録画には wf-recorder と slurp が必要です。
 record-missing-sound = 音声の録音には ffmpeg が必要です。
 record-missing-pipewire = 音声の録音には PipeWire の pw-record が必要です。
+
+## AI tools
+
+help-mcp = 標準入出力で AI アシスタントにツールを提供する
+prefs-tools-about = AI アシスタントが使えるものと、確認するタイミング
+tool-list_captures = スクリーンショットと録画を一覧表示
+tool-list_captures-about = このコンピューターに保存されたスクリーンショットと画面録画を、新しい順に表示します。
+tool-take_screenshot = スクリーンショットを撮る
+tool-take_screenshot-about = 画面全体の画像を、ほかのスクリーンショットと一緒に保存します。
+tool-open_picture = 画像を開く
+tool-open_picture-about = Rivet Snip のウィンドウで画像を開き、切り抜きや書き込みができるようにします。
+tool-start_recording = 画面を録画
+tool-start_recording-about = 画面、またはユーザーが選んだウィンドウや範囲を録画します。必要なら音声も録音します。
+tool-stop_recording = 画面の録画を停止
+tool-stop_recording-about = Rivet Snip の録画を終了し、「ビデオ」に保存します。
