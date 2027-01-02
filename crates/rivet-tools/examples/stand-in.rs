@@ -1,4 +1,4 @@
-//! A stand-in app's tool server for end-to-end checks (utilities/lib/rivetctl-e2e.sh): the real
+//! A stand-in app's tool server for end-to-end checks (utilities/lib/rivet-tui-e2e.sh): the real
 //! server code of this crate with two tools, run as `stand-in ID PROGRAM NAME`. `ID_search`
 //! reads; `ID_add_note` changes something, writing its text to `$HOME/ID-notes.txt`.
 

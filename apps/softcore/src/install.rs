@@ -5,9 +5,9 @@
 //! For one person it writes the session's files under their home. With `--system`, as root,
 //! it installs Softcore for everyone: the program itself, those files, and the entry that
 //! puts Softcore in a login manager's list of sessions. That entry is for Softcore on its own:
-//! the Rivetsoft desktop has its own, Rivetsoft, which Rivet Manager, rivetctl and rivet-desktop
+//! the Rivetsoft desktop has its own, Rivetsoft, which Rivet Manager, rivet-tui and rivet-desktop
 //! put there instead. The entry starts a small launcher, /usr/local/bin/softcore-session, which
-//! runs the Softcore of whoever signs in (the one Rivet Manager and rivetctl keep up to date in
+//! runs the Softcore of whoever signs in (the one Rivet Manager and rivet-tui keep up to date in
 //! ~/.local/bin) and only else this one, so the session never stays on an old copy.
 //!
 //! Both also install Rivet's four cursor themes as ordinary ones (rivet-cursor's export), so
@@ -250,7 +250,7 @@ pub fn doctor() -> i32 {
     let shown = me.as_ref().map_or_else(|| "softcore".into(), |p| p.display().to_string());
     println!("This is {shown} {}.", env!("CARGO_PKG_VERSION"));
     let Some((entry, program)) = session(Path::new("/"), &bin_home()) else {
-        println!("The login screen doesn't list Rivetsoft or Softcore, or the program its entry names isn't there.\nRivet Manager and rivetctl list Rivetsoft when they install Softcore; sudo softcore install --system lists this one as Softcore.");
+        println!("The login screen doesn't list Rivetsoft or Softcore, or the program its entry names isn't there.\nRivet Manager and rivet-tui list Rivetsoft when they install Softcore; sudo softcore install --system lists this one as Softcore.");
         return 1;
     };
     println!("Your Softcore session runs {} {} ({}).", program.display(), version_of(&program), entry.display());
@@ -258,7 +258,7 @@ pub fn doctor() -> i32 {
         println!("That's this one.");
         0
     } else {
-        println!("That's not this one. Rivet Manager's Doctor, or rivetctl install softcore, points the login screen at the Softcore you installed; sign out and back in after.");
+        println!("That's not this one. Rivet Manager's Doctor, or rivet-tui install softcore, points the login screen at the Softcore you installed; sign out and back in after.");
         1
     }
 }

@@ -1,5 +1,5 @@
 //! Which versions to install. Every app follows Rivet Manager's channel (its `channel` setting),
-//! unless it has been given a per-app channel (`rivetctl channel notes edge`), kept in
+//! unless it has been given a per-app channel (`rivet-tui channel notes edge`), kept in
 //! `~/.config/rivet-manager/channels` as `notes=edge` lines. Rivet Welcome 0.4 and older don't
 //! read that file, and an app with no line follows the setting as before.
 
@@ -90,7 +90,7 @@ pub fn own_path() -> PathBuf {
 }
 
 fn parse_own(text: &str) -> HashMap<String, Channel> {
-    text.lines().filter_map(|l| l.split_once('=')).filter_map(|(k, v)| Some((k.trim().to_string(), Channel::parse(v)?))).filter(|(k, _)| !k.is_empty()).collect()
+    text.lines().filter_map(|l| l.split_once('=')).filter_map(|(k, v)| Some((crate::catalog::id_now(k.trim()).to_string(), Channel::parse(v)?))).filter(|(k, _)| !k.is_empty()).collect()
 }
 
 /// The apps that have a channel of their own. Checks (`RIVET_WELCOME_INSTALLED`) have none, so
@@ -147,5 +147,13 @@ mod tests {
         assert_eq!(own.len(), 2);
         assert_eq!(own["notes"], Channel::Edge);
         assert_eq!(own["files"], Channel::Pre);
+    }
+
+    /// A channel given to rivetctl or Rivet CLI is Rivet Manager TUI's or Rivet Build's now.
+    #[test]
+    fn own_channels_follow_a_renamed_app() {
+        let own = parse_own("rivetctl=edge\ncli=alpha\n");
+        assert_eq!((own.get("tui"), own.get("build")), (Some(&Channel::Edge), Some(&Channel::Pre)));
+        assert!(!own.contains_key("rivetctl") && !own.contains_key("cli"));
     }
 }

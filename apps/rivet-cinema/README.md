@@ -6,7 +6,7 @@
 
 **Alpha**: its releases are pre-releases
 ([every version](https://rivetsoft.org/releases/?app=cinema)). Not there yet: streams and web
-addresses, and a queue kept between runs. Install it with Rivet Manager or rivetctl, or [download it](https://rivetsoft.org/cinema/). However you install it, it plays
+addresses, and a queue kept between runs. Install it with Rivet Manager or rivet-tui, or [download it](https://rivetsoft.org/cinema/). However you install it, it plays
 through your system's libmpv, below.
 
 ![Rivet Cinema showing a video with its controls, the seek bar and the subtitles menu](../../docs/screenshots/rivet-cinema-wide.png)
@@ -36,7 +36,7 @@ it starts. Install it with the system's packages:
 
 On Fedora the `mpv` player package doesn't bring `mpv-libs` with it, so install `mpv-libs` even
 when mpv is there. Without it the window still opens and says what to install, and the Doctor in
-Rivet Manager and rivetctl gives the command for your system. The seek bar's frames come from
+Rivet Manager and rivet-tui gives the command for your system. The seek bar's frames come from
 `ffmpeg` when it is installed.
 
 ## What it does

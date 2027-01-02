@@ -3,12 +3,12 @@ name = "rivet-install"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
-description = "Installing, updating and removing the Rivet apps from their GitHub releases, with no interface: what Rivet Welcome and rivetctl share"
+description = "Installing, updating and removing the Rivet apps from their GitHub releases, with no interface: what Rivet Welcome and rivet-tui share"
 license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
-# rivetctl's own tools for AI assistants, listed by rivetctl and Rivet Manager.
+# rivet-tui's own tools for AI assistants, listed by rivet-tui and Rivet Manager.
 rivet-tools = { path = "../rivet-tools" }
 rivet-xdg = { path = "../rivet-xdg" }
 # Plugins for the apps: the list, installing and which are on (docs/extensions.md).

@@ -1,6 +1,6 @@
 # Icons
 
-<!-- Made by utilities/gallery (rivet doc-pictures). Change the generator, not this page. -->
+<!-- Made by utilities/gallery (rivet-build doc-pictures). Change the generator, not this page. -->
 
 Every icon Rivetsoft draws, by name, with the call that draws it. Each set has its own job:
 
@@ -21,7 +21,7 @@ a Rivet icon stands in for is drawn by it: the glyph's `family()` names it, and 
 reaches it through the built-in key in its aliases. New code draws with `icon::paint`.
 
 The pictures are drawn by the crates, so a new or redrawn icon shows up when they're made again
-(`rivet doc-pictures`). [icons.json](icons.json) is the same list for the website.
+(`rivet-build doc-pictures`). [icons.json](icons.json) is the same list for the website.
 
 ## Rivet icons
 

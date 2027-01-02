@@ -194,12 +194,12 @@ error-remove = { $path } konnte nicht entfernt werden: { $error }
 needs-client = Braucht { $program } { $version } oder neuer
 withdrawn = { $version } wurde wegen eines Problems zurückgezogen
 
-## Settings files written by Rivet Manager and rivetctl. Clauses after "Couldn't save: ".
+## Settings files written by Rivet Manager and rivet-tui. Clauses after "Couldn't save: ".
 
 error-write = { $path } konnte nicht geschrieben werden: { $error }
 error-pin-lock = die Sperre für { $path } konnte nicht angelegt werden: { $error }
 
-## The catalog: the list of apps Rivet Manager and rivetctl fetch. Shown by `rivetctl catalog` and in errors.
+## The catalog: the list of apps Rivet Manager and rivet-tui fetch. Shown by `rivet-tui catalog` and in errors.
 
 catalog-fetched-made = geladen von { $url } (erstellt { $made }, { $signed ->
     [yes] signiert
@@ -231,7 +231,7 @@ catalog-garbled = der Katalog ergab keinen Sinn ({ $detail })
 catalog-update-note = Aktualisiere { $program }, um die neuesten Apps zu sehen
 catalog-new-blurb = Neu bei den Rivetsoft-Apps.
 
-## The Doctor: what the installed apps do without on this computer. Rivet Manager's Doctor page and `rivetctl doctor`.
+## The Doctor: what the installed apps do without on this computer. Rivet Manager's Doctor page and `rivet-tui doctor`.
 ## Each finding has a name (a program, a library or a short label), one line on what it adds or what's wrong, and a fix.
 
 doctor-system-debian = Debian oder Ubuntu
@@ -311,7 +311,7 @@ doctor-gives-mail-a-keyring = Bei deinen Konten angemeldet bleiben
 doctor-gives-riveting-podman = Ein eigener Computer für jeden Rivet
 doctor-gives-riveting-secret-tool = API-Schlüssel merken
 doctor-gives-riveting-a-keyring = API-Schlüssel merken
-doctor-gives-rivetctl-git = Apps mit rivetctl build aus dem Quellcode bauen
+doctor-gives-tui-git = Apps mit rivet-tui build aus dem Quellcode bauen
 doctor-gives-shell-matugen = Desktopfarben aus deinem Hintergrundbild
 doctor-gives-shell-playerctl = Musiksteuerung im Panel und auf dem Sperrbildschirm
 doctor-gives-shell-wireplumber = Lautstärke
@@ -322,7 +322,7 @@ doctor-gives-shell-networkmanager = WLAN und Netzwerkeinstellungen
 doctor-gives-shell-bluez = Bluetooth
 doctor-gives-shell-power-profiles-daemon = Energiemodi
 
-## A build from source (rivetctl build) stopped because something isn't installed. $command is the install command.
+## A build from source (rivet-tui build) stopped because something isn't installed. $command is the install command.
 
 build-needs-compiler-command = Zum Bauen ist ein C-Compiler nötig: { $command }
 build-needs-compiler = Zum Bauen ist ein C-Compiler nötig. Installiere ihn über die Pakete deines Systems.

@@ -456,7 +456,7 @@ impl Host {
     }
 
     /// Makes a change to the settings file as it is now, not as this app last read it. Another
-    /// app, Rivet Manager or rivetctl may have changed it since, and writing this app's older
+    /// app, Rivet Manager or rivet-tui may have changed it since, and writing this app's older
     /// copy back would undo that: a plugin turned off there would be on again. True when what
     /// the person chose had changed there, and the plugins need looking at again ([Host::scan]).
     fn change(&mut self, f: impl FnOnce(&mut State)) -> bool {

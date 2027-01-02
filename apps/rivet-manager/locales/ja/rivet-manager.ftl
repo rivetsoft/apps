@@ -66,9 +66,10 @@ group-utilities = ユーティリティ
 utility-fetch = このコンピューターの情報を、マスコットの Rivet と並べてターミナルに表示
 utility-icons = アプリをそろいのアイコンタイルに。色はデスクトップに合わせます
 utility-cursors = どのデスクトップでも使える Modern、Retro、Glass、Beige のカーソルテーマ
+utility-build = rivet-build コマンド: Rivetsoft アプリの作成、実行、チェック、画像作成、バンドル、リリース
 apps-no-match = 「{ $query }」に一致するアプリはありません
 apps-none-installed = まだ何もインストールされていません。「すべて」からアプリを選んでください。
-apps-desktop-elsewhere = Softcore と Rivet Shell は、Rivetsoft デスクトップのパッケージ、Rivet Mixtape、または rivetctl で入手できます。
+apps-desktop-elsewhere = Softcore と Rivet Shell は、Rivetsoft デスクトップのパッケージ、Rivet Mixtape、または rivet-tui で入手できます。
 
 ## An app's card: its "…" menu.
 
@@ -148,7 +149,7 @@ card-update = 更新
 card-update-to = { $version }に更新
 card-install = インストール
 card-reinstall = 再インストール
-card-build-with = rivetctl build { $id }でビルド
+card-build-with = rivet-tui build { $id }でビルド
 card-build-readme = 現在はソースからビルドしてください（READMEを参照）
 card-using-it = 使用中
 
@@ -352,7 +353,7 @@ cli-nothing-to-update = 更新するものはありません。
 cli-not-updated-here = { $app }: ここでは更新しません。{ $why }
 cli-kept-waits = { $app }は{ $version }に維持されているため、アップデートは保留中です。
 cli-not-released-yet = { $app }: 未公開
-cli-no-download-build = { $app }: このシステム用のダウンロードはありません（rivetctl buildでソースからビルドしてください）
+cli-no-download-build = { $app }: このシステム用のダウンロードはありません（rivet-tui buildでソースからビルドしてください）
 cli-already-installed = { $app } { $version }はインストール済みです。
 cli-installing = { $app } { $version }をインストールしています…
 cli-installed = { $app } { $version }をインストールしました。
@@ -377,7 +378,7 @@ error-write = { $path }に書き込めませんでした: { $error }
 error-remove = { $path }を削除できませんでした: { $error }
 error-make = { $path }を作成できませんでした: { $error }
 
-## The AI Tools page: what AI assistants can do through rivetctl, one row per tool.
+## The AI Tools page: what AI assistants can do through rivet-tui, one row per tool.
 
 tool-list_apps = Rivetsoftアプリの一覧
 tool-list_apps-about = Rivetsoftのすべてのアプリについて、インストール済みのものと各チャンネル（stable、alpha、edge）が提供するバージョン、アップデートの有無を示します。
