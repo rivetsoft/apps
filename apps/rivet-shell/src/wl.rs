@@ -85,6 +85,8 @@ pub enum Msg {
     /// A screen reader started listening, or asked for something (see access.rs).
     Access,
     Ipc(String),
+    /// The shell's state, asked for on its socket (`rivet-shell mcp`), and where to answer.
+    Status(std::os::unix::net::UnixStream),
     Wall {
         path: PathBuf,
         size: (u32, u32),
@@ -114,6 +116,15 @@ pub enum Msg {
     PluginsMoved,
     /// The computer is about to sleep (true), or has woken.
     Sleep(bool),
+}
+
+/// `on` or `off` after a command that turns something on or off.
+fn on_off(word: &str) -> Option<bool> {
+    match word {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1492,6 +1503,12 @@ impl Shell {
                     self.redraw_kinds(&[Kind::Panel, Kind::Popup]);
                 }
             }
+            Msg::Status(mut to) => {
+                use std::io::Write;
+                // Small enough for the socket to take at once; a program that stopped reading isn't waited for.
+                let _ = to.set_write_timeout(Some(Duration::from_millis(200)));
+                let _ = to.write_all(self.status_json().to_string().as_bytes());
+            }
             Msg::Ipc(line) => {
                 let (cmd, arg) = line.trim().split_once(' ').map(|(a, b)| (a, b.trim())).unwrap_or((line.trim(), ""));
                 let right = f32::MAX;
@@ -1574,12 +1591,13 @@ impl Shell {
                     }
                     ("media", "raise") => self.act(Act::MediaOpen),
                     ("media", a) if crate::mpris::Cmd::parse(a).is_some() => self.act(Act::Media(crate::mpris::Cmd::parse(a).unwrap_or(crate::mpris::Cmd::PlayPause))),
-                    ("dnd", _) => self.act(Act::Dnd(!self.dnd)),
-                    ("night-light", _) => {
+                    // Each turned on or off when told which, else the other way.
+                    ("dnd", a) => self.act(Act::Dnd(on_off(a).unwrap_or(!self.dnd))),
+                    ("night-light", a) => {
                         let on = self.night.is_on(&self.s);
-                        self.act(Act::NightLight(!on));
+                        self.act(Act::NightLight(on_off(a).unwrap_or(!on)));
                     }
-                    ("keep-awake", _) => self.act(Act::KeepAwake(self.inhibitor.is_none())),
+                    ("keep-awake", a) => self.act(Act::KeepAwake(on_off(a).unwrap_or(self.inhibitor.is_none()))),
                     // The on-screen keyboard: shown or hidden, or a text typed through it.
                     ("osk" | "keyboard", "" | "toggle") => self.osk_show(!self.osk.shown, false),
                     ("osk" | "keyboard", "show") => self.osk_show(true, false),
@@ -1658,6 +1676,31 @@ impl Shell {
                 }
             },
         }
+    }
+
+    /// What `rivet-shell mcp`'s tools read and check their changes against.
+    fn status_json(&mut self) -> serde_json::Value {
+        use serde_json::json;
+        let s = self.live.get();
+        let level = |v: Option<(u32, bool)>| v.map(|(level, muted)| json!({ "level": level, "muted": muted }));
+        json!({
+            "volume": level(s.volume),
+            "microphone": level(s.mic),
+            "brightness": s.brightness,
+            "media": s.media.as_ref().map(|m| json!({ "player": m.player, "title": m.title, "artist": m.artist, "album": m.album, "playing": m.playing, "position": s.media_pos.0, "length": s.media_pos.1 })),
+            "network": match &s.net {
+                sys::Net::None => None,
+                sys::Net::Wired => Some("wired".to_string()),
+                sys::Net::Wifi(name) => Some(format!("Wi-Fi, {name}")),
+            },
+            "bluetooth": s.bluetooth,
+            "battery": s.battery.map(|(level, charging)| json!({ "level": level, "charging": charging })),
+            "do_not_disturb": self.dnd,
+            "night_light": self.night.is_on(&self.s),
+            "keep_awake": self.inhibitor.is_some(),
+            "wallpaper": self.s.wallpaper,
+            "locked": self.locker.running(),
+        })
     }
 
     /// Draw the launcher once, unseen, at the start: its fonts and the first screen of app icons

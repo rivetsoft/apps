@@ -3482,3 +3482,25 @@ find-update-tray-icon-words = 通知 检查 频率 rivet manager
 find-update-channel = 更新渠道
 find-update-channel-words = 稳定版 alpha edge 每夜版 预发布 版本
 cli-help-settings-updates = 打开设置的“更新”页面
+
+## AI tools
+
+help-mcp = 通过标准输入输出向 AI 助手提供工具
+prefs-tools-about = AI 助手可以使用什么，以及何时询问
+settings-ai-tools = AI 工具
+find-ai-tools = AI 工具
+find-ai-tools-words = 助手 mcp claude codex chatgpt 代理 自动化 允许 询问 权限 复制 设置
+tool-status = 查看桌面状态
+tool-status-about = 音量、亮度、正在播放的内容、网络、电池，以及勿扰、夜灯和保持唤醒是否开启。
+tool-set_volume = 设置音量
+tool-set_volume-about = 设置电脑的音量，或将其静音。
+tool-set_brightness = 设置亮度
+tool-set_brightness-about = 设置电脑自带屏幕的亮度。
+tool-control_media = 控制播放
+tool-control_media-about = 在面板显示的播放器中播放、暂停、停止或切换曲目。
+tool-turn = 开启或关闭快捷设置
+tool-turn-about = 开启或关闭勿扰、夜灯或保持唤醒。
+tool-set_wallpaper = 更换壁纸
+tool-set_wallpaper-about = 将图片设为桌面壁纸。由壁纸生成的颜色会随之改变。
+tool-lock_screen = 锁定屏幕
+tool-lock_screen-about = 锁定屏幕，与用户自己的锁定键效果相同。

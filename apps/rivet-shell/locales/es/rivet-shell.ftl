@@ -3563,3 +3563,25 @@ find-update-tray-icon-words = notificación buscar frecuencia rivet manager
 find-update-channel = Canal de actualizaciones
 find-update-channel-words = estable alfa edge nocturna preliminar versiones
 cli-help-settings-updates = Abrir la configuración en la página Actualizaciones
+
+## AI tools
+
+help-mcp = Ofrecer sus herramientas a asistentes de IA por la entrada y salida estándar
+prefs-tools-about = Qué pueden usar los asistentes de IA y cuándo preguntan
+settings-ai-tools = Herramientas de IA
+find-ai-tools = Herramientas de IA
+find-ai-tools-words = asistente mcp claude codex chatgpt agente automatización permitir preguntar permiso copiar configuración
+tool-status = Ver el estado del escritorio
+tool-status-about = El volumen, el brillo, lo que suena, la red, la batería y si están activados No molestar, la luz nocturna y mantener despierto.
+tool-set_volume = Ajustar el volumen
+tool-set_volume-about = Ajustar lo alto que suena el equipo, o silenciarlo.
+tool-set_brightness = Ajustar el brillo
+tool-set_brightness-about = Ajustar el brillo de la pantalla del propio equipo.
+tool-control_media = Controlar lo que suena
+tool-control_media-about = Reproducir, pausar, detener o saltar en el reproductor que muestra el panel.
+tool-turn = Activar o desactivar un ajuste rápido
+tool-turn-about = Activar o desactivar No molestar, la luz nocturna o mantener despierto.
+tool-set_wallpaper = Cambiar el fondo de pantalla
+tool-set_wallpaper-about = Poner una imagen en el escritorio. Los colores creados a partir del fondo cambian con ella.
+tool-lock_screen = Bloquear la pantalla
+tool-lock_screen-about = Bloquear la pantalla, como lo hace la tecla de bloqueo de la persona.

@@ -3562,3 +3562,25 @@ find-update-tray-icon-words = notification rechercher fréquence rivet manager
 find-update-channel = Canal de mise à jour
 find-update-channel-words = stable alpha edge nocturne préversion versions
 cli-help-settings-updates = Ouvrir les paramètres sur la page Mises à jour
+
+## AI tools
+
+help-mcp = Servir ses outils aux assistants IA, sur l’entrée et la sortie standard
+prefs-tools-about = Ce que les assistants IA peuvent utiliser, et quand ils demandent
+settings-ai-tools = Outils d’IA
+find-ai-tools = Outils d’IA
+find-ai-tools-words = assistant mcp claude codex chatgpt agent automatisation autoriser demander permission copier configuration
+tool-status = Voir l’état du bureau
+tool-status-about = Le volume, la luminosité, ce qui est en lecture, le réseau, la batterie, et si Ne pas déranger, l’éclairage nocturne et le maintien en éveil sont activés.
+tool-set_volume = Régler le volume
+tool-set_volume-about = Régler le niveau sonore de l’ordinateur, ou couper le son.
+tool-set_brightness = Régler la luminosité
+tool-set_brightness-about = Régler la luminosité de l’écran de l’ordinateur.
+tool-control_media = Contrôler la lecture
+tool-control_media-about = Lire, mettre en pause, arrêter ou passer dans le lecteur affiché par le panneau.
+tool-turn = Activer ou désactiver un réglage rapide
+tool-turn-about = Activer ou désactiver Ne pas déranger, l’éclairage nocturne ou le maintien en éveil.
+tool-set_wallpaper = Changer le fond d’écran
+tool-set_wallpaper-about = Mettre une image sur le bureau. Les couleurs tirées du fond d’écran changent avec elle.
+tool-lock_screen = Verrouiller l’écran
+tool-lock_screen-about = Verrouiller l’écran, comme le fait la touche de verrouillage de la personne.

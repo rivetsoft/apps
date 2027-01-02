@@ -41,6 +41,7 @@ mod keyring;
 mod launcher;
 mod lock;
 mod login_screen;
+mod mcp;
 mod media_pop;
 mod mpris;
 mod netcfg;
@@ -113,7 +114,7 @@ const HELP_COLUMN: usize = 36;
 /// `--help`. The commands are typed as they are in every language; what each does comes from the
 /// catalog, in a column beside them (under a command too long to sit beside it).
 fn help() -> String {
-    let commands: [(&str, &str); 14] = [
+    let commands: [(&str, &str); 15] = [
         ("rivet-shell", t!("cli-help-start")),
         ("rivet-shell settings", t!("cli-help-settings")),
         ("rivet-shell settings updates", t!("cli-help-settings-updates")),
@@ -124,6 +125,7 @@ fn help() -> String {
         ("rivet-shell lock", t!("cli-help-lock")),
         ("rivet-shell greeter", t!("cli-help-greeter")),
         ("rivet-shell msg COMMAND", t!("cli-help-msg")),
+        ("rivet-shell mcp", t!("help-mcp")),
         ("rivet-shell --install-desktop-entry", t!("cli-help-desktop-entry")),
         ("rivet-shell --install-service", t!("cli-help-service")),
         ("rivet-shell -h, --help", t!("cli-help-help")),
@@ -337,6 +339,12 @@ fn main() -> ExitCode {
             println!("rivet-shell {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
+        // Its tools for AI assistants, with no window.
+        Some("mcp") => {
+            rivet_xdg::settings::hold();
+            mcp::app().serve();
+            ExitCode::SUCCESS
+        }
         // The Start Menu plugin's program (data/plugins/start-menu), run by the shell.
         Some("start-menu") => start_menu::run(),
         Some("--install-desktop-entry") => match install_desktop_entry() {
@@ -503,11 +511,13 @@ fn main() -> ExitCode {
             }
             let (tx, rx) = calloop::channel::channel::<wl::Msg>();
             let itx = tx.clone();
-            if let Err(e) = ipc::listen(move |line| {
-                let _ = itx.send(wl::Msg::Ipc(line));
+            if let Err(e) = ipc::listen(move |line, from| {
+                let _ = itx.send(if line == "ask status" { wl::Msg::Status(from) } else { wl::Msg::Ipc(line) });
             }) {
                 eprintln!("rivet-shell: {e}");
             }
+            // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+            rivet_tools::announce("shell", "rivet-shell", "Rivet Shell", env!("CARGO_PKG_VERSION"), &mcp::tools());
             // Rivet's dynamic icons, drawn again whenever the colors or style change while they're on.
             rivet_icons::follow::start(rivet_icons::follow::icons_home(), rivet_icons::follow::Inputs::desktop, true, |_| {});
             let r = wl::run(config::Settings::load(), rx, tx);

@@ -198,6 +198,7 @@ pub const INDEX: &[Entry] = &[
     e(Page::Launcher, "Behind the launcher", "Dim the screen behind the launcher", "darken overlay background"),
     adv(Page::Launcher, "Keys", "Open the launcher with a key", "bind shortcut hotkey msg"),
     e(Page::Plugins, "Installed", "Plugins", "extensions addons add-ons third-party official panel item install enable"),
+    e(Page::Tools, "", "AI Tools", "assistant mcp claude codex chatgpt agent automation allow ask permission copy setup"),
     adv(Page::Plugins, "Hooks", "Hooks", "run a command script event on lock unlock idle wallpaper notification workspace media"),
     e(Page::Widgets, "On the desktop", "Edit the desktop's widgets", "widget clock date move resize place add remove display monitor"),
     e(Page::Desktop, "HUD", "HUD", "dashboard hub hot corner key apps grid calendar events music"),

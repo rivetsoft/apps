@@ -3486,3 +3486,25 @@ find-update-tray-icon-words = 通知 確認 頻度 rivet manager
 find-update-channel = アップデートのチャンネル
 find-update-channel-words = 安定版 アルファ edge ナイトリー プレリリース バージョン
 cli-help-settings-updates = 設定の「アップデート」を開く
+
+## AI tools
+
+help-mcp = 標準入出力で AI アシスタントにツールを提供する
+prefs-tools-about = AI アシスタントが使えるものと、確認するタイミング
+settings-ai-tools = AIツール
+find-ai-tools = AIツール
+find-ai-tools-words = アシスタント mcp claude codex chatgpt エージェント 自動化 許可 確認 コピー 設定
+tool-status = デスクトップの状態を見る
+tool-status-about = 音量、明るさ、再生中のもの、ネットワーク、バッテリー、おやすみモード・夜間モード・スリープ防止のオン／オフ。
+tool-set_volume = 音量を変更
+tool-set_volume-about = コンピューターの音の大きさを変えるか、ミュートします。
+tool-set_brightness = 明るさを変更
+tool-set_brightness-about = コンピューター本体の画面の明るさを変えます。
+tool-control_media = 再生を操作
+tool-control_media-about = パネルに表示されているプレーヤーで、再生、一時停止、停止、曲送りをします。
+tool-turn = クイック設定をオン／オフ
+tool-turn-about = おやすみモード、夜間モード、スリープ防止をオンまたはオフにします。
+tool-set_wallpaper = 壁紙を変更
+tool-set_wallpaper-about = デスクトップに画像を表示します。壁紙から作られた色も一緒に変わります。
+tool-lock_screen = 画面をロック
+tool-lock_screen-about = ロックキーを押したときと同じように画面をロックします。

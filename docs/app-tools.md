@@ -299,3 +299,9 @@ Not built yet: trashing (`mail_trash_message`, destroys, always asks), and attac
 ### Snip (built, January 2027)
 
 `snip_list_captures` [reads]: the saved screenshots and recordings, newest first. `snip_take_screenshot` [changes, window]: the whole screen, saved with the other screenshots and answered as a file, with `open` to mark it up. `snip_open_picture` [changes, window]. `snip_start_recording`, `snip_stop_recording` [changes, window]: the recording is `rivet-snip record`'s own, so its stop control shows while it runs. The microphone and the computer's sound are recorded only when asked for, and the question the person gets says so.
+
+### Shell (built, January 2027)
+
+`shell_status` [reads]: volume, brightness, what is playing, network, battery, and whether Do Not Disturb, night light and keep awake are on. `shell_set_volume`, `shell_set_brightness`, `shell_control_media`, `shell_turn`, `shell_set_wallpaper`, `shell_lock_screen` [changes, window]. They reach the running shell over the socket `rivet-shell msg` uses: `ask status` is answered with its state as JSON, a change is the message a key sends, and the tool answers once the change shows in that state. The switches are on the AI Tools page in Settings, in the shell's own settings file, and a profile never carries them.
+
+Left out on purpose: notifications and the clipboard history, which can hold sign-in codes and passwords while a tool that reads never asks; unlocking; and log out, restart and shut down.
