@@ -200,9 +200,12 @@ release_shot() {
     printf '%s\n\n' "$line" | sed -E "s#\]\([^)]*docs/screenshots/#](https://raw.githubusercontent.com/rivetsoft/apps/$2/docs/screenshots/#"
 }
 
+# The invite to Rivetsoft's Discord server, which never expires.
+DISCORD_URL=https://discord.gg/MJ39vuUZ6u
+
 # The line that ends every release's notes: release_follow >> NOTES
 release_follow() {
-    printf '\n%s\n' "Follow along: [Bluesky](https://bsky.app/profile/rivetsoft.org) · [X](https://x.com/rivetsoft) · [YouTube](https://www.youtube.com/@rivetsoft)"
+    printf '\n%s\n' "Follow along: [Discord]($DISCORD_URL) · [Bluesky](https://bsky.app/profile/rivetsoft.org) · [X](https://x.com/rivetsoft) · [YouTube](https://www.youtube.com/@rivetsoft)"
 }
 
 # Puts in DIR what a release archive holds beside the program and its libraries, on every system:
