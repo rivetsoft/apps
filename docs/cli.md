@@ -41,7 +41,7 @@ run in. In a repository of one app, the name is left out.
 | --- | --- |
 | `rivet new NAME --line "…" [--kind gui]` | A new app in `apps/` from the shared crates, with its metadata, held back from release. It passes `rivet check` as made. Only `gui` has a template so far. |
 | `rivet dev [APP] [--release] [-- ARGS]` | `cargo run` for the app's program. |
-| `rivet check [APP… \| all] [--strict]` | The metadata (the rules below), then `check-app`'s rules for what fits the app's kind. |
+| `rivet check [APP… \| all] [--fast] [--shots] [--json] [--skip STEP,…] [--base REF] [--strict]` | Everything to run before a push, as one list of findings, each with its file, line and fix ([The steps of `rivet check`](#the-steps-of-rivet-check)). `--json` prints the same list as JSON; every run also writes it to `target/rivet-check/findings.json`. |
 | `rivet shot APP [OUT.png] [VAR=VALUE…] [-- ARGS]` | One picture at 1280x800 with sample data in a throwaway home folder, or with no `OUT.png` the app's README pictures from its scenes. `rivet shot readme` makes the main README's. |
 | `rivet bundle APP [--format F] [--platform P] [--dry-run]` | A bundle on this computer: an AppImage by default (see [Bundles](#bundles-and-platforms)). |
 | `rivet release APP --dry-run` | What releasing the app would do from where it is: its version, last tag, downloads, each step with the command for it, the workspace's targets, and the notes. Changes nothing. |
@@ -140,6 +140,18 @@ program in a terminal, the arguments it's run with. `styles` draws the scene onc
 in `crates/rivet-look/styles` (one a line, held to `Style::ALL` by its test), `rivet.toml` points at
 that list, and `rivet shot` passes each to the app as `RIVET_STYLE`. A style added to rivet-look is
 drawn by every scene with `styles = "all"` without changing any app's metadata.
+
+### The steps of `rivet check`
+
+| Step | What | Off with |
+| --- | --- | --- |
+| `metadata` | `[package.metadata.rivet]`, held to the rules below | `--skip metadata` |
+| `app` | `check-app`'s rules (drift from the shared crates) and `check-copy`'s public words; report-only apps and words waiting for a headline are listed and don't fail | `--skip app` |
+| `format` | rustfmt, with the repository's `rustfmt.toml`, on the Rust files changed since `--base` (`origin/main`), committed or not | `--skip format` |
+| `changelog` | a change to the app's `src/` comes with a fragment in its `changes/` (a new app's `CHANGELOG.md` counts) | `--skip changelog`, for a change nobody would notice |
+| `words` | every language has every word, for an app with `i18n = true`: its program answers `RIVET_CHECK_WORDS=1` when it starts through `rivet_app::run` (docs/app-layer.md), else its `every_word_is_translated` test | `--skip words` |
+| `clippy` | `cargo clippy -p APP --all-targets -- -D warnings`, as CI runs it; the slow one | `--fast` |
+| `shots` | each scene drawn again with `app-shot` and held to its picture in the repository: it fails when more than 0.2% of the pixels changed, and keeps what it drew in `target/rivet-check/shots` | on only with `--shots` |
 
 ### What `rivet check` holds the metadata to
 

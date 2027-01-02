@@ -160,38 +160,20 @@ fn main() -> ExitCode {
         }
         i += 1;
     }
+    let mut inbox = None;
     if screenshot.is_some() {
-        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         start.demo = demo();
-        let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
-            let (w, h) = v.split_once('x')?;
-            Some([w.parse().ok()?, h.parse().ok()?])
-        });
-        rivet_kit::headless::run(size.unwrap_or([1100.0, 700.0]), move |cc| Box::new(gui::Windows::new(gui::TermApp::new(cc, start, screenshot, None))));
-        return ExitCode::SUCCESS;
+    } else {
+        start_here(&mut start, std::env::current_dir().ok());
+        // A Rivet Terminal is already running: it opens the window, so tabs and panes can move
+        // between all of them.
+        if !separate && instance::send(&start) {
+            return ExitCode::SUCCESS;
+        }
+        inbox = if separate { None } else { instance::listen() };
     }
-    start_here(&mut start, std::env::current_dir().ok());
-    // A Rivet Terminal is already running: it opens the window, so tabs and panes can move
-    // between all of them.
-    if !separate && instance::send(&start) {
-        return ExitCode::SUCCESS;
-    }
-    let inbox = if separate { None } else { instance::listen() };
-    let glass = rivet_kit::glass::see_through("rivet-terminal");
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Terminal").with_app_id("rivet-terminal").with_inner_size([960.0, 620.0]).with_min_inner_size([420.0, 260.0]).with_transparent(glass);
-    if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
-        viewport = viewport.with_icon(icon);
-    }
-    let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    rivet_kit::gui_libs::require();
-    match eframe::run_native(
-        "Rivet Terminal",
-        options,
-        Box::new(move |cc| {
-            let app: Box<dyn eframe::App> = Box::new(gui::Windows::new(gui::TermApp::new(cc, start, None, inbox)));
-            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
-        }),
-    ) {
+    let window = rivet_kit::app::Window { program: "rivet-terminal", title: "Rivet Terminal", icon: &gui::ICON, size: [960.0, 620.0], min_size: [420.0, 260.0], shot_size: Some([1100.0, 700.0]), glow: false };
+    match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::Windows::new(gui::TermApp::new(cc, start, shot.map(|s| s.path), inbox)))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-terminal: {}", t!("error-window", error = e.to_string()));

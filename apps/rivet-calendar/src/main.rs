@@ -277,40 +277,18 @@ fn main() -> ExitCode {
         None => {}
     }
     let launch = app::Launch { date, event, open: args.first().map(|a| app::Launch::resolve(a, None)) };
-    if screenshot.is_some() {
-        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
-        rivet_xdg::settings::hold();
-        // RIVET_SHOT_SIZE=WxH for documentation pictures (1100x720 by default).
-        let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
-            let (w, h) = v.split_once('x')?;
-            Some([w.parse().ok()?, h.parse().ok()?])
-        });
-        rivet_kit::headless::run(size.unwrap_or([1100.0, 720.0]), move |cc| Box::new(app::CalendarApp::new(cc, launch, screenshot, None)));
-        return ExitCode::SUCCESS;
-    }
     // One window: a later launch hands its day, event, feed or file to the one open, and exits.
-    let inbox = match rivet_xdg::instance::claim(settings::PROGRAM, &launch.message()) {
-        rivet_xdg::instance::Claim::Handed => return ExitCode::SUCCESS,
-        rivet_xdg::instance::Claim::First(inbox) => Some(inbox),
-        rivet_xdg::instance::Claim::Alone => None,
+    let inbox = match screenshot.is_none().then(|| rivet_xdg::instance::claim(settings::PROGRAM, &launch.message())) {
+        Some(rivet_xdg::instance::Claim::Handed) => return ExitCode::SUCCESS,
+        Some(rivet_xdg::instance::Claim::First(inbox)) => Some(inbox),
+        Some(rivet_xdg::instance::Claim::Alone) | None => None,
     };
-    let glass = rivet_kit::glass::see_through("rivet-calendar");
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Calendar").with_app_id("rivet-calendar").with_inner_size([1100.0, 740.0]).with_min_inner_size([640.0, 460.0]).with_transparent(glass);
-    if let Some(icon) = rivet_look::app_icon::start(&app::ICON) {
-        viewport = viewport.with_icon(icon);
-    }
-    let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    rivet_kit::gui_libs::require();
     // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
-    rivet_tools::announce("calendar", "rivet-calendar", "Rivet Calendar", env!("CARGO_PKG_VERSION"), &mcp::tools());
-    match eframe::run_native(
-        "Rivet Calendar",
-        options,
-        Box::new(move |cc| {
-            let app: Box<dyn eframe::App> = Box::new(app::CalendarApp::new(cc, launch, None, inbox));
-            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
-        }),
-    ) {
+    if screenshot.is_none() {
+        rivet_tools::announce("calendar", "rivet-calendar", "Rivet Calendar", env!("CARGO_PKG_VERSION"), &mcp::tools());
+    }
+    let window = rivet_kit::app::Window { program: "rivet-calendar", title: "Rivet Calendar", icon: &app::ICON, size: [1100.0, 740.0], min_size: [640.0, 460.0], shot_size: Some([1100.0, 720.0]), glow: false };
+    match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(app::CalendarApp::new(cc, launch, shot.map(|s| s.path), inbox))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("rivet-calendar: {}", t!("error-window", error = e.to_string()));

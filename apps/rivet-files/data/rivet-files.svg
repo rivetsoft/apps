@@ -22,6 +22,5 @@
       <path d="M36 74h48" stroke-width="5"/>
       <path d="M46 66a12 9 0 0 1 9-7" stroke="#f4b7d2" stroke-width="4" fill="none"/>
     </g>
-    <path d="M96 13Q96 22 105 22Q96 22 96 31Q96 22 87 22Q96 22 96 13z" fill="#fff270" stroke-width="3"/>
   </g>
 </svg>

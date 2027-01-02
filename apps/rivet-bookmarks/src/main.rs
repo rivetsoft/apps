@@ -233,35 +233,14 @@ fn main() -> ExitCode {
         None => {}
     }
     if screenshot.is_some() {
-        rivet_xdg::crash::NO_WRITE.store(true, std::sync::atomic::Ordering::Relaxed);
         store::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
-        let size = std::env::var("RIVET_SHOT_SIZE").ok().and_then(|v| {
-            let (w, h) = v.split_once('x')?;
-            Some([w.parse().ok()?, h.parse().ok()?])
-        });
-        rivet_kit::headless::run(size.unwrap_or([1040.0, 700.0]), move |cc| Box::new(gui::BookmarksApp::new(cc, screenshot)));
-        return ExitCode::SUCCESS;
     }
-    let glass = rivet_kit::glass::see_through("rivet-bookmarks");
-    let mut viewport = eframe::egui::ViewportBuilder::default().with_title("Rivet Bookmarks").with_app_id("rivet-bookmarks").with_inner_size([1040.0, 700.0]).with_min_inner_size([520.0, 400.0]).with_transparent(glass);
-    if let Some(icon) = rivet_look::app_icon::start(&gui::ICON) {
-        viewport = viewport.with_icon(icon);
-    }
-    let options = eframe::NativeOptions { viewport, persist_window: false, ..Default::default() };
-    rivet_kit::gui_libs::require();
     // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
-    rivet_tools::announce("bookmarks", "rivet-bookmarks", "Rivet Bookmarks", env!("CARGO_PKG_VERSION"), &mcp::tools());
-    match eframe::run_native(
-        "Rivet Bookmarks",
-        options,
-        Box::new(move |cc| {
-            let app: Box<dyn eframe::App> = Box::new(gui::BookmarksApp::new(cc, None));
-            Ok(if glass { rivet_kit::glass::clear(app) } else { app })
-        }),
-    ) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => fail(format!("couldn't open the window: {e}")),
+    if screenshot.is_none() {
+        rivet_tools::announce("bookmarks", "rivet-bookmarks", "Rivet Bookmarks", env!("CARGO_PKG_VERSION"), &mcp::tools());
     }
+    let window = rivet_kit::app::Window { program: "rivet-bookmarks", title: "Rivet Bookmarks", icon: &gui::ICON, size: [1040.0, 700.0], min_size: [520.0, 400.0], shot_size: None, glow: false };
+    rivet_kit::app::run(&window, screenshot, |cc, shot| Box::new(gui::BookmarksApp::new(cc, shot.map(|s| s.path))))
 }
 
 #[cfg(test)]

@@ -15,7 +15,7 @@ path = "src/main.rs"
 [dependencies]
 # Opening, drawing, reading and searching documents, on a thread of its own.
 rivet-doc = { path = "../../crates/rivet-doc" }
-rivet-kit = { path = "../../crates/rivet-kit" }
+rivet-kit = { path = "../../crates/rivet-kit", features = ["window"] }
 rivet-look = { path = "../../crates/rivet-look" }
 # Its words in the person's language (locales/).
 rivet-i18n = { path = "../../crates/rivet-i18n" }
