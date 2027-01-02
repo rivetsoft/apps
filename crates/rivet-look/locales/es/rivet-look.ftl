@@ -84,6 +84,12 @@ tools-asks-first = Pregunta antes
 tools-changes = Cambia
 tools-always-asks = Siempre pregunta
 tools-off-hint = Activa Permitir que las herramientas de IA usen { $app } para elegir herramientas.
+tools-connect = Conectar una app de IA
+tools-copy = Copiar configuración MCP
+tools-copy-about = Pégala en los ajustes MCP de tu app de IA.
+tools-copy-this = Esta app
+tools-copy-all = Todas las apps de Rivetsoft
+tools-copied = Copiado.
 
 ## Dialogs and windows
 

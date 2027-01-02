@@ -72,6 +72,10 @@ fn main() -> ExitCode {
         }
         None => {}
     }
+    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+    if screenshot.is_none() {
+        rivet_tools::announce("gauge", "rivet-gauge", "Rivet Gauge", env!("CARGO_PKG_VERSION"), &mcp::tools());
+    }
     let window = rivet_kit::app::Window { program: "rivet-gauge", title: "Rivet Gauge", icon: &ICON, size: [1100.0, 720.0], min_size: [560.0, 400.0], shot_size: None, glow: false };
     rivet_kit::app::run(&window, screenshot, |cc, shot| Box::new(app::App::new(cc, shot)))
 }

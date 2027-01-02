@@ -1,9 +1,9 @@
-//! A controller's side: listing other apps' tools and calling them, as rivet-tui does on this
-//! computer and a Rivet's computer does inside its container. Each app's tool server,
-//! `PROGRAM mcp`, is run once to list its tools and once for each call, with the handshake and
-//! one message on its standard input, and its answer read from what it printed. Where it runs
-//! is the caller's [Runner]: [Local] runs it here; a Rivet's computer runs it through its
-//! provider.
+//! The other side: listing apps' tools and calling them, for a program that offers them on to
+//! an assistant ([crate::hub] is one). Each app's tool server, `PROGRAM mcp`, is run once to
+//! list its tools and once for each call, with the handshake and one message on its standard
+//! input, and its answer read from what it printed. Where it runs is the caller's [Runner]:
+//! [Local] runs it here, and a caller with apps somewhere else (a container, another machine)
+//! brings its own.
 //!
 //! The tools come back named for their app (`notes_search`) with the app's name in front of
 //! their description, whether the app named them so (as every app on this crate does) or is an
@@ -38,12 +38,12 @@ impl<F: Fn(&[&str], &[u8], &[(String, String)], Duration) -> Result<Ran, String>
     }
 }
 
-/// An app whose tools a controller offers.
+/// An app whose tools are offered on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Target<'a> {
     /// The front of its tools' names: `notes`.
     pub id: &'a str,
-    /// Its program: `rivet-notes`.
+    /// Its program, a name on the PATH or a path: `rivet-notes`.
     pub program: &'a str,
     /// Its name: `Rivet Notes`.
     pub name: &'a str,
@@ -57,7 +57,7 @@ pub fn find<'t, 'a>(targets: &'t [Target<'a>], name: &str) -> Option<(&'t Target
     })
 }
 
-/// The controller, as it names itself to the apps' tool servers.
+/// The calling program, as it names itself to the apps' tool servers.
 #[derive(Clone, Copy, Debug)]
 pub struct Client<'a> {
     pub name: &'a str,
@@ -107,12 +107,17 @@ pub fn list(runner: &dyn Runner, target: &Target, client: Client, limit: Duratio
 
 /// Calls the tool `tool` (its own name) at the app's tool server. Its result comes back as Ok
 /// and its error as Err, for the assistant to get as they are; a call that never reached it is
-/// a result that says why. `asked`: the person's OK is in hand, or the controller answers for
+/// a result that says why. `asked`: the person's OK is in hand, or the caller answers for
 /// them, so the server asks nothing ([crate::ASKED]).
 pub fn call(runner: &dyn Runner, target: &Target, tool: &str, arguments: Value, asked: bool, client: Client, limit: Duration) -> Result<Value, Value> {
-    let message = session(client, &json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}));
     let env = if asked { vec![(crate::ASKED.to_string(), "1".to_string())] } else { Vec::new() };
-    let ran = match runner.run(&[target.program, "mcp"], message.as_bytes(), &env, limit) {
+    call_with(runner, target, tool, arguments, &env, client, limit)
+}
+
+/// [call], with these environment variables set for the tool server.
+pub fn call_with(runner: &dyn Runner, target: &Target, tool: &str, arguments: Value, env: &[(String, String)], client: Client, limit: Duration) -> Result<Value, Value> {
+    let message = session(client, &json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}));
+    let ran = match runner.run(&[target.program, "mcp"], message.as_bytes(), env, limit) {
         Ok(ran) => ran,
         Err(e) => return Ok(said(e, true)),
     };

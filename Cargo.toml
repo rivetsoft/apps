@@ -44,8 +44,11 @@ opt-level = 2
 debug = "line-tables-only"
 codegen-units = 4
 
-# The software renderer (screenshots, Rivet Shell) is slow unoptimised, even in debug builds.
+# The software renderer (screenshots, Rivet Shell; crates/snapset) is slow unoptimised, even in debug builds.
 [profile.dev.package.rivet-kit]
+opt-level = 3
+
+[profile.dev.package.snapset]
 opt-level = 3
 
 # Calendars of thousands of events (a work Google account) take seconds to read unoptimised.

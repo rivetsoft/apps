@@ -205,6 +205,10 @@ fn main() -> ExitCode {
             start.folder = settings::Settings::load().recent.into_iter().find(|p| p.is_dir());
         }
     }
+    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+    if screenshot.is_none() {
+        rivet_tools::announce("edit", "rivet-edit", "Rivet Edit", env!("CARGO_PKG_VERSION"), &mcp::tools());
+    }
     let window = rivet_kit::app::Window { program: "rivet-edit", title: "Rivet Edit", icon: &gui::ICON, size: [1180.0, 760.0], min_size: [620.0, 400.0], shot_size: Some([1100.0, 700.0]), glow: false };
     match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::EditApp::new(cc, start, shot.map(|s| s.path), inbox))) {
         Ok(()) => ExitCode::SUCCESS,

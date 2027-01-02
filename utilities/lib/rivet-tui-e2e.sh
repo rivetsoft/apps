@@ -263,12 +263,12 @@ PY
 [ ! -e "$HOME/notes-notes.txt" ] || fail "a change went ahead without the person's OK"
 ok "it reads, and a change waits for an OK this client can't ask for"
 ASKS=1 mcp '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"notes_add_note","arguments":{"text":"two"}}}' \
-    '{"jsonrpc":"2.0","id":"rivet-ask-1","result":{"action":"accept","content":{}}}' > "$WORK/ask-out"
+    '{"jsonrpc":"2.0","id":"ask-1","result":{"action":"accept","content":{}}}' > "$WORK/ask-out"
 python3 - "$WORK/ask-out" <<'PY' || fail "rivet-tui mcp didn't ask the person before the change"
 import json, sys
 lines = [json.loads(l) for l in open(sys.argv[1])]
 ask = next(m for m in lines if m.get("method") == "elicitation/create")
-assert ask["id"] == "rivet-ask-1" and ask["params"]["message"].startswith("Let an AI assistant add a note in Rivet Notes?"), ask
+assert ask["id"] == "ask-1" and ask["params"]["message"].startswith("Let an AI assistant add a note in Rivet Notes?"), ask
 done = next(m for m in lines if m.get("id") == 1)
 assert done["result"]["isError"] is False, done
 PY

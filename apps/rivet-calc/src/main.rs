@@ -68,6 +68,10 @@ fn main() -> ExitCode {
         None => {}
     }
     let [size, min_size, _] = app::first_window(screenshot.is_none());
+    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+    if screenshot.is_none() {
+        rivet_tools::announce("calc", "rivet-calc", "Rivet Calc", env!("CARGO_PKG_VERSION"), &mcp::tools());
+    }
     let window = rivet_kit::app::Window { program: "rivet-calc", title: "Rivet Calc", icon: &ICON, size, min_size, shot_size: None, glow: false };
     rivet_kit::app::run(&window, screenshot, |_, shot| Box::new(app::App::new(shot)))
 }

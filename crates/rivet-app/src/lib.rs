@@ -255,6 +255,13 @@ pub fn run(app: App) -> ExitCode {
     if app.files && files.is_empty() && screenshot.is_none() {
         files = rivet_xdg::session::restore(app.program).unwrap_or_default();
     }
+    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+    if screenshot.is_none()
+        && !rivet_xdg::settings::held()
+        && let Some(tools) = app.tools
+    {
+        tools().announce();
+    }
     let window = rivet_kit::app::Window { program: app.program, title: app.title, icon: app.icon, size: app.size, min_size: app.min_size, shot_size: None, glow: false };
     let make = app.window;
     rivet_kit::app::run(&window, screenshot, move |cc, shot| make(cc, shot, files))

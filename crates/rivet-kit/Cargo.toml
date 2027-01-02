@@ -16,6 +16,9 @@ raw-window-handle = "0.6"
 # The drop highlight (`wldrop::highlight`) is drawn in the shared look.
 rivet-look = { path = "../rivet-look" }
 rivet-mem = { path = "../rivet-mem" }
+# The software renderer (`soft`), shared with other egui projects: rivetsoft/snapset, copied at
+# crates/snapset until that repository is public.
+snapset = { path = "../snapset", default-features = false }
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-client = "0.31"
 # Asking for blur behind a window drawn in Glass (`glass`).
