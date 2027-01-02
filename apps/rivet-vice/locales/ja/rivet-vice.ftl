@@ -176,3 +176,14 @@ prefs-general-about = Rivet Viceの動作
 prefs-window = ウィンドウ
 prefs-menubar = メニューバーを表示
 about-line = アーカイブを開き、展開し、新しく作る。
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = 標準入出力で AI アシスタントにツールを提供する
+prefs-tools-about = AI アシスタントが使えるものと、確認するタイミング
+tool-list_archive = アーカイブの中身を一覧
+tool-list_archive-about = アーカイブ内のファイルとフォルダーを、展開後のサイズとともに。何も展開しません。
+tool-extract = アーカイブを展開
+tool-extract-about = アーカイブの全部または一部をフォルダーに取り出します。
+tool-compress = アーカイブを作成
+tool-compress-about = ファイルとフォルダーから新しいアーカイブを、最初の項目と同じ場所に作ります。

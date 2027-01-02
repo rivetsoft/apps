@@ -206,3 +206,14 @@ prefs-general-about = Como o Rivet Vice se comporta
 prefs-window = Janela
 prefs-menubar = Mostrar a barra de menus
 about-line = Abra arquivos compactados, extraia deles e crie novos.
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = Oferecer suas ferramentas a assistentes de IA pela entrada e saída padrão
+prefs-tools-about = O que assistentes de IA podem usar e quando perguntam
+tool-list_archive = Listar o que há em um arquivo compactado
+tool-list_archive-about = Os arquivos e pastas de um arquivo compactado, cada um com seu tamanho descompactado, sem extrair nada.
+tool-extract = Extrair um arquivo compactado
+tool-extract-about = Tira tudo de um arquivo compactado, ou só uma parte, para uma pasta.
+tool-compress = Criar um arquivo compactado
+tool-compress-about = Cria um novo arquivo compactado com arquivos e pastas, ao lado do primeiro deles.

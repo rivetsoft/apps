@@ -264,3 +264,14 @@ prefs-window = Window
 prefs-menubar = Show the menu bar
 # Under the app's name on the About page.
 about-line = Open archives, extract from them and make new ones.
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = Serve its tools to AI assistants, on standard input and output
+prefs-tools-about = What AI assistants can use, and when they ask
+tool-list_archive = List what is in an archive
+tool-list_archive-about = The files and folders in an archive, each with its size unpacked, without extracting anything.
+tool-extract = Extract an archive
+tool-extract-about = Take everything out of an archive, or only some of it, into a folder.
+tool-compress = Make an archive
+tool-compress-about = Make a new archive from files and folders, beside the first of them.

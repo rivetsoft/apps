@@ -173,3 +173,18 @@ prefs-window = Janela
 prefs-menubar = Mostrar a barra de menus
 prefs-statusbar = Mostrar a barra de status
 about-line = Leia PDFs e quadrinhos.
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = Oferecer suas ferramentas a assistentes de IA pela entrada e saída padrão
+prefs-tools-about = O que assistentes de IA podem usar e quando perguntam
+tool-read_document = Ler sobre um documento
+tool-read_document-about = Quantas páginas um documento tem, seu título e autor, e seu sumário com a página de cada título.
+tool-read_pages = Ler páginas como texto
+tool-read_pages-about = O texto das páginas de um PDF, como se obtém ao copiar da janela.
+tool-search_document = Pesquisar em um documento
+tool-search_document-about = Encontra palavras em um PDF: cada lugar onde estão, com a página e as palavras ao redor.
+tool-list_recent = Listar documentos recentes
+tool-list_recent-about = Os documentos abertos recentemente, o mais recente primeiro, com a página em que cada um foi deixado.
+tool-open_document = Abrir um documento no Rivet Reader
+tool-open_document-about = Mostra um documento à pessoa em uma janela do Rivet Reader, na página indicada ou onde ela parou.

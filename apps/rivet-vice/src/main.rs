@@ -6,6 +6,7 @@
 
 mod gui;
 mod keys;
+mod mcp;
 mod prefs;
 mod settings;
 
@@ -31,6 +32,7 @@ fn help() -> String {
         ("rivet-vice --extract-to FOLDER ARCHIVE…", t!("help-extract-to")),
         ("    --no-limit", t!("help-no-limit")),
         ("rivet-vice --compress [--format zip|tar.gz|tar.xz|tar.zst|7z] FILE…", t!("help-compress")),
+        ("rivet-vice mcp", t!("help-mcp")),
         ("rivet-vice --install-desktop-entry", t!("help-desktop-entry")),
         ("rivet-vice -h, --help", t!("help-help")),
         ("rivet-vice -V, --version", t!("help-version")),
@@ -140,6 +142,12 @@ fn main() -> ExitCode {
             screenshot = Some(PathBuf::from(args.remove(i)));
         }
     }
+    // Its tools for AI assistants, with no window.
+    if args.first().map(String::as_str) == Some("mcp") {
+        rivet_xdg::settings::hold();
+        mcp::app().serve();
+        return ExitCode::SUCCESS;
+    }
     let mut files: Vec<PathBuf> = Vec::new();
     // None: a window. Some(None): extract beside each archive. Some(Some(folder)): into it.
     let mut extract_to: Option<Option<PathBuf>> = None;
@@ -209,6 +217,10 @@ fn main() -> ExitCode {
         [one] if rivet_archive::is_archive(one) => gui::Start::Open(one.clone()),
         _ => gui::Start::Compress(files),
     };
+    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+    if screenshot.is_none() {
+        rivet_tools::announce("vice", "rivet-vice", "Rivet Vice", env!("CARGO_PKG_VERSION"), &mcp::tools());
+    }
     let window = rivet_kit::app::Window { program: "rivet-vice", title: "Rivet Vice", icon: &gui::ICON, size: [900.0, 620.0], min_size: [520.0, 360.0], shot_size: Some([900.0, 600.0]), glow: false };
     match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::ViceApp::new(cc, start, shot.map(|s| s.path)))) {
         Ok(()) => ExitCode::SUCCESS,

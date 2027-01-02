@@ -268,9 +268,9 @@ Not built yet: trashing (`mail_trash_message`, destroys, always asks), and attac
 
 `terminal_list_sessions` [reads], `terminal_read_output` [reads]: what a tab shows, from its scrollback. `terminal_run_command` [destroys, always asks]: runs a command in a new tab the person can see. These are window actions through the instance socket.
 
-### Reader
+### Reader (built, January 2027)
 
-`reader_list_recent` [reads], `reader_read_text` [reads]: a page range as text, through `rivet-doc`. `reader_search` [reads]. `reader_open` [changes, window]: opens a document at a page.
+`reader_read_document` [reads]: pages, title, author and outline. `reader_read_pages` [reads]: a page range as text, through `rivet-doc`, up to 50 pages a call. `reader_search_document` [reads]. `reader_list_recent` [reads]: the documents opened lately and the page each was left at. `reader_open_document` [changes, window]: opens a document at a page. Text and search are a PDF's, and need PDFium as the window does.
 
 ### Color (built, January 2027)
 
@@ -279,6 +279,10 @@ Not built yet: trashing (`mail_trash_message`, destroys, always asks), and attac
 ### Long Shot (built, January 2027)
 
 `longshot_list_pictures` [reads]: a folder's pictures in the order the window steps through them. `longshot_read_details` [reads]: size and camera details. `longshot_turn_picture` [changes]: turns or flips a picture and saves it. `longshot_open_picture` [changes, window].
+
+### Vice (built, January 2027)
+
+`vice_list_archive` [reads]. `vice_extract` [changes]: all or some of an archive, never over a file that is there, held to the usual size and count. `vice_compress` [changes]: a new archive beside the files.
 
 ### An app's check of its tools
 

@@ -173,3 +173,18 @@ prefs-window = 窗口
 prefs-menubar = 显示菜单栏
 prefs-statusbar = 显示状态栏
 about-line = 阅读 PDF 和漫画。
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = 通过标准输入输出向 AI 助手提供工具
+prefs-tools-about = AI 助手可以使用什么，以及何时询问
+tool-read_document = 读取文档信息
+tool-read_document-about = 文档的页数、标题、作者，以及带每个标题所在页码的大纲。
+tool-read_pages = 以文本读取页面
+tool-read_pages-about = PDF 页面的文本，与从窗口复制得到的相同。
+tool-search_document = 搜索文档
+tool-search_document-about = 在 PDF 中查找字词：每处位置及其页码和前后文字。
+tool-list_recent = 列出最近的文档
+tool-list_recent-about = 最近打开的文档，最新的在前，附带上次停留的页码。
+tool-open_document = 在 Rivet Reader 中打开文档
+tool-open_document-about = 在 Rivet Reader 窗口中向用户显示文档：如指定页码则打开该页，否则回到上次停留的位置。
