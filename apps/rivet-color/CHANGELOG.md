@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+- **Your comments stay put.** Rivet Color keeps the comments and blank lines you write in its settings file when it saves. Saving used to throw them out.
+- **Tools for AI assistants.** An AI app can convert a color, check contrast, list shades and matching colors, read your history and palettes, save a color in a palette, and start the color picker for you. The new AI Tools page in Preferences has a switch for each tool, and a change asks you first. The command is `rivet-color mcp`.
+- **One line for the AI tools in Rivetsoft's apps.** `rivet-color mcp --all` gives an AI app the tools of each Rivetsoft app on this computer that has them. An AppImage has to have been started once to be found. Each app still follows its own AI Tools switches and asks before a change unless you turn that off. Anything that deletes or ends something always asks.
+- **Copy MCP setup.** The AI Tools page in Preferences copies the lines your AI app's settings need, with the command that works for this copy of the app. Choose this app alone, or Rivetsoft's apps that have AI tools.
+- **No false crash window.** Rivet Color no longer says it closed unexpectedly when its `--help` or `--version` output isn't read, as in `rivet-color --help | true`.
+
 ## 0.5.2
 
 - The style choice in Preferences wraps onto a second row in a narrow window instead of being cut off.
