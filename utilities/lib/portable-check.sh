@@ -2,8 +2,8 @@
 # The portable release check for one or more apps, as CI runs it (ci.yml): each app's AppImage and
 # archive built as its release would be, then started and installed on this system.
 #
-#   utilities/lib/portable-check.sh deps APP...      compile the crates those apps use from
-#                                                    outside the workspace, into target/
+#   utilities/lib/portable-check.sh deps APP...      compile the crates those apps are
+#                                                    built from, into target/
 #   utilities/lib/portable-check.sh APP...           check them, several at a time
 #   utilities/lib/portable-check.sh one APP          check one, in this target folder
 #
@@ -22,21 +22,25 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 . ./utilities/lib/apps.sh
 
-# What the release build does with the crates from outside the workspace, and nothing more: the
-# wrapper refuses the workspace's own, which change with every pull request and aren't kept in
-# CI's cache. A crate that fails here fails again, with its message, in the app's own check.
+# Everything those apps are built from but the apps themselves, each crate once: the wrapper refuses
+# a program that isn't a build script. (RUSTC_WRAPPER isn't part of what cargo compares to decide
+# whether a crate is still good, so the builds that follow use these.) A crate that fails here fails
+# again, with its message, in the app's own check.
 deps() {
     wrapper=$(mktemp)
     cat > "$wrapper" <<'EOF'
 #!/bin/sh
-case " $* " in *" --crate-name ___ "*) ;; *" --crate-name "*) exit 1 ;; esac
+case " $* " in
+    *" --crate-name build_script_"* | *" --crate-name ___ "*) ;;
+    *" --crate-type bin "*) exit 1 ;;
+esac
 exec "$@"
 EOF
     chmod +x "$wrapper"
     for app in "$@"; do
         app_select "$app"
-        RUSTC_WORKSPACE_WRAPPER=$wrapper RIVET_KEEP_GOING=1 RIVET_PKG=$PKG RIVET_BIN=$BIN RIVET_GLIBC_LINK=$LINK_GLIBC \
-            ./utilities/lib/portable-build.sh 2>&1 | grep '^ *Compiling' | grep -vF "($PWD/" || true
+        RUSTC_WRAPPER=$wrapper RIVET_KEEP_GOING=1 RIVET_PKG=$PKG RIVET_BIN=$BIN RIVET_GLIBC_LINK=$LINK_GLIBC \
+            ./utilities/lib/portable-build.sh 2>&1 | grep '^ *Compiling' || true
     done
     rm -f "$wrapper"
 }
