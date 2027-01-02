@@ -183,7 +183,7 @@ jobs:
           # slowest to build come first, so each job starts with them.
           PORTABLE: shell edit files reader terminal notes mail cinema longshot ftp calendar greeter manager vice snip color tui build fetch
           # How many apps one job takes at most (portable-release, below).
-          PER_JOB: 6
+          PER_JOB: 4
         run: |
           set -eu
           . utilities/lib/apps.sh
@@ -230,7 +230,7 @@ jobs:
             for job in $(seq "$of"); do
               # Dealt out like cards, so the slow ones are spread over the jobs.
               apps=$(echo "$list" | tr ' ' '\n' | awk -v job="$job" -v of="$of" '(NR - 1) % of == job - 1' | paste -sd' ')
-              deps=$all
+              [ "$PULL_REQUEST" = true ] && deps=$apps || deps=$all
               jobs="$jobs${jobs:+,}{\"apps\":\"$apps\",\"deps\":\"$deps\",\"glibc\":\"$glibc\"}"
             done
           done
@@ -411,7 +411,7 @@ jobs:
           echo "$RUNNER_TEMP/rivet-build/bin" >> "$GITHUB_PATH"
 
       - name: Compile the crates the apps share
-        run: utilities/lib/portable-check.sh deps ${{ matrix.job.deps }}
+        run: utilities/lib/portable-check.sh deps ${{ matrix.job.deps }} | tee /tmp/deps
 
       # Rivet's Google client for Calendar and Mail, only on this repository's own pushes and runs by
       # hand: pull requests build without it.
@@ -422,5 +422,5 @@ jobs:
         run: |
           (low=99999999; while sleep 2; do a=$(awk '/MemAvailable/{print $2}' /proc/meminfo); [ $a -lt $low ] && low=$a; echo "$low $(df -m --output=avail . | tail -1)" > /tmp/low; done) &
           r=0; utilities/lib/portable-check.sh ${{ matrix.job.apps }} || r=$?
-          echo "::notice title=Measured::lowest free memory kB, free disk MB: $(cat /tmp/low); $(nproc) processors; $(tail -n +3 "$GITHUB_STEP_SUMMARY" | tr '\n' ' ')"
+          echo "::notice title=Measured::lowest free memory kB, free disk MB: $(cat /tmp/low); $(nproc) processors; $(grep -c . /tmp/deps) crates compiled, $(grep -vc '(/home' /tmp/deps) from outside: $(grep -v '(/home' /tmp/deps | head -8 | tr '\n' ' '); $(tail -n +3 "$GITHUB_STEP_SUMMARY" | tr '\n' ' ')"
           exit $r
