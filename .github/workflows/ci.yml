@@ -35,6 +35,14 @@ jobs:
       # they start with escape codes, and a failure on a self-hosted runner came out with no text.
       CARGO_TERM_COLOR: never
     steps:
+      # A full disk looks like a broken build, so it's said before anything is built.
+      - name: Room on the runner's disk
+        if: runner.environment != 'github-hosted'
+        run: |
+          free=$(df -BG --output=avail "$HOME" | tail -n 1 | tr -dc 0-9)
+          echo "$free GB free"
+          [ "$free" -ge 15 ] || { echo "::error title=The runner's disk is nearly full::$RUNNER_NAME has $free GB free and a build needs about 15. Nothing is wrong with the code: clear space there, then run this job again."; exit 1; }
+
       - uses: actions/checkout@v4
 
       - name: Keep the target folder between runs
@@ -239,6 +247,14 @@ jobs:
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
+      # A full disk looks like a broken build, so it's said before anything is built.
+      - name: Room on the runner's disk
+        if: runner.environment != 'github-hosted'
+        run: |
+          free=$(df -BG --output=avail "$HOME" | tail -n 1 | tr -dc 0-9)
+          echo "$free GB free"
+          [ "$free" -ge 15 ] || { echo "::error title=The runner's disk is nearly full::$RUNNER_NAME has $free GB free and a build needs about 15. Nothing is wrong with the code: clear space there, then run this job again."; exit 1; }
+
       - uses: actions/checkout@v4
 
       - name: Keep the target folder between runs
