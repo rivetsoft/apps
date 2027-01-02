@@ -22,8 +22,9 @@ Depends: ${misc:Depends},
 # Rivetsoft's interface font, and the portal apps open files, share screens and
 # ask through. Its backends are Softcore's, Rivet Shell's and Rivet Files'.
  fonts-noto-core, xdg-desktop-portal
-Recommends: pipewire, wireplumber, network-manager, bluez, power-profiles-daemon,
- polkitd, wl-clipboard, playerctl, fonts-noto-color-emoji
+Recommends: pipewire, wireplumber, pipewire-pulse, pulseaudio-utils,
+ network-manager, bluez, upower, power-profiles-daemon, polkitd, wl-clipboard,
+ playerctl, fonts-noto-color-emoji
 Suggests: grim, slurp, ffmpeg, udisks2, libheif1, cage
 Description: The Rivetsoft desktop: Softcore, Rivet Shell, Rivet Greeter and Rivetsoft's apps
  The Rivetsoft desktop in one package: Softcore, Rivet Shell, Rivet Greeter,

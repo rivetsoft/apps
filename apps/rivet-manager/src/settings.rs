@@ -13,30 +13,37 @@ pub use rivet_install::channel::Channel;
 /// Rivet Manager's accent when none was chosen: orange.
 const ACCENT: [u8; 3] = [0xe6, 0x61, 0x00];
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, rivet_app::Settings)]
+#[settings(program = "rivet-manager", words, reload, path = path)]
 pub struct Settings {
+    #[look(accent = ACCENT)]
     pub look: Appearance,
     /// What AI assistants may use, on the AI Tools page (docs/app-tools.md).
+    #[ai]
     pub ai: rivet_tools::Switches,
     /// Keep the tray icon, started when you sign in.
+    #[key("tray", default = true)]
     pub tray: bool,
     /// Say so (a desktop notification) when there are updates.
+    #[key("notify", default = true)]
     pub notify: bool,
     /// Look again every this many hours while signed in (0: only when the tray starts).
+    #[key("check_hours", default = 6)]
     pub check_hours: u32,
+    #[key("channel", with = channel)]
     pub channel: Channel,
     /// Build apps from source rather than download them (each app can say otherwise).
+    #[key("build_from_source", with = build_from_source)]
     pub build_from_source: bool,
     /// The introduction was seen (finished or skipped), so it doesn't open again on its own.
+    #[key("intro_seen")]
     pub intro_seen: bool,
     /// Each action's keys, the person's changes kept as `keys.ID=` lines.
+    #[keys(crate::keys::ALL)]
     pub keys: rivet_look::keys::Keymap,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Settings::parse("")
-    }
+    /// The file as it was read, so keys this version doesn't know are written back unchanged.
+    #[file]
+    pub(crate) file: rivet_app::settings::File,
 }
 
 pub fn path() -> PathBuf {
@@ -52,47 +59,38 @@ pub fn held() -> bool {
     rivet_xdg::settings::held()
 }
 
+/// The channel as rivet-install reads it, with Rivet Manager 0.4.0's switch, before there were
+/// channels.
+mod channel {
+    use rivet_app::settings::File;
+    use rivet_install::channel::{Channel, from_settings};
+
+    pub fn read(file: &File, _: &str) -> Option<Channel> {
+        Some(from_settings(&file.text()))
+    }
+
+    pub fn write(channel: &Channel, file: &mut File, key: &str) {
+        file.set(key, channel.key());
+    }
+}
+
+/// The switch as rivet-install reads it.
+mod build_from_source {
+    use rivet_app::settings::File;
+
+    pub fn read(file: &File, _: &str) -> Option<bool> {
+        Some(rivet_install::build::every_app_in(&file.text()))
+    }
+
+    pub fn write(on: &bool, file: &mut File, key: &str) {
+        file.set(key, on);
+    }
+}
+
+#[cfg(test)]
 impl Settings {
-    pub fn load() -> Settings {
-        std::fs::read_to_string(path()).map(|t| Settings::parse(&t)).unwrap_or_default()
-    }
-
     fn parse(text: &str) -> Settings {
-        let f = rivet_xdg::settings::Settings::parse(text);
-        let mut look = Appearance::load(&f);
-        if f.get("accent").is_none() {
-            look.accent = ACCENT;
-        }
-        Settings {
-            look,
-            ai: rivet_tools::Switches::from_file(&f),
-            tray: f.flag("tray", true),
-            notify: f.flag("notify", true),
-            check_hours: f.value("check_hours", 6),
-            // With Rivet Manager 0.4.0's switch, before there were channels.
-            channel: rivet_install::channel::from_settings(text),
-            build_from_source: rivet_install::build::every_app_in(text),
-            intro_seen: f.flag("intro_seen", false),
-            keys: rivet_look::keys::Keymap::load(crate::keys::ALL, &f),
-        }
-    }
-
-    /// Writes the file over what's there now, so keys the tray or a newer version wrote stay.
-    pub fn save(&self) {
-        let p = path();
-        let mut f = rivet_xdg::settings::Settings::read(&p);
-        self.look.store(&mut f);
-        self.ai.store(&mut f);
-        f.set("tray", self.tray);
-        f.set("notify", self.notify);
-        f.set("check_hours", self.check_hours);
-        f.set("channel", self.channel.key());
-        f.set("build_from_source", self.build_from_source);
-        f.set("intro_seen", self.intro_seen);
-        self.keys.store(&mut f);
-        if let Err(e) = f.write(&p) {
-            eprintln!("rivet-manager: couldn't save the settings: {e}");
-        }
+        Settings::from_file(rivet_app::settings::File::parse(text))
     }
 }
 

@@ -64,7 +64,7 @@ deb_app_meta() {
         files) DSUGS="ffmpeg udisks2" ;;
         notes) DSUGS="hunspell-en-us" ;;
         edit | terminal | reader | longshot | calendar | color | snip | cinema | vice | ftp | manager) ;;
-        shell) DSUGS="wl-clipboard playerctl network-manager bluez power-profiles-daemon polkitd" ;;
+        shell) DSUGS="wl-clipboard playerctl wireplumber pulseaudio-utils upower network-manager bluez power-profiles-daemon polkitd" ;;
         greeter)
             DDEPS="$DDEPS greetd"
             DSUGS="cage softcore sway" SECTION=admin ;;

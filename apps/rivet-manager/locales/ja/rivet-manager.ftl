@@ -375,6 +375,7 @@ cli-no-tray = rivet-manager: アイコンを表示するトレイがまだあり
 ## Errors from setting up the launcher entry and the tray's sign-in entry. Clauses in lower case, after "rivet-manager: ".
 
 error-no-program = このプログラムが見つかりませんでした
+error-settings = 設定を保存できませんでした：{ $error }
 error-write = { $path }に書き込めませんでした: { $error }
 error-remove = { $path }を削除できませんでした: { $error }
 error-make = { $path }を作成できませんでした: { $error }

@@ -435,8 +435,6 @@ doctor-gives-shell-wireplumber = Volume
 doctor-gives-shell-pactl = Choosing sound devices in Settings
 # Rivet Shell, with pw-record.
 doctor-gives-shell-pw-record = The music visualizer
-# Rivet Shell, with brightnessctl.
-doctor-gives-shell-brightnessctl = Screen brightness
 # Rivet Shell, with NetworkManager.
 doctor-gives-shell-networkmanager = Wi-Fi and network settings
 # Rivet Shell, with BlueZ.

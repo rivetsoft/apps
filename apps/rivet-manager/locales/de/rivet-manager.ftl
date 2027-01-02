@@ -384,6 +384,7 @@ cli-no-tray = rivet-manager: noch kein Infobereich für das Symbol da (er ersche
 ## Errors from setting up the launcher entry and the tray's sign-in entry. Clauses in lower case, after "rivet-manager: ".
 
 error-no-program = dieses Programm wurde nicht gefunden
+error-settings = die Einstellungen konnten nicht gespeichert werden: { $error }
 error-write = { $path } konnte nicht geschrieben werden: { $error }
 error-remove = { $path } konnte nicht entfernt werden: { $error }
 error-make = { $path } konnte nicht angelegt werden: { $error }

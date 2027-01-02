@@ -284,7 +284,6 @@ doctor-gives-shell-playerctl = パネルとロック画面の音楽コントロ�
 doctor-gives-shell-wireplumber = 音量
 doctor-gives-shell-pactl = 設定でのサウンドデバイスの選択
 doctor-gives-shell-pw-record = 音楽ビジュアライザー
-doctor-gives-shell-brightnessctl = 画面の明るさ
 doctor-gives-shell-networkmanager = Wi-Fiとネットワークの設定
 doctor-gives-shell-bluez = Bluetooth
 doctor-gives-shell-power-profiles-daemon = 電源モード

@@ -146,6 +146,32 @@ pub struct Shared {
     file: File,
 }
 
+fn elsewhere() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("rivet-app-elsewhere-{}", std::process::id())).join("settings")
+}
+
+#[derive(Clone, Debug, rivet_app::Settings)]
+#[settings(program = "rivet-example-elsewhere", reload, path = elsewhere)]
+pub struct Elsewhere {
+    #[key("count")]
+    pub count: u32,
+    #[file]
+    file: File,
+}
+
+#[test]
+fn a_file_kept_somewhere_of_its_own() {
+    let mut s = Elsewhere::load();
+    s.count = 7;
+    s.save();
+    rivet_xdg::settings::write_key(&elsewhere(), "other", 1).unwrap();
+    s.count = 8;
+    s.save();
+    assert_eq!(std::fs::read_to_string(elsewhere()).unwrap(), "count=8\nother=1\n");
+    assert_eq!(Elsewhere::load().count, 8);
+    std::fs::remove_dir_all(elsewhere().parent().unwrap()).unwrap();
+}
+
 /// Dark until a mode is picked.
 fn dark_first(file: &File) -> Appearance {
     let mut look = Appearance::load(file);

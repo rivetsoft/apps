@@ -565,11 +565,8 @@ impl RecapApp {
     }
 
     fn appearance_page(&mut self, ui: &mut egui::Ui) {
-        let mut a = rivet_look::live::Appearance { style: self.s.style, mode: self.s.theme, accent: self.s.accent, follow_desktop_colors: self.s.follow_desktop_colors, text_size: self.s.text_size };
         let pal = self.look.palette().cloned();
-        if prefs::appearance(ui, pal.as_ref(), &mut a) {
-            (self.s.style, self.s.theme, self.s.accent, self.s.follow_desktop_colors, self.s.text_size) = (a.style, a.mode, a.accent, a.follow_desktop_colors, a.text_size);
-        }
+        prefs::appearance(ui, pal.as_ref(), &mut self.s.look);
     }
 }
 

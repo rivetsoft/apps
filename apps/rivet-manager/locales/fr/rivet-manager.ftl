@@ -384,6 +384,7 @@ cli-no-tray = rivet-manager : pas encore de zone de notification pour afficher l
 ## Errors from setting up the launcher entry and the tray’s sign-in entry. Clauses in lower case, after "rivet-manager: ".
 
 error-no-program = impossible de trouver ce programme
+error-settings = impossible d’enregistrer les réglages : { $error }
 error-write = impossible d’écrire { $path } : { $error }
 error-remove = impossible de supprimer { $path } : { $error }
 error-make = impossible de créer { $path } : { $error }

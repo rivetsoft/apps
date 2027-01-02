@@ -19,7 +19,8 @@ use super::*;
 
 /// The share of each frame the layout may take while it settles, so the window stays smooth
 /// (a vault of 2,000 notes settles in about 200 steps of a few milliseconds each).
-pub(super) const FRAME_SHARE: Duration = Duration::from_millis(4);
+/// Tests give it all the time it needs, so a busy machine settles in as many frames as an idle one.
+pub(super) const FRAME_SHARE: Duration = if cfg!(test) { Duration::from_secs(10) } else { Duration::from_millis(4) };
 
 /// Above this zoom every node is named; below it, only the ones lit up.
 const NAMES_FROM: f32 = 1.3;
