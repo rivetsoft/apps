@@ -5,7 +5,7 @@
 use crate::client::Target;
 
 /// Every app with a tool server, `PROGRAM mcp`, in the order a controller lists them.
-pub const APPS: [Target<'static>; 9] = [
+pub const APPS: [Target<'static>; 11] = [
     Target { id: "files", program: "rivet-files", name: "Rivet Files" },
     Target { id: "notes", program: "rivet-notes", name: "Rivet Notes" },
     Target { id: "edit", program: "rivet-edit", name: "Rivet Edit" },
@@ -15,6 +15,8 @@ pub const APPS: [Target<'static>; 9] = [
     Target { id: "calc", program: "rivet-calc", name: "Rivet Calc" },
     Target { id: "gauge", program: "rivet-gauge", name: "Rivet Gauge" },
     Target { id: "diskjockey", program: "rivet-diskjockey", name: "Rivet Disk Jockey" },
+    Target { id: "color", program: "rivet-color", name: "Rivet Color" },
+    Target { id: "longshot", program: "rivet-longshot", name: "Rivet Long Shot" },
 ];
 
 /// The app with this program, if it has tools.

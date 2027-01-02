@@ -4387,6 +4387,7 @@ dependencies = [
  "rivet-kit",
  "rivet-look",
  "rivet-menu",
+ "rivet-tools",
  "rivet-xdg",
  "serde_json",
  "smithay-client-toolkit 0.20.0",
@@ -4787,7 +4788,9 @@ dependencies = [
  "rivet-look",
  "rivet-media",
  "rivet-menu",
+ "rivet-tools",
  "rivet-xdg",
+ "serde_json",
 ]
 
 [[package]]

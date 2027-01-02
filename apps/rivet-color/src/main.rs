@@ -9,6 +9,7 @@ mod color;
 mod gui;
 mod keys;
 mod loupe;
+mod mcp;
 mod overlay;
 mod pick;
 mod prefs;
@@ -33,6 +34,7 @@ fn help() -> String {
         ("rivet-color COLOR", t!("help-open-color")),
         ("rivet-color pick [--format hex|rgb|hsl|oklch]", t!("help-pick")),
         ("rivet-color convert COLOR [--format …]", t!("help-convert")),
+        ("rivet-color mcp", t!("help-mcp")),
         ("rivet-color shell-plugin", t!("help-shell-plugin")),
         ("rivet-color --install-desktop-entry", t!("help-desktop-entry")),
         ("rivet-color -h, --help", t!("help-help")),
@@ -153,6 +155,11 @@ fn main() -> ExitCode {
             };
         }
         Some("pick") => return pick_now(format()),
+        Some("mcp") => {
+            rivet_xdg::settings::hold();
+            mcp::app().serve();
+            return ExitCode::SUCCESS;
+        }
         Some("shell-plugin") => return shell::run(),
         Some("convert") => {
             let text = args[1..].join(" ");
@@ -178,6 +185,10 @@ fn main() -> ExitCode {
     }
     if screenshot.is_some() {
         store::NO_SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    // In the registry, so `mcp --all` in any Rivetsoft app finds this one however it was installed.
+    if screenshot.is_none() {
+        rivet_tools::announce("color", "rivet-color", "Rivet Color", env!("CARGO_PKG_VERSION"), &mcp::tools());
     }
     let window = rivet_kit::app::Window { program: "rivet-color", title: "Rivet Color", icon: &gui::ICON, size: [960.0, 680.0], min_size: [680.0, 460.0], shot_size: None, glow: false };
     match rivet_kit::app::open(&window, screenshot, move |cc, shot| Box::new(gui::ColorApp::new(cc, start, shot.map(|s| s.path)))) {

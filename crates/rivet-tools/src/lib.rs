@@ -19,6 +19,7 @@
 
 pub use driftpin::{Effect, Family, KEYS, Keys, Switches, Tool, answer, first_sentence, full_name, hub, refused, registry, said, setup, valid_name};
 
+pub mod check;
 pub mod known;
 
 pub use server::{About, Asker, Provider, Reply, serve, serve_stdio};

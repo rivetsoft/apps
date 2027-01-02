@@ -188,3 +188,16 @@ details-folder = Dossier
 prefs-appearance-about = Couleurs, style et taille du texte
 prefs-keyboard-about = Les touches et ce qu’elles font
 about-line = Parcourez les images d’un dossier
+
+## AI tools: the command, the Preferences page, and each tool's title and first sentence
+
+help-mcp = Servir ses outils aux assistants IA, sur l’entrée et la sortie standard
+prefs-tools-about = Ce que les assistants IA peuvent utiliser, et quand ils demandent
+tool-list_pictures = Lister les images d’un dossier
+tool-list_pictures-about = Voir les images d’un dossier, dans l’ordre où Rivet Long Shot les parcourt, avec la taille et la date de modification de chacune.
+tool-read_details = Lire les détails d’une image
+tool-read_details-about = Voir la taille en pixels, le format, les couleurs et les images d’une image, et ce que l’appareil a enregistré : date, appareil, objectif, exposition et lieu.
+tool-turn_picture = Tourner ou retourner une image
+tool-turn_picture-about = Tourner une image d’un quart de tour ou à l’envers, ou la retourner, et enregistrer le changement dans son fichier.
+tool-open_picture = Ouvrir une image
+tool-open_picture-about = Afficher une image dans une fenêtre de Rivet Long Shot, avec le reste de son dossier à parcourir.
